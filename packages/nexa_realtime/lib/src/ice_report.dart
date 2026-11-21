@@ -109,19 +109,32 @@ final class IceReport {
     return 'dtls_$dtls';
   }
 
+  /// Diagnostics records hold JSON scalars only: lists become `; `-joined
+  /// text, each item `key=value` pairs.
   Map<String, Object?> candidatesRecord(String pc) => {
     'pc': pc,
-    'local': local,
-    'remote': remote,
-    if (publicAddresses.isNotEmpty) 'public_ip': publicAddresses,
+    'local_count': local.length,
+    'local': _join(local),
+    'remote_count': remote.length,
+    'remote': _join(remote),
+    if (publicAddresses.isNotEmpty) 'public_ip': publicAddresses.join(', '),
   };
 
   Map<String, Object?> pairsRecord(String pc) => {
     'pc': pc,
     ...transport,
-    'pairs': pairs,
+    'pair_count': pairs.length,
+    'pairs': _join(pairs),
     'diagnosis': diagnosis,
   };
+
+  static String _join(List<Map<String, Object?>> items) => [
+    for (final m in items)
+      [
+        for (final e in m.entries)
+          if (e.value != null) '${e.key}=${e.value}',
+      ].join(' '),
+  ].join('; ');
 
   static Map<String, Object?> _candidate(
     Map<dynamic, dynamic> v, {

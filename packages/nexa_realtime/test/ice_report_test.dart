@@ -97,7 +97,27 @@ void main() {
       recordAddresses: true,
     ).candidatesRecord('pub');
     expect(on.toString(), isNot(contains('192.168.1.20')));
-    expect(on['public_ip'], ['203.0.113.7']);
-    expect((on['local']! as List).first, containsPair('family', 'ipv4'));
+    expect(on['public_ip'], '203.0.113.7');
+    expect(on['local'], contains('family=ipv4'));
+    // Records hold scalars only.
+    for (final v in on.values) {
+      expect(v is String || v is num || v is bool || v == null, isTrue);
+    }
+  });
+
+  test('loopback candidates are flagged without their address', () {
+    final ice = IceReport.from([
+      r('L9', 'local-candidate', {
+        'candidateType': 'host',
+        'protocol': 'tcp',
+        'address': '127.0.0.1',
+        'port': 9,
+        'tcpType': 'active',
+      }),
+    ]);
+    final rec = ice.candidatesRecord('pub')['local']! as String;
+    expect(rec, contains('loopback=true'));
+    expect(rec, contains('tcp_type=active'));
+    expect(rec, isNot(contains('127.0.0.1')));
   });
 }
