@@ -20,6 +20,13 @@ abstract interface class NexaDiagnostics {
   void record(String event, [Map<String, Object?> data = const {}]);
 }
 
+/// Optional: a sink that may receive network addresses (the phone's public
+/// address as seen by the STUN server). Hosts enable it only in debug
+/// builds; without it, media diagnostics record server addresses only.
+abstract interface class NexaNetworkAddressDiagnostics {
+  bool get recordNetworkAddresses;
+}
+
 /// Records nothing (the default, and the only sink for production builds).
 final class NoopNexaDiagnostics implements NexaDiagnostics {
   const NoopNexaDiagnostics();

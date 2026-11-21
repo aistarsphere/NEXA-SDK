@@ -348,9 +348,20 @@ final class NexaVoiceController {
   List<RealtimeVoiceEvent>? _heldEvents;
   int _micWaitGen = 0;
 
-  /// Longest "connecting" may wait for the early publish after
-  /// `agent_ready`; then the call goes on and StartCapture finishes it.
-  static const _micWaitLimit = Duration(seconds: 4);
+  /// How often the media gate checks whether microphone audio flows.
+  static const _flowPoll = Duration(milliseconds: 250);
+
+  RealtimeMicrophoneFlowSource? get _flowSource =>
+      switch (_transport as Object) {
+        final RealtimeMicrophoneFlowSource s => s,
+        _ => null,
+      };
+
+  /// Development panels: whether microphone audio is actually leaving the
+  /// device (publisher state and packets sent). Null when the transport
+  /// cannot tell or no call is connected.
+  Future<MicrophoneFlow?> microphoneFlow() async =>
+      _flowSource?.microphoneFlow();
 
   /// A sentence may still be in flight: the user is speaking or the server
   /// is transcribing, or speech was heard in the last 1.5 s.
@@ -869,21 +880,61 @@ final class NexaVoiceController {
     });
   }
 
-  /// `agent_ready` came while the early publish runs: say "listening" only
-  /// once the microphone is live (bounded by [_micWaitLimit]).
+  /// `agent_ready` came while the early microphone was starting: say
+  /// "listening" only once the microphone's audio actually leaves the
+  /// device (publisher connected and audio packets sent), when the
+  /// transport can tell. Not when muted or held. If it does not flow within
+  /// [NexaVoiceOptions.microphoneFlowTimeout] the call fails with a visible
+  /// network error instead of showing a "listening" nobody can hear.
   Future<void> _connectAfterMic(Future<void> early) async {
     final gen = ++_micWaitGen;
     _heldEvents = [];
     final watch = Stopwatch()..start();
-    await early.timeout(_micWaitLimit, onTimeout: () {});
-    if (_disposed || gen != _micWaitGen) return;
+    final limit = _options.microphoneFlowTimeout;
+    bool stale() => _disposed || gen != _micWaitGen;
+    await early.timeout(limit, onTimeout: () {});
+    if (stale()) return;
+    final source = _flowSource;
+    MicrophoneFlow? flow;
+    var timedOut = false;
+    // A failed early publish is retried and reported by StartCapture.
+    if (source != null && _transport.isMicrophoneEnabled) {
+      while (!_state.value.muted && !_phoneHold) {
+        flow = await source.microphoneFlow();
+        if (stale()) return;
+        if (flow?.flowing ?? false) break;
+        if (watch.elapsed >= limit) {
+          timedOut = true;
+          break;
+        }
+        await Future<void>.delayed(_flowPoll);
+        if (stale()) return;
+      }
+    }
     final held = _heldEvents ?? const <RealtimeVoiceEvent>[];
     _heldEvents = null;
     _diagnostics.record('voice.listening_after_mic', {
       'wait_ms': watch.elapsedMilliseconds,
       'mic': _transport.isMicrophoneEnabled,
+      'publisher': flow?.publisherState,
+      'packets': flow?.packetsSent,
       'held_events': held.length,
+      'timed_out': timedOut,
     });
+    if (timedOut) {
+      _diagnostics.record('voice.mic_path_failed', {
+        'wait_ms': watch.elapsedMilliseconds,
+        'publisher': flow?.publisherState,
+        'packets': flow?.packetsSent,
+      });
+      _fail(
+        const NetworkException(
+          NexaErrorCode.networkUnreachable,
+          'Microphone audio is not reaching the voice server.',
+        ),
+      );
+      return;
+    }
     _dispatch(const VoiceConnected());
     for (final e in held) {
       _onTransportEvent(e);
@@ -918,6 +969,11 @@ final class NexaVoiceController {
     if (held != null) {
       if (e is RealtimeReconnecting || e is RealtimeDisconnected) {
         _resetEarlyMic(); // handled below as usual
+      } else if (e is RealtimeSessionEnding ||
+          e is RealtimeQuotaExceeded ||
+          e is RealtimeAgentUnresponsive ||
+          (e is RealtimeAgentError && !e.retryable)) {
+        // Terminal: applied at once, not after the media wait.
       } else if (e is! RealtimeAudioLevels) {
         held.add(e);
         return;

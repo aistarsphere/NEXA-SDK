@@ -261,6 +261,7 @@ final class NexaVoiceOptions {
     this.backgroundGrace = const Duration(seconds: 25),
     this.holdOnPhoneCall = true,
     this.earlyMicrophone = true,
+    this.microphoneFlowTimeout = const Duration(seconds: 15),
     this.waitForInterruptConfirmation = true,
     this.speakingSilenceTimeout = const Duration(milliseconds: 2500),
     this.postCallReconcileDelays = const [
@@ -288,9 +289,16 @@ final class NexaVoiceOptions {
   /// server is not left to its idle timeout.
   final Duration backgroundGrace;
 
+  /// With [earlyMicrophone]: how long "connecting" waits, after the
+  /// agent is ready, for the microphone's audio to actually leave the device
+  /// (publisher connected, packets sent). Past it the call fails with a
+  /// network error rather than show "listening" while nothing is sent.
+  final Duration microphoneFlowTimeout;
+
   /// True (default): publish the microphone as soon as the room connects,
   /// in parallel with waiting for the agent, and show "listening" only once
-  /// the agent is ready **and** the microphone is live. False: the earlier
+  /// the agent is ready **and** the microphone's audio is flowing (when the
+  /// transport can report it, see `RealtimeMicrophoneFlowSource`). False: the earlier
   /// order (listening on `agent_ready`, then publish), which lost the
   /// user's first ~2 s on slow devices.
   final bool earlyMicrophone;

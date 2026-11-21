@@ -30,11 +30,34 @@ class _CallAudioDebugOverlayState extends State<CallAudioDebugOverlay> {
   bool _open = true;
   late Listenable _sources;
   bool _queued = false;
+  Timer? _poll;
+  MicrophoneFlow? _flow;
+  int? _perSecond;
 
   @override
   void initState() {
     super.initState();
     _sources = _listen(widget.voice);
+    // Packets actually sent, once a second: "track on" is not "sending".
+    _poll = Timer.periodic(const Duration(seconds: 1), (_) => _readFlow());
+  }
+
+  Future<void> _readFlow() async {
+    if (!widget.voice.state.value.isActive) {
+      if (_flow != null && mounted) {
+        setState(() => _flow = _perSecond = null);
+      }
+      return;
+    }
+    final flow = await widget.voice.microphoneFlow();
+    if (!mounted) return;
+    final before = _flow?.packetsSent;
+    setState(() {
+      _perSecond = flow == null || before == null
+          ? null
+          : flow.packetsSent - before;
+      _flow = flow;
+    });
   }
 
   @override
@@ -63,6 +86,7 @@ class _CallAudioDebugOverlayState extends State<CallAudioDebugOverlay> {
 
   @override
   void dispose() {
+    _poll?.cancel();
     _sources.removeListener(_changed);
     super.dispose();
   }
@@ -81,7 +105,11 @@ class _CallAudioDebugOverlayState extends State<CallAudioDebugOverlay> {
             child: _Panel(
               open: _open,
               onTap: () => setState(() => _open = !_open),
-              rows: callAudioDebugRows(v),
+              rows: callAudioDebugRows(
+                v,
+                flow: _flow,
+                packetsPerSecond: _perSecond,
+              ),
             ),
           ),
       ],
@@ -90,7 +118,11 @@ class _CallAudioDebugOverlayState extends State<CallAudioDebugOverlay> {
 }
 
 /// The rows of the panel (also used by tests): label → value.
-List<(String, String)> callAudioDebugRows(NexaVoiceController v) {
+List<(String, String)> callAudioDebugRows(
+  NexaVoiceController v, {
+  MicrophoneFlow? flow,
+  int? packetsPerSecond,
+}) {
   final s = v.state.value;
   final st = v.stats.value;
   final a = v.callAudio?.state.value;
@@ -98,7 +130,16 @@ List<(String, String)> callAudioDebugRows(NexaVoiceController v) {
   return [
     ('phase', s.phase.name),
     ('muted (user)', '${s.muted}'),
-    ('mic sending', '${v.microphoneEnabled}'),
+    // What actually leaves the phone, not just "the track is on".
+    (
+      'mic packets sent',
+      flow == null
+          ? 'n/a'
+          : '${flow.packetsSent}'
+                '${packetsPerSecond == null ? '' : ' (+$packetsPerSecond/s)'}',
+    ),
+    ('mic path (publisher)', flow?.publisherState ?? 'none'),
+    ('mic track', v.microphoneEnabled ? 'on' : 'off'),
     ('hold', s.hold?.name ?? 'none'),
     ('focus', a?.focus ?? 'n/a'),
     ('route', a?.route.name ?? 'n/a'),

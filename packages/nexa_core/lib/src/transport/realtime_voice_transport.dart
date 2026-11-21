@@ -265,3 +265,34 @@ abstract interface class RealtimeVoiceTransport {
   /// Releases engine resources. The transport is unusable afterwards.
   Future<void> dispose();
 }
+
+/// Whether the microphone's audio is actually leaving the device: the
+/// publisher (microphone) peer connection's state and the audio packets it
+/// has sent. "Track published" alone does not mean this.
+final class MicrophoneFlow {
+  const MicrophoneFlow({
+    required this.publisherState,
+    required this.packetsSent,
+    this.bytesSent,
+  });
+
+  /// `connected`, `connecting`, `failed`, … or null when there is no
+  /// publisher connection yet.
+  final String? publisherState;
+
+  /// Outbound audio RTP packets sent so far.
+  final int packetsSent;
+  final int? bytesSent;
+
+  bool get publisherConnected => publisherState == 'connected';
+
+  /// The publisher is connected and audio packets went out.
+  bool get flowing => publisherConnected && packetsSent > 0;
+}
+
+/// Optional transport capability (checked with `is`): report
+/// [MicrophoneFlow]. A transport without it is not gated on media.
+abstract interface class RealtimeMicrophoneFlowSource {
+  /// Null when not connected or the stats are unavailable.
+  Future<MicrophoneFlow?> microphoneFlow();
+}

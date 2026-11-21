@@ -8,7 +8,8 @@ import 'package:nexa_core/src/voice/voice_grant.dart';
 /// In-memory [RealtimeVoiceTransport] that lets tests and demos drive the
 /// voice controller without LiveKit. Server/agent behaviour is scripted by
 /// the test through [emit] or [scriptedTurn].
-final class MockRealtimeVoiceTransport implements RealtimeVoiceTransport {
+final class MockRealtimeVoiceTransport
+    implements RealtimeVoiceTransport, RealtimeMicrophoneFlowSource {
   MockRealtimeVoiceTransport({
     this.connectDelay = Duration.zero,
     this.failConnectWith,
@@ -25,6 +26,21 @@ final class MockRealtimeVoiceTransport implements RealtimeVoiceTransport {
 
   /// When set, enabling the microphone throws this.
   Object? failMicrophoneWith;
+
+  /// Answers [microphoneFlow]. Default: connected while joined, one packet
+  /// once the microphone is on.
+  MicrophoneFlow? Function()? flow;
+
+  @override
+  Future<MicrophoneFlow?> microphoneFlow() async {
+    final f = flow;
+    if (f != null) return f();
+    if (!_connected) return null;
+    return MicrophoneFlow(
+      publisherState: 'connected',
+      packetsSent: _micEnabled ? 1 : 0,
+    );
+  }
 
   /// Simulated connection latency.
   final Duration connectDelay;

@@ -252,4 +252,74 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(transport.signals, isEmpty);
   });
+
+  group('media gate: "listening" only once audio leaves the phone', () {
+    test('waits for the publisher and the first packets', () async {
+      final v = await voice(micDelay: Duration.zero);
+      var flowing = false;
+      transport.flow = () => MicrophoneFlow(
+        publisherState: flowing ? 'connected' : 'connecting',
+        packetsSent: flowing ? 3 : 0,
+      );
+      await v.start();
+      await joined();
+      await waitFor(() => transport.isMicrophoneEnabled, reason: 'mic on');
+      transport.emit(const RealtimeConnected());
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      // Track published, agent ready, but nothing sent: not "listening".
+      expect(v.state.value.phase, VoiceState.connecting);
+      flowing = true;
+      await phase(v, VoiceState.listening);
+    });
+
+    test('nothing flows in time: a visible network error, never '
+        '"listening"', () async {
+      final v = await voice(
+        micDelay: Duration.zero,
+        options: const NexaVoiceOptions(
+          microphoneFlowTimeout: Duration(milliseconds: 600),
+        ),
+      );
+      transport.flow = () =>
+          const MicrophoneFlow(publisherState: 'connecting', packetsSent: 0);
+      final phases = <VoiceState>[];
+      final sub = v.events.listen((e) {
+        if (e is NexaVoicePhaseChanged) phases.add(e.to);
+      });
+      await v.start();
+      await joined();
+      await waitFor(() => transport.isMicrophoneEnabled, reason: 'mic on');
+      transport.emit(const RealtimeConnected());
+      await waitFor(() => v.state.value.error != null, reason: 'error');
+      await sub.cancel();
+      expect(v.state.value.error, isA<NetworkException>());
+      expect(phases, isNot(contains(VoiceState.listening)));
+    });
+
+    test('muted during the wait: no packets are expected', () async {
+      final v = await voice(micDelay: Duration.zero);
+      transport.flow = () =>
+          const MicrophoneFlow(publisherState: 'connecting', packetsSent: 0);
+      await v.start();
+      await joined();
+      await waitFor(() => transport.isMicrophoneEnabled, reason: 'mic on');
+      transport.emit(const RealtimeConnected());
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await v.setMuted(muted: true);
+      await phase(v, VoiceState.muted);
+    });
+
+    test('a server end during the wait applies at once', () async {
+      final v = await voice(micDelay: Duration.zero);
+      transport.flow = () =>
+          const MicrophoneFlow(publisherState: 'connecting', packetsSent: 0);
+      await v.start();
+      await joined();
+      await waitFor(() => transport.isMicrophoneEnabled, reason: 'mic on');
+      transport.emit(const RealtimeConnected());
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      transport.emit(const RealtimeSessionEnding('max_duration'));
+      await phase(v, VoiceState.ended);
+    });
+  });
 }

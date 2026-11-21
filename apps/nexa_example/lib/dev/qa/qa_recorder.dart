@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:nexa_example/dev/qa/qa_analysis.dart';
 import 'package:nexa_sdk/nexa_sdk.dart';
@@ -27,7 +28,9 @@ import 'package:nexa_sdk/nexa_sdk.dart';
 /// (it switches itself off when that session ends).
 ///
 /// Retrieve with `dart run tool/qa.dart pull` (see the example README).
-final class QaRecorder with WidgetsBindingObserver implements NexaDiagnostics {
+final class QaRecorder
+    with WidgetsBindingObserver
+    implements NexaDiagnostics, NexaNetworkAddressDiagnostics {
   QaRecorder._(this.root, this._meta, this.maxRecords);
 
   /// Opens (or creates) the store in [root] and loads the index.
@@ -70,6 +73,12 @@ final class QaRecorder with WidgetsBindingObserver implements NexaDiagnostics {
 
   @override
   bool get enabled => true;
+
+  /// The phone's public address (from the STUN server) goes into voice
+  /// connection records in debug builds only: the backend needs it to find
+  /// the call in its network logs.
+  @override
+  bool get recordNetworkAddresses => kDebugMode;
 
   @override
   bool get captureContent => captureTranscripts.value;
