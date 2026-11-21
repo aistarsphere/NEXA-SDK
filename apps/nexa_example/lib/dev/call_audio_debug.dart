@@ -134,7 +134,7 @@ List<(String, String)> callAudioDebugRows(
     (
       'mic packets sent',
       flow == null
-          ? 'n/a'
+          ? 'unknown (no stats)'
           : '${flow.packetsSent}'
                 '${packetsPerSecond == null ? '' : ' (+$packetsPerSecond/s)'}',
     ),

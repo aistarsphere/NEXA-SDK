@@ -213,7 +213,7 @@ final class LiveKitVoiceTransport
     int? bytes;
     try {
       final reports = await pub.pc.getStats().timeout(
-        const Duration(seconds: 1),
+        const Duration(seconds: 2),
       );
       for (final r in reports) {
         final v = r.values;
@@ -222,8 +222,12 @@ final class LiveKitVoiceTransport
           bytes = (bytes ?? 0) + ((v['bytesSent'] as num?)?.toInt() ?? 0);
         }
       }
-    } on Object {
-      return MicrophoneFlow(publisherState: state, packetsSent: 0);
+    } on Object catch (e) {
+      // Unknown, not zero: a stats timeout must not read as "nothing sent".
+      _diagnostics.record('voice.mic_flow_unavailable', {
+        'error': e.runtimeType.toString(),
+      });
+      return null;
     }
     return MicrophoneFlow(
       publisherState: state,
