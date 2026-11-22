@@ -316,8 +316,7 @@ final List<SetupStage> ownerProtocol = [
     titleAr: 'نطق مختلف',
     titleEn: 'Different ways of saying it',
     hintAr: 'قل كما تقول طبيعياً: «أمير»، «هلا أمير»، «أمير شلونك».',
-    hintEn:
-        'Say it your natural ways: «أمير», «هلا أمير», «أمير شلونك».',
+    hintEn: 'Say it your natural ways: «أمير», «هلا أمير», «أمير شلونك».',
     prompts: [
       for (var i = 0; i < 6; i++)
         SetupPrompt(

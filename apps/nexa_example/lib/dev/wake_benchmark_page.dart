@@ -162,10 +162,7 @@ class _WakeBenchmarkPageState extends State<WakeBenchmarkPage> {
                     'Total clips on this phone: $_total'
                     '${_last == null ? '' : '   ·   $_last'}',
                   ),
-                  _section(
-                    'Owner: «أمير» (record each 3–5 times)',
-                    _positives,
-                  ),
+                  _section('Owner: «أمير» (record each 3–5 times)', _positives),
                   _section('Owner: other phrases (each 2–3 times)', _negatives),
                   _section('Another person (with consent)', _others),
                   _section('Background (nobody says the phrase)', _background),
