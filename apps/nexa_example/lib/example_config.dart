@@ -93,6 +93,15 @@ abstract final class ExampleConfig {
   /// Fails fast on a real-backend build that would send credentials in clear
   /// text or has no application id.
   static void validate() {
+    final problem = signInProblem(
+      realBackend: realBackend,
+      useMock: useMock,
+      devToken: devSdkToken,
+      debugBuild: kDebugMode,
+    );
+    // A debug build shows the explanatory screen instead (and how to fix
+    // it); a profile/release binary must never ship without a sign-in.
+    if (problem != null && !kDebugMode) throw StateError(problem);
     if (!realBackend) return;
     if (gatewayUri.scheme != 'https') {
       throw StateError('NEXA_REAL_BACKEND needs an https NEXA_GATEWAY_URL.');
@@ -100,5 +109,25 @@ abstract final class ExampleConfig {
     if (applicationId == 'app_example_host') {
       throw StateError('NEXA_REAL_BACKEND needs NEXA_APP_ID.');
     }
+  }
+
+  /// Why a build cannot sign in to the real backend, or null when it can.
+  /// There is no production login service yet: the only sign-in is the
+  /// development SDK token, which a profile/release build keeps only with
+  /// `NEXA_DEV_TOOLS=true` (internal test builds, never distributed).
+  static String? signInProblem({
+    required bool realBackend,
+    required bool useMock,
+    required String devToken,
+    required bool debugBuild,
+  }) {
+    if (!realBackend || useMock || devToken.isNotEmpty) return null;
+    return debugBuild
+        ? 'No NEXA_DEV_SDK_TOKEN in the secrets file: the assistant cannot '
+              'sign in.'
+        : 'This release build cannot sign in: there is no production login '
+              'service yet and the development token was left out. Build an '
+              'internal test release with tool/build_release_apk.sh '
+              '(NEXA_DEV_TOOLS=true), never for distribution.';
   }
 }
