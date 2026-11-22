@@ -73,6 +73,7 @@ final class _Phone implements LocationPlatform {
   int appSettingsOpened = 0;
   int locationSettingsOpened = 0;
   Duration? lastTimeout;
+  bool? lastHighAccuracy;
 
   @override
   Future<bool> serviceEnabled() async => services;
@@ -94,6 +95,7 @@ final class _Phone implements LocationPlatform {
   }) async {
     fixes++;
     lastTimeout = timeout;
+    lastHighAccuracy = highAccuracy;
     return LocationFix(
       latitude: 1.5,
       longitude: 2.5,
@@ -220,6 +222,7 @@ void main() {
     expect(phone.dialogs, 1);
     expect(phone.fixes, 1);
     expect(calls(), ['POST $_path/approval', 'POST $_path/result']);
+    expect(phone.lastHighAccuracy, isFalse, reason: 'GPS only on fine');
     final result = resultBody()['result']! as Map;
     // Contract result only: no altitude, mock flag, address or history.
     expect(result.keys.toSet(), {

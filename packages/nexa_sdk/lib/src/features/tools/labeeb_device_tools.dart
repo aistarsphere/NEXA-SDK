@@ -252,7 +252,9 @@ final class LabeebLocationTool
     }
     try {
       final fix = await platform.currentFix(
-        highAccuracy: call.arguments['accuracy'] != 'coarse',
+        // GPS only when asked for: a balanced (network) fix arrives in
+        // time for the deadline and is enough for "nearby".
+        highAccuracy: call.arguments['accuracy'] == 'fine',
         timeout: fixWait(call),
       );
       return NexaToolCallAnswer.success({
