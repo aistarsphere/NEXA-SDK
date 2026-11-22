@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:clock/clock.dart';
 import 'package:nexa_core/nexa_core.dart';
+import 'package:nexa_sdk/src/data/network/error_mapper.dart';
 import 'package:nexa_sdk/src/features/conversation/conversation_coordinator.dart';
 
 /// One page of a conversation's persisted messages (oldest first).
@@ -96,6 +97,46 @@ final class SessionManager {
     }
   }
 
+  /// The server no longer knows [conversationId] (and so the chat session
+  /// joined to it): forget both locally. Only what is still current is
+  /// dropped, so a newer conversation or session another flow already made
+  /// survives. No `DELETE`: the server has nothing to delete.
+  void forgetStale({String? conversationId, SessionId? sessionId}) {
+    if (conversationId != null) {
+      final c = coordinator;
+      if (c != null) {
+        c.dropStale(conversationId);
+      } else if (_localConversationId == conversationId) {
+        _localConversationId = null;
+        _localResumePending = false;
+      }
+    }
+    final current = _current;
+    if (current != null &&
+        (sessionId == null || current.sessionId == sessionId) &&
+        (conversationId == null ||
+            current.conversationId == null ||
+            current.conversationId == conversationId)) {
+      _current = null;
+      _diagnostics.record('session.dropped_stale', {
+        'session_tail': idTail(current.sessionId.value),
+      });
+    }
+  }
+
+  /// One log line per recovery; only the last 6 characters of the old id.
+  void noteStaleRecovered(String? oldConversationId, {required String via}) {
+    _logger.log(
+      NexaLogLevel.info,
+      'stale_conversation_recovered old=…${idTail(oldConversationId)} '
+      'via=$via',
+    );
+    _diagnostics.record('stale_conversation_recovered', {
+      'old_tail': idTail(oldConversationId),
+      'via': via,
+    });
+  }
+
   /// Loads earlier messages of a resumed conversation (set by NexaClient).
   Future<ChatHistoryPage> Function(String conversationId, {int? beforeSeq})?
   historyLoader;
@@ -153,7 +194,7 @@ final class SessionManager {
       final tools = clientToolsProvider == null
           ? const <String>[]
           : await clientToolsProvider!();
-      final conversation = conversationId ?? await _ensureConversation();
+      var conversation = conversationId ?? await _ensureConversation();
       // Keep it even if opening the session fails below (e.g. 429): a
       // retry or a voice call then joins it instead of creating another.
       _setConversation(conversation);
@@ -166,9 +207,27 @@ final class SessionManager {
             clientTools: declared,
             conversationId: conversation,
           );
+      // The stored conversation is gone on the server (reset, purge,
+      // deleted elsewhere): drop it, make a new one (or start without one
+      // when this client cannot create) and retry once. Never loops.
+      Future<SessionHandle> openRecovering(List<String> declared) async {
+        try {
+          return await open(declared);
+        } on NexaException catch (e) {
+          final stale = conversation;
+          if (stale == null || !isConversationNotFound(e)) rethrow;
+          forgetStale(conversationId: stale);
+          conversation = await _ensureConversation();
+          _setConversation(conversation);
+          final handle = await open(declared);
+          noteStaleRecovered(stale, via: 'session');
+          return handle;
+        }
+      }
+
       SessionHandle handle;
       try {
-        handle = await open(tools);
+        handle = await openRecovering(tools);
       } on ContractViolationException catch (e) {
         // A refused device-tool declaration must not cost the user the
         // chat: start without device tools and say so.
@@ -232,7 +291,15 @@ final class SessionManager {
     try {
       await _transport.endSession(handle.sessionId);
     } on NexaException catch (e) {
-      _logger.log(NexaLogLevel.warning, 'endSession failed: $e');
+      if (isStaleStateError(e) ||
+          (e is ServerException && e.statusCode == 404)) {
+        // Already gone on the server: that is the outcome we wanted.
+        _diagnostics.record('session.end_already_gone', {
+          'session_tail': idTail(handle.sessionId.value),
+        });
+      } else {
+        _logger.log(NexaLogLevel.warning, 'endSession failed: $e');
+      }
     } finally {
       _diagnostics.record('session.ended', {
         'session_id': handle.sessionId.value,

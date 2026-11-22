@@ -125,6 +125,12 @@ abstract final class Nexa {
     client
       .._serverConversations = contract
       .._sessions.coordinator = client.conversations;
+    // A conversation the server no longer knows leaves the history cache.
+    final cachedHistory = client.history;
+    if (cachedHistory != null) {
+      client.conversations.onStaleConversation = (id) =>
+          unawaited(cachedHistory.forgetConversation(id));
+    }
     if (contract) client._sessions.historyLoader = client._earlierMessages;
     if (injector.isRegistered<NexaVoiceController>()) {
       // Tools in a call: same lifecycle, answered in `tools.session_id`.

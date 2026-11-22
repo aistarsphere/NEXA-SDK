@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
+
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:nexa_core/nexa_core.dart';
@@ -415,6 +417,7 @@ final class NexaHistoryController extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
+      final askedAt = clock.now();
       final page = await server.list(cursor: _cursor, limit: options.pageSize);
       _serverItems.addAll(page.items.map((e) => e.copyWith(fromCache: false)));
       _cursor = page.nextCursor;
@@ -423,6 +426,7 @@ final class NexaHistoryController extends ChangeNotifier {
       for (final e in page.items) {
         _upsertCache(e.copyWith(fromCache: true), keepMessages: true);
       }
+      _pruneGoneFromServer(askedAt);
       await _persist();
     } on Object catch (e) {
       _error = e;
@@ -534,6 +538,39 @@ final class NexaHistoryController extends ChangeNotifier {
             messages: messages,
           ),
     );
+    await _persist();
+    notifyListeners();
+  }
+
+  /// Drops cached rows the server no longer has (data reset, retention
+  /// purge, deleted on another device), so the app never reopens them. With
+  /// more pages to come only rows at least as new as the oldest row loaded
+  /// are judged: older ones may simply be on a later page.
+  void _pruneGoneFromServer(DateTime askedAt) {
+    if (_serverItems.isEmpty && _hasMore) return;
+    final onServer = {for (final e in _serverItems) e.conversationId};
+    final oldest = _serverItems.isEmpty
+        ? null
+        : _serverItems
+              .map((e) => e.updatedAt)
+              .reduce((a, b) => a.isBefore(b) ? a : b);
+    _cache.removeWhere(
+      (e) =>
+          !onServer.contains(e.conversationId) &&
+          // Touched after the list was asked for: too new to judge.
+          e.updatedAt.isBefore(askedAt) &&
+          (!_hasMore || (oldest != null && !e.updatedAt.isBefore(oldest))),
+    );
+  }
+
+  /// Forgets a conversation the server no longer knows (stale-id recovery):
+  /// its cached row goes, nothing is sent to the server.
+  Future<void> forgetConversation(String conversationId) async {
+    await _loadCache();
+    final before = _cache.length + _serverItems.length;
+    _cache.removeWhere((e) => e.conversationId == conversationId);
+    _serverItems.removeWhere((e) => e.conversationId == conversationId);
+    if (_cache.length + _serverItems.length == before) return;
     await _persist();
     notifyListeners();
   }

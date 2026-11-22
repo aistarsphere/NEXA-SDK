@@ -115,6 +115,29 @@ final class ConversationCoordinator extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Called with a conversation id the server no longer knows (after
+  /// [dropStale]); the host's history cache drops its row (set by
+  /// `NexaClient`).
+  void Function(String conversationId)? onStaleConversation;
+
+  /// The server answered `conversation_not_found` for [id]: forget it (only
+  /// when it is still the current one, so a newer conversation another
+  /// flow already created is kept). The next [ensureConversation] creates a
+  /// new one with a new `client_ref`.
+  void dropStale(String id) {
+    onStaleConversation?.call(id);
+    if (_conversationId != id) return;
+    _conversationId = null;
+    _pendingClientRef = null;
+    _lastKnownSeq = 0;
+    resumePending = false;
+    _diagnostics.record('conversation.dropped_stale', {'id_tail': _tail(id)});
+    notifyListeners();
+  }
+
+  static String _tail(String id) =>
+      id.length <= 6 ? id : id.substring(id.length - 6);
+
   /// Takes the conversation id the gateway assigned to a session.
   void adopt(String? id) {
     if (id == null || id == _conversationId) return;

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
+import 'package:nexa_core/src/errors/nexa_exception.dart';
 import 'package:nexa_core/src/ids/ids.dart';
 import 'package:nexa_core/src/transport/voice_provisioner.dart';
 import 'package:nexa_core/src/voice/voice_grant.dart';
@@ -41,6 +42,13 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
   final List<SessionId?> chatSessionIds = [];
   final List<String?> conversationIds = [];
 
+  /// Conversations the "server" no longer knows: [create] with one fails
+  /// with `404 conversation_not_found`.
+  final Set<String> unknownConversations = {};
+
+  /// Every [create] call, including refused ones.
+  int createAttempts = 0;
+
   /// A fixed 32-byte public key; mock transports do not verify signatures.
   static final mockPublicKey = Uint8List(32);
 
@@ -51,8 +59,16 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
     String? conversationId,
     List<String> clientTools = const [],
   }) async {
+    createAttempts++;
     final failure = failCreateWith;
     if (failure != null) throw failure;
+    if (unknownConversations.contains(conversationId)) {
+      throw const ServerException(
+        statusCode: 404,
+        message: 'Mock: unknown conversation',
+        serverCode: 'conversation_not_found',
+      );
+    }
     created++;
     languageTags.add(languageTag);
     chatSessionIds.add(chatSessionId);

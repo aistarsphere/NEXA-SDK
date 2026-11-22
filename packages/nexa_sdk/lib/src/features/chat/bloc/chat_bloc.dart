@@ -90,6 +90,12 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
   int _reconnectAttempts = 0;
   DateTime? _expiryRestartAt;
 
+  /// The conversation the current session joined (for stale recovery).
+  String? _sessionConversation;
+
+  /// Messages already re-sent once after a stale-id recovery (no loops).
+  final Set<ClientMessageId> _staleRetried = {};
+
   /// Text deltas applied per assistant message (diagnostics: first token
   /// and delta count).
   final Map<MessageId, int> _deltas = {};
@@ -167,6 +173,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       final handle = await _sessions.start();
       final resuming = handle.sessionId == _sessionId;
       _sessionId = handle.sessionId;
+      _sessionConversation = _sessions.conversationId;
       if (!resuming) {
         _sequencer.reset(handle.sessionId, lastApplied: handle.lastSequence);
       }
@@ -510,6 +517,18 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
         'ms': watch.elapsedMilliseconds,
         ...nexaErrorFields(e),
       });
+      // The server no longer knows this session or its conversation:
+      // recover once and send the same message again.
+      if (isStaleStateError(e) && _staleRetried.add(clientId)) {
+        final fresh = await _recoverStale(
+          emit,
+          conversationGone: isConversationNotFound(e),
+        );
+        if (fresh != null) {
+          await _send(fresh, clientId, text, emit);
+          return;
+        }
+      }
       final sessionLevel =
           e is QuotaExceededException ||
           e is SessionExpiredException ||
@@ -533,6 +552,47 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
         ),
       );
       if (e is SessionExpiredException) _restartAfterExpiry(emit);
+    }
+  }
+
+  /// Drops the stale session (and, when [conversationGone], its
+  /// conversation), starts a new one and subscribes to it. Null when that
+  /// fails: the caller shows the normal error.
+  Future<SessionId?> _recoverStale(
+    Emitter<ChatState> emit, {
+    required bool conversationGone,
+  }) async {
+    final staleConversation = _sessionConversation;
+    _sessions.forgetStale(
+      conversationId: conversationGone ? staleConversation : null,
+      sessionId: _sessionId,
+    );
+    unawaited(_subscription?.cancel());
+    _subscription = null;
+    try {
+      final handle = await _sessions.start();
+      _sessionId = handle.sessionId;
+      _sessionConversation = _sessions.conversationId;
+      _sequencer.reset(handle.sessionId, lastApplied: handle.lastSequence);
+      emit(
+        state.copyWith(
+          conversation: state.conversation.copyWith(
+            sessionId: handle.sessionId,
+            sessionExpiresAt: handle.expiresAt,
+            lastSequence: handle.lastSequence,
+            endReason: null,
+          ),
+          connection: ChatConnection.connected,
+        ),
+      );
+      _subscribe(handle.sessionId, handle.lastSequence);
+      _sessions.noteStaleRecovered(
+        staleConversation,
+        via: conversationGone ? 'chat' : 'chat_session',
+      );
+      return handle.sessionId;
+    } on NexaException {
+      return null;
     }
   }
 

@@ -68,6 +68,19 @@ final class MockChatTransport implements ChatTransport {
   /// Tool actions received, for assertions.
   final List<ToolAction> receivedActions = [];
 
+  /// Conversations the "server" no longer knows (reset, deleted elsewhere):
+  /// starting a session in one, or sending in a session joined to one,
+  /// fails with `404 conversation_not_found`.
+  final Set<String> unknownConversations = {};
+
+  /// `conversationId` of every [startSession] call, for assertions.
+  final List<String?> startedConversationIds = [];
+
+  /// When set, [endSession] throws this (e.g. a 404 for a gone session).
+  Object? endSessionError;
+
+  final Map<SessionId, String?> _conversationOf = {};
+
   @override
   Future<SessionHandle> startSession({
     required SessionCredential credential,
@@ -84,9 +97,18 @@ final class MockChatTransport implements ChatTransport {
     if (credential.token.contains('invalid')) {
       throw const AuthenticationException('Mock: credential rejected.');
     }
+    startedConversationIds.add(conversationId);
+    if (unknownConversations.contains(conversationId)) {
+      throw const ServerException(
+        statusCode: 404,
+        message: 'Mock: unknown conversation',
+        serverCode: 'conversation_not_found',
+      );
+    }
     final id = SessionId('mock-session-${++_sessionCounter}');
     final session = _MockSession(id, languageTag, this);
     _sessions[id] = session;
+    _conversationOf[id] = conversationId;
     session.emit(
       (seq, eventId, at) => ConversationEvent.sessionStarted(
         eventId: eventId,
@@ -131,6 +153,13 @@ final class MockChatTransport implements ChatTransport {
   @override
   Future<void> sendMessage(SessionId sessionId, OutgoingMessage message) async {
     final session = _session(sessionId);
+    if (unknownConversations.contains(_conversationOf[sessionId])) {
+      throw const ServerException(
+        statusCode: 404,
+        message: 'Mock: unknown conversation',
+        serverCode: 'conversation_not_found',
+      );
+    }
     if (session.ended) {
       throw const SessionExpiredException('Mock: session already ended.');
     }
@@ -178,6 +207,8 @@ final class MockChatTransport implements ChatTransport {
 
   @override
   Future<void> endSession(SessionId sessionId) async {
+    final error = endSessionError;
+    if (error != null) throw error;
     final session = _sessions[sessionId];
     if (session == null || session.ended) return;
     session.end(SessionEndReason.userEnded);

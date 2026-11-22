@@ -101,8 +101,10 @@ void main() {
       await cache.save([row('vs_a'), row('ses_b'), row('conv_c')]);
       final h = make();
       await h.refresh();
-      expect(h.cachedEntries.map((e) => e.conversationId), ['conv_c']);
-      expect((await cache.load()).map((e) => e.conversationId), ['conv_c']);
+      // ses_/vs_ rows always go. conv_c goes too: the server lists nothing,
+      // so it is a stale row (kept-when-listed: stale_state_recovery_test).
+      expect(h.cachedEntries, isEmpty);
+      expect(await cache.load(), isEmpty);
     },
   );
 

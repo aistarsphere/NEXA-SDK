@@ -138,3 +138,25 @@ int? gatewayStatus(Object error) {
   final cause = error is NexaException ? error.cause : error;
   return cause is DioException ? cause.response?.statusCode : null;
 }
+
+/// Gateway codes meaning "the server no longer knows an id this device
+/// stored" (data reset, retention purge, deleted on another device). The
+/// server is right to refuse; the client drops the id and starts afresh.
+const staleStateErrorCodes = {
+  'conversation_not_found',
+  'session_not_found',
+  'voice_session_not_found',
+};
+
+/// The stable `error.code` of [error] (from the JSON body, not the HTTP
+/// status) is one of [staleStateErrorCodes].
+bool isStaleStateError(Object error) =>
+    staleStateErrorCodes.contains(gatewayErrorCode(error));
+
+/// `conversation_not_found` (from the JSON error body).
+bool isConversationNotFound(Object error) =>
+    gatewayErrorCode(error) == 'conversation_not_found';
+
+/// The last 6 characters of an id: enough to match server logs, not the id.
+String idTail(String? id) =>
+    id == null ? '-' : (id.length <= 6 ? id : id.substring(id.length - 6));

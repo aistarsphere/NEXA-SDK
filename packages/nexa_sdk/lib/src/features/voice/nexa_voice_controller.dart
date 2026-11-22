@@ -4,6 +4,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:nexa_core/nexa_core.dart';
 import 'package:nexa_realtime/nexa_realtime.dart';
+import 'package:nexa_sdk/src/data/network/error_mapper.dart';
 import 'package:nexa_sdk/src/features/voice/nexa_voice_signals.dart';
 import 'package:nexa_sdk/src/features/voice/nexa_voice_state.dart';
 import 'package:nexa_sdk/src/permissions/nexa_permission_handler.dart';
@@ -773,17 +774,43 @@ final class NexaVoiceController {
       }
       if (_state.value.phase != VoiceState.connecting) return;
     }
-    final VoiceGrant grant;
+    VoiceGrant grant;
     final watch = Stopwatch()..start();
+    Future<VoiceGrant> create() async => _provisioner.create(
+      languageTag: _languageTag,
+      chatSessionId: _sessions.current?.sessionId,
+      conversationId: _sessions.conversationId,
+      clientTools: clientToolsProvider == null
+          ? const []
+          : await clientToolsProvider!(),
+    );
     try {
-      grant = await _provisioner.create(
-        languageTag: _languageTag,
-        chatSessionId: _sessions.current?.sessionId,
-        conversationId: _sessions.conversationId,
-        clientTools: clientToolsProvider == null
-            ? const []
-            : await clientToolsProvider!(),
-      );
+      try {
+        grant = await create();
+      } on NexaException catch (e) {
+        final stale = _sessions.conversationId;
+        if (stale == null || !isConversationNotFound(e)) rethrow;
+        // The stored conversation is gone on the server: drop it and the
+        // chat session joined to it, make a new one and retry once, so the
+        // call the user tapped still starts (no second tap, no loop).
+        _sessions.forgetStale(
+          conversationId: stale,
+          sessionId: _sessions.current?.sessionId,
+        );
+        if (_sessions.canCreateConversation) {
+          try {
+            await _sessions.start();
+          } on NexaException catch (e) {
+            _logger.log(
+              NexaLogLevel.warning,
+              'voice: no new conversation (${e.code.name})',
+            );
+          }
+        }
+        if (_state.value.phase != VoiceState.connecting) return;
+        grant = await create();
+        _sessions.noteStaleRecovered(stale, via: 'voice');
+      }
     } on NexaException catch (e) {
       _diagnostics.record('voice.create_failed', {
         'ms': watch.elapsedMilliseconds,
