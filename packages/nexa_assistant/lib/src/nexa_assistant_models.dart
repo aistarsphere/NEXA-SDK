@@ -30,7 +30,7 @@ final class NexaAssistantStatus {
     this.requireOwnerVoice = false,
     this.sensitivity = NexaWakeSensitivity.normal,
     this.wakeDetector = 'template',
-    this.wakePhraseId = 'yaameer',
+    this.wakePhraseId = 'amir',
     this.wakePhrases = const [],
     this.locked = false,
     this.assistantRoleHeld,
@@ -69,7 +69,7 @@ final class NexaAssistantStatus {
         speakerModel: m['speakerModel'] as String?,
         requireOwnerVoice: m['requireOwnerVoice'] == true,
         wakeDetector: m['wakeDetector'] as String? ?? 'template',
-        wakePhraseId: m['wakePhraseId'] as String? ?? 'yaameer',
+        wakePhraseId: m['wakePhraseId'] as String? ?? 'amir',
         wakePhrases: [
           for (final p in (m['wakePhrases'] as List? ?? const []))
             NexaWakePhrase(

@@ -35,8 +35,8 @@ final class VoiceSetupStrings {
     'يحتاج إلى التسجيلات الخمسة عشر القصيرة أعلاه.',
   );
   String get consentLine1 => _t(
-    'We record you saying «يا أمير» and a few sentences, about 2 minutes.',
-    'نسجّل صوتك وأنت تقول «يا أمير» وبضع جمل، حوالي دقيقتين.',
+    'We record you saying «أمير» and a few sentences, about 2 minutes.',
+    'نسجّل صوتك وأنت تقول «أمير» وبضع جمل، حوالي دقيقتين.',
   );
   String get consentLine2 => _t(
     'Your voice profile stays encrypted on this phone. Nothing is uploaded.',
@@ -53,11 +53,11 @@ final class VoiceSetupStrings {
       _t('Before we record your voice', 'قبل أن نسجّل صوتك');
   String get consentWhat => _t('What is recorded', 'ما الذي يُسجَّل');
   String get consentWhatBody => _t(
-    'You will be asked to say the wake phrase «يا أمير» in different ways '
+    'You will be asked to say the wake phrase «أمير» in different ways '
         '(quiet, loud, far, with noise), read some sentences, say phrases that '
         'must not wake AMEER, and play background sound. About 15 minutes. A '
         'guest is recorded only if you confirm they agree.',
-    'سيُطلب منك قول عبارة التنبيه «يا أمير» بطرق مختلفة (بصوت منخفض وعالٍ '
+    'سيُطلب منك قول عبارة التنبيه «أمير» بطرق مختلفة (بصوت منخفض وعالٍ '
         'ومن بعيد ومع ضجيج)، وقراءة جمل، وقول عبارات يجب ألّا توقظ أمير، '
         'وتشغيل صوت خلفية. حوالي 15 دقيقة. لا يُسجَّل ضيف إلا إذا أكدت '
         'موافقته.',

@@ -300,12 +300,13 @@ void main() {
     test(
       'the wake phrase is a detector setting, not renamed with the brand',
       () {
-        // The default phrase of the bundled acoustic model; a visible rename
-        // alone would not make it recognise another one (see AMEER_BRANDING.md).
+        // The default phrase of the bundled acoustic model (`amir.bin`,
+        // «أمير» alone since 2026-11-23); a visible rename alone would not
+        // make it recognise another one (see AMEER_BRANDING.md).
         final src = File(
           'lib/assistant/device_assistant.dart',
         ).readAsStringSync();
-        expect(src, contains("wakePhrase = 'يا أمير'"));
+        expect(src, contains("wakePhrase = 'أمير'"));
       },
     );
   });

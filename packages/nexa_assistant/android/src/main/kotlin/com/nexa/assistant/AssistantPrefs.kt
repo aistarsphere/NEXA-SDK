@@ -73,7 +73,18 @@ internal class AssistantPrefs(context: Context) {
 
     /** The installed wake phrase in use (see [WakePhraseCatalog]). */
     var wakePhraseId: String
-        get() = p.getString("wake_phrase_id", null) ?: WakePhraseCatalog.DEFAULT_ID
+        get() {
+            // One-time move off the old default «يا أمير»: the wake word is
+            // now «أمير» alone. A later explicit choice is kept.
+            if (!p.getBoolean("wake_phrase_v2", false)) {
+                val stored = p.getString("wake_phrase_id", null)
+                p.edit().apply {
+                    if (stored == WakePhraseCatalog.LEGACY_DEFAULT_ID) remove("wake_phrase_id")
+                    putBoolean("wake_phrase_v2", true)
+                }.apply()
+            }
+            return p.getString("wake_phrase_id", null) ?: WakePhraseCatalog.DEFAULT_ID
+        }
         set(v) = p.edit().putString("wake_phrase_id", v).apply()
 
     /** How the host names the wake phrase in notifications (e.g. «يا لبيب»). */

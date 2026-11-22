@@ -36,7 +36,7 @@ class _VoiceWizardPageState extends State<VoiceWizardPage> {
   bool _testing = false;
   NexaWakeTest? _wake;
   bool? _assistantSet;
-  String _phrase = 'يا أمير';
+  String _phrase = 'أمير';
 
   @override
   void initState() {

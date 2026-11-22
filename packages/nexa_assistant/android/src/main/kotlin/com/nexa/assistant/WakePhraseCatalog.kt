@@ -11,7 +11,11 @@ import org.json.JSONObject
  * needs a trained head (tools/wake_training) added here.
  */
 internal object WakePhraseCatalog {
-    const val DEFAULT_ID = "yaameer"
+    /** «أمير» on its own (product decision 2026-11-23; was «يا أمير»). */
+    const val DEFAULT_ID = "amir"
+
+    /** The previous default: a stored selection of it moves to [DEFAULT_ID] once. */
+    const val LEGACY_DEFAULT_ID = "yaameer"
     private const val DIR = "nexa_assistant/wake"
 
     data class Entry(

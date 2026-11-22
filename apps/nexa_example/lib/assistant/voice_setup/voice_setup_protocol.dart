@@ -57,7 +57,7 @@ final class SetupStage {
   String get kind => prompts.first.kind;
 }
 
-const _wake = 'يا أمير';
+const _wake = 'أمير';
 
 List<SetupPrompt> _repeat(
   String id,
@@ -99,7 +99,8 @@ const _identitySentences = [
 const _negatives = [
   'يا لبيب',
   'يا أمين',
-  'أمير',
+  'أمين',
+  'منير',
   'يا أميرة',
   'يا سمير',
   'يا أمل',
@@ -107,7 +108,6 @@ const _negatives = [
   'هلا والله',
   'شنو تسوي',
   'تعال هنا بسرعة',
-  'الأمير سافر أمس',
   'مرحبا كيف حالك',
   'الله يسلمك',
   'خلينا نروح',
@@ -152,8 +152,8 @@ SetupStage _identity(
 final List<SetupStage> quickProtocol = [
   SetupStage(
     id: 'quick_wake',
-    titleAr: 'قل «يا أمير»',
-    titleEn: 'Say «يا أمير»',
+    titleAr: 'قل «أمير»',
+    titleEn: 'Say «أمير»',
     hintAr: 'قلها كما تقولها عادة. ثم مرتين بهدوء ومرتين بصوت أعلى.',
     hintEn: 'Say it as you normally do, then twice quietly and twice loudly.',
     prompts: [
@@ -315,9 +315,9 @@ final List<SetupStage> ownerProtocol = [
     id: 'wake_variants',
     titleAr: 'نطق مختلف',
     titleEn: 'Different ways of saying it',
-    hintAr: 'قل كما تقول طبيعياً: «يا أمير»، «هلا يا أمير»، «يا أمير شلونك».',
+    hintAr: 'قل كما تقول طبيعياً: «أمير»، «هلا أمير»، «أمير شلونك».',
     hintEn:
-        'Say it your natural ways: «يا أمير», «هلا يا أمير», «يا أمير شلونك».',
+        'Say it your natural ways: «أمير», «هلا أمير», «أمير شلونك».',
     prompts: [
       for (var i = 0; i < 6; i++)
         SetupPrompt(
@@ -325,20 +325,20 @@ final List<SetupStage> ownerProtocol = [
           kind: 'wake',
           tags: const ['normal', 'variant'],
           textAr: const [
-            'يا أمير',
-            'هلا يا أمير',
-            'يا أمير شلونك',
-            'يا أمير',
-            'هلا يا أمير',
-            'يا أمير شنو الأخبار',
+            'أمير',
+            'هلا أمير',
+            'أمير شلونك',
+            'أمير',
+            'أميير',
+            'أمير شنو الأخبار',
           ][i],
           textEn: const [
-            'يا أمير',
-            'هلا يا أمير',
-            'يا أمير شلونك',
-            'يا أمير',
-            'هلا يا أمير',
-            'يا أمير شنو الأخبار',
+            'أمير',
+            'هلا أمير',
+            'أمير شلونك',
+            'أمير',
+            'أميير',
+            'أمير شنو الأخبار',
           ][i],
           maxMs: 7000,
         ),
@@ -451,8 +451,8 @@ final List<SetupStage> ownerProtocol = [
 List<SetupStage> guestProtocol() => [
   SetupStage(
     id: 'guest_wake',
-    titleAr: 'الضيف يقول «يا أمير»',
-    titleEn: 'Guest says «يا أمير»',
+    titleAr: 'الضيف يقول «أمير»',
+    titleEn: 'Guest says «أمير»',
     hintAr: 'اطلب من الضيف أن يقولها بطبيعته، قريباً من الهاتف.',
     hintEn: 'Ask the guest to say it naturally, near the phone.',
     prompts: _repeat('guest_wake', 'wake', ['normal'], _wake, _wake, 10),
