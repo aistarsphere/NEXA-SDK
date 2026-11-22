@@ -31,7 +31,7 @@ public final class OnnxWakeFeatures: WakeFeatures {
     private static func load(_ data: Data) throws -> OpaquePointer {
         var err = [CChar](repeating: 0, count: 512)
         let m = data.withUnsafeBytes { ort_model_load($0.baseAddress, $0.count, &err, err.count) }
-        guard let m else { throw OnnxError(description: String(cString: err)) }
+        guard let m else { throw OnnxError(description: cString(err)) }
         return m
     }
 
@@ -46,7 +46,7 @@ public final class OnnxWakeFeatures: WakeFeatures {
                 }
             }
         }
-        guard rc == 0 else { throw OnnxError(description: String(cString: err)) }
+        guard rc == 0 else { throw OnnxError(description: cString(err)) }
         guard count <= out.count else { throw OnnxError(description: "output too large: \(count)") }
         return out[0..<count]
     }
@@ -106,4 +106,9 @@ public enum WakeModels {
             refractory: 3, onWake: onWake)
         return (detector, phrase)
     }
+}
+
+private func cString(_ buf: [CChar]) -> String {
+    let bytes = buf.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+    return String(decoding: bytes, as: UTF8.self)
 }

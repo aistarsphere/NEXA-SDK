@@ -10,7 +10,7 @@ let ortLib = "\(root)/Vendor/onnxruntime/lib"
 
 let package = Package(
     name: "AmeerHelper",
-    platforms: [.macOS(.v13)],
+    platforms: [.macOS(.v14)],
     targets: [
         // Thin C layer over ONNX Runtime's C API (headers fetched, not committed).
         .target(

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:nexa_example/desktop/desktop_shell.dart';
 import 'package:nexa_sdk/nexa_sdk.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 
@@ -14,6 +15,17 @@ final class HostPermissionHandler implements NexaPermissionHandler {
 
   @override
   Future<bool> request(NexaPermission permission) async {
+    // macOS: permission_handler has no implementation there; the runner
+    // asks AVFoundation for the microphone. Other permissions are not used
+    // by desktop calls.
+    if (defaultTargetPlatform == TargetPlatform.macOS) {
+      return switch (permission) {
+        NexaPermission.microphone =>
+          MethodChannelDesktopShell().microphoneGranted(request: true),
+        NexaPermission.bluetooth => Future.value(true),
+        _ => Future.value(false),
+      };
+    }
     // Only Android 12+ has a runtime Bluetooth permission for audio; on iOS
     // permission_handler would ask for Core Bluetooth, which calls do not use.
     if (permission == NexaPermission.bluetooth &&
@@ -38,5 +50,8 @@ final class HostPermissionHandler implements NexaPermissionHandler {
 
   /// Opens the OS settings page so the user can re-enable a denied
   /// permission (wired to the capsule's "Open settings" action).
-  static Future<void> openSettings() => ph.openAppSettings();
+  static Future<void> openSettings() =>
+      defaultTargetPlatform == TargetPlatform.macOS
+      ? MethodChannelDesktopShell().openPrivacySettings()
+      : ph.openAppSettings();
 }

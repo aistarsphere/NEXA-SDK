@@ -19,6 +19,7 @@ import 'package:nexa_example/assistant/labeeb_router.dart';
 import 'package:nexa_example/brand/labeeb_brand.dart';
 import 'package:nexa_example/brand/labeeb_theme_controller.dart';
 import 'package:nexa_example/crash/crash_sink.dart';
+import 'package:nexa_example/desktop/desktop_assistant.dart';
 import 'package:nexa_example/dev/call_audio_debug.dart';
 import 'package:nexa_example/dev/dynamic_ui_gallery_page.dart';
 import 'package:nexa_example/dev/qa/qa_recorder.dart';
@@ -159,6 +160,8 @@ Future<void> main() async {
   // Android: default assistant + «أمير» (on-device). No-op elsewhere.
   final device = DeviceAssistant(client: client);
   await device.start();
+  // macOS: the wake helper's «أمير» opens the island at the notch.
+  final desktop = DesktopAssistant(client: client);
 
   runApp(
     ExampleApp(
@@ -167,12 +170,19 @@ Future<void> main() async {
       qa: qa,
       theme: theme,
       device: device,
+      desktop: desktop.supported ? desktop : null,
     ),
   );
+  // After runApp: a launch by the wake opens the island in the first frames.
+  await desktop.start();
 }
 
 Future<QaRecorder> _openQaRecorder() async {
-  final docs = await getApplicationDocumentsDirectory();
+  // macOS (not sandboxed): ~/Documents would trigger a privacy prompt and
+  // block a background (wake) launch; keep QA records in Application Support.
+  final docs = Platform.isMacOS
+      ? await getApplicationSupportDirectory()
+      : await getApplicationDocumentsDirectory();
   final qa = await QaRecorder.open(
     root: Directory('${docs.path}/nexa_qa'),
     appMeta: {
@@ -213,6 +223,7 @@ class ExampleApp extends StatelessWidget {
     this.qa,
     this.theme,
     this.device,
+    this.desktop,
     super.key,
   });
 
@@ -220,6 +231,9 @@ class ExampleApp extends StatelessWidget {
 
   /// Android assistant integration; null in tests and on other platforms.
   final DeviceAssistant? device;
+
+  /// macOS island (wake helper); null in tests and on other platforms.
+  final DesktopAssistant? desktop;
 
   /// LABEEB's theme controller; null keeps the fixed Mocha palette and the
   /// SDK's light/dark/system setting (tests).
@@ -377,6 +391,15 @@ class ExampleApp extends StatelessWidget {
             var app = child ?? const SizedBox.shrink();
             if (CallAudioDebugOverlay.enabled) {
               app = CallAudioDebugOverlay(voice: client.voice, child: app);
+            }
+            if (desktop case final DesktopAssistant desk) {
+              desk.openConversation ??= (id) =>
+                  _router.go(id == null ? '/' : '/c/$id');
+              app = DesktopIslandHost(
+                desktop: desk,
+                islandTheme: themed(Brightness.dark),
+                child: app,
+              );
             }
             return d == null
                 ? app

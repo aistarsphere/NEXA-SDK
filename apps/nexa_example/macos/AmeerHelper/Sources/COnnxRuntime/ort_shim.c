@@ -24,6 +24,11 @@ static void init_env(void) {
     if (g_api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "ameer_wake", &g_env) != NULL) g_env = NULL;
 }
 
+/// Releases a status that only matters as a hint (thread counts etc.).
+static void ignore(OrtStatus *status) {
+    if (status) g_api->ReleaseStatus(status);
+}
+
 static int fail(OrtStatus *status, char *err, size_t err_len) {
     if (err && err_len) {
         snprintf(err, err_len, "%s", status ? g_api->GetErrorMessage(status) : "onnxruntime unavailable");
@@ -41,9 +46,9 @@ ort_model *ort_model_load(const void *bytes, size_t length, char *err, size_t er
     OrtSessionOptions *opts = NULL;
     OrtStatus *s = g_api->CreateSessionOptions(&opts);
     if (s) { fail(s, err, err_len); return NULL; }
-    g_api->SetIntraOpNumThreads(opts, 1);
-    g_api->SetInterOpNumThreads(opts, 1);
-    g_api->SetSessionGraphOptimizationLevel(opts, ORT_ENABLE_ALL);
+    ignore(g_api->SetIntraOpNumThreads(opts, 1));
+    ignore(g_api->SetInterOpNumThreads(opts, 1));
+    ignore(g_api->SetSessionGraphOptimizationLevel(opts, ORT_ENABLE_ALL));
 
     ort_model *m = calloc(1, sizeof *m);
     s = g_api->CreateSessionFromArray(g_env, bytes, length, opts, &m->session);
@@ -51,7 +56,7 @@ ort_model *ort_model_load(const void *bytes, size_t length, char *err, size_t er
     if (s) { fail(s, err, err_len); free(m); return NULL; }
 
     OrtAllocator *alloc = NULL;
-    g_api->GetAllocatorWithDefaultOptions(&alloc);
+    if ((s = g_api->GetAllocatorWithDefaultOptions(&alloc))) goto bad;
     char *name = NULL;
     if ((s = g_api->SessionGetInputName(m->session, 0, alloc, &name))) goto bad;
     m->input_name = strdup(name);
@@ -88,8 +93,9 @@ int ort_model_run(ort_model *m, const float *input, const int64_t *shape, size_t
     size_t count = 0;
     float *data = NULL;
     if ((s = g_api->GetTensorTypeAndShape(outv, &info))) goto bad;
-    g_api->GetTensorShapeElementCount(info, &count);
+    s = g_api->GetTensorShapeElementCount(info, &count);
     g_api->ReleaseTensorTypeAndShapeInfo(info);
+    if (s) goto bad;
     if ((s = g_api->GetTensorMutableData(outv, (void **)&data))) goto bad;
     *out_count = count;
     memcpy(out, data, (count < out_capacity ? count : out_capacity) * sizeof(float));
