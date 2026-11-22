@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -297,7 +298,83 @@ void main() {
         ClientToolErrorCode.permissionBlocked,
       );
     });
+
+    testWidgets('the OS permission dialog pausing the app does not ask a '
+        'second time', (tester) async {
+      final sessions = <_GatedCameraSession>[];
+      await tester.pumpWidget(
+        host(
+          NexaCameraCaptureScreen(
+            sessionFactory: () {
+              final s = _GatedCameraSession();
+              sessions.add(s);
+              return s;
+            },
+            onOpenSettings: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(sessions, hasLength(1));
+      // The dialog is up: the app goes inactive and comes back.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(sessions, hasLength(1), reason: 'no second permission prompt');
+      // The user says "Don't allow".
+      sessions.single.gate.complete(ClientToolErrorCode.permissionDenied);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('nexa_camera_error')), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(sessions, hasLength(1), reason: 'a denial is not retried');
+    });
+
+    testWidgets('a live preview is reopened after the app comes back', (
+      tester,
+    ) async {
+      var opened = 0;
+      await tester.pumpWidget(
+        host(
+          NexaCameraCaptureScreen(
+            sessionFactory: () {
+              opened++;
+              return FakeCameraSession(tmp);
+            },
+            onOpenSettings: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('fake_preview')), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(opened, 2);
+      expect(find.byKey(const Key('fake_preview')), findsOneWidget);
+    });
   });
+}
+
+final class _GatedCameraSession implements NexaCameraSession {
+  final Completer<ClientToolErrorCode?> gate = Completer();
+
+  @override
+  Future<void> open() async {
+    final error = await gate.future;
+    if (error != null) throw CameraOpenException(error);
+  }
+
+  @override
+  Widget buildPreview(BuildContext context) =>
+      const ColoredBox(key: Key('fake_preview'), color: Colors.grey);
+
+  @override
+  Future<String> takePicture() async => throw UnimplementedError();
+
+  @override
+  Future<void> close() async {}
 }
 
 final class FakeCameraSession implements NexaCameraSession {

@@ -152,17 +152,27 @@ class _NexaCameraCaptureScreenState extends State<NexaCameraCaptureScreen>
     super.dispose();
   }
 
+  /// A live camera was released when the app left the foreground.
+  bool _reopenOnResume = false;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
       final s = _session;
       _session = null;
+      if (s != null) _reopenOnResume = true;
       unawaited(s?.close());
     } else if (state == AppLifecycleState.resumed &&
+        _reopenOnResume &&
         _session == null &&
         _stage != _Stage.review &&
         mounted) {
+      // Only a camera that was live is reopened. The Android permission
+      // dialog also pauses the app: reopening then (or after a denial)
+      // asked a second time, and a second "Don't allow" becomes "don't
+      // ask again".
+      _reopenOnResume = false;
       unawaited(_open());
     }
   }
