@@ -101,11 +101,86 @@ Future<NexaToolCallAnswer> _uploadFile(
   return NexaToolCallAnswer.success({'asset_id': id});
 }
 
+/// What the user can do on this device so that a failed device tool works
+/// next time (shown with the failed call; never retried automatically).
+enum LabeebRecovery {
+  /// Turn on the device's location services (system location page).
+  locationServices,
+
+  /// Allow a permission that was refused for good ("don't ask again").
+  appSettings,
+}
+
+/// The `error.message` of device failures that the user can fix on the
+/// device. Sent to the gateway as is, so the assistant can explain it and
+/// offer an alternative (for example a city typed by the user).
+abstract final class LabeebDeviceReasons {
+  static const locationServicesOff = 'location_services_off';
+  static const permissionBlocked = 'permission_blocked';
+  static const permissionDenied = 'permission_denied_by_user';
+  static const noActivity = 'permission_prompt_unavailable';
+}
+
+/// The recovery a failed [answer] calls for, if any.
+LabeebRecovery? labeebRecoveryOf(NexaToolCallAnswer answer) {
+  final e = answer.error;
+  if (answer.ok || e == null) return null;
+  return switch ((e.code, e.message)) {
+    (
+      NexaDeviceErrorCodes.unavailable,
+      LabeebDeviceReasons.locationServicesOff,
+    ) =>
+      LabeebRecovery.locationServices,
+    (
+      NexaDeviceErrorCodes.permissionDenied,
+      LabeebDeviceReasons.permissionBlocked,
+    ) =>
+      LabeebRecovery.appSettings,
+    _ => null,
+  };
+}
+
+/// A device tool whose failures the user can fix from the tool card.
+abstract interface class LabeebRecoverableTool {
+  /// Opens the system page for [recovery]; false when it could not open.
+  Future<bool> recover(LabeebRecovery recovery);
+}
+
 /// `device.location.get_current` → `{latitude, longitude, accuracy_m,
-/// timestamp}`.
-final class LabeebLocationTool implements LabeebDeviceTool {
-  LabeebLocationTool(this.platform);
+/// timestamp}` (nothing else: no address, no history).
+///
+/// Runs only after the user allowed the call in the tool card, so the
+/// Android runtime dialog appears right after that tap:
+/// 1. permission: already granted → no prompt; not yet asked or denied
+///    once → the OS dialog; refused for good → `permission_denied`
+///    ([LabeebDeviceReasons.permissionBlocked], card offers Settings).
+/// 2. location services off → `unavailable`
+///    ([LabeebDeviceReasons.locationServicesOff], card offers the location
+///    page). Checked after the permission so a first request always shows
+///    the OS dialog.
+/// 3. one fix, bounded by the call's `deadline_at`. Coordinates are never
+///    invented, cached or logged.
+final class LabeebLocationTool
+    implements LabeebDeviceTool, LabeebRecoverableTool {
+  LabeebLocationTool(
+    this.platform, {
+    this.onOpenSettings,
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
   final LocationPlatform platform;
+
+  /// The host's app-settings opener (falls back to the platform's).
+  final Future<bool> Function()? onOpenSettings;
+  final DateTime Function() _now;
+
+  /// Longest wait for a fix.
+  static const maxFixWait = Duration(seconds: 20);
+
+  /// Shortest wait for a fix (a coarse fix usually comes quickly).
+  static const minFixWait = Duration(seconds: 3);
+
+  /// Kept free before `deadline_at` to send the result.
+  static const answerMargin = Duration(seconds: 3);
 
   @override
   String get name => LabeebTools.location;
@@ -117,25 +192,68 @@ final class LabeebLocationTool implements LabeebDeviceTool {
   Future<bool> supported() async => true;
 
   @override
+  Future<bool> recover(LabeebRecovery recovery) => switch (recovery) {
+    LabeebRecovery.locationServices => platform.openLocationSettings(),
+    LabeebRecovery.appSettings =>
+      onOpenSettings?.call() ?? platform.openAppSettings(),
+  };
+
+  /// How long to wait for a fix so the result still beats the deadline.
+  Duration fixWait(NexaToolCall call) {
+    final deadline = call.deadlineAt;
+    if (deadline == null) return maxFixWait;
+    final left = deadline.difference(_now()) - answerMargin;
+    if (left > maxFixWait) return maxFixWait;
+    if (left < minFixWait) return minFixWait;
+    return left;
+  }
+
+  @override
   Future<NexaToolCallAnswer> run(
     LabeebToolRunContext ctx,
     NexaToolCall call,
   ) async {
+    LocationPermissionState perm;
+    try {
+      perm = await platform.permission();
+      if (perm == LocationPermissionState.denied ||
+          perm == LocationPermissionState.notDetermined) {
+        perm = await platform.requestPermission();
+      }
+    } on Object {
+      // No activity to show the OS dialog on (e.g. the assistant panel).
+      return _fail(
+        NexaDeviceErrorCodes.permissionDenied,
+        LabeebDeviceReasons.noActivity,
+        true,
+      );
+    }
+    switch (perm) {
+      case LocationPermissionState.blocked:
+        return _fail(
+          NexaDeviceErrorCodes.permissionDenied,
+          LabeebDeviceReasons.permissionBlocked,
+        );
+      case LocationPermissionState.denied ||
+          LocationPermissionState.notDetermined:
+        return _fail(
+          NexaDeviceErrorCodes.permissionDenied,
+          LabeebDeviceReasons.permissionDenied,
+        );
+      case LocationPermissionState.granted:
+        break;
+    }
     if (!await platform.serviceEnabled()) {
-      return _fail(NexaDeviceErrorCodes.unavailable, 'location services off');
-    }
-    var perm = await platform.permission();
-    if (perm == LocationPermissionState.denied ||
-        perm == LocationPermissionState.notDetermined) {
-      perm = await platform.requestPermission();
-    }
-    if (perm != LocationPermissionState.granted) {
-      return _fail(NexaDeviceErrorCodes.permissionDenied);
+      return _fail(
+        NexaDeviceErrorCodes.unavailable,
+        LabeebDeviceReasons.locationServicesOff,
+        true,
+      );
     }
     try {
       final fix = await platform.currentFix(
         highAccuracy: call.arguments['accuracy'] != 'coarse',
-        timeout: const Duration(seconds: 20),
+        timeout: fixWait(call),
       );
       return NexaToolCallAnswer.success({
         'latitude': fix.latitude,
@@ -144,7 +262,20 @@ final class LabeebLocationTool implements LabeebDeviceTool {
         'timestamp': fix.timestamp.toUtc().toIso8601String(),
       });
     } on LocationFixException catch (e) {
-      return _fail(NexaDeviceErrorCodes.unavailable, e.code.name, true);
+      return switch (e.code) {
+        // Turned off between the check and the fix.
+        ClientToolErrorCode.serviceDisabled => _fail(
+          NexaDeviceErrorCodes.unavailable,
+          LabeebDeviceReasons.locationServicesOff,
+          true,
+        ),
+        ClientToolErrorCode.permissionDenied ||
+        ClientToolErrorCode.permissionBlocked => _fail(
+          NexaDeviceErrorCodes.permissionDenied,
+          LabeebDeviceReasons.permissionDenied,
+        ),
+        _ => _fail(NexaDeviceErrorCodes.unavailable, e.code.name, true),
+      };
     }
   }
 }
@@ -535,7 +666,16 @@ List<LabeebDeviceTool> labeebDeviceTools(
   final loc = o.locationPlatform ?? const GeolocatorLocationPlatform();
   final opener = o.urlOpener ?? const PluginUrlOpener();
   return [
-    if (o.location) LabeebLocationTool(loc),
+    if (o.location)
+      LabeebLocationTool(
+        loc,
+        onOpenSettings: o.onOpenSettings == null
+            ? null
+            : () async {
+                o.onOpenSettings!();
+                return true;
+              },
+      ),
     if (o.camera)
       LabeebCameraTool(
         sessionFactory: o.cameraSessionFactory,

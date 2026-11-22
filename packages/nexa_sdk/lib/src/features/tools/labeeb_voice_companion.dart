@@ -45,7 +45,8 @@ class _LabeebVoiceCompanionState extends State<LabeebVoiceCompanion> {
         final calls = [
           for (final i in items.whereType<NexaToolCallItem>())
             if (widget.controller.activity(i.toolCallId) case final a?
-                when !a.call.status.terminal && !_dismissed.contains(i.id))
+                when (!a.call.status.terminal || a.recovery != null) &&
+                    !_dismissed.contains(i.id))
               i,
         ];
         if (doc == null && calls.isEmpty) return const SizedBox.shrink();

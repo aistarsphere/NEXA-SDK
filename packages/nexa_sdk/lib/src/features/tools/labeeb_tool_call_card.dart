@@ -7,6 +7,7 @@ import 'package:nexa_core/nexa_core.dart';
 import 'package:nexa_device/nexa_device.dart';
 import 'package:nexa_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
 import 'package:nexa_sdk/src/features/tools/labeeb_audio_player.dart';
+import 'package:nexa_sdk/src/features/tools/labeeb_device_tools.dart';
 import 'package:nexa_sdk/src/features/tools/labeeb_tool_calls.dart';
 import 'package:nexa_ui/nexa_ui.dart';
 
@@ -112,6 +113,7 @@ String labeebErrorText(NexaLocalizations l10n, String code) => switch (code) {
   'gpu_not_permitted' || 'forbidden' || 'tools_disabled' => l10n.tcNotEnabled,
   'tool_call_closed' || 'not_awaiting_approval' => l10n.tcClosed,
   'cancelled' => l10n.tcCancelled,
+  'permission_denied' => l10n.toolDenied,
   'domain_not_allowed' => l10n.tcDomainNotAllowed,
   'not_readable' => l10n.tcNotReadable,
   'job_not_found' => l10n.tcJobNotFound,
@@ -190,7 +192,9 @@ class LabeebToolCallCard extends StatelessWidget {
           ),
           NexaToolCallStatus.succeeded => (l10n.tcDone, colors.success, null),
           NexaToolCallStatus.failed => (
-            labeebErrorText(l10n, c.error?.code ?? 'internal_error'),
+            a.recovery == LabeebRecovery.locationServices
+                ? l10n.locationServiceOff
+                : labeebErrorText(l10n, c.error?.code ?? 'internal_error'),
             scheme.error,
             null,
           ),
@@ -287,6 +291,21 @@ class LabeebToolCallCard extends StatelessWidget {
                 labeebErrorText(l10n, a.localError!),
                 key: Key('labeeb_tc_local_error_${c.id}'),
                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
+              ),
+            ),
+          if (a.recovery != null)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton.icon(
+                key: Key('labeeb_tc_recover_${c.id}'),
+                onPressed: () => controller.recover(c.id),
+                icon: Icon(
+                  a.recovery == LabeebRecovery.locationServices
+                      ? Icons.location_on_outlined
+                      : Icons.settings_outlined,
+                  size: 18,
+                ),
+                label: Text(l10n.openSettings),
               ),
             ),
           if (c.status == NexaToolCallStatus.awaitingApproval &&

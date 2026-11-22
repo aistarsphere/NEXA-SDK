@@ -47,6 +47,7 @@ final class LabeebToolActivity {
     this.phase = LabeebLocalPhase.idle,
     this.localError,
     this.surface = NexaItemSurface.chat,
+    this.recovery,
   });
 
   final NexaToolCall call;
@@ -60,6 +61,10 @@ final class LabeebToolActivity {
   final String? localError;
   final NexaItemSurface surface;
 
+  /// What the user can fix on the device after this call failed locally
+  /// (location services off, permission refused for good).
+  final LabeebRecovery? recovery;
+
   LabeebToolActivity copyWith({
     NexaToolCall? call,
     NexaToolCallProgress? progress,
@@ -67,6 +72,7 @@ final class LabeebToolActivity {
     LabeebLocalPhase? phase,
     String? localError,
     bool clearError = false,
+    LabeebRecovery? recovery,
   }) => LabeebToolActivity(
     call: call ?? this.call,
     firstSeen: firstSeen,
@@ -75,6 +81,7 @@ final class LabeebToolActivity {
     phase: phase ?? this.phase,
     localError: clearError ? null : localError ?? this.localError,
     surface: surface,
+    recovery: recovery ?? this.recovery,
   );
 }
 
@@ -553,7 +560,13 @@ final class LabeebToolCallController extends ChangeNotifier {
     String sid,
   ) async {
     if (!_answered.add(c.id)) return; // answer once
-    _set(c.id, _calls[c.id]!.copyWith(phase: LabeebLocalPhase.answering));
+    _set(
+      c.id,
+      _calls[c.id]!.copyWith(
+        phase: LabeebLocalPhase.answering,
+        recovery: labeebRecoveryOf(answer),
+      ),
+    );
     try {
       final updated = await api.answer(sid, c.id, answer);
       _diagnostics.record('tool.answered', {
@@ -585,6 +598,27 @@ final class LabeebToolCallController extends ChangeNotifier {
         ),
       );
     }
+  }
+
+  /// Opens the system page that fixes a failed device call (location
+  /// services, app permissions). Never re-runs the call: the assistant
+  /// asks again in the same conversation once the user is ready.
+  Future<bool> recover(String toolCallId) async {
+    final a = _calls[toolCallId];
+    final recovery = a?.recovery;
+    if (a == null || recovery == null) return false;
+    if (_tools[a.call.tool] case final LabeebRecoverableTool tool) {
+      _diagnostics.record('tool.recover', {
+        'tool_call_id': toolCallId,
+        'recovery': recovery.name,
+      });
+      try {
+        return await tool.recover(recovery);
+      } on Object {
+        return false;
+      }
+    }
+    return false;
   }
 
   /// Stops a running server call or long job (`POST .../cancel`).
