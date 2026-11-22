@@ -100,6 +100,8 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
   /// once a minute, so a server that keeps refusing cannot loop).
   DateTime? _staleRestartAt;
 
+  bool _probingGone = false;
+
   /// Old conversation to log once the restarted session is up.
   String? _staleToLog;
   bool _staleLogPending = false;
@@ -567,6 +569,29 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
   }
 
+  Future<void> _probeConversationGone() async {
+    final cid = _sessionConversation;
+    final check = _sessions.conversationGone;
+    if (cid == null || check == null || _probingGone) return;
+    _probingGone = true;
+    try {
+      final gone = await check(cid);
+      if (gone && !isClosed && cid == _sessionConversation) {
+        add(
+          const ChatTransportFailed(
+            ServerException(
+              statusCode: 404,
+              message: 'Conversation no longer exists.',
+              serverCode: 'conversation_not_found',
+            ),
+          ),
+        );
+      }
+    } finally {
+      _probingGone = false;
+    }
+  }
+
   /// The event stream says the server no longer knows this session (or its
   /// conversation): forget them and start afresh, at most once a minute.
   bool _restartAfterStale(NexaException error, Emitter<ChatState> emit) {
@@ -765,6 +790,13 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (_restartAfterExpiry(emit)) return;
     }
     if (isStaleStateError(error) && _restartAfterStale(error, emit)) return;
+    // The gateway's stream for a deleted conversation closes at once with
+    // no reason. On a repeated interruption, ask whether it is gone.
+    if (error is TransportException &&
+        error.retryable &&
+        _reconnectAttempts >= 1) {
+      unawaited(_probeConversationGone());
+    }
     final automatic =
         error.retryable &&
         error is! SessionExpiredException &&

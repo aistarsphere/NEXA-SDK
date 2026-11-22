@@ -412,4 +412,46 @@ void main() {
       expect(v.state.value.phase, VoiceState.ended);
     });
   });
+
+  group('gateway stream for a deleted conversation just closes', () {
+    late MockChatTransport transport;
+    late NexaClient client;
+
+    tearDown(() => client.dispose());
+
+    test('repeated interruptions: probe, then recover once', () async {
+      transport = fastMock();
+      client = await initMockClient(
+        transport: transport,
+        config: testConfig(eventPollInterval: const Duration(seconds: 5)),
+      );
+      final ids = ['conv_1', 'conv_2'];
+      var i = 0;
+      final probed = <String>[];
+      client.injector<SessionManager>()
+        // ignore: deprecated_member_use_from_same_package
+        ..conversationId = null
+        ..conversationProvider = (() async => ids[i++])
+        ..conversationGone = (String id) async {
+          probed.add(id);
+          return id == 'conv_1';
+        };
+      final bloc = client.injector<ChatBloc>()..add(const ChatStarted());
+      await waitFor(() => bloc.state.connection == ChatConnection.connected);
+      const drop = TransportException(
+        'Event stream interrupted.',
+        retryable: true,
+      );
+      bloc.add(const ChatTransportFailed(drop)); // first: no probe yet
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(probed, isEmpty);
+      bloc.add(const ChatTransportFailed(drop)); // repeated: probe
+      await waitFor(
+        () => transport.startedConversationIds.last == 'conv_2',
+        reason: 'recovered on a new conversation',
+      );
+      expect(probed, ['conv_1']);
+      await waitFor(() => bloc.state.connection == ChatConnection.connected);
+    });
+  });
 }

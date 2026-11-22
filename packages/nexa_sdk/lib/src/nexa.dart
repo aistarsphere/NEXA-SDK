@@ -131,7 +131,18 @@ abstract final class Nexa {
       client.conversations.onStaleConversation = (id) =>
           unawaited(cachedHistory.forgetConversation(id));
     }
-    if (contract) client._sessions.historyLoader = client._earlierMessages;
+    if (contract) {
+      client._sessions
+        ..historyLoader = client._earlierMessages
+        ..conversationGone = (id) async {
+          try {
+            await api.conversation(id);
+            return false;
+          } on Object catch (e) {
+            return isConversationNotFound(e);
+          }
+        };
+    }
     if (injector.isRegistered<NexaVoiceController>()) {
       // Tools in a call: same lifecycle, answered in `tools.session_id`.
       final voice = injector<NexaVoiceController>()

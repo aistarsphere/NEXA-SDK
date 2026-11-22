@@ -124,6 +124,12 @@ final class SessionManager {
     }
   }
 
+  /// Asks the server whether [conversationId] is gone (`GET
+  /// /conversations/{id}` → `conversation_not_found`). Set by `NexaClient`
+  /// for a real gateway: its event stream for a deleted conversation just
+  /// closes, without saying why.
+  Future<bool> Function(String conversationId)? conversationGone;
+
   /// One log line per recovery; only the last 6 characters of the old id.
   void noteStaleRecovered(String? oldConversationId, {required String via}) {
     _logger.log(
