@@ -23,6 +23,7 @@ final class NexaDeviceActions {
     final loc = options.locationPlatform ?? const GeolocatorLocationPlatform();
     final net = options.networkPlatform ?? const PluginNetworkPlatform();
     final opener = options.urlOpener ?? const PluginUrlOpener();
+    _location = loc;
     location = LocationTool(platform: loc);
     camera = CameraCaptureTool(media: store, onAttachment: _onCaptured);
     directions = DirectionsTool(opener: opener);
@@ -85,6 +86,26 @@ final class NexaDeviceActions {
   final NexaMediaStore store;
   final ClientToolResultSink sink;
   late final LocationTool location;
+  late final LocationPlatform _location;
+
+  /// Whether [openSettingsFor] can open a page for [error].
+  bool canOpenSettingsFor(ClientToolError? error) =>
+      (error?.canOpenSettings ?? false) &&
+      (options.onOpenSettings != null ||
+          error!.code == ClientToolErrorCode.serviceDisabled);
+
+  /// Opens the page that fixes [error]: the system location page when
+  /// location services are off (Android; iOS has no such deep link), else
+  /// the host's app settings (permissions).
+  Future<void> openSettingsFor(ClientToolError? error) async {
+    if (error?.code == ClientToolErrorCode.serviceDisabled &&
+        !Platform.isIOS &&
+        await _location.openLocationSettings()) {
+      return;
+    }
+    options.onOpenSettings?.call();
+  }
+
   late final CameraCaptureTool camera;
   late final DirectionsTool directions;
   late final ClientToolRegistry registry;

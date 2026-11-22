@@ -385,4 +385,33 @@ void main() {
       LabeebLocationTool.minFixWait,
     );
   });
+
+  test('share my location: location off opens the location page, a '
+      'refused permission opens app settings', () async {
+    final p = _Phone(services: false);
+    var appSettings = 0;
+    final actions = NexaDeviceActions(
+      options: NexaClientToolOptions(
+        locationPlatform: p,
+        onOpenSettings: () => appSettings++,
+      ),
+      media: NexaConversationMedia(),
+    );
+    const off = ClientToolError(
+      ClientToolErrorCode.serviceDisabled,
+      'serviceDisabled',
+      canOpenSettings: true,
+    );
+    const blocked = ClientToolError(
+      ClientToolErrorCode.permissionBlocked,
+      'permissionBlocked',
+      canOpenSettings: true,
+    );
+    expect(actions.canOpenSettingsFor(off), isTrue);
+    await actions.openSettingsFor(off);
+    expect(p.locationSettingsOpened, 1);
+    expect(appSettings, 0);
+    await actions.openSettingsFor(blocked);
+    expect(appSettings, 1);
+  });
 }

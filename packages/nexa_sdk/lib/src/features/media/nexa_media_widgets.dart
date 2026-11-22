@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -525,11 +526,10 @@ class NexaToolRunCard extends StatelessWidget {
               a == null ? null : () => a.rerun(context, item),
               key: const Key('nexa_tool_retry'),
             ),
-          if ((error?.canOpenSettings ?? false) &&
-              a?.options.onOpenSettings != null)
+          if (a != null && a.canOpenSettingsFor(error))
             NexaToolCardAction(
               l10n.openSettings,
-              a!.options.onOpenSettings,
+              () => unawaited(a.openSettingsFor(error)),
               primary: true,
               key: const Key('nexa_tool_settings'),
             ),
