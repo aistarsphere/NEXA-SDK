@@ -244,6 +244,9 @@ final class NexaClient {
   /// the current session first.
   Future<void> resumeConversation(String conversationId) async {
     _checkAlive();
+    // Already found gone on the server (stale-id recovery): keep the
+    // conversation that replaced it instead of reopening the old id.
+    if (conversations.isGone(conversationId)) return;
     media.clear();
     toolCalls.reset();
     await _sessions.end(reason: 'resume');

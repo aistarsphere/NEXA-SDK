@@ -789,15 +789,19 @@ final class NexaVoiceController {
         grant = await create();
       } on NexaException catch (e) {
         final stale = _sessions.conversationId;
-        if (stale == null || !isConversationNotFound(e)) rethrow;
-        // The stored conversation is gone on the server: drop it and the
-        // chat session joined to it, make a new one and retry once, so the
+        final convGone = isConversationNotFound(e);
+        final sessionGone =
+            gatewayErrorCode(e) == 'session_not_found' &&
+            _sessions.current != null;
+        if (!(convGone && stale != null) && !sessionGone) rethrow;
+        // The stored conversation (or the chat session joined to it) is
+        // gone on the server: drop it, make a new one and retry once, so the
         // call the user tapped still starts (no second tap, no loop).
         _sessions.forgetStale(
-          conversationId: stale,
+          conversationId: convGone ? stale : null,
           sessionId: _sessions.current?.sessionId,
         );
-        if (_sessions.canCreateConversation) {
+        if (sessionGone || _sessions.canCreateConversation) {
           try {
             await _sessions.start();
           } on NexaException catch (e) {
@@ -1319,6 +1323,15 @@ final class NexaVoiceController {
             ? const Duration(seconds: 4)
             : delay * 2;
       } on NexaException catch (e) {
+        if (gatewayErrorCode(e) == 'voice_session_not_found') {
+          // The server no longer knows this call: it is over, not lost.
+          return VoiceSessionStatus(
+            voiceSessionId: id,
+            status: 'ended',
+            agentState: 'ended',
+            endReason: 'voice_session_not_found',
+          );
+        }
         _logger.log(NexaLogLevel.warning, 'voice GET failed: ${e.code.name}');
         return null;
       }

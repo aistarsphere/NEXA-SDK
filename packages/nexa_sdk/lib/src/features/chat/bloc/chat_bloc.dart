@@ -96,6 +96,14 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
   /// Messages already re-sent once after a stale-id recovery (no loops).
   final Set<ClientMessageId> _staleRetried = {};
 
+  /// Last restart after the event stream reported a stale id (at most
+  /// once a minute, so a server that keeps refusing cannot loop).
+  DateTime? _staleRestartAt;
+
+  /// Old conversation to log once the restarted session is up.
+  String? _staleToLog;
+  bool _staleLogPending = false;
+
   /// Text deltas applied per assistant message (diagnostics: first token
   /// and delta count).
   final Map<MessageId, int> _deltas = {};
@@ -174,6 +182,10 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       final resuming = handle.sessionId == _sessionId;
       _sessionId = handle.sessionId;
       _sessionConversation = _sessions.conversationId;
+      if (_staleLogPending) {
+        _staleLogPending = false;
+        _sessions.noteStaleRecovered(_staleToLog, via: 'chat_stream');
+      }
       if (!resuming) {
         _sequencer.reset(handle.sessionId, lastApplied: handle.lastSequence);
       }
@@ -555,6 +567,30 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
   }
 
+  /// The event stream says the server no longer knows this session (or its
+  /// conversation): forget them and start afresh, at most once a minute.
+  bool _restartAfterStale(NexaException error, Emitter<ChatState> emit) {
+    final now = clock.now();
+    final last = _staleRestartAt;
+    if (last != null && now.difference(last) < const Duration(minutes: 1)) {
+      return false;
+    }
+    _staleRestartAt = now;
+    final gone = isConversationNotFound(error);
+    _staleToLog = _sessionConversation;
+    _staleLogPending = true;
+    _sessions.forgetStale(
+      conversationId: gone ? _sessionConversation : null,
+      sessionId: _sessionId,
+    );
+    _cancelReconnect();
+    unawaited(_subscription?.cancel());
+    _subscription = null;
+    emit(state.copyWith(connection: ChatConnection.disconnected));
+    add(const ChatStarted());
+    return true;
+  }
+
   /// Drops the stale session (and, when [conversationGone], its
   /// conversation), starts a new one and subscribes to it. Null when that
   /// fails: the caller shows the normal error.
@@ -728,6 +764,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (id != null) _sessions.markEnded(id, 'expired');
       if (_restartAfterExpiry(emit)) return;
     }
+    if (isStaleStateError(error) && _restartAfterStale(error, emit)) return;
     final automatic =
         error.retryable &&
         error is! SessionExpiredException &&

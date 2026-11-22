@@ -93,7 +93,10 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
     } on DioException catch (e) {
       final code = _errorCode(e);
       final status = e.response?.statusCode;
-      if (status == 410 || (status == 429 && code == 'rate_limited')) {
+      if (status == 410 ||
+          (status == 429 && code == 'rate_limited') ||
+          // The server no longer knows the call (reset/purge): it is over.
+          code == 'voice_session_not_found') {
         // 410 voice_session_ended: stop. 429 on refresh is the exhausted
         // budget (retryable:false): treat as over, start a new session.
         throw VoiceSessionOverException(code ?? '$status');

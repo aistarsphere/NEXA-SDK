@@ -49,6 +49,10 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
   /// Every [create] call, including refused ones.
   int createAttempts = 0;
 
+  /// Chat sessions the "server" no longer knows: [create] naming one fails
+  /// with `404 session_not_found`.
+  final Set<SessionId> unknownChatSessions = {};
+
   /// A fixed 32-byte public key; mock transports do not verify signatures.
   static final mockPublicKey = Uint8List(32);
 
@@ -62,6 +66,13 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
     createAttempts++;
     final failure = failCreateWith;
     if (failure != null) throw failure;
+    if (unknownChatSessions.contains(chatSessionId)) {
+      throw const ServerException(
+        statusCode: 404,
+        message: 'Mock: unknown session',
+        serverCode: 'session_not_found',
+      );
+    }
     if (unknownConversations.contains(conversationId)) {
       throw const ServerException(
         statusCode: 404,

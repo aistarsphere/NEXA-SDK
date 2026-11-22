@@ -125,6 +125,7 @@ final class ConversationCoordinator extends ChangeNotifier {
   /// flow already created is kept). The next [ensureConversation] creates a
   /// new one with a new `client_ref`.
   void dropStale(String id) {
+    _gone.add(id);
     onStaleConversation?.call(id);
     if (_conversationId != id) return;
     _conversationId = null;
@@ -134,6 +135,12 @@ final class ConversationCoordinator extends ChangeNotifier {
     _diagnostics.record('conversation.dropped_stale', {'id_tail': _tail(id)});
     notifyListeners();
   }
+
+  final Set<String> _gone = {};
+
+  /// The server said it no longer knows [id] (this run). A route or list
+  /// row still holding it must not reopen it.
+  bool isGone(String id) => _gone.contains(id);
 
   static String _tail(String id) =>
       id.length <= 6 ? id : id.substring(id.length - 6);

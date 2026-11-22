@@ -154,6 +154,18 @@ void main() {
       expect(c.conversationId, isNull);
       expect(c.resumePending, isFalse);
       expect(gone, ['conv_other', 'conv_a']);
+      expect(c.isGone('conv_a'), isTrue);
+    });
+
+    test('a route still holding a gone id does not reopen it', () async {
+      final client = await initMockClient();
+      addTearDown(client.dispose);
+      client.conversations
+        ..open('conv_gone')
+        ..dropStale('conv_gone')
+        ..adopt('conv_new');
+      await client.resumeConversation('conv_gone');
+      expect(client.conversationId, 'conv_new');
     });
   });
 
@@ -293,6 +305,111 @@ void main() {
           (m) => m.text == 'hello' && m.status != MessageStatus.failed,
         ),
       );
+    });
+  });
+
+  group('chat event stream reports a stale id', () {
+    late MockChatTransport transport;
+    late NexaClient client;
+
+    tearDown(() => client.dispose());
+
+    test('restarts once on a new conversation; sending works', () async {
+      transport = fastMock();
+      client = await initMockClient(transport: transport);
+      final ids = ['conv_1', 'conv_2', 'conv_3'];
+      var i = 0;
+      client.injector<SessionManager>()
+        // ignore: deprecated_member_use_from_same_package
+        ..conversationId = null
+        ..conversationProvider = () async => ids[i++];
+      final bloc = client.injector<ChatBloc>()..add(const ChatStarted());
+      await waitFor(() => bloc.state.connection == ChatConnection.connected);
+      transport.unknownConversations.add('conv_1');
+      const gone = ServerException(
+        statusCode: 404,
+        message: 'gone',
+        serverCode: 'conversation_not_found',
+      );
+      bloc.add(const ChatTransportFailed(gone));
+      await waitFor(
+        () => transport.startedConversationIds.last == 'conv_2',
+        reason: 'restarted on a new conversation',
+      );
+      await waitFor(() => bloc.state.connection == ChatConnection.connected);
+      bloc.add(const ChatMessageSent('after'));
+      await waitFor(
+        () => transport.sentMessages.any((m) => m.text == 'after'),
+        reason: 'sent on the new session',
+      );
+      // A second stale report within a minute does not restart again.
+      final starts = transport.startedConversationIds.length;
+      bloc.add(const ChatTransportFailed(gone));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(transport.startedConversationIds.length, starts);
+    });
+  });
+
+  group('voice: stale chat session and gone voice session', () {
+    late MockRealtimeVoiceTransport voiceTransport;
+    late MockVoiceProvisioner provisioner;
+    late MockChatTransport chat;
+    late NexaClient client;
+
+    tearDown(() => client.dispose());
+
+    Future<NexaVoiceController> voice() async {
+      voiceTransport = MockRealtimeVoiceTransport();
+      provisioner = MockVoiceProvisioner();
+      chat = fastMock();
+      client = await Nexa.initialize(
+        config: testConfig(),
+        auth: MockAuthProvider(),
+        overrides: NexaOverrides(
+          chatTransport: chat,
+          voiceTransport: voiceTransport,
+          voiceProvisioner: provisioner,
+          permissionHandler: _Permissions(),
+        ),
+      );
+      return client.voice;
+    }
+
+    test('session_not_found: a new chat session, same conversation, one '
+        'tap', () async {
+      final v = await voice();
+      final sessions = client.injector<SessionManager>()
+        // ignore: deprecated_member_use_from_same_package
+        ..conversationId = 'conv_keep';
+      final old = (await sessions.start()).sessionId;
+      provisioner.unknownChatSessions.add(old);
+      await v.start();
+      await waitFor(
+        () => v.state.value.phase == VoiceState.listening,
+        reason: 'listening (now ${v.state.value.phase.name})',
+      );
+      expect(provisioner.createAttempts, 2);
+      expect(provisioner.chatSessionIds.single, isNot(old));
+      expect(provisioner.conversationIds.single, 'conv_keep');
+    });
+
+    test('voice_session_not_found after a drop: the call ended, not a '
+        'network error', () async {
+      final v = await voice();
+      await v.start();
+      await waitFor(() => v.state.value.phase == VoiceState.listening);
+      provisioner.failStatusWith = const ServerException(
+        statusCode: 404,
+        message: 'gone',
+        serverCode: 'voice_session_not_found',
+      );
+      voiceTransport.simulateRoomDeleted();
+      await waitFor(
+        () => !v.state.value.isActive,
+        reason: 'over (now ${v.state.value.phase.name})',
+      );
+      expect(v.state.value.error, isNot(isA<NetworkException>()));
+      expect(v.state.value.phase, VoiceState.ended);
     });
   });
 }
