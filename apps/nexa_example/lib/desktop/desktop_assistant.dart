@@ -132,6 +132,9 @@ class DesktopAssistant extends ChangeNotifier {
     _shrink?.cancel();
     s.removeListener(_syncSize);
     notifyListeners();
+    // The call's server session and room are closed before the window goes
+    // (an app launched only for the island quits right after).
+    await client.voice.whenIdle();
     // The helper may listen again (also when the call never started).
     if (!client.voice.state.value.isActive) {
       unawaited(shell.voiceSession(active: false));

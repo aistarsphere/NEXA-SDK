@@ -306,6 +306,19 @@ final class NexaVoiceController {
         .whenComplete(() => _state.removeListener(check));
   }
 
+  /// Completes once no call is active and the last teardown (server
+  /// session end, room leave) has finished, or after [timeout]. For hosts
+  /// that exit right after a call (e.g. a desktop app launched only for
+  /// one conversation).
+  Future<void> whenIdle({Duration timeout = const Duration(seconds: 5)}) async {
+    final watch = Stopwatch()..start();
+    while (!_disposed &&
+        (_state.value.isActive || _tearingDown || _voiceSessionId != null) &&
+        watch.elapsed < timeout) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
+
   /// Mutes/unmutes the microphone (local only; the backend has no mute
   /// event). No-op outside a call.
   Future<void> setMuted({required bool muted}) async {

@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import WakeEngine
 
 // AmeerHelper [--models DIR]          menu-bar helper (normal launch)
@@ -27,6 +28,25 @@ if let wav = arg("--score-wav") {
         FileHandle.standardError.write("score-wav: \(error)\n".data(using: .utf8)!)
         exit(1)
     }
+}
+
+// AmeerHelper --login register|unregister|status  (run the binary inside
+// AmeerHelper.app): the "Start at login" item without the menu.
+if let cmd = arg("--login") {
+    let s = SMAppService.mainApp
+    do {
+        switch cmd {
+        case "register": try s.register()
+        case "unregister": try s.unregister()
+        default: break
+        }
+    } catch {
+        print("login \(cmd) failed: \(error)")
+    }
+    let names = [SMAppService.Status.notRegistered: "notRegistered", .enabled: "enabled",
+                 .requiresApproval: "requiresApproval", .notFound: "notFound"]
+    print("login item status: \(names[s.status] ?? "\(s.status.rawValue)")")
+    exit(0)
 }
 
 // One helper per user session.
