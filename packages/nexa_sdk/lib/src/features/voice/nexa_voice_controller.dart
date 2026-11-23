@@ -62,6 +62,8 @@ final class NexaVoiceController {
           audio.changes.listen((_) {
             _onAudioChanged();
             _sendClientInfo();
+            _sendRouteEvent();
+            unawaited(_sendAecEvent());
           }),
         );
     }
@@ -139,6 +141,14 @@ final class NexaVoiceController {
   bool _tearingDown = false;
   Timer? _backgroundTimer;
   String _endReason = 'user';
+
+  // Voice-stability contract §3 client events. Call-relative monotonic
+  // clock for `at_ms`; playback follows the assistant's audio activity.
+  final Stopwatch _callClock = Stopwatch();
+  bool _playbackOn = false;
+  Timer? _playbackStopTimer;
+  ({String state, int atMs, int sinceMs})? _netDown;
+  Timer? _noticeTimer;
 
   /// Current snapshot; listen for UI binding.
   ValueListenable<NexaVoiceState> get state => _state;
@@ -230,6 +240,7 @@ final class NexaVoiceController {
         rejectedEvents: 0,
         muted: _options.startMuted,
         clearEndReason: true,
+        clearNotice: true,
       ),
     );
     _stats.value = const NexaVoiceCallStats();
@@ -469,6 +480,7 @@ final class NexaVoiceController {
       unawaited(_callAudio!.endCall());
     }
     _signals.reset();
+    _resetClientEvents();
     if (_phoneHold) {
       _holdReason = null;
       _set(_state.value.copyWith(clearHold: true));
@@ -539,6 +551,8 @@ final class NexaVoiceController {
           : _micOffReason(),
     );
     _sendClientInfo();
+    // The engine resolves the echo canceller once capture runs.
+    if (enabled) unawaited(_sendAecEvent());
     _stats.value = enabled
         ? _stats.value.copyWith(unmuteMs: ms)
         : _stats.value.copyWith(muteMs: ms);
@@ -548,6 +562,8 @@ final class NexaVoiceController {
     if (_disposed) return;
     _muteGrace?.cancel();
     _speakingWatchdog?.cancel();
+    _playbackStopTimer?.cancel();
+    _noticeTimer?.cancel();
     if (_voiceSessionId != null) await _teardown();
     _disposed = true;
     _backgroundTimer?.cancel();
@@ -598,7 +614,10 @@ final class NexaVoiceController {
           interruptConfirmed: false,
         ),
       );
-      if (!_state.value.isActive) _callAudioOff();
+      if (!_state.value.isActive) {
+        _callAudioOff();
+        _clearNotice();
+      }
       if (transition.state == VoiceState.aiSpeaking) _agentHeard = false;
       _armSpeakingWatchdog();
       _emit(
@@ -761,6 +780,9 @@ final class NexaVoiceController {
     });
     _grant = grant;
     _voiceSessionId = grant.voiceSessionId;
+    _callClock
+      ..reset()
+      ..start();
     if (_state.value.phase != VoiceState.connecting) {
       // Ended while the create call was in flight: release it.
       await _teardown();
@@ -811,7 +833,9 @@ final class NexaVoiceController {
       case RealtimeConnected():
         _diagnostics.record('voice.handshake_done');
         _dispatch(const VoiceConnected());
+        _noteNetUp();
       case RealtimeReconnecting():
+        _noteNetDown('reconnecting');
         _dispatch(const VoiceDisconnected(willReconnect: true));
       case RealtimeDisconnected(:final reason):
         if (_tearingDown ||
@@ -821,6 +845,7 @@ final class NexaVoiceController {
           return; // our own teardown or already over
         }
         _logger.log(NexaLogLevel.info, 'voice room disconnected: $reason');
+        _noteNetDown('disconnected');
         _dispatch(const VoiceDisconnected(willReconnect: true));
         unawaited(_recover());
       case RealtimeAgentUnresponsive():
@@ -846,6 +871,7 @@ final class NexaVoiceController {
         _set(_state.value.copyWith(agentPresent: true));
         _signals.configure(capabilities);
         _sendClientInfo();
+        _sendInitialClientEvents();
         // Only a deliberate off state; the mic may simply not be started
         // yet when agent_ready arrives.
         if (_state.value.muted || _phoneHold) {
@@ -853,6 +879,9 @@ final class NexaVoiceController {
         }
       case RealtimeAgentAudioTrack(:final subscribed):
         _set(_state.value.copyWith(agentAudioActive: subscribed));
+        if (!subscribed) _setPlayback(false, immediate: true);
+      case RealtimeAgentPlayback(:final playing):
+        _setPlayback(playing);
       case RealtimeAgentLeft(:final identity):
         // The server declares `agent_lost` after ~30 s and deletes the room;
         // the resulting disconnect drives the outcome. Only mark presence.
@@ -912,6 +941,7 @@ final class NexaVoiceController {
       case RealtimeAssistantThinking():
         _dispatch(const VoiceAssistantThinking());
       case RealtimeAssistantSpeakingStarted():
+        _clearNotice();
         _dispatch(const VoiceAssistantAudioStarted());
       case RealtimeAssistantSpeakingEnded():
         _dispatch(const VoiceAssistantTurnEnded());
@@ -947,12 +977,18 @@ final class NexaVoiceController {
         }
       case RealtimeNetworkQuality(:final weak):
         _dispatch(VoiceNetworkQualityChanged(weak: weak));
-      case RealtimeAgentError(:final code, :final retryable, :final component):
+      case final RealtimeAgentError err:
+        final code = err.code;
         _logger.log(
           NexaLogLevel.warning,
-          'voice agent error $code (${component ?? '-'}) retryable=$retryable',
+          'voice agent error $code (${err.component ?? '-'}) '
+          'retryable=${err.retryable} recoverable=${err.recoverable} '
+          'fatal=${err.fatal}',
         );
-        if (!retryable) {
+        // Contract §3: only an explicit `fatal` error ends the call. The
+        // agent keeps the session after any other error (a TTS refusal of
+        // one sentence must not hang up on the user).
+        if (err.endsCall) {
           _fail(
             ServerException(
               statusCode: 0,
@@ -960,6 +996,8 @@ final class NexaVoiceController {
               message: 'Voice agent error: $code',
             ),
           );
+        } else {
+          _agentIssue(err);
         }
       case RealtimeEventRejected(:final reason):
         _set(
@@ -978,6 +1016,168 @@ final class NexaVoiceController {
                 ),
         );
     }
+  }
+
+  // ------------------------------------------- recoverable agent errors
+
+  void _agentIssue(RealtimeAgentError e) {
+    _diagnostics.record('voice.agent_issue', {
+      'code': e.code,
+      'component': e.component,
+      'retryable': e.retryable,
+      'recoverable': e.recoverable,
+      'fatal': e.fatal,
+    });
+    final now = clock.now();
+    _set(
+      _state.value.copyWith(
+        notice: NexaVoiceNotice(code: e.code, component: e.component, at: now),
+      ),
+    );
+    _emit(
+      NexaVoiceAgentIssue(
+        now,
+        code: e.code,
+        component: e.component,
+        recoverable: e.recoverable,
+        retryable: e.retryable,
+      ),
+    );
+    _noticeTimer?.cancel();
+    _noticeTimer = Timer(_options.agentNoticeDuration, _clearNotice);
+  }
+
+  void _clearNotice() {
+    _noticeTimer?.cancel();
+    _noticeTimer = null;
+    if (!_disposed && _state.value.notice != null) {
+      _set(_state.value.copyWith(clearNotice: true));
+    }
+  }
+
+  // ------------------------------------- client events (contract §3)
+
+  int get _atMs => _callClock.elapsedMilliseconds;
+
+  /// Baseline right after the agent advertised its signals: network up,
+  /// route and processing as known, playback only when audible now.
+  void _sendInitialClientEvents() {
+    if (!_signals.clientEventEnabled) return;
+    _signals.clientEvent('net', {'state': 'connected', 'at_ms': _atMs});
+    _sendRouteEvent();
+    unawaited(_sendAecEvent());
+    if (_playbackOn) {
+      _signals.clientEvent('playback', {'state': 'started', 'at_ms': _atMs});
+    }
+  }
+
+  /// The assistant's audio became audible (true) or silent (false) on this
+  /// device's playout path ([RealtimeAgentPlayback]: decoded energy of the
+  /// agent's track as it is pulled for playout, ~200 ms resolution; the
+  /// output device's own buffer comes on top). `stopped` waits
+  /// [NexaVoiceOptions.playbackStopHangover] so word gaps do not flap it;
+  /// the track going away stops it at once.
+  void _setPlayback(bool audible, {bool immediate = false}) {
+    if (audible) {
+      _playbackStopTimer?.cancel();
+      _playbackStopTimer = null;
+      if (_playbackOn) return;
+      _playbackOn = true;
+      _signals.clientEvent('playback', {'state': 'started', 'at_ms': _atMs});
+      return;
+    }
+    if (!_playbackOn) return;
+    void stop() {
+      _playbackStopTimer = null;
+      if (!_playbackOn || _disposed) return;
+      _playbackOn = false;
+      _signals.clientEvent('playback', {'state': 'stopped', 'at_ms': _atMs});
+    }
+
+    if (immediate || _options.playbackStopHangover <= Duration.zero) {
+      _playbackStopTimer?.cancel();
+      stop();
+      return;
+    }
+    _playbackStopTimer ??= Timer(_options.playbackStopHangover, stop);
+  }
+
+  /// Contract routes: `speaker|earpiece|bluetooth|headset` (wired and USB
+  /// headsets are `headset`); an unknown route is not sent.
+  void _sendRouteEvent() {
+    final route = switch (_callAudio?.state.value.route) {
+      NexaAudioRoute.speaker => 'speaker',
+      NexaAudioRoute.earpiece => 'earpiece',
+      NexaAudioRoute.bluetooth => 'bluetooth',
+      NexaAudioRoute.wired || NexaAudioRoute.usb => 'headset',
+      _ => null,
+    };
+    if (route == null) return;
+    _signals.clientEvent('route', {'route': route, 'at_ms': _atMs});
+  }
+
+  /// Requested echo cancellation / noise suppression / gain control and
+  /// what the engine actually applied (`platform`, `software`, `disabled`,
+  /// ...; null when the engine cannot tell). Re-read on every send: the
+  /// engine resolves it once capture runs and may change it per route.
+  Future<void> _sendAecEvent() async {
+    final audio = _callAudio;
+    if (audio == null || !_signals.clientEventEnabled || _disposed) return;
+    final effective = await audio.refreshProcessing();
+    if (_disposed || !_state.value.isActive) return;
+    final requested = LiveKitAudioSetup.capture;
+    Map<String, Object?> component(bool req, String key) => {
+      'requested': req,
+      'effective': effective[key],
+    };
+    _signals.clientEvent('aec', {
+      'aec': {
+        ...component(requested.echoCancellation, 'aec'),
+        'mode': requested.echoCancellationMode.constraintValue,
+      },
+      'ns': component(requested.noiseSuppression, 'ns'),
+      'agc': component(requested.autoGainControl, 'agc'),
+      'at_ms': _atMs,
+    });
+  }
+
+  /// The link dropped: `reconnecting` (engine retry) or `disconnected`
+  /// (room lost, the controller rejoins). Nothing is sent now: an RPC
+  /// cannot reach the agent while the link is down. The last transition is
+  /// kept with its own `at_ms`.
+  void _noteNetDown(String state) {
+    final now = _atMs;
+    _netDown = (state: state, atMs: now, sinceMs: _netDown?.sinceMs ?? now);
+  }
+
+  /// The handshake succeeded again: the last down transition (with the time
+  /// it happened), then `reconnected` with the outage length.
+  void _noteNetUp() {
+    final down = _netDown;
+    if (down == null) return;
+    _netDown = null;
+    // Distinct queue key so the down transition is not coalesced away by
+    // the `reconnected` that follows; timestamps count for dedupe here.
+    _signals
+      ..clientEvent(
+        'net',
+        {'state': down.state, 'at_ms': down.atMs},
+        queueKey: 'net.down',
+        volatileKeys: const {},
+        bestEffort: true,
+      )
+      ..clientEvent('net', {
+        'state': 'reconnected',
+        'down_ms': _atMs - down.sinceMs,
+        'at_ms': _atMs,
+      }, volatileKeys: const {});
+  }
+
+  void _resetClientEvents() {
+    _playbackStopTimer?.cancel();
+    _playbackStopTimer = null;
+    _playbackOn = false;
+    _netDown = null;
   }
 
   /// Reconciles the server state string (`session_state` / resume) with the

@@ -481,7 +481,7 @@ void main() {
       expect(v.state.value.phase, VoiceState.listening);
     });
 
-    test('non-retryable agent error fails the call (with DELETE)', () async {
+    test('only a fatal agent error fails the call (with DELETE)', () async {
       final v = await voice();
       await v.start();
       await phase(v, VoiceState.listening);
@@ -492,13 +492,130 @@ void main() {
       expect(
         v.state.value.phase,
         VoiceState.listening,
-        reason: 'retryable: logged only',
+        reason: 'retryable: the call continues',
       );
       transport.emit(
-        const RealtimeAgentError(code: 'pipeline_dead', retryable: false),
+        const RealtimeAgentError(
+          code: 'pipeline_dead',
+          retryable: false,
+          fatal: true,
+        ),
       );
       await phase(v, VoiceState.disconnected);
       expect(provisioner.ended, ['vs_mock_1']);
+      expect(v.state.value.error, isA<ServerException>());
+    });
+  });
+
+  group('recoverable agent errors keep the call (voice-stability §3)', () {
+    test(
+      'the AMEER case: pipeline_error retryable:false after a TTS refusal '
+      'keeps the call, no DELETE, a passing notice instead of an error',
+      () async {
+        final v = await voice(
+          options: const NexaVoiceOptions(
+            agentNoticeDuration: Duration(milliseconds: 150),
+          ),
+        );
+        final issues = <NexaVoiceAgentIssue>[];
+        final sub = v.events.listen((e) {
+          if (e is NexaVoiceAgentIssue) issues.add(e);
+        });
+        await v.start();
+        await phase(v, VoiceState.listening);
+        transport
+          ..emit(const RealtimeUserSpeechStarted())
+          ..emit(const RealtimeUserSpeechEnded())
+          ..emit(const RealtimeAssistantThinking())
+          ..emit(const RealtimeAssistantSpeakingStarted());
+        await phase(v, VoiceState.aiSpeaking);
+        // What the worker sends today: error, then turn_ended{failed}.
+        transport
+          ..emit(
+            const RealtimeAgentError(
+              code: 'pipeline_error',
+              component: 'pipeline',
+              retryable: false,
+            ),
+          )
+          ..emit(const RealtimeAssistantSpeakingEnded());
+        await phase(v, VoiceState.listening);
+        await waitFor(() => issues.isNotEmpty, reason: 'agent issue event');
+        expect(v.state.value.isActive, isTrue);
+        expect(v.state.value.error, isNull, reason: 'no error banner / retry');
+        expect(v.state.value.notice?.code, 'pipeline_error');
+        expect(issues.single.code, 'pipeline_error');
+        expect(provisioner.ended, isEmpty, reason: 'no DELETE');
+        expect(
+          transport.isMicrophoneEnabled,
+          isTrue,
+          reason: 'still listening',
+        );
+        await waitFor(
+          () => v.state.value.notice == null,
+          reason: 'the notice passes',
+        );
+        expect(v.state.value.isActive, isTrue);
+        await sub.cancel();
+      },
+    );
+
+    test('recoverable:true (tts_failed / insufficient credits) keeps the '
+        'call; the notice clears when the assistant speaks again', () async {
+      final v = await voice();
+      await v.start();
+      await phase(v, VoiceState.listening);
+      transport.emit(
+        const RealtimeAgentError(
+          code: 'provider_insufficient_credits',
+          component: 'tts',
+          retryable: true,
+          recoverable: true,
+        ),
+      );
+      await waitFor(() => v.state.value.notice != null, reason: 'notice');
+      expect(v.state.value.phase, VoiceState.listening);
+      transport
+        ..emit(const RealtimeAssistantThinking())
+        ..emit(const RealtimeAssistantSpeakingStarted());
+      await phase(v, VoiceState.aiSpeaking);
+      expect(v.state.value.notice, isNull);
+      expect(provisioner.ended, isEmpty);
+    });
+
+    test('fatal but marked recoverable keeps the call', () async {
+      final v = await voice();
+      await v.start();
+      await phase(v, VoiceState.listening);
+      transport.emit(
+        const RealtimeAgentError(
+          code: 'odd',
+          retryable: false,
+          recoverable: true,
+          fatal: true,
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(v.state.value.isActive, isTrue);
+      expect(provisioner.ended, isEmpty);
+    });
+
+    test('after a recoverable error the user can still hang up: DELETE and '
+        'cleanup', () async {
+      final v = await voice();
+      await v.start();
+      await phase(v, VoiceState.listening);
+      transport.emit(
+        const RealtimeAgentError(code: 'pipeline_error', retryable: false),
+      );
+      await waitFor(() => v.state.value.notice != null, reason: 'notice');
+      await v.end();
+      await phase(v, VoiceState.ended);
+      await waitFor(() => provisioner.ended.isNotEmpty, reason: 'DELETE');
+      expect(provisioner.ended, ['vs_mock_1']);
+      expect(v.state.value.endReason, 'user');
+      expect(v.state.value.notice, isNull);
+      expect(transport.isMicrophoneEnabled, isFalse);
     });
   });
 

@@ -5,6 +5,7 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:nexa_core/nexa_core.dart';
 import 'package:nexa_realtime/src/livekit_audio_setup.dart';
 import 'package:nexa_realtime/src/livekit_stats_sampler.dart';
+import 'package:nexa_realtime/src/playback_monitor.dart';
 
 /// [RealtimeVoiceTransport] over the official LiveKit Flutter SDK, for
 /// contract `nexa.voice.v1` (backend handoff 1.0.0).
@@ -59,6 +60,7 @@ final class LiveKitVoiceTransport implements RealtimeVoiceTransport {
   int _connection = 0;
   bool _mediaWeak = false;
   LiveKitStatsSampler? _sampler;
+  PlaybackEnergyMonitor? _playback;
 
   @override
   Stream<RealtimeVoiceEvent> get events => _events.stream;
@@ -286,6 +288,7 @@ final class LiveKitVoiceTransport implements RealtimeVoiceTransport {
     final room = _room;
     _room = null;
     _mediaWeak = false;
+    _stopPlayback(report: false);
     final sampler = _sampler;
     _sampler = null;
     await sampler?.stop();
@@ -347,10 +350,12 @@ final class LiveKitVoiceTransport implements RealtimeVoiceTransport {
         if (track is lk.AudioTrack &&
             participant.identity == grant?.agentIdentity) {
           _emit(const RealtimeAgentAudioTrack(subscribed: true));
+          if (track is lk.RemoteAudioTrack) _startPlayback(track);
         }
       case lk.TrackUnsubscribedEvent(:final participant, :final track):
         if (track is lk.AudioTrack &&
             participant.identity == grant?.agentIdentity) {
+          _stopPlayback();
           _emit(const RealtimeAgentAudioTrack(subscribed: false));
         }
       case lk.ActiveSpeakersChangedEvent(:final speakers):
@@ -443,6 +448,24 @@ final class LiveKitVoiceTransport implements RealtimeVoiceTransport {
       default:
         break;
     }
+  }
+
+  /// Client-measured playback of the agent's audio (contract §3 `playback`):
+  /// the decoded energy of its track as pulled for playout. A stopped
+  /// monitor ignores reads still in flight.
+  void _startPlayback(lk.RemoteAudioTrack track) {
+    _stopPlayback(report: false);
+    _playback = PlaybackEnergyMonitor(
+      readEnergy: () async =>
+          (await track.getReceiverStats())?.totalAudioEnergy?.toDouble(),
+      onChange: (audible) => _emit(RealtimeAgentPlayback(playing: audible)),
+    )..start();
+  }
+
+  void _stopPlayback({bool report = true}) {
+    final monitor = _playback;
+    _playback = null;
+    monitor?.stop(report: report);
   }
 
   void _onParticipantJoined(lk.RemoteParticipant participant) {

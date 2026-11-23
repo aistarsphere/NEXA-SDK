@@ -52,16 +52,34 @@ final class RealtimeSessionSnapshot extends RealtimeVoiceEvent {
   final int? lastSeq;
 }
 
-/// Verified agent `error{code, component, retryable}`.
+/// Verified agent `error{code, component, retryable, recoverable?, fatal?}`.
+///
+/// Voice-stability contract §3: the agent keeps the session after a
+/// recoverable error (e.g. a TTS provider refused one sentence). Only an
+/// error marked `fatal: true` (and not recoverable/retryable) ends the call
+/// on the client; see [endsCall].
 final class RealtimeAgentError extends RealtimeVoiceEvent {
   const RealtimeAgentError({
     required this.code,
     required this.retryable,
     this.component,
+    this.recoverable = false,
+    this.fatal = false,
   });
   final String code;
   final String? component;
   final bool retryable;
+
+  /// The agent kept the session (`recoverable: true`).
+  final bool recoverable;
+
+  /// The agent says the session cannot continue (`fatal: true`).
+  final bool fatal;
+
+  /// Whether the client should end the call. `retryable: false` alone is
+  /// not enough: workers before the contract sent it for per-turn failures
+  /// (`pipeline_error` after a TTS refusal) and kept the session.
+  bool get endsCall => fatal && !recoverable && !retryable;
 }
 
 /// The `resume` handshake kept failing for the whole handshake window
@@ -87,6 +105,16 @@ final class RealtimeAgentJoined extends RealtimeVoiceEvent {
 final class RealtimeAgentAudioTrack extends RealtimeVoiceEvent {
   const RealtimeAgentAudioTrack({required this.subscribed});
   final bool subscribed;
+}
+
+/// The assistant's audio became audible on this device's playout path
+/// ([playing] true) or went silent (false), measured from the received
+/// track's decoded audio energy (WebRTC accumulates it as the audio is
+/// pulled for playout), with a resolution of a few hundred ms. Raw edges:
+/// the consumer applies its own hysteresis.
+final class RealtimeAgentPlayback extends RealtimeVoiceEvent {
+  const RealtimeAgentPlayback({required this.playing});
+  final bool playing;
 }
 
 /// The assistant participant left the room.

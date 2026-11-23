@@ -426,5 +426,6 @@
   "voiceOutputHeadsetTooltip": "سماعة الرأس موصولة. اضغط لتغيير سماعة الهاتف عند فصلها",
   "voicePhoneCallHold": "متوقف بسبب مكالمة هاتفية",
   "voiceOtherAppHold": "متوقف: تطبيق آخر يستخدم الصوت",
-  "voiceResume": "استئناف"
+  "voiceResume": "استئناف",
+  "voiceNoticeReplyFailed": "تعذّر تشغيل هذا الرد. تابع الحديث، فالمكالمة مستمرة."
 }

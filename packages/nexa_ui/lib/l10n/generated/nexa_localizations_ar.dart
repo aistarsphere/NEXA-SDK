@@ -1381,4 +1381,8 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get voiceResume => 'استئناف';
+
+  @override
+  String get voiceNoticeReplyFailed =>
+      'تعذّر تشغيل هذا الرد. تابع الحديث، فالمكالمة مستمرة.';
 }

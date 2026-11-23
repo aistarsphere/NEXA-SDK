@@ -301,13 +301,7 @@ final class NexaCallAudio {
     final granted = await _platform.acquireFocus();
     _ignoreFocus = false;
     _diagnostics.record('voice.audio_focus', {'granted': granted});
-    Map<String, String> processing = const {};
-    try {
-      processing = await _readProcessing();
-    } on Object {
-      // Experimental API; absent on some platforms.
-    }
-    _state.value = _state.value.copyWith(processing: processing);
+    await refreshProcessing();
     await refresh();
     final s = _state.value;
     _diagnostics.record('voice.audio_state', {
@@ -319,6 +313,25 @@ final class NexaCallAudio {
       'speaker_preferred': s.speakerPreferred,
       ...{for (final e in s.processing.entries) 'apm_${e.key}': e.value},
     });
+  }
+
+  /// Re-reads the echo cancellation / noise suppression / gain control the
+  /// engine actually applied and stores it in [NexaCallAudioState.processing].
+  /// [afterConnect] runs before the microphone track exists, so the caller
+  /// reads again once capture started and after a route change (the
+  /// platform may resolve a different implementation per route). Empty when
+  /// the engine cannot tell.
+  Future<Map<String, String>> refreshProcessing() async {
+    Map<String, String> processing = const {};
+    try {
+      processing = await _readProcessing();
+    } on Object {
+      // Experimental API; absent on some platforms.
+    }
+    if (!mapEquals(processing, _state.value.processing)) {
+      _state.value = _state.value.copyWith(processing: processing);
+    }
+    return processing;
   }
 
   /// The user picked loudspeaker (true) or earpiece (false).

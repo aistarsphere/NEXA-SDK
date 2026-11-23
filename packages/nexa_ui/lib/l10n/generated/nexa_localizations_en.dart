@@ -1397,4 +1397,8 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get voiceResume => 'Resume';
+
+  @override
+  String get voiceNoticeReplyFailed =>
+      'That reply could not be played. Keep talking, the call is still on.';
 }

@@ -168,6 +168,8 @@ final class VoiceEventPipeline {
     'code',
     'component',
     'retryable',
+    'recoverable',
+    'fatal',
     'weak',
     'quota_kind',
     'cancel_id',

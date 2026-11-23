@@ -180,6 +180,9 @@ class _VoiceBodyState extends State<_VoiceBody> {
                     : () => nexaToggleVoiceOutput(widget.controller.callAudio!),
                 hold: s.hold,
                 onResume: widget.controller.resumeAudio,
+                notice: s.notice != null && s.isActive
+                    ? NexaLocalizations.of(context).voiceNoticeReplyFailed
+                    : null,
                 onRetry: widget.controller.start,
                 onOpenSettings: widget.onOpenSettings,
               ),

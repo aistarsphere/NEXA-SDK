@@ -70,6 +70,7 @@ final class NexaVoiceState {
     this.interruptConfirmed = false,
     this.mutePending = false,
     this.hold,
+    this.notice,
   });
 
   /// The voice of this call as the gateway reported it at start (null when
@@ -108,6 +109,12 @@ final class NexaVoiceState {
 
   /// Whether any platform hold is active.
   bool get phoneCallHold => hold != null;
+
+  /// A recoverable problem the agent reported during the call (e.g. one
+  /// reply could not be spoken). The call goes on; show it as a passing,
+  /// non-blocking status, never as [error]. Cleared after a few seconds or
+  /// when the assistant speaks again.
+  final NexaVoiceNotice? notice;
 
   /// True while a remote audio track from the assistant is subscribed, i.e.
   /// agent audio is actually being received and played by the engine.
@@ -154,6 +161,8 @@ final class NexaVoiceState {
     bool? mutePending,
     NexaVoiceHold? hold,
     bool clearHold = false,
+    NexaVoiceNotice? notice,
+    bool clearNotice = false,
   }) => NexaVoiceState(
     phase: phase ?? this.phase,
     muted: muted ?? this.muted,
@@ -172,7 +181,22 @@ final class NexaVoiceState {
     interruptConfirmed: interruptConfirmed ?? this.interruptConfirmed,
     mutePending: mutePending ?? this.mutePending,
     hold: clearHold ? null : (hold ?? this.hold),
+    notice: clearNotice ? null : (notice ?? this.notice),
   );
+}
+
+/// A recoverable agent error kept the call going (voice-stability contract
+/// §3). Codes and component only; never content.
+@immutable
+final class NexaVoiceNotice {
+  const NexaVoiceNotice({required this.code, required this.at, this.component});
+
+  /// The agent's error code (`tts_failed`, `pipeline_error`, ...).
+  final String code;
+
+  /// `stt`, `llm`, `tts`, `pipeline` or null.
+  final String? component;
+  final DateTime at;
 }
 
 /// Typed events hosts can observe through `NexaVoiceController.events`.
@@ -212,6 +236,23 @@ final class NexaVoiceErrorOccurred extends NexaVoiceEvent {
   final NexaException error;
 }
 
+/// The agent reported an error that does not end the call (recoverable,
+/// retryable, or simply not `fatal`). The call continues; see
+/// [NexaVoiceState.notice].
+final class NexaVoiceAgentIssue extends NexaVoiceEvent {
+  const NexaVoiceAgentIssue(
+    super.at, {
+    required this.code,
+    this.component,
+    this.recoverable = false,
+    this.retryable = false,
+  });
+  final String code;
+  final String? component;
+  final bool recoverable;
+  final bool retryable;
+}
+
 /// An agent packet failed verification (replay, bad signature, stale...).
 final class NexaVoiceEventRejected extends NexaVoiceEvent {
   const NexaVoiceEventRejected(super.at, this.reason);
@@ -242,7 +283,18 @@ final class NexaVoiceOptions {
       Duration(milliseconds: 500),
       Duration(milliseconds: 2500),
     ],
+    this.agentNoticeDuration = const Duration(seconds: 6),
+    this.playbackStopHangover = const Duration(milliseconds: 600),
   });
+
+  /// How long [NexaVoiceState.notice] stays after a recoverable agent error
+  /// (it also clears when the assistant speaks again).
+  final Duration agentNoticeDuration;
+
+  /// `client_event` playback: the assistant's audio must stay silent this
+  /// long before `stopped` is reported, so pauses between words and
+  /// sentences do not flap the state (and spend the agent's RPC budget).
+  final Duration playbackStopHangover;
 
   /// How long the microphone stays open after Mute when the user was
   /// speaking, so the server hears the trailing silence and commits the

@@ -54,10 +54,15 @@ class NexaVoiceCapsule extends StatefulWidget {
     this.onToggleOutput,
     this.hold,
     this.onResume,
+    this.notice,
     super.key,
   });
 
   final VoiceState state;
+
+  /// A passing, non-blocking status (e.g. one reply could not be played);
+  /// the call goes on. Shown as a warning, never with "Try again".
+  final String? notice;
 
   /// Current output; null hides the output button.
   final NexaVoiceOutput? output;
@@ -237,6 +242,12 @@ class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule> {
                               message: state == VoiceState.weakNetwork
                                   ? l10n.voiceHintWeakNetwork
                                   : l10n.voiceHintReconnecting,
+                            )
+                          else if (widget.notice != null)
+                            NexaStatusBanner(
+                              key: const Key('nexa_voice_notice_banner'),
+                              tone: NexaBannerTone.warning,
+                              message: widget.notice!,
                             ),
                         ],
                       ),

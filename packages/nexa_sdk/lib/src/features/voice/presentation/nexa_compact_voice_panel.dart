@@ -236,6 +236,8 @@ class _NexaCompactVoicePanelState extends State<NexaCompactVoicePanel> {
         ? '${l10n.panelWorking} ${labeebToolTitle(l10n, tool.call.tool)}'
         : state.hold != null && state.isActive
         ? nexaVoiceHoldLabel(l10n, state.hold!)
+        : state.notice != null && state.isActive
+        ? l10n.voiceNoticeReplyFailed
         : NexaVoiceCapsule.voiceStateLabel(
             l10n,
             state.phase,

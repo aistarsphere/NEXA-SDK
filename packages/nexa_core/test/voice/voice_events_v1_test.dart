@@ -344,6 +344,60 @@ void main() {
     );
   });
 
+  group('error event: recoverable / fatal (voice-stability contract §3)', () {
+    RealtimeAgentError map(Map<String, Object?> fields) =>
+        realtimeEventFromV1(
+              VoiceEventV1(
+                type: 'error',
+                seq: 1,
+                eventId: 'vev_1',
+                voiceSessionId: 'vs',
+                occurredAt: 'x',
+                fields: {'type': 'error', ...fields},
+              ),
+            )!
+            as RealtimeAgentError;
+
+    test('the AMEER pipeline_error (retryable:false, no fatal) does not end '
+        'the call', () {
+      final e = map({
+        'code': 'pipeline_error',
+        'component': 'pipeline',
+        'retryable': false,
+      });
+      expect(e.recoverable, isFalse);
+      expect(e.fatal, isFalse);
+      expect(e.endsCall, isFalse);
+    });
+
+    test('recoverable / retryable errors never end the call', () {
+      expect(
+        map({
+          'code': 'tts_failed',
+          'retryable': true,
+          'recoverable': true,
+        }).endsCall,
+        isFalse,
+      );
+      expect(
+        map({'code': 'x', 'fatal': true, 'recoverable': true}).endsCall,
+        isFalse,
+      );
+      expect(
+        map({'code': 'x', 'fatal': true, 'retryable': true}).endsCall,
+        isFalse,
+      );
+    });
+
+    test('only fatal:true ends the call', () {
+      final e = map({'code': 'agent_crashed', 'fatal': true});
+      expect(e.fatal, isTrue);
+      expect(e.endsCall, isTrue);
+      // A non-boolean is not `true`.
+      expect(map({'code': 'x', 'fatal': 'yes'}).endsCall, isFalse);
+    });
+  });
+
   group('VoiceReplayGuard', () {
     VoiceEventV1 ev(int seq) => VoiceEventV1(
       type: 'network_quality',

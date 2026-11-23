@@ -20,14 +20,37 @@ import 'package:livekit_client/livekit_client.dart';
 ///   `RECORD_AUDIO` + `MODIFY_AUDIO_SETTINGS` (Android); see
 ///   `docs/voice/flutter-voice-sdk.md`.
 abstract final class LiveKitAudioSetup {
+  /// Android only, QA builds: `--dart-define=NEXA_ANDROID_AEC_MODE=software`
+  /// (or `platform`) pins which echo canceller WebRTC uses. Unset (the
+  /// default, and every release build): `automatic`, which on Android
+  /// prefers the device's platform AEC when it reports one and then turns
+  /// WebRTC's software AEC off. For device A/B tests of speakerphone echo
+  /// (docs/voice/android-aec-audit.md); never set it on iOS (ignored).
+  static const String androidAecModeOverride = String.fromEnvironment(
+    'NEXA_ANDROID_AEC_MODE',
+  );
+
+  /// The echo-cancellation mode requested for this build and platform.
+  static AudioProcessingMode get echoCancellationMode {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return AudioProcessingMode.automatic;
+    }
+    return switch (androidAecModeOverride) {
+      'software' => AudioProcessingMode.software,
+      'platform' => AudioProcessingMode.platform,
+      _ => AudioProcessingMode.automatic,
+    };
+  }
+
   /// Capture options tuned for speech: mono, echo cancellation, noise
   /// suppression and auto gain so the assistant does not hear itself.
-  static const AudioCaptureOptions capture = AudioCaptureOptions(
+  static AudioCaptureOptions get capture => AudioCaptureOptions(
     echoCancellation: true,
     noiseSuppression: true,
     autoGainControl: true,
     highPassFilter: true,
     typingNoiseDetection: true,
+    echoCancellationMode: echoCancellationMode,
   );
 
   /// Output options. No `speakerOn` here: LiveKit applies a room's
@@ -50,7 +73,7 @@ abstract final class LiveKitAudioSetup {
 
   /// Room options for a voice-only session: no video, no adaptive stream,
   /// no dynacast (nothing to simulcast).
-  static RoomOptions roomOptions() => const RoomOptions(
+  static RoomOptions roomOptions() => RoomOptions(
     adaptiveStream: false,
     dynacast: false,
     defaultAudioCaptureOptions: capture,

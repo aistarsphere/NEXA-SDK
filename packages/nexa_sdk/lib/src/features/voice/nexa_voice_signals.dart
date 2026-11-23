@@ -37,6 +37,11 @@ final class NexaVoiceSignals {
   static const defaultListeningMethod = 'nexa.voice.listening';
   static const defaultClientInfoMethod = 'nexa.voice.client_info';
 
+  /// Voice-stability contract §3. Capability key `client_signals.client_event`
+  /// (same convention as the other signals); payload version 1.
+  static const defaultClientEventMethod = 'nexa.voice.client_event';
+  static const clientEventVersion = 1;
+
   final Future<RealtimeSignalResult> Function(
     String method,
     Map<String, Object?> payload,
@@ -47,9 +52,11 @@ final class NexaVoiceSignals {
 
   _Signal? _listening;
   _Signal? _clientInfo;
+  _EventSignal? _clientEvent;
 
   bool get listeningEnabled => _listening != null;
   bool get clientInfoEnabled => _clientInfo != null;
+  bool get clientEventEnabled => _clientEvent != null;
 
   /// Reads `capabilities` of `agent_ready`.
   void configure(Map<String, Object?> capabilities) {
@@ -62,11 +69,16 @@ final class NexaVoiceSignals {
     final info = cs is Map
         ? name(cs['client_info'], defaultClientInfoMethod)
         : null;
+    final event = cs is Map
+        ? name(cs['client_event'], defaultClientEventMethod)
+        : null;
     _listening = listening == null ? null : _Signal(listening, this);
     _clientInfo = info == null ? null : _Signal(info, this);
+    _clientEvent = event == null ? null : _EventSignal(event, this);
     _diagnostics.record('voice.signals', {
       'listening_control': listening,
       'client_info': info,
+      'client_event': event,
     });
   }
 
@@ -74,9 +86,35 @@ final class NexaVoiceSignals {
   void reset() {
     _listening?.closed = true;
     _clientInfo?.closed = true;
+    _clientEvent?.closed = true;
     _listening = null;
     _clientInfo = null;
+    _clientEvent = null;
   }
+
+  /// `nexa.voice.client_event` (contract §3): one of `playback`, `route`,
+  /// `aec`, `net`. Sent only when advertised and only when the value differs
+  /// from the last one sent for that [type] (keys listed in [volatileKeys],
+  /// e.g. timestamps, do not count). Each type keeps only its newest pending
+  /// value, so a burst never starves another type. A failed send of a
+  /// [bestEffort] value is not retried (e.g. a network state that could not
+  /// be delivered while the link was down).
+  ///
+  /// [queueKey] (default: [type]) is the unit of coalescing and dedupe;
+  /// give two values of one type distinct keys when both must be sent.
+  void clientEvent(
+    String type,
+    Map<String, Object?> fields, {
+    String? queueKey,
+    Set<String> volatileKeys = const {'at_ms'},
+    bool bestEffort = false,
+  }) => _clientEvent?.post(
+    queueKey ?? type,
+    type,
+    fields,
+    volatileKeys,
+    bestEffort,
+  );
 
   /// The microphone stopped (false) or resumed (true) sending; [reason] is
   /// `mute`, `unmute`, `phone_call` or `phone_call_ended`. The agent should
@@ -138,4 +176,102 @@ final class _Signal {
       _busy = false;
     }
   }
+}
+
+/// `client_event`: one RPC method carrying several independent state
+/// types. Pending values are kept per type (newest wins), sent oldest type
+/// first (`playback` ahead of the others: the agent's half-duplex gate
+/// waits for it), one request in flight, [NexaVoiceSignals.minInterval]
+/// apart.
+final class _EventSignal {
+  _EventSignal(this.method, this.owner);
+
+  static const _urgent = 'playback';
+
+  final String method;
+  final NexaVoiceSignals owner;
+  final Map<String, _PendingEvent> _pending = {};
+  final Map<String, String> _lastSent = {};
+  bool _busy = false;
+  bool closed = false;
+  DateTime? _sentAt;
+
+  static String _key(Map<String, Object?> fields, Set<String> volatileKeys) {
+    final keys = fields.keys.where((k) => !volatileKeys.contains(k)).toList()
+      ..sort();
+    return [for (final k in keys) '$k=${fields[k]}'].join('&');
+  }
+
+  void post(
+    String queue,
+    String type,
+    Map<String, Object?> fields,
+    Set<String> volatileKeys,
+    bool bestEffort,
+  ) {
+    if (closed) return;
+    final key = _key(fields, volatileKeys);
+    if (_lastSent[queue] == key) {
+      // Back to the value the agent already has: drop a pending change.
+      _pending.remove(queue);
+      return;
+    }
+    _pending.remove(queue); // re-queue at the end with the newest value
+    _pending[queue] = _PendingEvent(type, fields, key, bestEffort);
+    if (!_busy) unawaited(_drain());
+  }
+
+  Future<void> _drain() async {
+    _busy = true;
+    try {
+      while (_pending.isNotEmpty && !closed) {
+        final last = _sentAt;
+        if (last != null) {
+          final wait = owner.minInterval - DateTime.now().difference(last);
+          if (wait > Duration.zero) await Future<void>.delayed(wait);
+        }
+        if (closed || _pending.isEmpty) return;
+        final queue = _pending.containsKey(_urgent)
+            ? _urgent
+            : _pending.keys.first;
+        final event = _pending.remove(queue)!;
+        // Posted while the same value was in flight.
+        if (_lastSent[queue] == event.key) continue;
+        _sentAt = DateTime.now();
+        final result = await owner._send(method, {
+          'v': NexaVoiceSignals.clientEventVersion,
+          'type': event.type,
+          ...event.fields,
+        });
+        owner._diagnostics.record('voice.signal', {
+          'method': method,
+          'type': event.type,
+          'result': result.name,
+        });
+        switch (result) {
+          case RealtimeSignalResult.unsupported:
+            closed = true;
+            return;
+          case RealtimeSignalResult.sent:
+            _lastSent[queue] = event.key;
+          case RealtimeSignalResult.failed:
+            // One retry unless best effort or a newer value replaced it.
+            if (!event.bestEffort && !event.retried) {
+              _pending.putIfAbsent(queue, () => event..retried = true);
+            }
+        }
+      }
+    } finally {
+      _busy = false;
+    }
+  }
+}
+
+final class _PendingEvent {
+  _PendingEvent(this.type, this.fields, this.key, this.bestEffort);
+  final String type;
+  final Map<String, Object?> fields;
+  final String key;
+  final bool bestEffort;
+  bool retried = false;
 }

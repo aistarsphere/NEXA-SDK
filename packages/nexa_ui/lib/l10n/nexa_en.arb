@@ -658,5 +658,9 @@
   "voiceOutputHeadsetTooltip": "Headset connected. Tap to change the phone output for when it is removed",
   "voicePhoneCallHold": "Paused for a phone call",
   "voiceOtherAppHold": "Paused: another app is using the audio",
-  "voiceResume": "Resume"
+  "voiceResume": "Resume",
+  "voiceNoticeReplyFailed": "That reply could not be played. Keep talking, the call is still on.",
+  "@voiceNoticeReplyFailed": {
+    "description": "Passing notice during a voice call: the assistant had a recoverable problem (e.g. text-to-speech failed for one reply); the call continues."
+  }
 }

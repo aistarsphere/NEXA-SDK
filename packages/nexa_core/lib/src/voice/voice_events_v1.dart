@@ -463,6 +463,8 @@ RealtimeVoiceEvent? realtimeEventFromV1(VoiceEventV1 e) {
         code: e['code']?.toString() ?? 'unknown',
         component: e['component']?.toString(),
         retryable: e['retryable'] == true,
+        recoverable: e['recoverable'] == true,
+        fatal: e['fatal'] == true,
       );
     case 'session_ended':
       return RealtimeSessionEnding(e['reason']! as String);

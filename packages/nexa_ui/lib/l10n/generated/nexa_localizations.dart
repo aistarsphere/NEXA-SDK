@@ -2659,6 +2659,12 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Resume'**
   String get voiceResume;
+
+  /// Passing notice during a voice call: the assistant had a recoverable problem (e.g. text-to-speech failed for one reply); the call continues.
+  ///
+  /// In en, this message translates to:
+  /// **'That reply could not be played. Keep talking, the call is still on.'**
+  String get voiceNoticeReplyFailed;
 }
 
 class _NexaLocalizationsDelegate
