@@ -1117,8 +1117,11 @@ final class NexaVoiceController {
   }
 
   /// Requested echo cancellation / noise suppression / gain control and
-  /// what the engine actually applied (`platform`, `software`, `disabled`,
-  /// ...; null when the engine cannot tell). Re-read on every send: the
+  /// whether the engine reports it active (`{requested: bool, effective:
+  /// bool|null}`, null when the engine cannot tell). `impl` adds the
+  /// engine's own value (`platform`, `software`, `softwareAndPlatform`,
+  /// `disabled`) and the requested AEC mode, for the echo diagnosis; an
+  /// agent that does not know `impl` ignores it. Re-read on every send: the
   /// engine resolves it once capture runs and may change it per route.
   Future<void> _sendAecEvent() async {
     final audio = _callAudio;
@@ -1128,15 +1131,21 @@ final class NexaVoiceController {
     final requested = LiveKitAudioSetup.capture;
     Map<String, Object?> component(bool req, String key) => {
       'requested': req,
-      'effective': effective[key],
+      'effective': switch (effective[key]) {
+        'platform' || 'software' || 'softwareAndPlatform' => true,
+        'disabled' => false,
+        _ => null, // `unknown` or not reported: never guess
+      },
     };
     _signals.clientEvent('aec', {
-      'aec': {
-        ...component(requested.echoCancellation, 'aec'),
-        'mode': requested.echoCancellationMode.constraintValue,
-      },
+      'aec': component(requested.echoCancellation, 'aec'),
       'ns': component(requested.noiseSuppression, 'ns'),
       'agc': component(requested.autoGainControl, 'agc'),
+      'impl': {
+        for (final k in const ['aec', 'ns', 'agc'])
+          if (effective[k] != null) k: effective[k],
+        'aec_mode': requested.echoCancellationMode.constraintValue,
+      },
       'at_ms': _atMs,
     });
   }

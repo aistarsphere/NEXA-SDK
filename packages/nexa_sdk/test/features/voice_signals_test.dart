@@ -290,7 +290,14 @@ void main() {
   group('client_event from the controller (voice-stability contract §3)', () {
     late _AudioPlatform platform;
 
-    Future<NexaVoiceController> call({bool advertise = true}) async {
+    Future<NexaVoiceController> call({
+      bool advertise = true,
+      Map<String, String> processing = const {
+        'aec': 'platform',
+        'ns': 'platform',
+        'agc': 'software',
+      },
+    }) async {
       platform = _AudioPlatform();
       client = await Nexa.initialize(
         config: testConfig(),
@@ -303,11 +310,7 @@ void main() {
           callAudio: NexaCallAudio(
             platform: platform,
             setSpeaker: (_) async {},
-            readProcessing: () async => const {
-              'aec': 'platform',
-              'ns': 'platform',
-              'agc': 'software',
-            },
+            readProcessing: () async => processing,
             pollInterval: const Duration(hours: 1),
           ),
         ),
@@ -364,20 +367,40 @@ void main() {
       );
       expect(events('net').first['state'], 'connected');
       expect(events('route').single['route'], 'speaker');
+      // The shape the worker accepts: {requested: bool, effective: bool|null}.
       expect(events('aec').single['aec'], {
         'requested': true,
-        'effective': 'platform',
-        'mode': 'auto', // release default: no NEXA_ANDROID_AEC_MODE
+        'effective': true,
       });
       expect(events('aec').single['agc'], {
         'requested': true,
-        'effective': 'software',
+        'effective': true,
+      });
+      expect(events('aec').single['impl'], {
+        'aec': 'platform',
+        'ns': 'platform',
+        'agc': 'software',
+        'aec_mode': 'auto', // release default: no NEXA_ANDROID_AEC_MODE
       });
       for (final e in events()) {
         expect(e['v'], 1);
         expect(e['at_ms'], isA<int>());
         expect(e.keys, everyElement(isNot(anyOf('text', 'transcript'))));
       }
+    });
+
+    test('aec effective is never guessed: disabled → false, unknown or '
+        'missing → null', () async {
+      await call(processing: const {'aec': 'disabled', 'ns': 'unknown'});
+      await waitFor(
+        () => events('aec').isNotEmpty,
+        reason: 'aec event',
+        timeout: const Duration(seconds: 5),
+      );
+      final e = events('aec').single;
+      expect(e['aec'], {'requested': true, 'effective': false});
+      expect(e['ns'], {'requested': true, 'effective': null});
+      expect(e['agc'], {'requested': true, 'effective': null});
     });
 
     test('playback: started once, word gaps do not flap it, stopped after '

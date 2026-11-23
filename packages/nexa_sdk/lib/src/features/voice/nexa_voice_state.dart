@@ -284,7 +284,7 @@ final class NexaVoiceOptions {
       Duration(milliseconds: 2500),
     ],
     this.agentNoticeDuration = const Duration(seconds: 6),
-    this.playbackStopHangover = const Duration(milliseconds: 600),
+    this.playbackStopHangover = const Duration(milliseconds: 400),
   });
 
   /// How long [NexaVoiceState.notice] stays after a recoverable agent error
@@ -292,8 +292,10 @@ final class NexaVoiceOptions {
   final Duration agentNoticeDuration;
 
   /// `client_event` playback: the assistant's audio must stay silent this
-  /// long before `stopped` is reported, so pauses between words and
-  /// sentences do not flap the state (and spend the agent's RPC budget).
+  /// long before `stopped` is reported, so pauses between words do not
+  /// flap the state (and spend the agent's RPC budget). Kept short: the
+  /// agent's half-duplex gate reopens listening only after `stopped` plus
+  /// its own tail.
   final Duration playbackStopHangover;
 
   /// How long the microphone stays open after Mute when the user was
