@@ -1,0 +1,17 @@
+2026-11-23 10:27:17.141 Df AmeerHelper[15987:24528ab] [com.nexa.ameer.helper:helper] wake detected score 0.999978
+2026-11-23 10:27:17.143 Df AmeerHelper[15987:24528ab] [com.nexa.ameer.helper:mic] capture stopped
+2026-11-23 10:27:17.155 Df AmeerHelper[15987:24528ab] [com.nexa.ameer.helper:helper] state listening -> handedOff
+2026-11-23 10:27:17.653 Df AmeerHelper[15987:24528ab] [com.nexa.ameer.helper:helper] state handedOff -> inCall
+2026-11-23 10:27:40.660 Df AmeerHelper[15987:24528ab] [com.nexa.ameer.helper:helper] state inCall -> starting
+2026-11-23 10:27:41.806 Df AmeerHelper[15987:24528ab] [com.nexa.ameer.helper:mic] capture started: 44100.000000 Hz x1
+2026-11-23 10:27:41.806 Df AmeerHelper[15987:24528ab] [com.nexa.ameer.helper:helper] state starting -> listening
+2026-11-23 10:28:24.894 Df AmeerHelper[15987:24528ab] [com.nexa.ameer.helper:helper] wake detected score 1.000000
+2026-11-23 10:28:24.900 Df AmeerHelper[15987:24528ab] [com.nexa.ameer.helper:mic] capture stopped
+2026-11-23 10:28:24.910 Df AmeerHelper[15987:24528ab] [com.nexa.ameer.helper:helper] state listening -> handedOff
+2026-11-23 10:28:40.663 Df AmeerHelper[15987:24528ab] [com.nexa.ameer.helper:helper] state handedOff -> starting
+2026-11-23 10:28:41.386 Df AmeerHelper[15987:24528ab] [com.nexa.ameer.helper:mic] capture started: 44100.000000 Hz x1
+2026-11-23 10:28:41.386 Df AmeerHelper[15987:24528ab] [com.nexa.ameer.helper:helper] state starting -> listening
+2026-11-23 10:29:14.694 Df AmeerHelper[15987:24528ab] [com.nexa.ameer.helper:mic] audio configuration changed
+2026-11-23 10:29:14.694 Df AmeerHelper[15987:24528ab] [com.nexa.ameer.helper:mic] capture stopped
+2026-11-23 10:29:15.965 Df AmeerHelper[15987:24528ab] [com.nexa.ameer.helper:mic] capture started: 44100.000000 Hz x3
+2026-11-23 10:33:21.555 Df AmeerHelper[21697:245b873] [com.nexa.ameer.helper:helper] wake phrase amir threshold 0.950000 hits 3

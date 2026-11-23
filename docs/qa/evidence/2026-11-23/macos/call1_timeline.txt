@@ -1,0 +1,90 @@
+     0 qa.record_started {"record_id": "qa_20261123-072717_voice_0c47", "type": "voice", "run_id": "run_20261123-072717_b6d533", "label": null, "content_capture": false, "app_id": "app_1Atzjgrw-kFLRCyF-OojKQ", "app_version": "1.1.0", "sdk_version": "0.1.0", "platform": "macos", "os_version": "Version 27.0 (Build 26A428)", "build_mode": "release", "backend": "real", "gateway_host": "52.58.22.19", "language": "ar"}
+     1 voice.start {"language": "ar", "muted": false, "chat_session_id": null}
+     1 voice.phase {"from": "idle", "to": "connecting", "cause": "VoiceStartRequested"}
+     9 voice.permission {"granted": true, "ms": 7}
+    16 app.lifecycle {"state": "inactive"}
+   330 conversation.created {"reason": "assistant"}
+  2868 http.request {"channel": "voice", "method": "POST", "status": 201, "ms": 2443, "stream": false, "error_code": null, "retry_after": null, "auth_retry": false}
+  2869 voice.created {"ms": 2445, "chat_session_id": "ses_ygso7DVKKwtNJc9tXbQ4mw", "tools_enabled": true, "tools_reason": null, "voice_path": "standard", "max_seconds": 600, "reconnect_grace_s": 30}
+  2934 voice.webrtc_init {"ignore_loopback": true, "applied": true}
+  2935 voice.room_connect_started {}
+  4331 voice.audio_session {"mute_mode": "inputMixer"}
+  4331 voice.room_connected {"ms": 1396, "remote_participants": 1}
+  4334 voice.audio_focus {"granted": false}
+  4336 voice.audio_state {"platform": null, "os": null, "mode": null, "requested_mode": null, "route": "unknown", "speaker_preferred": true, "apm_aec": "platform", "apm_ns": "platform", "apm_agc": "platform"}
+  4337 voice.early_mic {}
+  4538 voice.agent_event {"type": "agent_ready", "seq": 1, "turn_id": null, "occurred_at": "2026-11-23T07:27:22.035Z", "mono_ms": 2224621194, "state": "listening"}
+  4539 voice.handshake_done {}
+  4541 voice.agent_event {"type": "session_state", "seq": 2, "turn_id": null, "occurred_at": "2026-11-23T07:27:22.035Z", "mono_ms": 2224621194, "state": "listening", "last_seq": 1}
+  4584 voice.pc_state {"pc": "pub", "connection": "Connected", "ice": "Connected", "gathering": "Complete", "signaling": "Stable"}
+  4584 voice.pc_state {"pc": "sub", "connection": "Connected", "ice": "Connected", "gathering": "Complete", "signaling": "Stable"}
+  5561 voice.agent_event {"type": "session_state", "seq": 3, "turn_id": null, "occurred_at": "2026-11-23T07:27:23.165Z", "mono_ms": 2224622324, "state": "listening", "last_seq": 2}
+  6705 voice.remote_track_subscribed {"agent": true, "kind": "AUDIO"}
+  6705 voice.pc_state {"pc": "pub", "dtls": "connected"}
+  6706 voice.pc_state {"pc": "sub", "dtls": "connected"}
+  6793 voice.microphone {"enabled": true}
+  6793 voice.mic_applied {"enabled": true, "ms": 2455}
+  6793 voice.local_track_published {"kind": "AUDIO", "source": "microphone"}
+  6825 voice.agent_event {"type": "network_quality", "seq": 4, "turn_id": null, "occurred_at": "2026-11-23T07:27:24.421Z", "mono_ms": 2224623581, "weak": false}
+  7047 voice.listening_after_mic {"wait_ms": 2508, "mic": true, "publisher": "connected", "packets": 11, "held_events": 6, "timed_out": false}
+  7048 voice.phase {"from": "connecting", "to": "listening", "cause": "VoiceConnected"}
+  7048 voice.signals {"source": "agent_ready", "listening_control": "nexa.voice.listening", "client_info": "nexa.voice.client_info"}
+  7048 voice.snapshot_caps {"capabilities": true, "client_signals": true}
+  7048 voice.snapshot_caps {"capabilities": true, "client_signals": true}
+  7048 voice.snapshot_caps {"capabilities": true, "client_signals": true}
+  7138 voice.signal {"method": "nexa.voice.client_info", "result": "sent"}
+  7585 voice.agent_event {"type": "network_quality", "seq": 5, "turn_id": null, "occurred_at": "2026-11-23T07:27:25.165Z", "mono_ms": 2224624324, "weak": false}
+  8536 voice.agent_event {"type": "user_speech_started", "seq": 6, "turn_id": "turn_1", "occurred_at": "2026-11-23T07:27:26.135Z", "mono_ms": 2224625294}
+  8537 voice.phase {"from": "listening", "to": "userSpeaking", "cause": "VoiceUserSpeechStarted"}
+  9135 voice.agent_event {"type": "user_speech_ended", "seq": 7, "turn_id": "turn_1", "occurred_at": "2026-11-23T07:27:26.735Z", "mono_ms": 2224625894}
+  9135 voice.phase {"from": "userSpeaking", "to": "transcribing", "cause": "VoiceUserSpeechEnded"}
+  9589 voice.agent_event {"type": "user_speech_started", "seq": 8, "turn_id": "turn_1", "occurred_at": "2026-11-23T07:27:27.185Z", "mono_ms": 2224626344}
+  9589 voice.phase {"from": "transcribing", "to": "userSpeaking", "cause": "VoiceUserSpeechStarted"}
+ 10533 voice.agent_event {"type": "user_speech_ended", "seq": 9, "turn_id": "turn_1", "occurred_at": "2026-11-23T07:27:28.135Z", "mono_ms": 2224627294}
+ 10533 voice.phase {"from": "userSpeaking", "to": "transcribing", "cause": "VoiceUserSpeechEnded"}
+ 11028 voice.agent_event {"type": "transcript", "seq": 10, "turn_id": "turn_1", "occurred_at": "2026-11-23T07:27:28.624Z", "mono_ms": 2224627783, "is_final": true, "language": "ar", "text_len": 5}
+ 11029 voice.phase {"from": "transcribing", "to": "thinking", "cause": "VoiceTranscriptFinal"}
+ 11418 voice.agent_event {"type": "assistant_thinking", "seq": 11, "turn_id": "turn_1", "occurred_at": "2026-11-23T07:27:28.640Z", "mono_ms": 2224627799}
+ 11419 voice.agent_event {"type": "user_speech_started", "seq": 12, "turn_id": "turn_2", "occurred_at": "2026-11-23T07:27:28.885Z", "mono_ms": 2224628045}
+ 11419 voice.phase {"from": "thinking", "to": "bargeIn", "cause": "VoiceUserSpeechStarted"}
+ 11742 voice.agent_event {"type": "interrupted", "seq": 13, "turn_id": "turn_1", "occurred_at": "2026-11-23T07:27:29.337Z", "mono_ms": 2224628496, "by_turn_id": "turn_2", "audio_started": false}
+ 11742 voice.phase {"from": "bargeIn", "to": "userSpeaking", "cause": "VoiceInterruptAcknowledged"}
+ 11751 voice.agent_event {"type": "assistant_turn_ended", "seq": 14, "turn_id": "turn_1", "occurred_at": "2026-11-23T07:27:29.337Z", "mono_ms": 2224628496, "reason": "interrupted"}
+ 12290 voice.agent_event {"type": "user_speech_ended", "seq": 15, "turn_id": "turn_2", "occurred_at": "2026-11-23T07:27:29.885Z", "mono_ms": 2224629044}
+ 12290 voice.phase {"from": "userSpeaking", "to": "transcribing", "cause": "VoiceUserSpeechEnded"}
+ 12492 voice.agent_event {"type": "user_speech_started", "seq": 16, "turn_id": "turn_2", "occurred_at": "2026-11-23T07:27:30.085Z", "mono_ms": 2224629244}
+ 12492 voice.phase {"from": "transcribing", "to": "userSpeaking", "cause": "VoiceUserSpeechStarted"}
+ 12856 voice.agent_event {"type": "transcript", "seq": 17, "turn_id": "turn_2", "occurred_at": "2026-11-23T07:27:30.451Z", "mono_ms": 2224629610, "is_final": true, "language": "ar", "text_len": 5}
+ 14489 voice.agent_event {"type": "user_speech_ended", "seq": 18, "turn_id": "turn_2", "occurred_at": "2026-11-23T07:27:32.085Z", "mono_ms": 2224631244}
+ 14489 voice.phase {"from": "userSpeaking", "to": "transcribing", "cause": "VoiceUserSpeechEnded"}
+ 14505 voice.agent_event {"type": "assistant_thinking", "seq": 19, "turn_id": "turn_2", "occurred_at": "2026-11-23T07:27:32.100Z", "mono_ms": 2224631259}
+ 14505 voice.phase {"from": "transcribing", "to": "thinking", "cause": "VoiceAssistantThinking"}
+ 14726 voice.agent_event {"type": "transcript", "seq": 20, "turn_id": "turn_2", "occurred_at": "2026-11-23T07:27:32.321Z", "mono_ms": 2224631480, "is_final": true, "language": "ar", "text_len": 7}
+ 14733 voice.agent_event {"type": "interrupted", "seq": 21, "turn_id": "turn_2", "occurred_at": "2026-11-23T07:27:32.326Z", "mono_ms": 2224631485, "by_turn_id": null, "audio_started": false}
+ 14740 voice.agent_event {"type": "assistant_turn_ended", "seq": 22, "turn_id": "turn_2", "occurred_at": "2026-11-23T07:27:32.326Z", "mono_ms": 2224631485, "reason": "interrupted"}
+ 19084 voice.pc_state {"pc": "pub", "connection": "Connected", "ice": "Completed", "gathering": "Complete", "signaling": "Stable"}
+ 19540 voice.agent_event {"type": "user_speech_started", "seq": 23, "turn_id": "turn_3", "occurred_at": "2026-11-23T07:27:37.135Z", "mono_ms": 2224636294}
+ 19540 voice.phase {"from": "thinking", "to": "bargeIn", "cause": "VoiceUserSpeechStarted"}
+ 20996 voice.agent_event {"type": "user_speech_ended", "seq": 24, "turn_id": "turn_3", "occurred_at": "2026-11-23T07:27:38.585Z", "mono_ms": 2224637744}
+ 20997 voice.phase {"from": "bargeIn", "to": "transcribing", "cause": "VoiceUserSpeechEnded"}
+ 21990 voice.agent_event {"type": "user_speech_started", "seq": 25, "turn_id": "turn_3", "occurred_at": "2026-11-23T07:27:39.587Z", "mono_ms": 2224638746}
+ 21991 voice.phase {"from": "transcribing", "to": "userSpeaking", "cause": "VoiceUserSpeechStarted"}
+ 22640 voice.agent_event {"type": "transcript", "seq": 26, "turn_id": "turn_3", "occurred_at": "2026-11-23T07:27:40.223Z", "mono_ms": 2224639382, "is_final": true, "language": "und", "text_len": 4}
+ 22785 voice.agent_event {"type": "user_speech_ended", "seq": 27, "turn_id": "turn_3", "occurred_at": "2026-11-23T07:27:40.385Z", "mono_ms": 2224639544}
+ 22786 voice.phase {"from": "userSpeaking", "to": "transcribing", "cause": "VoiceUserSpeechEnded"}
+ 22799 voice.agent_event {"type": "assistant_thinking", "seq": 28, "turn_id": "turn_3", "occurred_at": "2026-11-23T07:27:40.400Z", "mono_ms": 2224639559}
+ 22799 voice.phase {"from": "transcribing", "to": "thinking", "cause": "VoiceAssistantThinking"}
+ 23007 voice.agent_event {"type": "error", "seq": 29, "turn_id": null, "occurred_at": "2026-11-23T07:27:40.603Z", "mono_ms": 2224639762, "code": "llm_error", "component": "llm", "retryable": false}
+ 23008 voice.failed {"error": "server", "error_type": "ServerException", "retryable": false, "status": 0, "server_code": "llm_error"}
+ 23008 voice.phase {"from": "thinking", "to": "disconnected", "cause": "VoiceFailed"}
+ 23028 voice.agent_event {"type": "assistant_turn_ended", "seq": 30, "turn_id": "turn_3", "occurred_at": "2026-11-23T07:27:40.603Z", "mono_ms": 2224639762, "reason": "failed"}
+ 23031 voice.microphone {"enabled": false}
+ 23334 voice.remote_track_unsubscribed {"agent": true, "kind": "AUDIO"}
+ 23334 voice.pc_state {"pc": "sub", "connection": "Connected", "ice": "Disconnected", "gathering": "Complete", "signaling": "Stable"}
+ 24067 voice.pc_state {"pc": "pub", "connection": "Closed", "ice": "Closed", "gathering": "Complete", "signaling": "Closed"}
+ 24068 voice.pc_state {"pc": "sub", "dtls": "closed"}
+ 24069 http.request {"channel": "voice", "method": "DELETE", "status": 200, "ms": 1038, "stream": false, "error_code": null, "retry_after": null, "auth_retry": false}
+ 24070 voice.teardown_done {"ms": 1061}
+ 24070 voice.recover_started {}
+ 24070 voice.recover_done {"outcome": "aborted", "ms": 0}
+ 25572 qa.record_ended {"outcome": "failed:server"}

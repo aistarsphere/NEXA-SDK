@@ -143,6 +143,7 @@ void main() {
     late NexaClient client;
     late FakeShell shell;
     late DesktopAssistant desktop;
+    late MockRealtimeVoiceTransport transport;
 
     Future<void> init({IslandNotch? notch}) async {
       client = await Nexa.initialize(
@@ -157,7 +158,7 @@ void main() {
             tokenDelay: Duration.zero,
             thinkDelay: Duration.zero,
           ),
-          voiceTransport: MockRealtimeVoiceTransport(),
+          voiceTransport: transport = MockRealtimeVoiceTransport(),
           voiceProvisioner: MockVoiceProvisioner(),
           permissionHandler: const _AllowAll(),
         ),
@@ -237,6 +238,33 @@ void main() {
       expect(shell.sessions.last, isFalse); // helper may listen again
       expect(find.byKey(const Key('ameer_island')), findsNothing);
       expect(find.byKey(const Key('full_app')), findsOneWidget);
+      await finish(tester);
+    });
+
+    testWidgets('a wake while the island shows a failed call starts a new '
+        'call', (tester) async {
+      await init();
+      await tester.pumpWidget(host());
+      await desktop.start();
+      shell.wakeCtl.add(const DesktopWake(source: 'wake'));
+      await frames(tester, 20);
+      expect(client.voice.state.value.isActive, isTrue);
+
+      // The server fails the call: the island stays, showing the error.
+      transport.emit(
+        const RealtimeAgentError(code: 'llm_error', retryable: false),
+      );
+      await frames(tester, 20);
+      expect(client.voice.state.value.isActive, isFalse);
+      expect(find.byKey(const Key('ameer_island')), findsOneWidget);
+      expect(shell.sessions.last, isFalse); // the helper listens again
+
+      // «أمير» again: the same island, a new call.
+      shell.wakeCtl.add(const DesktopWake(source: 'wake'));
+      await frames(tester, 20);
+      expect(client.voice.state.value.isActive, isTrue);
+      expect(shell.calls.where((c) => c == 'show'), hasLength(1));
+      expect(shell.sessions.last, isTrue);
       await finish(tester);
     });
 

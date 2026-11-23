@@ -91,6 +91,13 @@ class IslandSession extends ChangeNotifier {
   void begin({required bool woke}) {
     if (_running) {
       _expanded = true;
+      // A wake while the island shows a failed call is a retry; a wake
+      // during a live call only joins it.
+      if (!_state.isActive) {
+        _woke = woke;
+        _idle?.touch();
+        unawaited(voice.start());
+      }
       notifyListeners();
       return;
     }
