@@ -1,0 +1,92 @@
+utc	test	cue
+2026-11-23T20:54:26.435+00:00	Q-automatic	call_start_tap
+2026-11-23T20:54:46.952+00:00	Q-automatic	previous_tap_not_sent(script_error)
+2026-11-23T20:54:46.991+00:00	Q-automatic	call_start_tap
+2026-11-23T20:55:07.824+00:00	Q-automatic	voice_call_volume=1
+2026-11-23T20:55:07.863+00:00	Q-automatic	tts:احكي لي قصة طويلة جداً عن البحر والصيادين، بالتفصيل ولمدة دقيقتين
+2026-11-23T20:55:22.310+00:00	Q-automatic/vol1	voice_call_volume=1
+2026-11-23T20:55:22.353+00:00	Q-automatic/vol1	silent_window_start
+2026-11-23T20:55:42.434+00:00	Q-automatic/vol1	silent_window_end
+2026-11-23T20:55:42.540+00:00	Q-automatic/vol3	voice_call_volume=3
+2026-11-23T20:55:42.581+00:00	Q-automatic/vol3	silent_window_start
+2026-11-23T20:56:02.643+00:00	Q-automatic/vol3	silent_window_end
+2026-11-23T20:56:02.715+00:00	Q-automatic/vol5	voice_call_volume=5
+2026-11-23T20:56:02.751+00:00	Q-automatic/vol5	silent_window_start
+2026-11-23T20:56:22.827+00:00	Q-automatic/vol5	silent_window_end
+2026-11-23T20:56:34.425+00:00	Q-automatic	call_end_tap
+2026-11-23T20:56:40.574+00:00	Q-software	call_start_tap
+2026-11-23T20:56:54.726+00:00	Q-software	panel_switch_tap
+2026-11-23T20:57:06.303+00:00	Q-software	voice_call_volume=1
+2026-11-23T20:57:06.342+00:00	Q-software	tts:احكي لي قصة طويلة جداً عن البحر والصيادين، بالتفصيل ولمدة دقيقتين
+2026-11-23T20:57:20.428+00:00	Q-software/vol1	voice_call_volume=1
+2026-11-23T20:57:20.470+00:00	Q-software/vol1	silent_window_start
+2026-11-23T20:57:40.539+00:00	Q-software/vol1	silent_window_end
+2026-11-23T20:57:40.639+00:00	Q-software/vol3	voice_call_volume=3
+2026-11-23T20:57:40.681+00:00	Q-software/vol3	silent_window_start
+2026-11-23T20:58:00.760+00:00	Q-software/vol3	silent_window_end
+2026-11-23T20:58:00.865+00:00	Q-software/vol5	voice_call_volume=5
+2026-11-23T20:58:00.906+00:00	Q-software/vol5	silent_window_start
+2026-11-23T20:58:20.993+00:00	Q-software/vol5	silent_window_end
+2026-11-23T20:58:29.902+00:00	Q-software	call_end_tap
+2026-11-23T21:00:11.156+00:00	Q2-automatic	call_start_tap
+2026-11-23T21:00:25.303+00:00	Q2-automatic	panel_switch_tap
+2026-11-23T21:00:29.427+00:00	Q2-automatic	panel_switch_tap
+2026-11-23T21:00:47.113+00:00	Q2-automatic	voice_call_volume=3
+2026-11-23T21:00:47.151+00:00	Q2-automatic	tts:عُدّ بصوت عالي من واحد إلى خمسين، رقم بعد رقم، بدون ما تتوقف
+2026-11-23T21:00:58.524+00:00	Q2-automatic/vol3	voice_call_volume=3
+2026-11-23T21:00:58.567+00:00	Q2-automatic/vol3	silent_window_start
+2026-11-23T21:01:23.640+00:00	Q2-automatic/vol3	silent_window_end
+2026-11-23T21:01:23.742+00:00	Q2-automatic/vol5	voice_call_volume=5
+2026-11-23T21:01:23.782+00:00	Q2-automatic/vol5	silent_window_start
+2026-11-23T21:01:48.850+00:00	Q2-automatic/vol5	silent_window_end
+2026-11-23T21:02:02.339+00:00	Q2-automatic	call_end_tap
+2026-11-23T21:02:08.699+00:00	Q-off	call_start_tap
+2026-11-23T21:02:22.870+00:00	Q-off	panel_switch_tap
+2026-11-23T21:02:34.009+00:00	Q-off	voice_call_volume=3
+2026-11-23T21:02:34.048+00:00	Q-off	tts:اشرح لي بالتفصيل كيف أسوي القهوة العربية خطوة بخطوة
+2026-11-23T21:02:43.225+00:00	Q-off/vol3	voice_call_volume=3
+2026-11-23T21:02:43.269+00:00	Q-off/vol3	silent_window_start
+2026-11-23T21:03:05.339+00:00	Q-off/vol3	silent_window_end
+2026-11-23T21:03:05.463+00:00	Q-off/vol5	voice_call_volume=5
+2026-11-23T21:03:05.504+00:00	Q-off/vol5	silent_window_start
+2026-11-23T21:03:27.574+00:00	Q-off/vol5	silent_window_end
+2026-11-23T21:03:35.633+00:00	Q-off	call_end_tap
+2026-11-23T21:03:41.787+00:00	Q2-software	call_start_tap
+2026-11-23T21:03:55.933+00:00	Q2-software	panel_switch_tap
+2026-11-23T21:03:59.058+00:00	Q2-software	panel_switch_tap
+2026-11-23T21:04:18.849+00:00	Q2-software	voice_call_volume=3
+2026-11-23T21:04:18.887+00:00	Q2-software	tts:اشرح لي بالتفصيل كيف أسوي القهوة العربية خطوة بخطوة
+2026-11-23T21:04:28.081+00:00	Q2-software/vol3	voice_call_volume=3
+2026-11-23T21:04:28.123+00:00	Q2-software/vol3	silent_window_start
+2026-11-23T21:04:50.194+00:00	Q2-software/vol3	silent_window_end
+2026-11-23T21:04:50.302+00:00	Q2-software/vol5	voice_call_volume=5
+2026-11-23T21:04:50.342+00:00	Q2-software/vol5	silent_window_start
+2026-11-23T21:05:12.420+00:00	Q2-software/vol5	silent_window_end
+2026-11-23T21:05:21.488+00:00	Q2-software	call_end_tap
+2026-11-23T21:05:27.640+00:00	Q3-automatic	call_start_tap
+2026-11-23T21:05:41.788+00:00	Q3-automatic	panel_switch_tap
+2026-11-23T21:05:44.904+00:00	Q3-automatic	panel_switch_tap
+2026-11-23T21:05:50.489+00:00	Q3-automatic	voice_call_volume=3
+2026-11-23T21:05:50.529+00:00	Q3-automatic	tts:اشرح لي بالتفصيل كيف أسوي القهوة العربية خطوة بخطوة
+2026-11-23T21:05:59.737+00:00	Q3-automatic/vol3	voice_call_volume=3
+2026-11-23T21:05:59.778+00:00	Q3-automatic/vol3	silent_window_start
+2026-11-23T21:06:21.858+00:00	Q3-automatic/vol3	silent_window_end
+2026-11-23T21:06:21.953+00:00	Q3-automatic/vol5	voice_call_volume=5
+2026-11-23T21:06:21.991+00:00	Q3-automatic/vol5	silent_window_start
+2026-11-23T21:06:44.077+00:00	Q3-automatic/vol5	silent_window_end
+2026-11-23T21:06:57.230+00:00	Q3-automatic	call_end_tap
+2026-11-23T21:07:03.374+00:00	S-automatic	call_start_tap
+2026-11-23T21:07:17.988+00:00	S-automatic	voice_call_volume=3
+2026-11-23T21:07:18.025+00:00	C/S-automatic	tts:اشرح لي بالتفصيل كيف أسوي القهوة العربية خطوة بخطوة
+2026-11-23T21:07:32.120+00:00	C/S-automatic	tts:أنا أتكلم الآن في نفس الوقت مع المساعد لأختبر الكلام المتداخل
+2026-11-23T21:07:47.530+00:00	D/S-automatic	tts:اشرح لي بالتفصيل كيف أسوي القهوة العربية خطوة بخطوة
+2026-11-23T21:08:01.585+00:00	D/S-automatic	tts:لا
+2026-11-23T21:08:10.739+00:00	D/S-automatic	tts:اشرح لي بالتفصيل كيف أسوي القهوة العربية خطوة بخطوة
+2026-11-23T21:08:24.832+00:00	D/S-automatic	tts:وقف
+2026-11-23T21:08:34.276+00:00	D/S-automatic	tts:اشرح لي بالتفصيل كيف أسوي القهوة العربية خطوة بخطوة
+2026-11-23T21:08:48.363+00:00	D/S-automatic	tts:مو هذا قصدي
+2026-11-23T21:08:58.648+00:00	E/S-automatic	tts:اشرح لي بالتفصيل كيف أسوي القهوة العربية خطوة بخطوة
+2026-11-23T21:09:12.714+00:00	E/S-automatic	tts:إي
+2026-11-23T21:09:14.792+00:00	E/S-automatic	tts:تمام
+2026-11-23T21:09:17.114+00:00	E/S-automatic	tts:ممم
+2026-11-23T21:09:45.347+00:00	S-automatic-STOPPED	call_end_tap

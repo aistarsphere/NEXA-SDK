@@ -1,5 +1,13 @@
 # Mobile echo cancellation and noise suppression: investigation (2026-11-23)
 
+> **Update 2026-11-24.** The device measurements are now in
+> [`AUDIO_AEC_LAB_2026-11-24.md`](AUDIO_AEC_LAB_2026-11-24.md). They were made with a deterministic lab: a local
+> LiveKit server, fixed reference speech, and capture of the phone's outgoing (post-AEC) track. The LLM-driven
+> runs of 2026-11-23 (20:53–21:09 UTC) are **invalid** as echo-canceller comparisons; that document lists them.
+> The sections below that say "BLOCKED (no device)" are superseded by that document. The architecture audit and the
+> code changes below still hold. The decision is now made from measurements: the default stays `automatic` and the
+> software-AEC device list stays empty.
+
 Branch `feature/phase5-3b-voice-contract-v1`. Scope: mobile only. The aim is to remove the agent's loudspeaker
 echo before it reaches the server's VAD, STT and barge-in, without losing real user barge-in. Noise, routes and
 device coverage are included.
