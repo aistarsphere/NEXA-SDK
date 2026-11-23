@@ -1,9 +1,16 @@
+// The audio-processing API (modes, AudioProcessingException) is experimental
+// in livekit_client 2.13; it is the only way to choose the echo canceller.
+// ignore_for_file: experimental_member_use
+
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:nexa_core/nexa_core.dart';
+import 'package:nexa_realtime/src/audio_processing.dart';
+import 'package:nexa_realtime/src/call_audio.dart';
 import 'package:nexa_realtime/src/livekit_audio_setup.dart';
 import 'package:nexa_realtime/src/livekit_stats_sampler.dart';
 
@@ -37,15 +44,54 @@ final class LiveKitVoiceTransport
       'NEXA_WEBRTC_IGNORE_LOOPBACK',
       defaultValue: true,
     ),
+    this.audioProcessing = const NexaAudioProcessingPolicy(),
+    NexaCallAudioPlatform devicePlatform =
+        const MethodChannelCallAudioPlatform(),
+    MicrophoneProcessingControl? processingControl,
+    this.statsInterval = const Duration(
+      milliseconds: int.fromEnvironment(
+        'NEXA_STATS_INTERVAL_MS',
+        defaultValue: 1000,
+      ),
+    ),
   }) : _logger = logger,
        _diagnostics = diagnostics,
+       _devicePlatform = devicePlatform,
+       _processingControl = processingControl ?? LiveKitProcessingControl(),
        _roomFactory =
            roomFactory ??
-           (() => lk.Room(roomOptions: LiveKitAudioSetup.roomOptions()));
+           (() => lk.Room(roomOptions: LiveKitAudioSetup.roomOptions())) {
+    NexaAudioProcessingPolicy.devOverride.addListener(_onDevOverride);
+  }
+
+  void _onDevOverride() {
+    final mode = NexaAudioProcessingPolicy.devOverride.value;
+    if (mode == null || _room == null || _disposed) return;
+    if (mode == _processing.mode) return;
+    unawaited(switchAudioProcessing(mode));
+  }
 
   final NexaLogger _logger;
   final NexaDiagnostics _diagnostics;
   final lk.Room Function() _roomFactory;
+  final NexaCallAudioPlatform _devicePlatform;
+  final MicrophoneProcessingControl _processingControl;
+
+  /// Which echo canceller / noise suppressor the microphone uses (see
+  /// [NexaAudioProcessingPolicy]); resolved once per room join.
+  final NexaAudioProcessingPolicy audioProcessing;
+
+  /// WebRTC stats sampling interval (diagnostics only). Build flag
+  /// `NEXA_STATS_INTERVAL_MS` (e.g. 250 for echo / barge-in test runs).
+  final Duration statsInterval;
+
+  NexaAudioProcessingDecision _processing = const NexaAudioProcessingDecision(
+    NexaAudioProcessingMode.automatic,
+    'default',
+  );
+
+  /// The audio processing chosen for the current room (diagnostics, tests).
+  NexaAudioProcessingDecision get audioProcessingDecision => _processing;
 
   /// How long the `resume` handshake is retried (contract §8: ~25 s).
   final Duration handshakeWindow;
@@ -125,6 +171,7 @@ final class LiveKitVoiceTransport
     }
     await _teardownRoom();
     await _initWebRtc();
+    await _resolveProcessing();
     // A rejoin of the same session keeps the replay guard (resume cursor).
     if (_grant?.voiceSessionId != grant.voiceSessionId || _pipeline == null) {
       _pipeline = VoiceEventPipeline(
@@ -164,7 +211,8 @@ final class LiveKitVoiceTransport
       'ms': connectWatch.elapsedMilliseconds,
       'remote_participants': room.remoteParticipants.length,
     });
-    _sampler = LiveKitStatsSampler(room, _diagnostics)..start();
+    _sampler = LiveKitStatsSampler(room, _diagnostics, interval: statsInterval)
+      ..start();
     for (final p in room.remoteParticipants.values) {
       _onParticipantJoined(p);
     }
@@ -180,11 +228,9 @@ final class LiveKitVoiceTransport
       throw const TransportException('Not connected.', retryable: false);
     }
     try {
-      await local.setMicrophoneEnabled(
-        enabled,
-        audioCaptureOptions: LiveKitAudioSetup.capture,
-      );
+      await _publishMicrophone(local, enabled);
       _diagnostics.record('voice.microphone', {'enabled': enabled});
+      if (enabled) unawaited(_applyProcessingToTrack(local, _processing));
     } on Object catch (e) {
       _diagnostics.record('voice.microphone_failed', {
         'enabled': enabled,
@@ -290,6 +336,7 @@ final class LiveKitVoiceTransport
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    NexaAudioProcessingPolicy.devOverride.removeListener(_onDevOverride);
     await _teardownRoom();
     _pipeline = null;
     _grant = null;
@@ -297,6 +344,128 @@ final class LiveKitVoiceTransport
   }
 
   // ------------------------------------------------------------ internals
+
+  Future<void> _resolveProcessing() async {
+    Map<String, Object?>? device;
+    try {
+      device = await _devicePlatform.state();
+    } on Object {
+      device = null;
+    }
+    _processing = audioProcessing.resolve(
+      model: device?['model'] as String?,
+      android: device?['platform'] == 'android',
+    );
+    _diagnostics.record('voice.audio_processing_choice', {
+      'mode': _processing.mode.wire,
+      'reason': _processing.reason,
+    });
+  }
+
+  /// Publishes / toggles the microphone with the chosen processing. When the
+  /// engine rejects a forced mode, falls back to the engine's automatic
+  /// choice once (the call must not lose its microphone over a preference).
+  Future<void> _publishMicrophone(
+    lk.LocalParticipant local,
+    bool enabled,
+  ) async {
+    final mode = _processing.mode;
+    try {
+      await local.setMicrophoneEnabled(
+        enabled,
+        audioCaptureOptions: LiveKitAudioSetup.captureFor(mode),
+      );
+    } on lk.AudioProcessingException catch (e) {
+      if (!enabled || mode == NexaAudioProcessingMode.automatic) rethrow;
+      _fallBack(e.reason.name, 'publish');
+      await local.setMicrophoneEnabled(
+        enabled,
+        audioCaptureOptions: LiveKitAudioSetup.capture,
+      );
+    }
+  }
+
+  void _fallBack(String why, String stage) {
+    _diagnostics.record('voice.audio_processing_fallback', {
+      'from': _processing.mode.wire,
+      'to': NexaAudioProcessingMode.automatic.wire,
+      'stage': stage,
+      'reason': why,
+    });
+    _processing = const NexaAudioProcessingDecision(
+      NexaAudioProcessingMode.automatic,
+      'fallback',
+    );
+  }
+
+  /// Applies [decision] to the published microphone track as well (the
+  /// publish only hands the mode to the capture start; this makes the
+  /// engine's resolver see it explicitly) and records the applied state.
+  Future<void> _applyProcessingToTrack(
+    lk.LocalParticipant local,
+    NexaAudioProcessingDecision decision,
+  ) async {
+    final track = local.audioTrackPublications.firstOrNull?.track;
+    String result = 'not_applied';
+    if (track != null && decision.mode != NexaAudioProcessingMode.automatic) {
+      try {
+        result = await _processingControl.apply(
+          track,
+          LiveKitAudioSetup.captureFor(decision.mode),
+        );
+      } on lk.AudioProcessingException catch (e) {
+        _fallBack(e.reason.name, 'track');
+        try {
+          result = await _processingControl.apply(
+            track,
+            LiveKitAudioSetup.capture,
+          );
+        } on Object catch (e2) {
+          result = 'failed_${e2.runtimeType}';
+        }
+      } on Object catch (e) {
+        result = 'failed_${e.runtimeType}';
+      }
+    }
+    Map<String, String> state = const {};
+    try {
+      state = await _processingControl.read();
+    } on Object {
+      // experimental API; absent on some platforms
+    }
+    _diagnostics.record('voice.audio_processing', {
+      'mode': _processing.mode.wire,
+      'reason': _processing.reason,
+      'track_result': result,
+      ...state,
+    });
+  }
+
+  /// Development: switch the running call's microphone to [mode] (debug
+  /// panel A/B tests). The capture is restarted so the platform effects
+  /// are re-applied; the first ~2 s after a switch are not comparable.
+  Future<void> switchAudioProcessing(NexaAudioProcessingMode mode) async {
+    final local = _room?.localParticipant;
+    _processing = NexaAudioProcessingDecision(mode, 'dev_override');
+    _diagnostics.record('voice.audio_processing_switch', {'mode': mode.wire});
+    if (local == null || !local.isMicrophoneEnabled()) return;
+    final track = local.audioTrackPublications.firstOrNull?.track;
+    if (track == null) return;
+    try {
+      await _processingControl.apply(track, LiveKitAudioSetup.captureFor(mode));
+      await local.setMicrophoneEnabled(false);
+      await local.setMicrophoneEnabled(
+        true,
+        audioCaptureOptions: LiveKitAudioSetup.captureFor(mode),
+      );
+    } on Object catch (e) {
+      _diagnostics.record('voice.audio_processing_switch_failed', {
+        'mode': mode.wire,
+        'error': e.runtimeType.toString(),
+      });
+    }
+    await _applyProcessingToTrack(local, _processing);
+  }
 
   Future<void> _beginAudioSession() async {
     try {
@@ -564,3 +733,32 @@ final class LiveKitVoiceTransport
 bool isWeakConnectionQuality(lk.ConnectionQuality quality) =>
     quality == lk.ConnectionQuality.poor ||
     quality == lk.ConnectionQuality.lost;
+
+/// Applies / reads audio processing on a local microphone track (a seam
+/// for tests; the real one is LiveKit's experimental API).
+abstract interface class MicrophoneProcessingControl {
+  /// Returns the native result (`applied` / `stored`); throws
+  /// `AudioProcessingException` when rejected.
+  Future<String> apply(
+    lk.LocalAudioTrack track,
+    lk.AudioCaptureOptions options,
+  );
+
+  /// The engine's processing as applied (see [readLiveKitAudioProcessing]).
+  Future<Map<String, String>> read();
+}
+
+final class LiveKitProcessingControl implements MicrophoneProcessingControl {
+  @override
+  Future<String> apply(
+    lk.LocalAudioTrack track,
+    lk.AudioCaptureOptions options,
+  ) async {
+    await track.setAudioProcessingOptions(options.processing);
+    return 'applied';
+  }
+
+  @override
+  Future<Map<String, String>> read() =>
+      kIsWeb ? Future.value(const {}) : readLiveKitAudioProcessing();
+}

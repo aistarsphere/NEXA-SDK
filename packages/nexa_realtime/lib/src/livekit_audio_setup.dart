@@ -1,9 +1,11 @@
-// The mute-mode API is marked experimental in livekit_client 2.13; it is the
-// documented way to choose how iOS mutes the microphone. Re-check on upgrades.
+// The mute-mode and audio-processing-mode APIs are marked experimental in
+// livekit_client 2.13; they are the documented way to choose how iOS mutes
+// the microphone and which echo canceller runs. Re-check on upgrades.
 // ignore_for_file: experimental_member_use
 
 import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart';
+import 'package:nexa_realtime/src/audio_processing.dart';
 
 /// Platform audio configuration for voice calls, kept apart from the
 /// transport so the reusable logic has no platform branches.
@@ -29,6 +31,26 @@ abstract final class LiveKitAudioSetup {
     highPassFilter: true,
     typingNoiseDetection: true,
   );
+
+  /// [capture] with the echo canceller / noise suppressor of [mode]. Echo
+  /// cancellation and noise suppression always use the same path (the
+  /// engine rejects platform AEC with software NS); gain control follows
+  /// the software path when it is forced, since platform AGC needs the
+  /// platform AEC/NS path.
+  static AudioCaptureOptions captureFor(NexaAudioProcessingMode mode) =>
+      switch (mode) {
+        NexaAudioProcessingMode.automatic => capture,
+        NexaAudioProcessingMode.platform => capture.copyWith(
+          echoCancellationMode: AudioProcessingMode.platform,
+          noiseSuppressionMode: AudioProcessingMode.platform,
+        ),
+        NexaAudioProcessingMode.software => capture.copyWith(
+          echoCancellationMode: AudioProcessingMode.software,
+          noiseSuppressionMode: AudioProcessingMode.software,
+          autoGainControlMode: AudioProcessingMode.software,
+          highPassFilterMode: AudioProcessingMode.software,
+        ),
+      };
 
   /// Output options. No `speakerOn` here: LiveKit applies a room's
   /// `speakerOn` on every new Room, which reset the user's earpiece choice

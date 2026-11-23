@@ -14,6 +14,9 @@ export 'package:nexa_device/nexa_device.dart';
 export 'package:nexa_realtime/nexa_realtime.dart'
     show
         MethodChannelCallAudioPlatform,
+        NexaAudioProcessingDecision,
+        NexaAudioProcessingMode,
+        NexaAudioProcessingPolicy,
         NexaAudioRoute,
         NexaCallAudio,
         NexaCallAudioPlatform,

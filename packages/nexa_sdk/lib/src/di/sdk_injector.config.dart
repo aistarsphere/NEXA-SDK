@@ -51,6 +51,7 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i829.NexaConfig>(),
         gh<_i829.NexaLogger>(),
         gh<_i829.NexaDiagnostics>(),
+        gh<_i131.NexaVoiceOptions>(),
       ),
     );
     gh.lazySingleton<_i361.Dio>(

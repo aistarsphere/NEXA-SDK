@@ -39,6 +39,7 @@ final class NexaCallAudioState {
     this.osVersion,
     this.model,
     this.processing = const {},
+    this.capture = const {},
     this.focus,
     this.hold,
   });
@@ -77,6 +78,14 @@ final class NexaCallAudioState {
   /// applied by the engine (`platform`, `software`, `disabled`, ...).
   final Map<String, String> processing;
 
+  /// What the OS reports about the capture and playout (numbers / enums
+  /// only). Android: `source` (audio source of our recorder), `silenced`,
+  /// `client_fx` / `device_fx` (effects actually applied: `aec`, `ns`,
+  /// `agc`), `recorders` (active recordings visible to the app), `vol` /
+  /// `vol_max` (voice-call stream). iOS: `category_options`, `sample_rate`,
+  /// `io_buffer_ms`, `in_latency_ms`, `out_latency_ms`, `out_volume`.
+  final Map<String, String> capture;
+
   /// Android: `held`, `lost_transient`, `lost` or `none` (our observer
   /// focus request); null elsewhere.
   final String? focus;
@@ -100,7 +109,8 @@ final class NexaCallAudioState {
       other.model == model &&
       other.focus == focus &&
       other.hold == hold &&
-      mapEquals(other.processing, processing);
+      mapEquals(other.processing, processing) &&
+      mapEquals(other.capture, capture);
 
   @override
   int get hashCode => Object.hash(
@@ -120,6 +130,7 @@ final class NexaCallAudioState {
     Object.hashAllUnordered(
       processing.entries.map((e) => '${e.key}=${e.value}'),
     ),
+    Object.hashAllUnordered(capture.entries.map((e) => '${e.key}=${e.value}')),
   );
 
   bool get headset =>
@@ -140,6 +151,7 @@ final class NexaCallAudioState {
     String? osVersion,
     String? model,
     Map<String, String>? processing,
+    Map<String, String>? capture,
     String? focus,
     NexaCallHold? hold,
     bool clearHold = false,
@@ -157,6 +169,7 @@ final class NexaCallAudioState {
     osVersion: osVersion ?? this.osVersion,
     model: model ?? this.model,
     processing: processing ?? this.processing,
+    capture: capture ?? this.capture,
     focus: focus ?? this.focus,
     hold: clearHold ? null : (hold ?? this.hold),
   );
@@ -313,11 +326,13 @@ final class NexaCallAudio {
     _diagnostics.record('voice.audio_state', {
       'platform': s.platform,
       'os': s.osVersion,
+      'model': s.model,
       'mode': s.mode,
       'requested_mode': s.requestedMode,
       'route': s.route.name,
       'speaker_preferred': s.speakerPreferred,
       ...{for (final e in s.processing.entries) 'apm_${e.key}': e.value},
+      ...{for (final e in s.capture.entries) 'cap_${e.key}': e.value},
     });
   }
 
@@ -394,9 +409,21 @@ final class NexaCallAudio {
         platform: m['platform'] as String?,
         osVersion: m['osVersion'] as String?,
         model: m['model'] as String?,
+        capture: _strings(m['capture']),
+        processing: await _processingOr(before.processing),
       );
       _state.value = next;
       if (!before.active || !next.active) return;
+      if (!mapEquals(next.processing, before.processing)) {
+        _diagnostics.record('voice.audio_processing_state', {
+          for (final e in next.processing.entries) e.key: e.value,
+        });
+      }
+      if (!mapEquals(next.capture, before.capture)) {
+        _diagnostics.record('voice.audio_capture', {
+          for (final e in next.capture.entries) e.key: e.value,
+        });
+      }
       if (next.route != before.route || next.mode != before.mode) {
         _diagnostics.record('voice.audio_route', {
           'route': next.route.name,
@@ -433,6 +460,25 @@ final class NexaCallAudio {
     _state.dispose();
   }
 
+  /// The engine's processing, re-read on every poll: it can change after
+  /// the microphone is (re)published, unmuted, or the route changes.
+  Future<Map<String, String>> _processingOr(Map<String, String> last) async {
+    if (!_state.value.active) return last;
+    try {
+      final p = await _readProcessing();
+      return p.isEmpty ? last : p;
+    } on Object {
+      return last; // experimental API; absent on some platforms
+    }
+  }
+
+  static Map<String, String> _strings(Object? m) => m is Map
+      ? {
+          for (final e in m.entries)
+            if (e.value != null) '${e.key}': '${e.value}',
+        }
+      : const {};
+
   static NexaAudioRoute _route(Object? name) => NexaAudioRoute.values
       .firstWhere((r) => r.name == name, orElse: () => NexaAudioRoute.unknown);
 
@@ -441,13 +487,37 @@ final class NexaCallAudio {
     await lk.AudioManager.instance.setSpeakerOutputPreferred(speaker);
   }
 
-  static Future<Map<String, String>> _liveKitProcessing() async {
-    final s = await lk.AudioManager.instance.getAudioProcessingState();
-    if (s == null) return const {};
-    return {
-      'aec': s.echoCancellation.effective.value,
-      'ns': s.noiseSuppression.effective.value,
-      'agc': s.autoGainControl.effective.value,
-    };
+  static Future<Map<String, String>> _liveKitProcessing() =>
+      readLiveKitAudioProcessing();
+}
+
+/// The engine's audio processing as applied (LiveKit's experimental
+/// `getAudioProcessingState`): per component the effective implementation
+/// (`aec`, `ns`, `agc`, `hpf`: `platform`, `software`, `disabled`, ...) and
+/// the stages behind it (`<c>_req`: requested mode or `none`; `<c>_sw`:
+/// software resolved/active; `<c>_pf`: platform available/resolved/active,
+/// each `1` or `0`). Empty when the engine has no processing module yet.
+Future<Map<String, String>> readLiveKitAudioProcessing() async {
+  final s = await lk.AudioManager.instance.getAudioProcessingState();
+  if (s == null) return const {};
+  String b(bool v) => v ? '1' : '0';
+  final out = <String, String>{};
+  for (final (key, c) in [
+    ('aec', s.echoCancellation),
+    ('ns', s.noiseSuppression),
+    ('agc', s.autoGainControl),
+    ('hpf', s.highPassFilter),
+  ]) {
+    out[key] = c.effective.value;
+    final r = c.requested;
+    out['${key}_req'] = r == null
+        ? 'none'
+        : (r.enabled ? r.mode.constraintValue : 'off');
+    out['${key}_sw'] = '${b(c.isSoftwareResolved)}${b(c.isSoftwareActive)}';
+    out['${key}_pf'] =
+        '${b(c.isPlatformAvailable)}${b(c.isPlatformResolved)}'
+        '${b(c.isPlatformActive)}';
   }
+  if (!s.hasAudioProcessingModule) out['apm'] = 'none';
+  return out;
 }

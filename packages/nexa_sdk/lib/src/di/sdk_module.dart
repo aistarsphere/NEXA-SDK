@@ -104,13 +104,18 @@ abstract class SdkModule {
     NexaConfig config,
     NexaLogger logger,
     NexaDiagnostics diagnostics,
+    NexaVoiceOptions options,
   ) {
     final override = overrides.voiceTransport;
     if (override != null) {
       _warnOverride(config, logger, 'RealtimeVoiceTransport');
       return override;
     }
-    return LiveKitVoiceTransport(logger: logger, diagnostics: diagnostics);
+    return LiveKitVoiceTransport(
+      logger: logger,
+      diagnostics: diagnostics,
+      audioProcessing: options.audioProcessing,
+    );
   }
 
   @lazySingleton

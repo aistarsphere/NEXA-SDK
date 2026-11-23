@@ -1,5 +1,7 @@
 import 'package:meta/meta.dart';
 import 'package:nexa_core/nexa_core.dart';
+import 'package:nexa_realtime/nexa_realtime.dart'
+    show NexaAudioProcessingPolicy;
 import 'package:nexa_ui/nexa_ui.dart' show NexaVoiceHold;
 
 /// Speaking levels during a call, each 0..1 (see [NexaVoiceController.levels]).
@@ -261,6 +263,7 @@ final class NexaVoiceOptions {
     this.backgroundGrace = const Duration(seconds: 25),
     this.holdOnPhoneCall = true,
     this.earlyMicrophone = true,
+    this.audioProcessing = const NexaAudioProcessingPolicy(),
     this.microphoneFlowTimeout = const Duration(seconds: 15),
     this.waitForInterruptConfirmation = true,
     this.speakingSilenceTimeout = const Duration(milliseconds: 2500),
@@ -324,6 +327,13 @@ final class NexaVoiceOptions {
   /// these delays, so the spoken turns the gateway recorded show up (the
   /// last turn is persisted around the `DELETE`). Empty disables it.
   final List<Duration> postCallReconcileDelays;
+
+  /// Which echo canceller / noise suppressor the call microphone uses. The
+  /// default keeps the engine's automatic choice (the platform canceller
+  /// where the device has one) and switches to WebRTC's software canceller
+  /// only on devices listed as having a broken platform one. See
+  /// `docs/voice/AUDIO_AEC_INVESTIGATION_2026-11-23.md`.
+  final NexaAudioProcessingPolicy audioProcessing;
 
   /// Join with the microphone muted.
   final bool startMuted;
