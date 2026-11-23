@@ -1,6 +1,8 @@
 // The capture-mode fields are experimental in livekit_client 2.13.
 // ignore_for_file: experimental_member_use
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:nexa_core/nexa_core.dart';
@@ -117,11 +119,81 @@ void main() {
       expect(c.processing.toMap()['echoCancellationMode'], 'software');
     });
 
+    test('off (control run) disables AEC and NS but keeps gain control', () {
+      final c = LiveKitAudioSetup.captureFor(NexaAudioProcessingMode.off);
+      expect(c.echoCancellation, isFalse);
+      expect(c.noiseSuppression, isFalse);
+      expect(c.autoGainControl, isTrue);
+    });
+
     test('platform never pairs platform AEC with software NS', () {
       final c = LiveKitAudioSetup.captureFor(NexaAudioProcessingMode.platform);
       expect(c.echoCancellationMode, lk.AudioProcessingMode.platform);
       expect(c.noiseSuppressionMode, lk.AudioProcessingMode.platform);
       expect(c.autoGainControlMode, lk.AudioProcessingMode.automatic);
+    });
+  });
+
+  group('applyProcessingWithFallback', () {
+    lk.AudioProcessingException rejected() => lk.AudioProcessingException(
+      lk.AudioProcessingFailureReason.invalidCombination,
+      '',
+    );
+
+    test('a forced mode the engine accepts is used as is', () async {
+      final applied = <NexaAudioProcessingMode>[];
+      final out = await applyProcessingWithFallback(
+        NexaAudioProcessingMode.software,
+        (m) async => applied.add(m),
+      );
+      expect(applied, [NexaAudioProcessingMode.software]);
+      expect(out.result, 'accepted');
+      expect(out.fallbackReason, isNull);
+    });
+
+    test('a rejected forced mode falls back to automatic once', () async {
+      final applied = <NexaAudioProcessingMode>[];
+      final out = await applyProcessingWithFallback(
+        NexaAudioProcessingMode.software,
+        (m) async {
+          applied.add(m);
+          if (m == NexaAudioProcessingMode.software) throw rejected();
+        },
+        rethrowOther: true,
+      );
+      expect(applied, [
+        NexaAudioProcessingMode.software,
+        NexaAudioProcessingMode.automatic,
+      ]);
+      expect(out.result, 'fallback_accepted');
+      expect(out.fallbackReason, 'invalidCombination');
+    });
+
+    test('a rejection of automatic itself is not hidden', () async {
+      await expectLater(
+        applyProcessingWithFallback(
+          NexaAudioProcessingMode.automatic,
+          (_) async => throw rejected(),
+        ),
+        throwsA(isA<lk.AudioProcessingException>()),
+      );
+    });
+
+    test('other publish errors propagate; track errors are reported', () async {
+      await expectLater(
+        applyProcessingWithFallback(
+          NexaAudioProcessingMode.software,
+          (_) async => throw StateError('no mic'),
+          rethrowOther: true,
+        ),
+        throwsStateError,
+      );
+      final out = await applyProcessingWithFallback(
+        NexaAudioProcessingMode.software,
+        (_) async => throw StateError('x'),
+      );
+      expect(out.result, 'failed_StateError');
+      expect(out.fallbackReason, isNull);
     });
   });
 
@@ -223,6 +295,28 @@ void main() {
         diag.records.where((r) => r.$1 == 'voice.audio_processing_state'),
         hasLength(before),
       );
+    });
+
+    test('a speaker choice made during a poll is not overwritten', () async {
+      final platform = _Platform({'platform': 'android', 'route': 'speaker'});
+      Completer<Map<String, String>>? gate;
+      final audio = NexaCallAudio(
+        platform: platform,
+        setSpeaker: (_) async {},
+        readProcessing: () => gate?.future ?? Future.value({'aec': 'x'}),
+        pollInterval: const Duration(hours: 1),
+      );
+      addTearDown(audio.dispose);
+      await audio.beginCall();
+      await audio.afterConnect();
+      gate = Completer();
+      final poll = audio.refresh(); // waits on the processing read
+      await Future<void>.delayed(Duration.zero);
+      await audio.setSpeakerPreferred(false); // its own refresh is skipped
+      gate.complete({'aec': 'software'});
+      await poll;
+      expect(audio.state.value.speakerPreferred, isFalse);
+      expect(audio.state.value.processing['aec'], 'software');
     });
 
     test('an empty processing read keeps the last known state', () async {

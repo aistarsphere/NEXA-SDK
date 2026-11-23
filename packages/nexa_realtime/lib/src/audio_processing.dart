@@ -21,7 +21,13 @@ enum NexaAudioProcessingMode {
   /// Force WebRTC's software APM (AEC3 + NS + AGC). On Android the capture
   /// stays on the voice-communication source, so the device's audio HAL may
   /// still apply its own processing below WebRTC; that part cannot be read.
-  software;
+  software,
+
+  /// No echo cancellation and no noise suppression (gain control stays).
+  /// **Diagnostics only**: the control run that measures the raw echo, so
+  /// the other modes' suppression can be stated as a difference. Never
+  /// chosen by the policy itself.
+  off;
 
   /// Short form for diagnostics.
   String get wire => name;

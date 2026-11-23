@@ -211,14 +211,17 @@ List<(String, String)> callAudioDebugRows(
 }
 
 /// Development A/B switch: policy → software → platform → automatic →
-/// policy. Applies live to a running call (the capture restarts).
+/// off (control run, no echo cancellation) → policy. Applies live to a
+/// running call (the capture restarts); going back to "policy" does not
+/// change a running call (pick `automatic` for that).
 void cycleAudioProcessingOverride() {
   final o = NexaAudioProcessingPolicy.devOverride;
   o.value = switch (o.value) {
     null => NexaAudioProcessingMode.software,
     NexaAudioProcessingMode.software => NexaAudioProcessingMode.platform,
     NexaAudioProcessingMode.platform => NexaAudioProcessingMode.automatic,
-    NexaAudioProcessingMode.automatic => null,
+    NexaAudioProcessingMode.automatic => NexaAudioProcessingMode.off,
+    NexaAudioProcessingMode.off => null,
   };
 }
 

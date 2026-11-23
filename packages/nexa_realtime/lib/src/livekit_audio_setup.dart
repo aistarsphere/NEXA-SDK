@@ -50,6 +50,10 @@ abstract final class LiveKitAudioSetup {
           autoGainControlMode: AudioProcessingMode.software,
           highPassFilterMode: AudioProcessingMode.software,
         ),
+        NexaAudioProcessingMode.off => capture.copyWith(
+          echoCancellation: false,
+          noiseSuppression: false,
+        ),
       };
 
   /// Output options. No `speakerOn` here: LiveKit applies a room's

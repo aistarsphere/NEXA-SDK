@@ -389,6 +389,9 @@ final class NexaCallAudio {
     try {
       final m = await _platform.state();
       if (m == null) return;
+      // Every await happens before `before` is taken: a speaker choice made
+      // meanwhile must not be overwritten with a stale state.
+      final processing = await _processingOr(_state.value.processing);
       final before = _state.value;
       final focus = m['focus'] as String?;
       final phoneCall = m['phoneCall'] == true;
@@ -410,7 +413,7 @@ final class NexaCallAudio {
         osVersion: m['osVersion'] as String?,
         model: m['model'] as String?,
         capture: _strings(m['capture']),
-        processing: await _processingOr(before.processing),
+        processing: processing,
       );
       _state.value = next;
       if (!before.active || !next.active) return;

@@ -369,20 +369,17 @@ final class LiveKitVoiceTransport
     lk.LocalParticipant local,
     bool enabled,
   ) async {
-    final mode = _processing.mode;
-    try {
-      await local.setMicrophoneEnabled(
+    final out = await applyProcessingWithFallback(
+      enabled ? _processing.mode : NexaAudioProcessingMode.automatic,
+      (mode) => local.setMicrophoneEnabled(
         enabled,
-        audioCaptureOptions: LiveKitAudioSetup.captureFor(mode),
-      );
-    } on lk.AudioProcessingException catch (e) {
-      if (!enabled || mode == NexaAudioProcessingMode.automatic) rethrow;
-      _fallBack(e.reason.name, 'publish');
-      await local.setMicrophoneEnabled(
-        enabled,
-        audioCaptureOptions: LiveKitAudioSetup.capture,
-      );
-    }
+        audioCaptureOptions: enabled
+            ? LiveKitAudioSetup.captureFor(mode)
+            : LiveKitAudioSetup.capture,
+      ),
+      rethrowOther: true,
+    );
+    if (out.fallbackReason != null) _fallBack(out.fallbackReason!, 'publish');
   }
 
   void _fallBack(String why, String stage) {
@@ -406,26 +403,15 @@ final class LiveKitVoiceTransport
     NexaAudioProcessingDecision decision,
   ) async {
     final track = local.audioTrackPublications.firstOrNull?.track;
-    String result = 'not_applied';
+    var result = 'not_applied';
     if (track != null && decision.mode != NexaAudioProcessingMode.automatic) {
-      try {
-        result = await _processingControl.apply(
-          track,
-          LiveKitAudioSetup.captureFor(decision.mode),
-        );
-      } on lk.AudioProcessingException catch (e) {
-        _fallBack(e.reason.name, 'track');
-        try {
-          result = await _processingControl.apply(
-            track,
-            LiveKitAudioSetup.capture,
-          );
-        } on Object catch (e2) {
-          result = 'failed_${e2.runtimeType}';
-        }
-      } on Object catch (e) {
-        result = 'failed_${e.runtimeType}';
-      }
+      final out = await applyProcessingWithFallback(
+        decision.mode,
+        (mode) =>
+            _processingControl.apply(track, LiveKitAudioSetup.captureFor(mode)),
+      );
+      result = out.result;
+      if (out.fallbackReason != null) _fallBack(out.fallbackReason!, 'track');
     }
     Map<String, String> state = const {};
     try {
@@ -439,6 +425,23 @@ final class LiveKitVoiceTransport
       'track_result': result,
       ...state,
     });
+    // The engine accepted the request but applies something else (e.g. it
+    // stored the options for the next capture start, or resolved back to
+    // the platform path): say so, the A/B comparison depends on it.
+    final want = switch (_processing.mode) {
+      NexaAudioProcessingMode.software => 'software',
+      NexaAudioProcessingMode.platform => 'platform',
+      NexaAudioProcessingMode.off => 'disabled',
+      NexaAudioProcessingMode.automatic => null,
+    };
+    final got = state['aec'];
+    if (want != null && got != null && got != want) {
+      _diagnostics.record('voice.audio_processing_mismatch', {
+        'requested': _processing.mode.wire,
+        'aec': got,
+        'ns': state['ns'],
+      });
+    }
   }
 
   /// Development: switch the running call's microphone to [mode] (debug
@@ -737,12 +740,10 @@ bool isWeakConnectionQuality(lk.ConnectionQuality quality) =>
 /// Applies / reads audio processing on a local microphone track (a seam
 /// for tests; the real one is LiveKit's experimental API).
 abstract interface class MicrophoneProcessingControl {
-  /// Returns the native result (`applied` / `stored`); throws
-  /// `AudioProcessingException` when rejected.
-  Future<String> apply(
-    lk.LocalAudioTrack track,
-    lk.AudioCaptureOptions options,
-  );
+  /// Throws `AudioProcessingException` when rejected. LiveKit does not say
+  /// whether the native layer applied the options now or stored them for
+  /// the next capture start; the state read afterwards does.
+  Future<void> apply(lk.LocalAudioTrack track, lk.AudioCaptureOptions options);
 
   /// The engine's processing as applied (see [readLiveKitAudioProcessing]).
   Future<Map<String, String>> read();
@@ -750,15 +751,48 @@ abstract interface class MicrophoneProcessingControl {
 
 final class LiveKitProcessingControl implements MicrophoneProcessingControl {
   @override
-  Future<String> apply(
+  Future<void> apply(
     lk.LocalAudioTrack track,
     lk.AudioCaptureOptions options,
-  ) async {
-    await track.setAudioProcessingOptions(options.processing);
-    return 'applied';
-  }
+  ) => track.setAudioProcessingOptions(options.processing);
 
   @override
   Future<Map<String, String>> read() =>
       kIsWeb ? Future.value(const {}) : readLiveKitAudioProcessing();
+}
+
+/// Result of [applyProcessingWithFallback]: `result` is `accepted`,
+/// `fallback_accepted` or `failed_<error type>`; `fallbackReason` is the
+/// engine's rejection reason when automatic was used instead.
+typedef ProcessingApplyOutcome = ({String result, String? fallbackReason});
+
+/// Applies [mode] with [apply]. When the engine rejects a forced mode
+/// (`AudioProcessingException`), applies [NexaAudioProcessingMode.automatic]
+/// once instead, so the microphone never fails over a preference. Other
+/// errors are rethrown with [rethrowOther], else reported as `failed_…`.
+@visibleForTesting
+Future<ProcessingApplyOutcome> applyProcessingWithFallback(
+  NexaAudioProcessingMode mode,
+  Future<void> Function(NexaAudioProcessingMode mode) apply, {
+  bool rethrowOther = false,
+}) async {
+  try {
+    await apply(mode);
+    return (result: 'accepted', fallbackReason: null);
+  } on lk.AudioProcessingException catch (e) {
+    if (mode == NexaAudioProcessingMode.automatic) rethrow;
+    try {
+      await apply(NexaAudioProcessingMode.automatic);
+      return (result: 'fallback_accepted', fallbackReason: e.reason.name);
+    } on Object catch (e2) {
+      if (rethrowOther) rethrow;
+      return (
+        result: 'failed_${e2.runtimeType}',
+        fallbackReason: e.reason.name,
+      );
+    }
+  } on Object catch (e) {
+    if (rethrowOther) rethrow;
+    return (result: 'failed_${e.runtimeType}', fallbackReason: null);
+  }
 }

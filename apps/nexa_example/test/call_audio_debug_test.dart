@@ -128,6 +128,7 @@ void main() {
     expect(find.text('processing choice: software'), findsOneWidget);
     cycleAudioProcessingOverride(); // platform
     cycleAudioProcessingOverride(); // automatic
+    cycleAudioProcessingOverride(); // off (control run)
     cycleAudioProcessingOverride(); // back to the policy
     expect(NexaAudioProcessingPolicy.devOverride.value, isNull);
     expect(find.text('muted (user): false'), findsOneWidget);
