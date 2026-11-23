@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# SUPERSEDED for echo-cancellation measurement (2026-11-24): it relies on the
+# LLM to produce agent speech, so playback length and content are not
+# controlled and the results are not comparable. Use tools/aec_lab (local
+# LiveKit server, deterministic reference speech, post-AEC capture). This
+# script stays only as an end-to-end smoke run; its install gate is the
+# one verified against the Nubia's real dumpsys output.
 # DEVELOPMENT ONLY. Echo-cancellation device test (tests A–I of
 # docs/voice/AUDIO_AEC_INVESTIGATION_2026-11-23.md, section "Test protocol").
 #
@@ -60,7 +66,9 @@ phone_idle() {
   local n="${owner_line%%:*}"
   owner_next="$(printf '%s\n' "$d" | sed -n "$((n + 1))p")"
   echo "  gate: next line: ${owner_next:-<empty>}"
-  if printf '%s' "$owner_next" | grep -qiE 'pid|uid|binder|owner|mode='; then
+  # Real Nubia (Android 13) output: "- Mode owner: " then "   None". Only
+  # an empty line or "None" counts as no owner.
+  if ! printf '%s' "$owner_next" | grep -qE '^[[:space:]]*(None)?[[:space:]]*$'; then
     return 1
   fi
   # No telephony call in any state but idle.

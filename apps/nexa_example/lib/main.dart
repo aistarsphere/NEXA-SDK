@@ -20,6 +20,7 @@ import 'package:nexa_example/brand/labeeb_brand.dart';
 import 'package:nexa_example/brand/labeeb_theme_controller.dart';
 import 'package:nexa_example/crash/crash_sink.dart';
 import 'package:nexa_example/desktop/desktop_assistant.dart';
+import 'package:nexa_example/dev/aec_lab.dart';
 import 'package:nexa_example/dev/call_audio_debug.dart';
 import 'package:nexa_example/dev/dynamic_ui_gallery_page.dart';
 import 'package:nexa_example/dev/qa/qa_recorder.dart';
@@ -61,6 +62,13 @@ Future<void> main() async {
     kDebugMode ? const DebugPrintCrashSink() : const NoopCrashSink(),
   );
   WidgetsFlutterBinding.ensureInitialized();
+  // DEVELOPMENT ONLY: the echo-cancellation lab (tools/aec_lab) replaces
+  // the app when its local-server URL and token are compiled in. Never in
+  // production builds (devTools is a compile-time constant).
+  if (ExampleConfig.devTools && AecLabConfig.configured) {
+    runApp(const AecLabApp());
+    return;
+  }
   ExampleConfig.validate();
   await Labeeb.loadAssets();
 

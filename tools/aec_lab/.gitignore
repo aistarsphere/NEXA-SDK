@@ -1,0 +1,7 @@
+# Raw lab audio stays local (owner's rule): captures of the phone's
+# outgoing test track and generated reference WAVs are never committed.
+captures/
+refs/*.wav
+refs/*.aiff
+.venv/
+__pycache__/

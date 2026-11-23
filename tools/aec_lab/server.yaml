@@ -1,0 +1,19 @@
+# LOCAL ONLY echo-cancellation lab server (no backend, no production keys).
+# The phone reaches it through `adb reverse tcp:7880 tcp:7880` and
+# `adb reverse tcp:7881 tcp:7881` (signalling + ICE over TCP). That changes
+# the network path only; the audio path on the phone (WebRTC playout,
+# capture, echo canceller) is the production one.
+port: 7880
+bind_addresses: ["127.0.0.1"]
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50100
+  use_external_ip: false
+  node_ip: 127.0.0.1
+  enable_loopback_candidate: true
+keys:
+  # Public LiveKit dev key pair (same as `livekit-server --dev`).
+  devkey: secret
+logging:
+  level: info
