@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:nexa_core/nexa_core.dart';
+import 'package:nexa_realtime/src/audio_processing.dart';
 import 'package:nexa_realtime/src/ice_report.dart';
 
 /// Development diagnostics for one LiveKit room: samples WebRTC stats of
@@ -25,6 +26,15 @@ import 'package:nexa_realtime/src/ice_report.dart';
 /// host addresses are never recorded. Its public address (srflx) is recorded
 /// only when the sink implements [NexaNetworkAddressDiagnostics] and allows
 /// it (the example app: debug builds only).
+///
+/// Echo measurement (numbers only, no audio): every `voice.audio_stats`
+/// carries `mic_dbfs` (mean power of the microphone audio the engine sends,
+/// after its echo canceller / noise suppressor, over the interval) and
+/// `agent_dbfs` (mean power of the agent audio received and decoded over
+/// the same interval: the echo reference before the device volume). Null
+/// when the stats do not say (never 0). `erl` / `erle` are WebRTC's echo
+/// return loss / enhancement in dB, present only while the software echo
+/// canceller runs.
 ///
 /// `voice.inbound_audio` marks the sample in which received audio energy
 /// went from silent to audible (or back): it is the client-measured start
@@ -70,6 +80,8 @@ final class LiveKitStatsSampler {
   double? _lastEnergy;
   int? _lastEnergyAtMs;
   bool _audible = false;
+  final _micEnergy = _EnergyCounter();
+  final _agentEnergy = _EnergyCounter();
   final Stopwatch _clock = Stopwatch();
 
   void start() {
@@ -187,11 +199,24 @@ final class LiveKitStatsSampler {
           final energy = _num(v['totalAudioEnergy']);
           out['in_energy'] = energy;
           if (energy != null) _trackAudible(energy);
+          out['agent_dbfs'] = _round(
+            _agentEnergy.next(energy, _num(v['totalSamplesDuration'])),
+          );
         case 'outbound-rtp' when v['kind'] == 'audio':
           out['out_packets'] = v['packetsSent'];
           out['out_bytes'] = v['bytesSent'];
         case 'media-source' when v['kind'] == 'audio':
           out['mic_level'] = v['audioLevel'];
+          out['mic_dbfs'] = _round(
+            _micEnergy.next(
+              _num(v['totalAudioEnergy']),
+              _num(v['totalSamplesDuration']),
+            ),
+          );
+          final erl = _num(v['echoReturnLoss']);
+          final erle = _num(v['echoReturnLossEnhancement']);
+          if (erl != null) out['erl'] = _round(erl);
+          if (erle != null) out['erle'] = _round(erle);
       }
     }
   }
@@ -275,6 +300,9 @@ final class LiveKitStatsSampler {
 
   static double? _num(Object? v) => v is num ? v.toDouble() : null;
 
+  static double? _round(double? v) =>
+      v == null || !v.isFinite ? null : (v * 10).roundToDouble() / 10;
+
   /// 100.64.0.0/10 (RFC 6598), used by NetBird/Tailscale overlays.
   static bool? _isCgnat(Object? address) {
     if (address is! String) return null;
@@ -287,3 +315,21 @@ final class LiveKitStatsSampler {
 }
 
 typedef _Report = StatsReport;
+
+/// Interval power from cumulative WebRTC energy counters.
+final class _EnergyCounter {
+  double? _energy;
+  double? _duration;
+
+  double? next(double? energy, double? duration) {
+    final db = energyDeltaDbfs(
+      energyBefore: _energy,
+      energy: energy,
+      durationBefore: _duration,
+      duration: duration,
+    );
+    _energy = energy;
+    _duration = duration;
+    return db;
+  }
+}

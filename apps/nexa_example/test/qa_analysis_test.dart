@@ -111,4 +111,78 @@ void main() {
       expect(a.metrics['barge_ins_confirmed'], 0);
     });
   });
+
+  group('echo metrics', () {
+    QaAnalysis record(List<QaLine> body) => QaAnalysis.of([
+      l(0, 'qa.record_started', {'type': 'voice'}),
+      l(1, 'voice.start'),
+      ...body,
+    ]);
+    Map<String, Object?> stats(double? mic, double? agent, [double? erle]) => {
+      'mic_dbfs': mic,
+      'agent_dbfs': agent,
+      'erle': ?erle,
+    };
+
+    test('separates configurations, skips settling, counts '
+        'self-interruptions', () {
+      final a = record([
+        l(10, 'voice.audio_state', {'apm_aec': 'platform', 'cap_vol': '5'}),
+        l(20, 'voice.microphone', {'enabled': true}),
+        l(1000, 'voice.audio_stats', stats(-20, -25)), // settling: skipped
+        l(3000, 'voice.audio_stats', stats(-60, -25)),
+        l(4000, 'voice.audio_stats', stats(-50, -25)),
+        l(5000, 'voice.audio_stats', stats(-70, -90)), // agent silent
+        l(5500, 'voice.active_speakers', {'agent': true, 'local': true}),
+        l(5600, 'voice.agent_event', {'type': 'user_speech_started'}),
+        l(5700, 'voice.agent_event', {'type': 'interrupted'}),
+        l(6000, 'voice.active_speakers', {'agent': false, 'local': false}),
+        l(7000, 'voice.audio_processing_switch', {'mode': 'software'}),
+        l(7100, 'voice.audio_processing', {
+          'mode': 'software',
+          'aec': 'software',
+        }),
+        l(8000, 'voice.audio_stats', stats(-30, -25)), // settling: skipped
+        l(10000, 'voice.audio_stats', stats(-75, -25, 30)),
+        l(11000, 'voice.audio_stats', stats(-72, -95)),
+        // The user speaks while the agent is silent: not counted.
+        l(12000, 'voice.agent_event', {'type': 'user_speech_started'}),
+      ]);
+      final segs = a.metrics['echo_segments']! as Map<String, Object?>;
+      final hw = segs['automatic/aec=platform/vol=5']! as Map<String, Object?>;
+      expect(hw['agent_n'], 2);
+      expect(hw['mic_db_p50'], -60.0);
+      expect(hw['coupling_db_p50'], -35.0);
+      expect(hw['floor_db_p50'], -70.0);
+      expect(hw['above_floor_db'], 10.0);
+      expect(hw['erle_db_p50'], 'unavailable');
+      expect(hw['speech_starts_during_agent'], 1);
+      expect(hw['interrupted_during_agent'], 1);
+      expect(hw['local_active_during_agent'], 1);
+      final sw = segs['software/aec=software/vol=5']! as Map<String, Object?>;
+      expect(sw['agent_n'], 1);
+      expect(sw['mic_db_p50'], -75.0);
+      expect(sw['erle_db_p50'], 30.0);
+      expect(sw['speech_starts_during_agent'], 0);
+      expect(a.metrics['speech_starts_during_agent'], 1);
+      expect(a.metrics['interrupted_during_agent'], 1);
+    });
+
+    test('a muted microphone is not measured', () {
+      final a = record([
+        l(10, 'voice.microphone', {'enabled': false}),
+        l(5000, 'voice.audio_stats', stats(-120, -25)),
+      ]);
+      final segs = a.metrics['echo_segments']! as Map<String, Object?>;
+      expect(segs, isEmpty);
+    });
+
+    test('old records say the metric is missing instead of zero', () {
+      final a = record([
+        l(5000, 'voice.audio_stats', {'mic_level': 0.01}),
+      ]);
+      expect(a.missing.any((m) => m.contains('mic_dbfs')), isTrue);
+      expect(a.metrics['echo_segments'], isEmpty);
+    });
+  });
 }

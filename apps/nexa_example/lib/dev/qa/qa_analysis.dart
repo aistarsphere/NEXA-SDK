@@ -344,6 +344,7 @@ final class QaAnalysis {
       errors.add('agent audio track was never subscribed');
     }
     _audioStats();
+    _echo();
 
     // Turns (client receipt clock, and the agent clock where sent).
     _voiceTurns();
@@ -570,6 +571,177 @@ final class QaAnalysis {
       warnings.add('inbound packet loss $loss %');
       hypotheses.add('packet loss above 3 % → network');
     }
+  }
+
+  /// Agent audio at or above this level (decoded, dBFS) counts as the agent
+  /// speaking; at or below [agentSilentDb] as silent.
+  static const agentAudibleDb = -50.0;
+  static const agentSilentDb = -70.0;
+
+  /// Samples this soon after a microphone publish / processing switch are
+  /// skipped (echo cancellers converge; the capture restarts).
+  static const echoSettleMs = 2000;
+
+  /// Echo leakage per audio-processing configuration (numbers only).
+  ///
+  /// Per `voice.audio_stats` sample (`mic_dbfs`: microphone audio as sent,
+  /// after the echo canceller; `agent_dbfs`: agent audio received):
+  /// * `agent_n`: samples with the agent speaking and the microphone on;
+  /// * `mic_db_p50` / `p90`: what the microphone sent meanwhile (residual
+  ///   echo + any room sound + any user speech);
+  /// * `coupling_db_p50` / `p90`: `mic_dbfs - agent_dbfs` (lower is better;
+  ///   depends on the device volume, so compare at the same `vol`);
+  /// * `floor_db_p50`: microphone level while the agent is silent;
+  /// * `above_floor_db`: `mic_db_p50 - floor_db_p50` (≈0: the echo is
+  ///   suppressed to the room floor);
+  /// * `erle_db_p50`: WebRTC's echo return loss enhancement, only while the
+  ///   software canceller runs; `unavailable` otherwise (never 0).
+  ///
+  /// The server's view: `user_speech_started` / `interrupted` while the
+  /// agent was speaking. When the tester was silent (test A) each one is a
+  /// false (self-) interruption.
+  void _echo() {
+    final samples = _named('voice.audio_stats').toList();
+    if (!samples.any((s) => s['mic_dbfs'] is num)) {
+      missing.add(
+        'echo metrics: the record has no `mic_dbfs` / `agent_dbfs` '
+        '(recorded before 2026-11-23)',
+      );
+    }
+    // Configuration timeline.
+    final events = lines.where(
+      (l) =>
+          l.event == 'voice.audio_processing' ||
+          l.event == 'voice.audio_processing_switch' ||
+          l.event == 'voice.audio_processing_state' ||
+          l.event == 'voice.audio_state' ||
+          l.event == 'voice.microphone' ||
+          l.event == 'voice.local_track_published' ||
+          l.event == 'voice.audio_capture' ||
+          l.event == 'voice.active_speakers' ||
+          l.event == 'voice.agent_event' ||
+          l.event == 'voice.audio_stats',
+    );
+    var mode = 'automatic';
+    String? aec;
+    String? vol;
+    var micOn = true;
+    var settleUntil = -1;
+    var agentActive = false;
+    double? lastAgentDb;
+    var lastSampleT = -1 << 30;
+    final segs = <String, Map<String, Object?>>{};
+    final buckets = <String, Map<String, List<double>>>{};
+    Map<String, Object?> seg(String key) => segs.putIfAbsent(
+      key,
+      () => {
+        'speech_starts_during_agent': 0,
+        'interrupted_during_agent': 0,
+        'local_active_during_agent': 0,
+      },
+    );
+    List<double> bucket(String key, String name) =>
+        buckets.putIfAbsent(key, () => {}).putIfAbsent(name, () => []);
+    String label() =>
+        '$mode/aec=${aec ?? '?'}${vol == null ? '' : '/vol=$vol'}';
+    bool agentSpeaking(int t) =>
+        agentActive ||
+        ((lastAgentDb ?? double.negativeInfinity) >= agentAudibleDb &&
+            t - lastSampleT <= 1500);
+
+    for (final l in events) {
+      switch (l.event) {
+        case 'voice.audio_state':
+          aec = l['apm_aec'] as String? ?? aec;
+          vol = l['cap_vol'] as String? ?? vol;
+        case 'voice.audio_processing':
+          mode = l['mode'] as String? ?? mode;
+          aec = l['aec'] as String? ?? aec;
+          settleUntil = l.tMs + echoSettleMs;
+        case 'voice.audio_processing_switch':
+          mode = l['mode'] as String? ?? mode;
+          settleUntil = l.tMs + echoSettleMs;
+        case 'voice.audio_processing_state':
+          aec = l['aec'] as String? ?? aec;
+        case 'voice.audio_capture':
+          vol = l['vol'] as String? ?? vol;
+        case 'voice.microphone':
+          micOn = l['enabled'] == true;
+          settleUntil = l.tMs + echoSettleMs;
+        case 'voice.local_track_published':
+          settleUntil = l.tMs + echoSettleMs;
+        case 'voice.active_speakers':
+          agentActive = l['agent'] == true;
+          if (agentActive && l['local'] == true) {
+            final s = seg(label());
+            s['local_active_during_agent'] =
+                (s['local_active_during_agent']! as int) + 1;
+          }
+        case 'voice.agent_event':
+          final type = l['type'];
+          if ((type == 'user_speech_started' || type == 'interrupted') &&
+              agentSpeaking(l.tMs)) {
+            final key = type == 'interrupted'
+                ? 'interrupted_during_agent'
+                : 'speech_starts_during_agent';
+            final s = seg(label());
+            s[key] = (s[key]! as int) + 1;
+            ((s['${key}_at_ms'] ??= <int>[]) as List<int>).add(l.tMs);
+          }
+        case 'voice.audio_stats':
+          final mic = (l['mic_dbfs'] as num?)?.toDouble();
+          final agent = (l['agent_dbfs'] as num?)?.toDouble();
+          lastAgentDb = agent ?? lastAgentDb;
+          lastSampleT = l.tMs;
+          if (mic == null || agent == null || !micOn) break;
+          if (l.tMs < settleUntil) break;
+          final key = label();
+          seg(key);
+          if (agent >= agentAudibleDb) {
+            bucket(key, 'mic').add(mic);
+            bucket(key, 'coupling').add(mic - agent);
+            final erle = (l['erle'] as num?)?.toDouble();
+            if (erle != null) bucket(key, 'erle').add(erle);
+          } else if (agent <= agentSilentDb) {
+            bucket(key, 'floor').add(mic);
+          }
+      }
+    }
+    var speechDuringAgent = 0;
+    var interruptedDuringAgent = 0;
+    for (final e in segs.entries) {
+      final b = buckets[e.key] ?? const {};
+      final s = e.value;
+      final mic = b['mic'] ?? const [];
+      final floor = b['floor'] ?? const [];
+      s['agent_n'] = mic.length;
+      s['silent_n'] = floor.length;
+      s['mic_db_p50'] = _pct(mic, 50);
+      s['mic_db_p90'] = _pct(mic, 90);
+      s['coupling_db_p50'] = _pct(b['coupling'] ?? const [], 50);
+      s['coupling_db_p90'] = _pct(b['coupling'] ?? const [], 90);
+      s['floor_db_p50'] = _pct(floor, 50);
+      final m = s['mic_db_p50'] as double?;
+      final f = s['floor_db_p50'] as double?;
+      s['above_floor_db'] = m == null || f == null
+          ? null
+          : double.parse((m - f).toStringAsFixed(1));
+      final erle = b['erle'] ?? const [];
+      s['erle_db_p50'] = erle.isEmpty ? 'unavailable' : _pct(erle, 50);
+      speechDuringAgent += s['speech_starts_during_agent']! as int;
+      interruptedDuringAgent += s['interrupted_during_agent']! as int;
+    }
+    metrics['echo_segments'] = segs;
+    metrics['speech_starts_during_agent'] = speechDuringAgent;
+    metrics['interrupted_during_agent'] = interruptedDuringAgent;
+  }
+
+  static double? _pct(List<double> values, int p) {
+    if (values.isEmpty) return null;
+    final v = [...values]..sort();
+    // Nearest-rank percentile.
+    final i = math.max(0, (v.length * p / 100).ceil() - 1);
+    return double.parse(v[i].toStringAsFixed(1));
   }
 
   void _voiceTurns() {

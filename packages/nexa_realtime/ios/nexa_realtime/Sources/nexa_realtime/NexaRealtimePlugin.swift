@@ -52,6 +52,22 @@ public class NexaRealtimePlugin: NSObject, FlutterPlugin {
       "bluetoothPresent": outputs.contains { route($0.portType) == "bluetooth" }
         || inputs.contains { route($0.portType) == "bluetooth" },
       "bluetoothPermissionNeeded": false,
+      "capture": capture(session),
+    ]
+  }
+
+  /// Session facts relevant to echo cancellation (numbers only). Whether
+  /// voice processing (VPIO) runs is reported by LiveKit's processing state,
+  /// not by the session.
+  private func capture(_ session: AVAudioSession) -> [String: String] {
+    return [
+      "category_options": String(session.categoryOptions.rawValue),
+      "sample_rate": String(Int(session.sampleRate)),
+      "io_buffer_ms": String(format: "%.1f", session.ioBufferDuration * 1000),
+      "in_latency_ms": String(format: "%.1f", session.inputLatency * 1000),
+      "out_latency_ms": String(format: "%.1f", session.outputLatency * 1000),
+      "out_volume": String(format: "%.2f", session.outputVolume),
+      "input": session.currentRoute.inputs.first.map { route($0.portType) } ?? "none",
     ]
   }
 

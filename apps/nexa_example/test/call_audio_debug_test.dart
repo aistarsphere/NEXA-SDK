@@ -20,6 +20,15 @@ final class _Platform implements NexaCallAudioPlatform {
     'phoneCall': false,
     'bluetoothPresent': false,
     'bluetoothPermissionNeeded': false,
+    'capture': {
+      'source': 'voice_communication',
+      'silenced': 'false',
+      'recorders': 1,
+      'client_fx': 'aec,ns',
+      'device_fx': 'none',
+      'vol': 4,
+      'vol_max': 7,
+    },
   };
   @override
   Future<String?> reassertCommunicationMode() async => 'in_communication';
@@ -59,6 +68,9 @@ void main() {
             'aec': 'platform',
             'ns': 'platform',
             'agc': 'software',
+            'aec_req': 'auto',
+            'aec_sw': '00',
+            'aec_pf': '111',
           },
           pollInterval: const Duration(hours: 1),
         ),
@@ -96,6 +108,28 @@ void main() {
       find.text('AEC / NS / AGC: platform / platform / software'),
       findsOneWidget,
     );
+    expect(find.text('AEC req·sw·pf: auto·00·111'), findsOneWidget);
+    expect(
+      find.text('capture source: voice_communication · recorders 1'),
+      findsOneWidget,
+    );
+    expect(find.text('effects client / device: aec,ns / none'), findsOneWidget);
+    expect(find.text('call volume: 4 / 7'), findsOneWidget);
+    expect(find.text('processing choice: policy (default)'), findsOneWidget);
+    // The A/B switch cycles the development override.
+    addTearDown(() => NexaAudioProcessingPolicy.devOverride.value = null);
+    expect(
+      find.byKey(const Key('call_audio_debug_switch_aec')),
+      findsOneWidget,
+    );
+    cycleAudioProcessingOverride(); // the switch's action
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('processing choice: software'), findsOneWidget);
+    cycleAudioProcessingOverride(); // platform
+    cycleAudioProcessingOverride(); // automatic
+    cycleAudioProcessingOverride(); // back to the policy
+    expect(NexaAudioProcessingPolicy.devOverride.value, isNull);
     expect(find.text('muted (user): false'), findsOneWidget);
     expect(find.text('interruptions (server): 1'), findsOneWidget);
 

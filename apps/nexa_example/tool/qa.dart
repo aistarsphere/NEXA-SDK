@@ -556,6 +556,20 @@ void _report(List<String> rest) {
     ]) {
       out.writeln('  $k: ${a.metrics[k] ?? '-'}');
     }
+    h('Echo (per audio-processing configuration; see qa_analysis _echo)');
+    out.writeln(
+      '  speech_starts_during_agent: '
+      '${a.metrics['speech_starts_during_agent'] ?? '-'} · '
+      'interrupted_during_agent: '
+      '${a.metrics['interrupted_during_agent'] ?? '-'}',
+    );
+    final segs =
+        (a.metrics['echo_segments'] as Map?)?.cast<String, Object?>() ??
+        const {};
+    if (segs.isEmpty) out.writeln('  no echo samples');
+    for (final e in segs.entries) {
+      out.writeln('  ${e.key}: ${e.value}');
+    }
     h('Interruptions and reconnects');
     for (final k in [
       'barge_in_attempts',

@@ -7,6 +7,8 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaRecorder
+import android.media.audiofx.AudioEffect
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
@@ -91,7 +93,72 @@ class NexaRealtimePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             "nsAvailable" to NoiseSuppressor.isAvailable(),
             "agcAvailable" to AutomaticGainControl.isAvailable(),
             "focus" to focus,
+            "capture" to capture(am),
         )
+    }
+
+    /**
+     * What the OS actually does with the capture (no audio): our recorder's
+     * audio source, whether it is silenced, the effects applied to it
+     * (client = requested by the app's recorder, e.g. the platform AEC/NS
+     * WebRTC enabled; device = applied by the HAL, API 29+), the number of
+     * active recordings visible to the app (a second recorder, such as a
+     * wake-word listener, shows here), and the voice-call stream volume.
+     */
+    private fun capture(am: AudioManager): Map<String, String> {
+        val out = mutableMapOf<String, String>()
+        try {
+            out["vol"] = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL).toString()
+            out["vol_max"] = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL).toString()
+        } catch (_: Throwable) {}
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                val configs = am.activeRecordingConfigurations
+                out["recorders"] = configs.size.toString()
+                out["sources"] = configs.joinToString(",") { sourceName(it.clientAudioSource) }
+                    .ifEmpty { "none" }
+                // WebRTC records with the voice-communication source; other
+                // apps' recordings may be listed (anonymised), so pick ours
+                // by source rather than position.
+                val own = configs.firstOrNull {
+                    it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION
+                } ?: configs.firstOrNull()
+                if (own != null) {
+                    out["source"] = sourceName(own.clientAudioSource)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        out["silenced"] = own.isClientSilenced.toString()
+                        out["client_fx"] = effects(own.clientEffects)
+                        out["device_fx"] = effects(own.effects)
+                        out["device_source"] = sourceName(own.audioSource)
+                    }
+                    own.format?.let { out["rate"] = it.sampleRate.toString() }
+                }
+            } catch (_: Throwable) {}
+        }
+        return out
+    }
+
+    private fun effects(list: List<AudioEffect.Descriptor>?): String {
+        if (list.isNullOrEmpty()) return "none"
+        return list.joinToString(",") {
+            when (it.type) {
+                AudioEffect.EFFECT_TYPE_AEC -> "aec"
+                AudioEffect.EFFECT_TYPE_NS -> "ns"
+                AudioEffect.EFFECT_TYPE_AGC -> "agc"
+                else -> "other"
+            }
+        }
+    }
+
+    private fun sourceName(source: Int): String = when (source) {
+        MediaRecorder.AudioSource.MIC -> "mic"
+        MediaRecorder.AudioSource.VOICE_COMMUNICATION -> "voice_communication"
+        MediaRecorder.AudioSource.VOICE_RECOGNITION -> "voice_recognition"
+        MediaRecorder.AudioSource.CAMCORDER -> "camcorder"
+        MediaRecorder.AudioSource.DEFAULT -> "default"
+        MediaRecorder.AudioSource.UNPROCESSED -> "unprocessed"
+        9 -> "voice_performance"
+        else -> "source_$source"
     }
 
     /** Takes (or takes back) voice-communication focus; true when granted. */

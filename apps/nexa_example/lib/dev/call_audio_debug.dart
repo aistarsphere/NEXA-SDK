@@ -69,9 +69,12 @@ class _CallAudioDebugOverlayState extends State<CallAudioDebugOverlay> {
     }
   }
 
-  Listenable _listen(NexaVoiceController v) =>
-      Listenable.merge([v.state, v.stats, ?v.callAudio?.state])
-        ..addListener(_changed);
+  Listenable _listen(NexaVoiceController v) => Listenable.merge([
+    v.state,
+    v.stats,
+    ?v.callAudio?.state,
+    NexaAudioProcessingPolicy.devOverride,
+  ])..addListener(_changed);
 
   /// Deferred: the call page ends the call in its dispose, while the tree
   /// is locked; this overlay outlives it.
@@ -105,6 +108,7 @@ class _CallAudioDebugOverlayState extends State<CallAudioDebugOverlay> {
             child: _Panel(
               open: _open,
               onTap: () => setState(() => _open = !_open),
+              onSwitchProcessing: cycleAudioProcessingOverride,
               rows: callAudioDebugRows(
                 v,
                 flow: _flow,
@@ -156,6 +160,39 @@ List<(String, String)> callAudioDebugRows(
           : '${a.processing['aec']} / ${a.processing['ns']} / '
                 '${a.processing['agc']}',
     ),
+    // Requested mode · software resolved+active · platform
+    // available+resolved+active (1/0), see readLiveKitAudioProcessing.
+    if (a != null && a.processing['aec_req'] != null)
+      (
+        'AEC req·sw·pf',
+        '${a.processing['aec_req']}·${a.processing['aec_sw']}·'
+            '${a.processing['aec_pf']}',
+      ),
+    (
+      'processing choice',
+      NexaAudioProcessingPolicy.devOverride.value?.name ?? 'policy (default)',
+    ),
+    if (a != null && a.capture.isNotEmpty) ...[
+      (
+        'capture source',
+        '${a.capture['source'] ?? a.capture['input'] ?? '-'}'
+            '${a.capture['silenced'] == 'true' ? ' (SILENCED)' : ''}'
+            ' · recorders ${a.capture['recorders'] ?? '-'}',
+      ),
+      if (a.capture['client_fx'] != null)
+        (
+          'effects client / device',
+          '${a.capture['client_fx']} / ${a.capture['device_fx']}',
+        ),
+      if (a.capture['vol'] != null)
+        ('call volume', '${a.capture['vol']} / ${a.capture['vol_max']}'),
+      if (a.capture['io_buffer_ms'] != null)
+        (
+          'io buffer / latency in·out',
+          '${a.capture['io_buffer_ms']} / ${a.capture['in_latency_ms']}·'
+              '${a.capture['out_latency_ms']} ms',
+        ),
+    ],
     (
       'bluetooth',
       a == null
@@ -173,11 +210,29 @@ List<(String, String)> callAudioDebugRows(
   ];
 }
 
+/// Development A/B switch: policy → software → platform → automatic →
+/// policy. Applies live to a running call (the capture restarts).
+void cycleAudioProcessingOverride() {
+  final o = NexaAudioProcessingPolicy.devOverride;
+  o.value = switch (o.value) {
+    null => NexaAudioProcessingMode.software,
+    NexaAudioProcessingMode.software => NexaAudioProcessingMode.platform,
+    NexaAudioProcessingMode.platform => NexaAudioProcessingMode.automatic,
+    NexaAudioProcessingMode.automatic => null,
+  };
+}
+
 class _Panel extends StatelessWidget {
-  const _Panel({required this.open, required this.onTap, required this.rows});
+  const _Panel({
+    required this.open,
+    required this.onTap,
+    required this.onSwitchProcessing,
+    required this.rows,
+  });
 
   final bool open;
   final VoidCallback onTap;
+  final VoidCallback onSwitchProcessing;
   final List<(String, String)> rows;
 
   @override
@@ -205,6 +260,19 @@ class _Panel extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         for (final (k, v) in rows) Text('$k: $v', style: style),
+                        GestureDetector(
+                          key: const Key('call_audio_debug_switch_aec'),
+                          onTap: onSwitchProcessing,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                              '[ switch echo canceller ]',
+                              style: style?.copyWith(
+                                decoration: TextDecoration.underline,
+                              ),
+                            ),
+                          ),
+                        ),
                       ],
                     )
                   : Text('audio debug', style: style),
