@@ -65,6 +65,11 @@ abstract interface class DesktopShell {
   Future<bool> microphoneGranted({bool request = false});
 
   Future<void> openPrivacySettings();
+
+  /// Runs before the app quits while a call is active (Cmd-Q, the helper's
+  /// Quit): the call's server session must be closed first, or the next
+  /// call is refused with `voice_session_active`.
+  void setQuitHandler(Future<void> Function()? handler);
 }
 
 final class MethodChannelDesktopShell implements DesktopShell {
@@ -89,7 +94,19 @@ final class MethodChannelDesktopShell implements DesktopShell {
 
   void _listen() => _channel.setMethodCallHandler(_onCall);
 
+  Future<void> Function()? _quit;
+
+  @override
+  void setQuitHandler(Future<void> Function()? handler) {
+    _quit = handler;
+    if (handler != null) _listen();
+  }
+
   Future<Object?> _onCall(MethodCall call) async {
+    if (call.method == 'prepareQuit') {
+      await _quit?.call();
+      return null;
+    }
     if (call.method == 'wake') {
       final w = DesktopWake.fromMap(call.arguments);
       if (w != null) _wakes.add(w);

@@ -66,6 +66,23 @@ final class DesktopBridge: NSObject {
 
   var islandVisible: Bool { panel?.isVisible ?? false }
 
+  /// A call is running (any window): quitting must close it first.
+  private(set) var callActive = false
+
+  /// Ends the call through Dart (server session and room closed), then
+  /// [done]. Bounded so a hung teardown never blocks the quit.
+  func prepareToQuit(_ done: @escaping () -> Void) {
+    var finished = false
+    let finish = {
+      if finished { return }
+      finished = true
+      done()
+    }
+    log.notice("quit with an active call: ending it first")
+    channel.invokeMethod("prepareQuit", arguments: nil) { _ in DispatchQueue.main.async(execute: finish) }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: finish)
+  }
+
   // MARK: - launch and URLs
 
   /// ameer:// arrives as a GURL Apple Event. Installed at will- and
@@ -170,6 +187,7 @@ final class DesktopBridge: NSObject {
       result(nil)
     case "voiceSession":
       let active = args["active"] as? Bool ?? false
+      callActive = active
       DistributedNotificationCenter.default().postNotificationName(
         active ? AmeerIPC.voiceSessionStarted : AmeerIPC.voiceSessionEnded,
         object: nil, userInfo: nil, deliverImmediately: true)

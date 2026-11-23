@@ -25,6 +25,9 @@ class DesktopAssistant extends ChangeNotifier {
   final DesktopShell shell;
   final Duration? idleTimeout;
 
+  /// The longest a quit waits for the call's teardown.
+  static const quitTimeout = Duration(seconds: 4);
+
   bool get supported => shell.supported;
 
   /// Navigates the full window to a conversation (set by the app).
@@ -49,6 +52,7 @@ class DesktopAssistant extends ChangeNotifier {
     _wakes = shell.wakes.listen((w) => unawaited(_onWake(w)));
     _notches = shell.notchChanges.listen((n) => _session?.notch = n);
     _ends = shell.endRequests.listen((_) => unawaited(endConversation()));
+    shell.setQuitHandler(prepareQuit);
     final pending = await shell.takePendingWake();
     if (pending != null) await _onWake(pending);
   }
@@ -150,6 +154,19 @@ class DesktopAssistant extends ChangeNotifier {
     if (client.voice.state.value.isActive) await client.voice.end();
   }
 
+  /// Before quitting with a call: end it and wait for its server session
+  /// and room to close (bounded: quitting is never blocked for long).
+  Future<void> prepareQuit() async {
+    try {
+      await () async {
+        if (client.voice.state.value.isActive) await client.voice.end();
+        await client.voice.whenIdle();
+      }().timeout(quitTimeout);
+    } on Object catch (e) {
+      debugPrint('[desktop] quit teardown: ${e.runtimeType}');
+    }
+  }
+
   /// "Open in AMEER": the full window on the same conversation; the call
   /// (if any) keeps running there.
   Future<void> openInApp() async {
@@ -167,6 +184,7 @@ class DesktopAssistant extends ChangeNotifier {
 
   @override
   void dispose() {
+    shell.setQuitHandler(null);
     client.voice.state.removeListener(_syncVoice);
     unawaited(_wakes?.cancel());
     unawaited(_notches?.cancel());

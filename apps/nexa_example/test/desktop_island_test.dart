@@ -27,6 +27,9 @@ final class FakeShell implements DesktopShell {
   final endCtl = StreamController<void>.broadcast();
   final notchCtl = StreamController<IslandNotch?>.broadcast();
   DesktopWake? pending;
+  Future<void> Function()? quit;
+  @override
+  void setQuitHandler(Future<void> Function()? handler) => quit = handler;
 
   @override
   bool get supported => true;
@@ -144,6 +147,7 @@ void main() {
     late FakeShell shell;
     late DesktopAssistant desktop;
     late MockRealtimeVoiceTransport transport;
+    late MockVoiceProvisioner provisioner;
 
     Future<void> init({IslandNotch? notch}) async {
       client = await Nexa.initialize(
@@ -159,7 +163,7 @@ void main() {
             thinkDelay: Duration.zero,
           ),
           voiceTransport: transport = MockRealtimeVoiceTransport(),
-          voiceProvisioner: MockVoiceProvisioner(),
+          voiceProvisioner: provisioner = MockVoiceProvisioner(),
           permissionHandler: const _AllowAll(),
         ),
       );
@@ -265,6 +269,26 @@ void main() {
       expect(client.voice.state.value.isActive, isTrue);
       expect(shell.calls.where((c) => c == 'show'), hasLength(1));
       expect(shell.sessions.last, isTrue);
+      await finish(tester);
+    });
+
+    testWidgets('quitting during a call closes the server session first', (
+      tester,
+    ) async {
+      await init();
+      await tester.pumpWidget(host());
+      await desktop.start();
+      shell.wakeCtl.add(const DesktopWake(source: 'wake'));
+      await frames(tester, 20);
+      expect(client.voice.state.value.isActive, isTrue);
+      expect(shell.quit, isNotNull);
+
+      var done = false;
+      unawaited(shell.quit!().then((_) => done = true));
+      await frames(tester, 20);
+      expect(done, isTrue);
+      expect(client.voice.state.value.isActive, isFalse);
+      expect(provisioner.ended, hasLength(1)); // DELETE before the quit
       await finish(tester);
     });
 
