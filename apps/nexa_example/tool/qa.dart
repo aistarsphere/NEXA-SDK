@@ -4,6 +4,7 @@
 //   dart run tool/qa.dart pull --ios [--device <udid>]  … from the iPhone (devicectl)
 //   dart run tool/qa.dart list                       recent sessions
 //   dart run tool/qa.dart report <id|latest|latest-voice|latest-chat> [--json] [--full]
+//   dart run tool/qa.dart report <path/to/record.jsonl> [--json]   a record file
 //   dart run tool/qa.dart note <id> --expected "phrase" [--expected …] [--feedback "…"]
 //   dart run tool/qa.dart delete <id>|--all [--device <serial>]
 //   dart run tool/qa.dart path                       local store location
@@ -427,8 +428,13 @@ void _note(List<String> rest) {
 
 void _report(List<String> rest) {
   final key = rest.where((a) => !a.startsWith('--')).firstOrNull ?? 'latest';
-  final store = _store();
-  final entry = _resolve(store, key);
+  // A record file path (e.g. QA evidence in docs/) is analysed directly.
+  final direct = key.endsWith('.jsonl') && File(key).existsSync();
+  final store = direct ? File(key).parent : _store();
+  final name = key.split(Platform.pathSeparator).last;
+  final entry = direct
+      ? <String, Object?>{'id': name.replaceAll('.jsonl', ''), 'file': name}
+      : _resolve(store, key);
   final a = QaAnalysis.of(_lines(store, entry));
   final noteFile = File('${store.path}/notes/${entry['id']}.json');
   final note = noteFile.existsSync()
