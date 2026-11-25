@@ -700,6 +700,69 @@ void main() {
     });
   });
 
+  group('effective configuration (GET …/config)', () {
+    VoiceEffectiveConfig cfg(String model, {String? isolation}) =>
+        VoiceEffectiveConfig(
+          llm: VoiceModelChoice(provider: 'openrouter', model: model),
+          isolation: VoiceIsolationConfig(
+            mode: 'hush',
+            runtimeState: isolation,
+          ),
+        );
+
+    test('from the create response, read again after connecting, kept after '
+        'the call ends, cleared when a new call starts', () async {
+      provisioner
+        ..grantConfig = cfg('m1')
+        ..serverConfig = (id) => cfg('m1', isolation: 'active');
+      final v = await voice(
+        options: const NexaVoiceOptions(
+          configRereadDelay: Duration(milliseconds: 50),
+        ),
+      );
+      await v.start();
+      await phase(v, VoiceState.listening);
+      expect(v.effectiveConfig.value?.voiceSessionId, 'vs_mock_1');
+      expect(v.effectiveConfig.value?.config.llm?.model, 'm1');
+      await waitFor(
+        () =>
+            v.effectiveConfig.value?.config.isolation?.runtimeState == 'active',
+        reason: 'second reading',
+      );
+      expect(provisioner.configCalls, 1);
+      expect(v.effectiveConfig.value!.readAt.isUtc, isTrue);
+
+      await v.end();
+      await phase(v, VoiceState.ended);
+      expect(v.effectiveConfig.value, isNotNull, reason: 'still shown');
+      await v.refreshEffectiveConfig(); // works after the call ended
+      expect(provisioner.configCalls, 2);
+
+      provisioner.grantConfig = null; // e.g. an older gateway
+      await v.start();
+      expect(v.effectiveConfig.value, isNull, reason: 'cleared at start');
+      await phase(v, VoiceState.listening);
+      // Not in the create response: comes with the second reading.
+      await waitFor(
+        () => v.effectiveConfig.value?.voiceSessionId == 'vs_mock_2',
+      );
+    });
+
+    test('an older gateway (no effective_config, GET not offered): stays '
+        'null, the call is unaffected', () async {
+      final v = await voice(
+        options: const NexaVoiceOptions(
+          configRereadDelay: Duration(milliseconds: 20),
+        ),
+      );
+      await v.start();
+      await phase(v, VoiceState.listening);
+      await waitFor(() => provisioner.configCalls == 1);
+      expect(v.effectiveConfig.value, isNull);
+      expect(v.state.value.isActive, isTrue);
+    });
+  });
+
   group('mute finalisation (E-01) and rapid toggles (E-02)', () {
     const grace = Duration(milliseconds: 120);
 

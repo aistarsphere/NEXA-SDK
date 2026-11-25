@@ -120,6 +120,23 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
   }
 
   @override
+  Future<VoiceEffectiveConfig?> effectiveConfig(String voiceSessionId) async {
+    try {
+      final res = await _dio.get<Map<String, Object?>>(
+        '$_base/$voiceSessionId/config',
+      );
+      return VoiceEffectiveConfig.fromJson(res.data);
+    } on Object catch (e) {
+      // Read-only display: an older gateway (404) or a failure is "unknown".
+      _logger.log(
+        NexaLogLevel.debug,
+        'voice config GET failed: ${mapError(e).code.name}',
+      );
+      return null;
+    }
+  }
+
+  @override
   Future<VoiceSessionStatus?> end(String voiceSessionId) async {
     try {
       final res = await _dio.delete<Map<String, Object?>>(
@@ -214,6 +231,7 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
       voicePath: json['voice_path'] as String?,
       tools: VoiceToolsGrant.fromJson(json['tools']),
       voiceIdentity: VoiceIdentity.fromJson(json['voice_identity']),
+      effectiveConfig: VoiceEffectiveConfig.fromJson(json['effective_config']),
     );
   }
 

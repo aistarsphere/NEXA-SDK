@@ -37,6 +37,10 @@ final class _SlowEnd implements VoiceProvisioner {
       inner.status(voiceSessionId);
 
   @override
+  Future<VoiceEffectiveConfig?> effectiveConfig(String voiceSessionId) =>
+      inner.effectiveConfig(voiceSessionId);
+
+  @override
   Future<VoiceSessionStatus?> end(String voiceSessionId) async {
     endRequested = true;
     await release.future;

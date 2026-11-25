@@ -243,6 +243,20 @@ final class NexaVoiceMuteChanged extends NexaVoiceEvent {
   final bool muted;
 }
 
+/// One reading of the server's effective configuration of a call.
+final class NexaVoiceConfigReading {
+  const NexaVoiceConfigReading({
+    required this.voiceSessionId,
+    required this.config,
+    required this.readAt,
+  });
+  final String voiceSessionId;
+  final VoiceEffectiveConfig config;
+
+  /// When this device read it (UTC).
+  final DateTime readAt;
+}
+
 /// A reply failed on the agent (model stage error); the call continues.
 final class NexaVoiceAgentIssue {
   const NexaVoiceAgentIssue({
@@ -296,6 +310,7 @@ final class NexaVoiceOptions {
     this.allowLegacyHmac = false,
     this.restartOnVoiceActivation = true,
     this.muteGrace = Duration.zero,
+    this.configRereadDelay = const Duration(seconds: 5),
     this.backgroundGrace = const Duration(seconds: 25),
     this.holdOnPhoneCall = true,
     this.earlyMicrophone = true,
@@ -317,6 +332,10 @@ final class NexaVoiceOptions {
   /// the agent hearing anything (owner decision 2026-11-19); closing the
   /// cut-off sentence is the server's job (listening control).
   final Duration muteGrace;
+
+  /// Second reading of the call's effective configuration after it
+  /// connects (the server knows the isolation runtime state only then).
+  final Duration configRereadDelay;
 
   /// After `voice.profile.activate` succeeds during a call, end it and
   /// start a new one in the same conversation so the new voice applies.

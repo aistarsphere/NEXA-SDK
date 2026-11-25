@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:nexa_example/assistant/app_strings.dart';
 import 'package:nexa_example/assistant/device_assistant.dart';
 import 'package:nexa_example/assistant/device_assistant_strings.dart';
+import 'package:nexa_example/assistant/voice_config_section.dart';
 import 'package:nexa_example/brand/ameer_logo.dart';
 import 'package:nexa_example/dev/dev_client_tools_section.dart';
 import 'package:nexa_example/dev/dev_token_section.dart';
@@ -134,6 +135,8 @@ class AssistantSettingsPage extends StatelessWidget {
                 onTap: () => _deleteData(context),
               ),
             ),
+            _SectionLabel(s.voiceConfig),
+            VoiceConfigSection(voice: client.voice),
             _SectionLabel(s.about),
             _InfoCard(
               key: const Key('settings_about'),

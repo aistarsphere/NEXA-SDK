@@ -445,4 +445,61 @@ void main() {
       );
     });
   });
+
+  group('effective configuration (2026-11-25 backend handoff)', () {
+    test('effective_config in the create response is parsed; absent from '
+        'the existing fixture (older gateway) it is null', () async {
+      final none = await make(
+        serve('rest/create_session.201.json'),
+      ).create(languageTag: 'ar');
+      expect(none.effectiveConfig, isNull);
+
+      final g = await make(
+        serve(
+          'rest/create_session.201.json',
+          edit: (b) => {
+            ...(b! as Map<String, Object?>),
+            'effective_config': {
+              'source': 'global_profile',
+              'llm': {'provider': 'openrouter', 'model': 'm'},
+            },
+          },
+        ),
+      ).create(languageTag: 'ar');
+      expect(g.effectiveConfig?.source, 'global_profile');
+      expect(g.effectiveConfig?.llm?.model, 'm');
+    });
+
+    test('GET …/config: parsed; 404 (route not deployed) is null, never '
+        'thrown', () async {
+      final ok = FixtureAdapter(
+        (_) => (
+          200,
+          {
+            'voice_session_id': 'vs_1',
+            'isolation': {
+              'mode': 'hush',
+              'runtime': {'state': 'active'},
+            },
+          },
+          const <String, String>{},
+        ),
+      );
+      final c = await make(ok).effectiveConfig('vs_1');
+      expect(ok.requests.single.method, 'GET');
+      expect(ok.requests.single.path, '/v1/sdk/voice/sessions/vs_1/config');
+      expect(c?.isolation?.runtimeState, 'active');
+
+      final missing = FixtureAdapter(
+        (_) => (
+          404,
+          {
+            'error': {'code': 'not_found', 'message': 'x', 'retryable': false},
+          },
+          const <String, String>{},
+        ),
+      );
+      expect(await make(missing).effectiveConfig('vs_1'), isNull);
+    });
+  });
 }

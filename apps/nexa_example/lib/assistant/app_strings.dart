@@ -104,6 +104,22 @@ final class AppStrings {
   );
   String get diagnostics => _t('Diagnostics', 'التشخيص');
 
+  String get voiceConfig =>
+      _t('Voice call configuration', 'إعدادات المكالمة الصوتية');
+  String get voiceConfigNone =>
+      _t('Shown after a voice call starts.', 'تظهر بعد بدء مكالمة صوتية.');
+  String get voiceConfigRefresh => _t('Read again', 'قراءة مجددًا');
+  String get unknown => _t('Unknown', 'غير معروف');
+  String get voiceConfigSession => _t('Session', 'الجلسة');
+  String get voiceConfigProfile => _t('Configuration', 'الإعدادات');
+  String get voiceConfigStt => _t('Speech recognition', 'التعرف على الكلام');
+  String get voiceConfigLlm => _t('Language model', 'النموذج اللغوي');
+  String get voiceConfigTts => _t('Speech synthesis', 'تحويل النص إلى كلام');
+  String get voiceConfigVoice => _t('Voice', 'الصوت');
+  String get voiceConfigIsolation => _t('Noise isolation', 'عزل الضوضاء');
+  String get voiceConfigReadAt => _t('Read at', 'وقت القراءة');
+  String voiceConfigVersion(int v) => _t('version $v', 'الإصدار $v');
+
   List<String> suggestions() => _ar
       ? const [
           'بماذا يمكنك مساعدتي؟',

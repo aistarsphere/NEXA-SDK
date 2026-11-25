@@ -170,6 +170,31 @@ final class NexaVoiceController {
   /// second; silent outside a call). For visualisation only.
   ValueListenable<NexaVoiceLevels> get levels => _levels;
 
+  /// What the server used for the current (or last) call: configuration,
+  /// providers and models, voice, noise isolation. Null until known and
+  /// cleared when a new call starts. Read from the create response, again
+  /// `NexaVoiceOptions.configRereadDelay` after the call connects (isolation's runtime state
+  /// is known only then), and on [refreshEffectiveConfig].
+  ValueListenable<NexaVoiceConfigReading?> get effectiveConfig => _config;
+  final ValueNotifier<NexaVoiceConfigReading?> _config = ValueNotifier(null);
+  Timer? _configTimer;
+  String? _configSessionId;
+
+  /// Reads the effective configuration of the current or last call again
+  /// (`GET …/config`). Keeps the previous reading when the server does not
+  /// answer (older gateway).
+  Future<void> refreshEffectiveConfig() async {
+    final id = _configSessionId;
+    if (id == null || _disposed) return;
+    final config = await _provisioner.effectiveConfig(id);
+    if (config == null || _disposed || _configSessionId != id) return;
+    _config.value = NexaVoiceConfigReading(
+      voiceSessionId: id,
+      config: config,
+      readAt: clock.now().toUtc(),
+    );
+  }
+
   /// Audio-quality counters of the current call (QA / debug panel).
   ValueListenable<NexaVoiceCallStats> get stats => _stats;
 
@@ -257,6 +282,11 @@ final class NexaVoiceController {
       ),
     );
     _agentErrorRun = 0;
+    // A new call: the previous call's configuration is not shown for it.
+    _configTimer?.cancel();
+    _configTimer = null;
+    _configSessionId = null;
+    _config.value = null;
     _stats.value = const NexaVoiceCallStats();
     _bluetoothAsked = false;
     _callAudioOff(); // nothing from a previous call carries over
@@ -635,8 +665,10 @@ final class NexaVoiceController {
     await _callAudio?.dispose();
     await _events.close();
     await _toolEvents.close();
+    _configTimer?.cancel();
     _state.dispose();
     _levels.dispose();
+    _config.dispose();
     _stats.dispose();
   }
 
@@ -880,6 +912,15 @@ final class NexaVoiceController {
     });
     _grant = grant;
     _voiceSessionId = grant.voiceSessionId;
+    _configSessionId = grant.voiceSessionId;
+    final config = grant.effectiveConfig;
+    if (config != null) {
+      _config.value = NexaVoiceConfigReading(
+        voiceSessionId: grant.voiceSessionId,
+        config: config,
+        readAt: clock.now().toUtc(),
+      );
+    }
     if (_state.value.phase != VoiceState.connecting) {
       // Ended while the create call was in flight: release it.
       await _teardown();
@@ -1050,6 +1091,11 @@ final class NexaVoiceController {
     switch (e) {
       case RealtimeConnected():
         _diagnostics.record('voice.handshake_done');
+        if (_configTimer == null && _configSessionId != null) {
+          _configTimer = Timer(_options.configRereadDelay, () {
+            if (!_disposed) unawaited(refreshEffectiveConfig());
+          });
+        }
         final early = _earlyMic;
         if (early == null) {
           _dispatch(const VoiceConnected());
@@ -1577,6 +1623,9 @@ final class NexaVoiceController {
 
   Future<void> _teardownOnce() async {
     _tearingDown = true;
+    // The automatic second reading belongs to a running call (a reading
+    // after the end is [refreshEffectiveConfig]).
+    _configTimer?.cancel();
     _resetEarlyMic();
     try {
       _capTimer?.cancel();

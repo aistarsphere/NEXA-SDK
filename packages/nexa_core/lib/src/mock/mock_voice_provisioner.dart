@@ -4,6 +4,7 @@ import 'package:clock/clock.dart';
 import 'package:nexa_core/src/errors/nexa_exception.dart';
 import 'package:nexa_core/src/ids/ids.dart';
 import 'package:nexa_core/src/transport/voice_provisioner.dart';
+import 'package:nexa_core/src/voice/voice_effective_config.dart';
 import 'package:nexa_core/src/voice/voice_grant.dart';
 
 /// **MOCK - never ship.** In-memory stand-in for the four voice REST calls
@@ -33,6 +34,13 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
 
   /// How long [create] (the POST) takes.
   Duration createDelay = Duration.zero;
+
+  /// `effective_config` of new grants; null: an older gateway.
+  VoiceEffectiveConfig? grantConfig;
+
+  /// Answer of [effectiveConfig] per call (null: not offered).
+  VoiceEffectiveConfig? Function(String id)? serverConfig;
+  int configCalls = 0;
 
   final int maxSeconds;
   final Duration tokenLifetime;
@@ -105,6 +113,7 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
       reservedSeconds: maxSeconds,
       tokenRefreshPath: '/v1/sdk/voice/sessions/$id/token',
       voiceIdentity: voiceIdentity,
+      effectiveConfig: grantConfig,
     );
   }
 
@@ -143,6 +152,12 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
       agentState: 'joined',
       remainingSeconds: maxSeconds,
     );
+  }
+
+  @override
+  Future<VoiceEffectiveConfig?> effectiveConfig(String voiceSessionId) async {
+    configCalls++;
+    return serverConfig?.call(voiceSessionId);
   }
 
   @override
