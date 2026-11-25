@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
+import 'package:nexa_core/src/errors/nexa_exception.dart';
 import 'package:nexa_core/src/ids/ids.dart';
 import 'package:nexa_core/src/transport/voice_provisioner.dart';
+import 'package:nexa_core/src/voice/voice_effective_config.dart';
 import 'package:nexa_core/src/voice/voice_grant.dart';
 
 /// **MOCK - never ship.** In-memory stand-in for the four voice REST calls
@@ -33,9 +35,21 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
   /// What `GET` answers. Defaults to an active session with a joined agent.
   VoiceSessionStatus Function(String id)? serverStatus;
 
+  /// `effective_config` of the next create responses (null: absent, as
+  /// from an older gateway).
+  VoiceEffectiveConfig? effectiveConfigOnCreate;
+
+  /// What `GET …/config` answers. Unset (the default) answers `404`: the
+  /// mock never invents a configuration.
+  VoiceEffectiveConfig Function(String id)? serverEffectiveConfig;
+
+  /// When set, `GET …/config` throws this.
+  Object? failEffectiveConfigWith;
+
   int created = 0;
   int refreshed = 0;
   int statusCalls = 0;
+  final List<String> effectiveConfigCalls = [];
   final List<String> ended = [];
   final List<String> languageTags = [];
   final List<SessionId?> chatSessionIds = [];
@@ -71,6 +85,21 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
       reservedSeconds: maxSeconds,
       tokenRefreshPath: '/v1/sdk/voice/sessions/$id/token',
       voiceIdentity: voiceIdentity,
+      effectiveConfig: effectiveConfigOnCreate,
+    );
+  }
+
+  @override
+  Future<VoiceEffectiveConfig> effectiveConfig(String voiceSessionId) async {
+    effectiveConfigCalls.add(voiceSessionId);
+    final failure = failEffectiveConfigWith;
+    if (failure != null) throw failure;
+    final custom = serverEffectiveConfig;
+    if (custom != null) return custom(voiceSessionId);
+    throw const ServerException(
+      statusCode: 404,
+      serverCode: 'not_found',
+      message: 'Mock: no effective configuration scripted.',
     );
   }
 

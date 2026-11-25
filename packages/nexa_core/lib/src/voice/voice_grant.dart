@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
 import 'package:meta/meta.dart';
+import 'package:nexa_core/src/voice/voice_effective_config.dart';
 
 /// Wire contract id of the NEXA voice API (`contract` field and every
 /// event's `v`). Source: backend handoff 1.0.0 (`voice-contract-v1.md`).
@@ -59,7 +60,13 @@ final class VoiceGrant {
     this.voicePath,
     this.tools = const VoiceToolsGrant(),
     this.voiceIdentity,
+    this.effectiveConfig,
   });
+
+  /// `effective_config`: the configuration the session runs with, when the
+  /// gateway includes it in the create response (older gateways do not).
+  /// Read-only diagnostics; never used to drive the call.
+  final VoiceEffectiveConfig? effectiveConfig;
 
   /// `voice_identity`: whether the user's own voice is used in this call.
   /// Null when the gateway does not report it.
@@ -163,6 +170,7 @@ final class VoiceGrant {
     voicePath: voicePath,
     tools: tools,
     voiceIdentity: voiceIdentity,
+    effectiveConfig: effectiveConfig,
   );
 
   /// Decodes base64url without padding (as used for `events.public_key`).

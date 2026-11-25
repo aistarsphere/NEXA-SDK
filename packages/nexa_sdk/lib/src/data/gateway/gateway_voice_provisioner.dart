@@ -117,6 +117,16 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
   }
 
   @override
+  Future<VoiceEffectiveConfig> effectiveConfig(String voiceSessionId) async {
+    try {
+      final res = await _dio.get<Object?>('$_base/$voiceSessionId/config');
+      return parseEffectiveConfig(res.data, voiceSessionId: voiceSessionId);
+    } on Object catch (e) {
+      throw mapError(e);
+    }
+  }
+
+  @override
   Future<VoiceSessionStatus?> end(String voiceSessionId) async {
     try {
       final res = await _dio.delete<Map<String, Object?>>(
@@ -211,7 +221,44 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
       voicePath: json['voice_path'] as String?,
       tools: VoiceToolsGrant.fromJson(json['tools']),
       voiceIdentity: VoiceIdentity.fromJson(json['voice_identity']),
+      effectiveConfig: _effectiveConfigOf(json, id),
     );
+  }
+
+  /// `effective_config` of the create response (additive; older gateways
+  /// omit it). Diagnostics only: a malformed object or one for another
+  /// session is dropped and never fails the call.
+  static VoiceEffectiveConfig? _effectiveConfigOf(
+    Map<String, Object?> json,
+    String voiceSessionId,
+  ) {
+    final config = VoiceEffectiveConfig.tryParse(json['effective_config']);
+    final id = config?.voiceSessionId;
+    return id == null || id == voiceSessionId ? config : null;
+  }
+
+  /// Parses the `200` body of `GET /v1/sdk/voice/sessions/{id}/config`
+  /// (proposed contract). Tolerant per field; throws
+  /// [ContractViolationException] only when the body is not a JSON object or
+  /// names another voice session.
+  static VoiceEffectiveConfig parseEffectiveConfig(
+    Object? body, {
+    required String voiceSessionId,
+  }) {
+    final config = VoiceEffectiveConfig.tryParse(body);
+    if (config == null) {
+      throw const ContractViolationException(
+        'Effective voice configuration is not a JSON object.',
+      );
+    }
+    final id = config.voiceSessionId;
+    if (id != null && id != voiceSessionId) {
+      throw const ContractViolationException(
+        'Effective configuration for another voice session.',
+        path: 'voice_session_id',
+      );
+    }
+    return config;
   }
 
   /// Parses the §3.3 session object (`GET` and `DELETE` responses).

@@ -156,11 +156,9 @@ void main() {
         await make(
           adapter,
         ).create(languageTag: 'ar', clientTools: const ['app.theme.apply']);
-        expect(
-          adapter.requests.single.data,
-          {'language_tag': 'ar'},
-          reason: 'no conversation: tools cannot be granted',
-        );
+        expect(adapter.requests.single.data, {
+          'language_tag': 'ar',
+        }, reason: 'no conversation: tools cannot be granted');
       },
     );
 
@@ -445,4 +443,191 @@ void main() {
       );
     });
   });
+
+  // Proposed gateway contract (effective configuration diagnostics). The
+  // 200 bodies are written from the proposal; the error bodies are the
+  // handoff's own error fixtures.
+  group('effective configuration (proposed contract)', () {
+    Map<String, Object?> configBody({String id = 'vs_FIXTURE01'}) => {
+      'voice_session_id': id,
+      'source': 'global_profile',
+      'configuration': {
+        'profile_code': 'platform-default',
+        'profile_name': 'Platform default',
+        'version': 7,
+        'activated_at': '2026-11-20T10:00:00Z',
+      },
+      'stt': {'provider': 'deepgram', 'model': 'nova-3'},
+      'llm': {'provider': null, 'model': null},
+      'tts': {'provider': 'elevenlabs', 'model': null, 'voice': 'Sara'},
+      'isolation': {
+        'mode': 'krisp_bvc',
+        'enabled': true,
+        'runtime': {'state': 'unknown', 'detail': null, 'at': null},
+      },
+      'resolved_at': '2026-11-25T09:00:00Z',
+      'generated_at': '2026-11-25T09:00:05Z',
+      'some_future_key': 1,
+    };
+
+    Object? withConfig(Object? body, Object? config) =>
+        Map<String, Object?>.from(body! as Map)..['effective_config'] = config;
+
+    test('create: effective_config is parsed when present', () async {
+      final g = await make(
+        serve(
+          'rest/create_session.201.json',
+          edit: (b) => withConfig(b, configBody()),
+        ),
+      ).create(languageTag: 'ar');
+      final c = g.effectiveConfig!;
+      expect(c.voiceSessionId, 'vs_FIXTURE01');
+      expect(c.configuration.version, 7);
+      expect(c.stt.model, 'nova-3');
+      expect(c.llm, const VoiceModelRef());
+      expect(c.tts.voice, 'Sara');
+      expect(c.isolation.runtime.state, VoiceIsolationRuntimeState.unknown);
+      // A token refresh keeps it.
+      final refreshed = g.withRefreshedToken(
+        liveKitUrl: g.liveKitUrl,
+        roomName: g.roomName,
+        participantIdentity: g.participantIdentity,
+        participantToken: 't2',
+        tokenExpiresAt: g.tokenExpiresAt,
+      );
+      expect(refreshed.effectiveConfig, c);
+    });
+
+    test('create: older gateway without effective_config → null', () async {
+      final g = await make(
+        serve('rest/create_session.201.json'),
+      ).create(languageTag: 'en');
+      expect(g.effectiveConfig, isNull);
+    });
+
+    test('create: a malformed or foreign effective_config never fails the '
+        'call', () async {
+      for (final bad in <Object?>[
+        'oops',
+        42,
+        <Object?>[],
+        null,
+        configBody(id: 'vs_OTHER'),
+      ]) {
+        final g = await make(
+          serve(
+            'rest/create_session.201.json',
+            edit: (b) => withConfig(b, bad),
+          ),
+        ).create(languageTag: 'en');
+        expect(g.voiceSessionId, 'vs_FIXTURE01');
+        expect(g.effectiveConfig, isNull, reason: '$bad');
+      }
+    });
+
+    test('GET …/config 200', () async {
+      final adapter = FixtureAdapter((_) => (200, configBody(), const {}));
+      final c = await make(adapter).effectiveConfig('vs_FIXTURE01');
+      final req = adapter.requests.single;
+      expect(req.method, 'GET');
+      expect(req.path, '/v1/sdk/voice/sessions/vs_FIXTURE01/config');
+      expect(c.source, 'global_profile');
+      expect(c.configuration.profileName, 'Platform default');
+      expect(c.generatedAt, DateTime.utc(2026, 11, 25, 9, 0, 5));
+    });
+
+    test('GET …/config 404 (not the caller\'s session)', () async {
+      await expectLater(
+        make(
+          serve('errors/foreign_session.404.json'),
+        ).effectiveConfig('vs_FIXTURE01'),
+        throwsA(
+          isA<ServerException>()
+              .having((e) => e.statusCode, 'statusCode', 404)
+              .having((e) => e.serverCode, 'code', 'voice_session_not_found'),
+        ),
+      );
+    });
+
+    test('GET …/config 401', () async {
+      await expectLater(
+        make(
+          serve('errors/invalid_credential.401.json'),
+        ).effectiveConfig('vs_FIXTURE01'),
+        throwsA(isA<AuthenticationException>()),
+      );
+    });
+
+    test('GET …/config network failure → NetworkException', () async {
+      await expectLater(
+        make(_Unreachable()).effectiveConfig('vs_FIXTURE01'),
+        throwsA(isA<NetworkException>()),
+      );
+    });
+
+    test('GET …/config: non-object body or another session → contract '
+        'violation', () async {
+      await expectLater(
+        make(
+          FixtureAdapter((_) => (200, <Object?>[configBody()], const {})),
+        ).effectiveConfig('vs_FIXTURE01'),
+        throwsA(isA<ContractViolationException>()),
+      );
+      await expectLater(
+        make(
+          FixtureAdapter((_) => (200, configBody(id: 'vs_OTHER'), const {})),
+        ).effectiveConfig('vs_FIXTURE01'),
+        throwsA(
+          isA<ContractViolationException>().having(
+            (e) => e.path,
+            'path',
+            'voice_session_id',
+          ),
+        ),
+      );
+    });
+
+    test(
+      'GET …/config: malformed JSON is a typed error, not a crash',
+      () async {
+        await expectLater(
+          make(
+            _RawBody('{"voice_session_id": '),
+          ).effectiveConfig('vs_FIXTURE01'),
+          throwsA(isA<NexaException>()),
+        );
+      },
+    );
+  });
+}
+
+/// The gateway cannot be reached (socket error).
+final class _Unreachable extends FixtureAdapter {
+  _Unreachable() : super((_) => (0, null, const {}));
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) => Future.error(const SocketException('Connection refused'));
+}
+
+/// Answers 200 with [body] verbatim (not JSON-encoded).
+final class _RawBody extends FixtureAdapter {
+  _RawBody(this.body) : super((_) => (200, null, const {}));
+  final String body;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => ResponseBody.fromString(
+    body,
+    200,
+    headers: {
+      'content-type': ['application/json'],
+    },
+  );
 }

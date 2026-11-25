@@ -1,4 +1,5 @@
 import 'package:nexa_core/src/ids/ids.dart';
+import 'package:nexa_core/src/voice/voice_effective_config.dart';
 import 'package:nexa_core/src/voice/voice_grant.dart';
 
 /// The four SDK calls of the NEXA voice API (contract `nexa.voice.v1` §3,
@@ -28,6 +29,13 @@ abstract interface class VoiceProvisioner {
   /// `GET /v1/sdk/voice/sessions/{id}`: authoritative status. Call it after
   /// any disconnect before choosing between "ended" and "reconnect".
   Future<VoiceSessionStatus> status(String voiceSessionId);
+
+  /// `GET /v1/sdk/voice/sessions/{id}/config`: the configuration the
+  /// session runs with (frozen server snapshot; read-only diagnostics).
+  /// Proposed gateway contract. Throws a `NexaException`: a session that is
+  /// not the caller's answers `404` (`ServerException`, `statusCode: 404`),
+  /// a gateway without the route too.
+  Future<VoiceEffectiveConfig> effectiveConfig(String voiceSessionId);
 
   /// `DELETE /v1/sdk/voice/sessions/{id}` (idempotent). Must be called on
   /// every exit path. Returns the final status, or null when the call could
