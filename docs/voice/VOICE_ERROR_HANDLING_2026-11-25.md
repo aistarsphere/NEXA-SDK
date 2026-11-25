@@ -79,3 +79,13 @@ Both need a backend contract change, or native playout statistics on Android and
 - Unchanged and still passing: reconnect and resume, interruption, mute, normal hang-up.
 
 AEC and audio processing are unchanged.
+
+## Device and platform validation
+
+- **Android (Nubia NX679J, debug build of `4b6cffb`, production gateway, 2026-11-25 15:05–15:08 UTC): BLOCKED.**
+  - All 3 call attempts were refused at creation with `503`: "No voice capacity or agent is available right now".
+  - The app showed "Voice isn't available right now. Try again shortly", the call screen stayed usable and no session was left open.
+  - The recoverable-error path still needs one live call in which an `llm_error` occurs and the next spoken turn is answered on the same `vs_` id.
+  - A second POST at 18:05:58 local, about 10 s after the first refusal, was not started by a tap. It came from the app layer (assistant voice request); the source is not pinned.
+- **iOS:** compiles (`flutter build ios --no-codesign --debug`). Not run on a device.
+- **AEC:** unchanged (automatic).
