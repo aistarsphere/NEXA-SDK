@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
@@ -39,9 +40,10 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
   /// from an older gateway).
   VoiceEffectiveConfig? effectiveConfigOnCreate;
 
-  /// What `GET …/config` answers. Unset (the default) answers `404`: the
-  /// mock never invents a configuration.
-  VoiceEffectiveConfig Function(String id)? serverEffectiveConfig;
+  /// What `GET …/config` answers (a future lets a test decide when).
+  /// Unset (the default) answers `404`: the mock never invents a
+  /// configuration.
+  FutureOr<VoiceEffectiveConfig> Function(String id)? serverEffectiveConfig;
 
   /// When set, `GET …/config` throws this.
   Object? failEffectiveConfigWith;
@@ -95,7 +97,7 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
     final failure = failEffectiveConfigWith;
     if (failure != null) throw failure;
     final custom = serverEffectiveConfig;
-    if (custom != null) return custom(voiceSessionId);
+    if (custom != null) return await custom(voiceSessionId);
     throw const ServerException(
       statusCode: 404,
       serverCode: 'not_found',

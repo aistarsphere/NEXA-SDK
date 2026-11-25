@@ -55,6 +55,7 @@ export 'src/features/tools/labeeb_tool_call_card.dart';
 export 'src/features/tools/labeeb_tool_calls.dart';
 export 'src/features/tools/labeeb_voice_companion.dart';
 export 'src/features/voice/nexa_voice_controller.dart';
+export 'src/features/voice/nexa_voice_effective_config.dart';
 export 'src/features/voice/nexa_voice_idle_timeout.dart';
 export 'src/features/voice/nexa_voice_state.dart';
 export 'src/features/voice/presentation/nexa_compact_voice_panel.dart';

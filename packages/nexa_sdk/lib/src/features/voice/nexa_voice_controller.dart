@@ -4,6 +4,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:nexa_core/nexa_core.dart';
 import 'package:nexa_realtime/nexa_realtime.dart';
+import 'package:nexa_sdk/src/features/voice/nexa_voice_effective_config.dart';
 import 'package:nexa_sdk/src/features/voice/nexa_voice_signals.dart';
 import 'package:nexa_sdk/src/features/voice/nexa_voice_state.dart';
 import 'package:nexa_sdk/src/permissions/nexa_permission_handler.dart';
@@ -109,6 +110,11 @@ final class NexaVoiceController {
   final ValueNotifier<NexaVoiceCallStats> _stats = ValueNotifier(
     const NexaVoiceCallStats(),
   );
+  final ValueNotifier<NexaVoiceEffectiveConfigState> _effectiveConfig =
+      ValueNotifier(const NexaVoiceEffectiveConfigState());
+  Timer? _configFollowUp;
+  bool _configReadAfterConnect = false;
+  int _configReads = 0;
   final StreamController<NexaVoiceEvent> _events =
       StreamController<NexaVoiceEvent>.broadcast();
   final StreamController<NexaVoiceToolEvent> _toolEvents =
@@ -159,6 +165,34 @@ final class NexaVoiceController {
 
   /// Audio-quality counters of the current call (QA / debug panel).
   ValueListenable<NexaVoiceCallStats> get stats => _stats;
+
+  /// Read-only diagnostics: the configuration the current (or last) call
+  /// runs with, as the gateway froze it for the session (profile, STT, LLM,
+  /// TTS, voice isolation). Taken from the create response when the gateway
+  /// includes it, read again once the call connects and once more
+  /// [NexaVoiceOptions.effectiveConfigFollowUp] later, and on demand with
+  /// [refreshEffectiveConfig]. Kept after the call ends; cleared when the
+  /// next call starts. Failures never affect the call.
+  ValueListenable<NexaVoiceEffectiveConfigState> get effectiveConfig =>
+      _effectiveConfig;
+
+  /// `GET /v1/sdk/voice/sessions/{voiceSessionId}/config` (proposed
+  /// contract), without touching [effectiveConfig]. Throws a
+  /// `NexaException` (`ServerException` with `statusCode: 404` when the
+  /// session is not the caller's).
+  Future<VoiceEffectiveConfig> getEffectiveConfig(String voiceSessionId) {
+    _check();
+    return _provisioner.effectiveConfig(voiceSessionId);
+  }
+
+  /// Reads the configuration of the session in [effectiveConfig] again
+  /// (also after the call ended). No-op before the first call. Never
+  /// throws: a failure shows as `unavailable` with its reason.
+  Future<void> refreshEffectiveConfig() async {
+    final id = _effectiveConfig.value.voiceSessionId;
+    if (_disposed || id == null) return;
+    await _readEffectiveConfig(id, 'manual');
+  }
 
   /// Route choice (loudspeaker / earpiece) and the platform audio state;
   /// null when the transport is not LiveKit (tests, mocks).
@@ -244,6 +278,7 @@ final class NexaVoiceController {
       ),
     );
     _stats.value = const NexaVoiceCallStats();
+    _clearEffectiveConfig(); // never show the previous call's configuration
     _bluetoothAsked = false;
     _callAudioOff(); // nothing from a previous call carries over
     _diagnostics.record('voice.start', {
@@ -564,6 +599,7 @@ final class NexaVoiceController {
     _speakingWatchdog?.cancel();
     _playbackStopTimer?.cancel();
     _noticeTimer?.cancel();
+    _configFollowUp?.cancel();
     if (_voiceSessionId != null) await _teardown();
     _disposed = true;
     _backgroundTimer?.cancel();
@@ -578,6 +614,7 @@ final class NexaVoiceController {
     _state.dispose();
     _levels.dispose();
     _stats.dispose();
+    _effectiveConfig.dispose();
   }
 
   // --------------------------------------------------------------- engine
@@ -788,6 +825,7 @@ final class NexaVoiceController {
       await _teardown();
       return;
     }
+    _beginEffectiveConfig(grant);
     _set(
       _state.value.copyWith(
         agentIdentity: grant.agentIdentity,
@@ -834,6 +872,7 @@ final class NexaVoiceController {
         _diagnostics.record('voice.handshake_done');
         _dispatch(const VoiceConnected());
         _noteNetUp();
+        _readEffectiveConfigAfterConnect();
       case RealtimeReconnecting():
         _noteNetDown('reconnecting');
         _dispatch(const VoiceDisconnected(willReconnect: true));
@@ -1189,6 +1228,131 @@ final class NexaVoiceController {
     _netDown = null;
   }
 
+  // ------------------------------------ effective configuration (diagnostics)
+
+  void _setEffectiveConfig(NexaVoiceEffectiveConfigState next) {
+    if (!_disposed) _effectiveConfig.value = next;
+  }
+
+  void _clearEffectiveConfig() {
+    _configFollowUp?.cancel();
+    _configFollowUp = null;
+    _configReadAfterConnect = false;
+    _configReads++; // reads still in flight belong to the previous call
+    _setEffectiveConfig(const NexaVoiceEffectiveConfigState());
+  }
+
+  /// The session exists: take `effective_config` from the create response
+  /// when the gateway sent it.
+  void _beginEffectiveConfig(VoiceGrant grant) {
+    _clearEffectiveConfig();
+    final config = grant.effectiveConfig;
+    _setEffectiveConfig(
+      NexaVoiceEffectiveConfigState(
+        status: config == null
+            ? NexaEffectiveConfigStatus.loading
+            : NexaEffectiveConfigStatus.available,
+        voiceSessionId: grant.voiceSessionId,
+        config: config,
+        fetchedAt: config == null ? null : clock.now(),
+      ),
+    );
+    if (config != null) _recordEffectiveConfig(config, 'create');
+  }
+
+  /// Once per session, at the first handshake: read now and once more after
+  /// the follow-up delay (the isolation runtime state is reported by the
+  /// agent a few seconds into the call). A rejoin does not read again; the
+  /// snapshot is frozen and [refreshEffectiveConfig] covers the rest.
+  void _readEffectiveConfigAfterConnect() {
+    final id = _voiceSessionId;
+    if (id == null ||
+        _configReadAfterConnect ||
+        _effectiveConfig.value.voiceSessionId != id) {
+      return;
+    }
+    _configReadAfterConnect = true;
+    unawaited(_readEffectiveConfig(id, 'connected'));
+    final delay = _options.effectiveConfigFollowUp;
+    if (delay <= Duration.zero) return;
+    _configFollowUp?.cancel();
+    _configFollowUp = Timer(delay, () {
+      _configFollowUp = null;
+      if (_disposed || _voiceSessionId != id || !_state.value.isActive) return;
+      unawaited(_readEffectiveConfig(id, 'follow_up'));
+    });
+  }
+
+  /// One `GET …/config`. The result applies only while [effectiveConfig]
+  /// still describes [id] and no newer read started; any failure becomes
+  /// `unavailable` and never reaches the call.
+  Future<void> _readEffectiveConfig(String id, String trigger) async {
+    final read = ++_configReads;
+    bool current() =>
+        !_disposed &&
+        read == _configReads &&
+        _effectiveConfig.value.voiceSessionId == id;
+    final before = _effectiveConfig.value;
+    _setEffectiveConfig(
+      before.copyWith(
+        refreshing: true,
+        status: before.config == null
+            ? NexaEffectiveConfigStatus.loading
+            : null,
+      ),
+    );
+    try {
+      final config = await _provisioner.effectiveConfig(id);
+      if (!current()) return;
+      _setEffectiveConfig(
+        _effectiveConfig.value.copyWith(
+          status: NexaEffectiveConfigStatus.available,
+          config: config,
+          fetchedAt: clock.now(),
+          refreshing: false,
+          clearFailure: true,
+        ),
+      );
+      _recordEffectiveConfig(config, trigger);
+    } on Object catch (e) {
+      if (!current()) return;
+      final error = e is NexaException
+          ? e
+          : UnknownNexaException('effective config read failed', cause: e);
+      final reason = NexaEffectiveConfigUnavailableReason.of(error);
+      _diagnostics.record('voice.effective_config_unavailable', {
+        'voice_session_id': id,
+        'trigger': trigger,
+        'reason': reason.name,
+        ...nexaErrorFields(error),
+      });
+      _setEffectiveConfig(
+        _effectiveConfig.value.copyWith(
+          status: NexaEffectiveConfigStatus.unavailable,
+          reason: reason,
+          error: error,
+          refreshing: false,
+        ),
+      );
+    }
+  }
+
+  /// QA evidence: names and versions only (no secrets exist in it).
+  void _recordEffectiveConfig(VoiceEffectiveConfig c, String trigger) {
+    _diagnostics.record('voice.effective_config', {
+      'voice_session_id': c.voiceSessionId,
+      'trigger': trigger,
+      'source': c.source,
+      'profile_code': c.configuration.profileCode,
+      'profile_version': c.configuration.version,
+      'stt': c.stt.model,
+      'llm': c.llm.model,
+      'tts': c.tts.model,
+      'isolation_mode': c.isolation.mode,
+      'isolation_runtime': c.isolation.runtime.state.wire,
+    });
+  }
+
   /// Reconciles the server state string (`session_state` / resume) with the
   /// machine. Only transitions the machine accepts take effect, so a stale
   /// snapshot cannot produce an impossible state.
@@ -1451,6 +1615,8 @@ final class NexaVoiceController {
     _tearingDown = true;
     try {
       _capTimer?.cancel();
+      _configFollowUp?.cancel(); // the session is over: no more reads
+      _configFollowUp = null;
       _levels.value = NexaVoiceLevels.silent;
       final id = _voiceSessionId;
       _voiceSessionId = null;

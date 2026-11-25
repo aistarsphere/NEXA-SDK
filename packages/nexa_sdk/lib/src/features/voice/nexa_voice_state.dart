@@ -285,7 +285,14 @@ final class NexaVoiceOptions {
     ],
     this.agentNoticeDuration = const Duration(seconds: 6),
     this.playbackStopHangover = const Duration(milliseconds: 400),
+    this.effectiveConfigFollowUp = const Duration(seconds: 5),
   });
+
+  /// The effective configuration (`NexaVoiceController.effectiveConfig`) is
+  /// read once the call connects and once more this long afterwards, when
+  /// the agent has usually reported its voice-isolation runtime state.
+  /// [Duration.zero] skips the second read.
+  final Duration effectiveConfigFollowUp;
 
   /// How long [NexaVoiceState.notice] stays after a recoverable agent error
   /// (it also clears when the assistant speaks again).
