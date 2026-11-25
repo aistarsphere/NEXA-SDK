@@ -37,6 +37,7 @@ export 'src/transport/chat_transport.dart';
 export 'src/transport/realtime_voice_transport.dart';
 export 'src/transport/voice_provisioner.dart';
 export 'src/voice/voice_command.dart';
+export 'src/voice/voice_effective_config.dart';
 export 'src/voice/voice_event.dart';
 export 'src/voice/voice_event_pipeline.dart';
 export 'src/voice/voice_events_v1.dart';
