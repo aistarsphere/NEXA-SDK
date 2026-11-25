@@ -404,4 +404,80 @@ void main() {
     );
     expect(out.whereType<RealtimeConnected>().length, 2);
   });
+
+  group('late events of a reply that is over (response ids)', () {
+    test('after interrupted, a delayed audio_started / text of the cancelled '
+        'reply is dropped; the new reply is applied', () {
+      pipeline
+        ..onPacket(signer.envelope(1, 'agent_ready'))
+        ..onPacket(signer.envelope(2, 'assistant_thinking', {'turn_id': 't1'}))
+        ..onPacket(
+          signer.envelope(3, 'interrupted', {
+            'turn_id': 't1',
+            'cancel_id': 'c1',
+            'by_turn_id': 't2',
+            'audio_started': false,
+          }),
+        )
+        // Late output of the cancelled reply t1 (contract §4 forbids it).
+        ..onPacket(
+          signer.envelope(4, 'assistant_audio_started', {'turn_id': 't1'}),
+        )
+        ..onPacket(
+          signer.envelope(5, 'assistant_text', {
+            'turn_id': 't1',
+            'text': 'stale',
+            'index': 0,
+            'final': true,
+          }),
+        )
+        ..onPacket(
+          signer.envelope(6, 'assistant_turn_ended', {
+            'turn_id': 't1',
+            'reason': 'interrupted',
+            'cancel_id': 'c1',
+          }),
+        )
+        ..onPacket(signer.envelope(7, 'assistant_thinking', {'turn_id': 't2'}))
+        ..onPacket(
+          signer.envelope(8, 'assistant_audio_started', {'turn_id': 't2'}),
+        );
+      expect(out.map((e) => e.runtimeType), [
+        RealtimeConnected,
+        RealtimeAgentReady,
+        RealtimeAssistantThinking,
+        RealtimeInterrupted,
+        RealtimeAssistantThinking,
+        RealtimeAssistantSpeakingStarted,
+      ]);
+      expect(out.whereType<RealtimeAssistantTranscript>(), isEmpty);
+      expect(pipeline.lastApplied, 8, reason: 'still applied in sequence');
+    });
+
+    test('after a failed reply, its late audio does not start playback', () {
+      pipeline
+        ..onPacket(signer.envelope(1, 'agent_ready'))
+        ..onPacket(signer.envelope(2, 'assistant_thinking', {'turn_id': 't1'}))
+        ..onPacket(
+          signer.envelope(3, 'error', {
+            'code': 'llm_error',
+            'component': 'llm',
+            'retryable': false,
+          }),
+        )
+        ..onPacket(
+          signer.envelope(4, 'assistant_turn_ended', {
+            'turn_id': 't1',
+            'reason': 'failed',
+          }),
+        )
+        ..onPacket(
+          signer.envelope(5, 'assistant_audio_started', {'turn_id': 't1'}),
+        );
+      expect(out.whereType<RealtimeAssistantSpeakingStarted>(), isEmpty);
+      final error = out.whereType<RealtimeAgentError>().single;
+      expect(error.code, 'llm_error');
+      expect(error.retryable, isFalse);
+    });
+  });
 }

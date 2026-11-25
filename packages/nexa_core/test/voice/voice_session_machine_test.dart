@@ -208,5 +208,41 @@ void main() {
         }
       }
     });
+
+    test('a failed reply (agent error) is not terminal: back to listening, '
+        'capture kept, playback stopped', () {
+      for (final from in [
+        VoiceState.transcribing,
+        VoiceState.thinking,
+        VoiceState.modelBusy,
+      ]) {
+        final t = m.transition(from, const VoiceTurnFailed());
+        expect(t.state, VoiceState.listening, reason: from.name);
+        expect(t.commands.whereType<StopCapture>(), isEmpty);
+        expect(t.commands.whereType<DisconnectTransport>(), isEmpty);
+      }
+      final speaking = m.transition(
+        VoiceState.aiSpeaking,
+        const VoiceTurnFailed(),
+      );
+      expect(speaking.state, VoiceState.listening);
+      expect(speaking.commands.whereType<StopPlayback>(), hasLength(1));
+      // States without a reply in progress keep their state.
+      for (final keep in [
+        VoiceState.listening,
+        VoiceState.userSpeaking,
+        VoiceState.bargeIn,
+        VoiceState.reconnecting,
+        VoiceState.muted,
+        VoiceState.ended,
+        VoiceState.idle,
+      ]) {
+        expect(
+          m.transition(keep, const VoiceTurnFailed()).state,
+          keep,
+          reason: keep.name,
+        );
+      }
+    });
   });
 }

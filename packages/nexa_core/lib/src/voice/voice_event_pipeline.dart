@@ -45,6 +45,20 @@ final class VoiceEventPipeline {
   bool _connected = false;
   final Map<String, Map<int, String>> _captions = {};
 
+  /// Replies already over (ended or interrupted), newest last, bounded.
+  /// A late event of one of them must not update the current reply.
+  final List<String> _closedTurns = [];
+  static const _closedTurnsKept = 32;
+
+  /// Reply events that only make sense while their reply is running.
+  static const _replyScoped = {
+    'assistant_thinking',
+    'assistant_audio_started',
+    'assistant_text',
+    'model_busy',
+    'model_available',
+  };
+
   /// Highest applied `seq` (the `last_seq` cursor for `resume`).
   int get lastApplied => guard.lastApplied;
 
@@ -130,6 +144,19 @@ final class VoiceEventPipeline {
 
   void _apply(VoiceEventV1 event) {
     if (_diagnostics.enabled) _recordAgentEvent(event);
+    final turn = event.turnId;
+    if (turn != null &&
+        _replyScoped.contains(event.type) &&
+        _closedTurns.contains(turn)) {
+      // Contract §4 says the server never sends these; drop them anyway so
+      // a delayed or cancelled reply cannot move the current one.
+      _diagnostics.record('voice.stale_turn_event', {'type': event.type});
+      return;
+    }
+    if (turn != null &&
+        (event.type == 'assistant_turn_ended' || event.type == 'interrupted')) {
+      _closeTurn(turn);
+    }
     if (event.type == 'agent_ready' || event.type == 'session_state') {
       _markConnected();
     }
@@ -142,6 +169,12 @@ final class VoiceEventPipeline {
     }
     final mapped = realtimeEventFromV1(event);
     if (mapped != null) _emit(mapped);
+  }
+
+  void _closeTurn(String turn) {
+    if (_closedTurns.contains(turn)) return;
+    _closedTurns.add(turn);
+    if (_closedTurns.length > _closedTurnsKept) _closedTurns.removeAt(0);
   }
 
   void _foldCaption(VoiceEventV1 event) {

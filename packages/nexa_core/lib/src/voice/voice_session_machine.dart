@@ -72,6 +72,20 @@ final class VoiceSessionMachine {
           const DisconnectTransport(),
           LogVoiceEvent('voice failed: $error'),
         ]);
+      case VoiceTurnFailed():
+        // The reply in progress is over; the call (and capture) goes on.
+        return switch (state) {
+          VoiceState.transcribing ||
+          VoiceState.thinking ||
+          VoiceState.modelBusy => const VoiceTransition(VoiceState.listening),
+          VoiceState.aiSpeaking => const VoiceTransition(VoiceState.listening, [
+            StopPlayback(),
+          ]),
+          VoiceState.muted => const VoiceTransition(VoiceState.muted, [
+            StopPlayback(),
+          ]),
+          _ => VoiceTransition(state),
+        };
       default:
         break;
     }

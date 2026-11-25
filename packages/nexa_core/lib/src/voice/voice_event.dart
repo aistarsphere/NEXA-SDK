@@ -99,6 +99,13 @@ final class VoiceEndRequested extends VoiceEvent {
   const VoiceEndRequested();
 }
 
+/// A model stage failed for the current reply only (agent `error`,
+/// contract §3: non-terminal). The call stays connected and capturing;
+/// a pending reply is dropped and the machine returns to listening.
+final class VoiceTurnFailed extends VoiceEvent {
+  const VoiceTurnFailed();
+}
+
 /// Unrecoverable failure.
 final class VoiceFailed extends VoiceEvent {
   const VoiceFailed(this.error);

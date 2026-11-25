@@ -28,6 +28,12 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
   /// When set, [status] throws this.
   Object? failStatusWith;
 
+  /// How long [end] (the DELETE) takes; a call started meanwhile must wait.
+  Duration endDelay = Duration.zero;
+
+  /// How long [create] (the POST) takes.
+  Duration createDelay = Duration.zero;
+
   final int maxSeconds;
   final Duration tokenLifetime;
 
@@ -64,6 +70,7 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
     List<String> clientTools = const [],
   }) async {
     createAttempts++;
+    if (createDelay != Duration.zero) await Future<void>.delayed(createDelay);
     final failure = failCreateWith;
     if (failure != null) throw failure;
     if (unknownChatSessions.contains(chatSessionId)) {
@@ -141,6 +148,7 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
   @override
   Future<VoiceSessionStatus?> end(String voiceSessionId) async {
     ended.add(voiceSessionId);
+    if (endDelay != Duration.zero) await Future<void>.delayed(endDelay);
     return VoiceSessionStatus(
       voiceSessionId: voiceSessionId,
       status: 'ended',
