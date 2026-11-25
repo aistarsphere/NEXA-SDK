@@ -282,6 +282,10 @@ final class NexaVoiceController {
       ),
     );
     _agentErrorRun = 0;
+    // Nothing of the previous call's mute carries over to the new track.
+    if (_transport.isMicrophoneSilenced) {
+      unawaited(_transport.setMicrophoneSilenced(silenced: false));
+    }
     // A new call: the previous call's configuration is not shown for it.
     _configTimer?.cancel();
     _configTimer = null;
@@ -381,11 +385,8 @@ final class NexaVoiceController {
   /// Convenience for the capsule's single button.
   Future<void> toggleMute() => setMuted(muted: !_state.value.muted);
 
-  // ------------------------------------------------- mute grace (E-01/E-02)
+  // ------------------------------------------------------------ microphone
 
-  Timer? _muteGrace;
-  VoiceState? _muteFromPhase;
-  DateTime? _lastSpeechAt;
   bool? _micWanted;
   bool _micBusy = false;
 
@@ -418,47 +419,6 @@ final class NexaVoiceController {
   /// cannot tell or no call is connected.
   Future<MicrophoneFlow?> microphoneFlow() async =>
       _flowSource?.microphoneFlow();
-
-  /// A sentence may still be in flight: the user is speaking or the server
-  /// is transcribing, or speech was heard in the last 1.5 s.
-  bool _utterancePending() {
-    final from = _muteFromPhase;
-    if (from == VoiceState.userSpeaking || from == VoiceState.transcribing) {
-      return true;
-    }
-    final at = _lastSpeechAt;
-    return at != null &&
-        clock.now().difference(at) < const Duration(milliseconds: 1500);
-  }
-
-  void _startMuteGrace() {
-    _muteGrace?.cancel();
-    _set(_state.value.copyWith(mutePending: true));
-    _diagnostics.record('voice.mute_deferred', {
-      'grace_ms': _options.muteGrace.inMilliseconds,
-    });
-    _muteGrace = Timer(_options.muteGrace, () => _applyMute('grace'));
-  }
-
-  void _cancelMuteGrace() {
-    if (_muteGrace == null) return;
-    _muteGrace!.cancel();
-    _muteGrace = null;
-    if (!_disposed && _state.value.mutePending) {
-      _set(_state.value.copyWith(mutePending: false));
-    }
-  }
-
-  void _applyMute(String cause) {
-    if (_muteGrace == null || _disposed) return;
-    _muteGrace!.cancel();
-    _muteGrace = null;
-    _diagnostics.record('voice.mute_applied', {'cause': cause});
-    if (_state.value.mutePending) {
-      _set(_state.value.copyWith(mutePending: false));
-    }
-    if (_state.value.muted && _state.value.isActive) unawaited(_setMic(false));
-  }
 
   /// Applies the newest wanted microphone state; rapid toggles collapse into
   /// at most one call in flight plus one for the final intent.
@@ -515,7 +475,9 @@ final class NexaVoiceController {
     if (_disposed || !_state.value.isActive || _phoneHold) return;
     _phoneReleasing = true;
     try {
-      await _setMic(!_state.value.muted);
+      // The microphone comes back for the agent; a muted user stays
+      // silent (the transport keeps the silence across the republish).
+      await _setMic(true);
     } finally {
       _phoneReleasing = false;
     }
@@ -627,6 +589,18 @@ final class NexaVoiceController {
     await audio.refresh();
   }
 
+  Future<void> _silenceMic(bool silenced) async {
+    if (_transport.isMicrophoneSilenced == silenced) return;
+    final watch = Stopwatch()..start();
+    await _transport.setMicrophoneSilenced(silenced: silenced);
+    final ms = watch.elapsedMilliseconds;
+    _diagnostics.record('voice.mic_silenced', {'silenced': silenced, 'ms': ms});
+    if (_disposed) return;
+    _stats.value = silenced
+        ? _stats.value.copyWith(muteMs: ms)
+        : _stats.value.copyWith(unmuteMs: ms);
+  }
+
   /// Toggles the published microphone and records how long the engine took
   /// (the unmute budget is 1 s; the first unmute of a call that started
   /// muted also publishes the track and is the slow case).
@@ -652,7 +626,6 @@ final class NexaVoiceController {
 
   Future<void> dispose() async {
     if (_disposed) return;
-    _muteGrace?.cancel();
     _speakingWatchdog?.cancel();
     if (_voiceSessionId != null) await _teardown();
     _disposed = true;
@@ -677,21 +650,6 @@ final class NexaVoiceController {
   void _dispatch(VoiceEvent event) {
     if (_disposed) return;
     final before = _state.value.phase;
-    if (event is VoiceMuteToggled && event.muted) _muteFromPhase = before;
-    if (event is VoiceUserSpeechStarted || event is VoiceUserSpeechEnded) {
-      _lastSpeechAt = clock.now();
-    }
-    // The reply starting means the server closed that turn.
-    if (event is VoiceAssistantThinking ||
-        event is VoiceAssistantAudioStarted ||
-        event is VoiceAssistantTurnEnded) {
-      _lastSpeechAt = null;
-    }
-    if (_muteGrace != null &&
-        (event is VoiceAssistantThinking ||
-            event is VoiceAssistantAudioStarted)) {
-      _applyMute('reply_started');
-    }
     final transition = _machine.transition(before, event);
     if (transition.state != before) {
       _diagnostics.record('voice.phase', {
@@ -776,14 +734,12 @@ final class NexaVoiceController {
             await _transport.setMicrophoneEnabled(enabled: false);
           }
         case SetTransportMuted(:final muted):
-          if (muted &&
-              _options.muteGrace > Duration.zero &&
-              _utterancePending()) {
-            _startMuteGrace();
-          } else {
-            _cancelMuteGrace();
-            await _setMic(!muted && !_phoneHold);
-          }
+          // The user's mute only replaces the voice with silence: the track
+          // stays published and nothing is signalled, so the agent ends
+          // and answers the sentence as usual (owner, 2026-11-26). A phone
+          // call is different: it takes the microphone (_onPhoneHold).
+          await _silenceMic(muted);
+          if (!muted && !_phoneHold) await _setMic(true); // started muted
         case StartPlayback():
         case StopPlayback():
           break; // the engine plays the agent's track; nothing to do locally
@@ -1144,7 +1100,7 @@ final class NexaVoiceController {
         _sendClientInfo();
         // Only a deliberate off state; the mic may simply not be started
         // yet when agent_ready arrives.
-        if (_state.value.muted || _phoneHold) {
+        if (_phoneHold) {
           _signals.listening(listening: false, reason: _micOffReason());
         }
       case RealtimeAgentAudioTrack(:final subscribed):
@@ -1176,7 +1132,7 @@ final class NexaVoiceController {
           // Learned from a snapshot (agent_ready was missed): send the
           // current state, as agent_ready would have.
           _sendClientInfo();
-          if (_state.value.muted || _phoneHold) {
+          if (_phoneHold) {
             _signals.listening(listening: false, reason: _micOffReason());
           }
         }

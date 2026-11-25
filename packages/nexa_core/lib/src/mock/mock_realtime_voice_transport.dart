@@ -70,6 +70,21 @@ final class MockRealtimeVoiceTransport
   @override
   bool get isMicrophoneEnabled => _micEnabled;
 
+  bool _silenced = false;
+
+  /// [setMicrophoneSilenced] calls, for assertions.
+  final List<bool> silenceCalls = [];
+
+  @override
+  bool get isMicrophoneSilenced => _silenced;
+
+  @override
+  Future<void> setMicrophoneSilenced({required bool silenced}) async {
+    _check();
+    silenceCalls.add(silenced);
+    _silenced = silenced;
+  }
+
   @override
   Stream<RealtimeVoiceEvent> get events => _controller.stream;
 

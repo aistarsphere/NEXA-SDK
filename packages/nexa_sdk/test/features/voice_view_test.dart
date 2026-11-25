@@ -128,7 +128,8 @@ void main() {
     await tester.tap(find.byKey(const Key('nexa_voice_mute')));
     await tester.pumpAndSettle();
     expect(find.text('Muted'), findsOneWidget);
-    expect(transport.isMicrophoneEnabled, isFalse);
+    // Mute sends silence; the track stays published (owner 2026-11-26).
+    expect(transport.isMicrophoneSilenced, isTrue);
 
     await tester.tap(find.byKey(const Key('nexa_voice_end')));
     await tester.pumpAndSettle();

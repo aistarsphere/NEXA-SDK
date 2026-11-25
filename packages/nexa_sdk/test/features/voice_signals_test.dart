@@ -53,8 +53,8 @@ void main() {
     },
   );
 
-  test('listening control follows mute and unmute; client info has no '
-      'content', () async {
+  test('mute and unmute send no listening signal (owner 2026-11-26); '
+      'client info has no content', () async {
     final v = await inCall();
     transport.emit(
       const RealtimeAgentReady(
@@ -77,95 +77,45 @@ void main() {
       info.keys,
       everyElement(isNot(anyOf('text', 'transcript', 'audio'))),
     );
-
-    await v.toggleMute();
-    await waitFor(
-      () => sent('srv.listening').isNotEmpty,
-      reason: 'listening false',
-    );
-    expect(sent('srv.listening').last, {'listening': false, 'reason': 'mute'});
     expect(v.stats.value.listeningSignal, 'srv.listening');
-    await waitFor(
-      () => v.stats.value.lastListeningSignal == 'false (mute): sent',
-      reason: 'debug panel stats',
-    );
-    await waitFor(
-      () => sent(
-        NexaVoiceSignals.defaultClientInfoMethod,
-      ).any((p) => p['muted'] == true && p['microphone_on'] == false),
-      reason: 'client info after mute',
-      timeout: const Duration(seconds: 3),
-    );
-    await v.toggleMute();
-    await waitFor(
-      () => sent('srv.listening').length == 2,
-      reason: 'listening true',
-      timeout: const Duration(seconds: 3),
-    );
-    expect(sent('srv.listening').last, {'listening': true, 'reason': 'unmute'});
-    await waitFor(
-      () =>
-          sent(NexaVoiceSignals.defaultClientInfoMethod).last['muted'] == false,
-      reason: 'newest state wins',
-      timeout: const Duration(seconds: 3),
-    );
-  });
 
-  test('a call that is already muted tells the agent at agent_ready', () async {
-    final v = await inCall();
     await v.toggleMute();
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-    transport.emit(
-      const RealtimeAgentReady(
-        capabilities: {
-          'client_signals': {'listening_control': true},
-        },
-      ),
-    );
-    await waitFor(
-      () => sent(NexaVoiceSignals.defaultListeningMethod).isNotEmpty,
-      reason: 'sent',
-    );
-    expect(
-      sent(NexaVoiceSignals.defaultListeningMethod).first['listening'],
-      isFalse,
-    );
-  });
-
-  test('capabilities learned from session_state (agent_ready missed): a '
-      'muted call tells the agent at once', () async {
-    final v = await inCall();
-    await v.toggleMute();
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-    const caps = {
-      'client_signals': {
-        'listening_control': 'nexa.voice.listening',
-        'client_info': 'nexa.voice.client_info',
-      },
-    };
-    transport.emit(
-      const RealtimeSessionSnapshot(state: 'listening', capabilities: caps),
-    );
-    await waitFor(
-      () => sent('nexa.voice.listening').isNotEmpty,
-      reason: 'listening false from the snapshot',
-    );
-    expect(sent('nexa.voice.listening').single, {
-      'listening': false,
-      'reason': 'mute',
-    });
-    expect(v.stats.value.snapshotCaps, 'present');
-    await waitFor(
-      () => sent('nexa.voice.client_info').isNotEmpty,
-      reason: 'client info from the snapshot',
-    );
-    // The same capabilities again (every snapshot, resume): nothing resent.
-    transport.emit(
-      const RealtimeSessionSnapshot(state: 'listening', capabilities: caps),
-    );
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(sent('nexa.voice.listening'), hasLength(1));
+    await v.toggleMute();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(sent('srv.listening'), isEmpty);
   });
+
+  test(
+    'a muted call sends nothing at agent_ready or from a snapshot',
+    () async {
+      final v = await inCall();
+      await v.toggleMute();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      transport
+        ..emit(
+          const RealtimeAgentReady(
+            capabilities: {
+              'client_signals': {'listening_control': true},
+            },
+          ),
+        )
+        ..emit(
+          const RealtimeSessionSnapshot(
+            state: 'listening',
+            capabilities: {
+              'client_signals': {
+                'listening_control': 'nexa.voice.listening',
+                'client_info': 'nexa.voice.client_info',
+              },
+            },
+          ),
+        );
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(sent(NexaVoiceSignals.defaultListeningMethod), isEmpty);
+      expect(v.stats.value.snapshotCaps, 'present');
+    },
+  );
 
   group('NexaVoiceSignals', () {
     test('update keeps a running signal; a new method replaces it', () async {

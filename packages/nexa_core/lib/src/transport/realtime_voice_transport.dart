@@ -245,6 +245,16 @@ abstract interface class RealtimeVoiceTransport {
   /// Whether the microphone track is currently enabled.
   bool get isMicrophoneEnabled;
 
+  /// The user's mute: the published microphone sends silence instead of
+  /// the user's voice. Nothing is unpublished and nothing is signalled, so
+  /// the agent sees ordinary silence: a finished sentence is still
+  /// answered and the reply plays. Applies to the track published later
+  /// too.
+  Future<void> setMicrophoneSilenced({required bool silenced});
+
+  /// Whether the microphone sends silence (see [setMicrophoneSilenced]).
+  bool get isMicrophoneSilenced;
+
   /// Local barge-in only. Contract v1 has **no** interrupt command: the
   /// agent detects barge-in from the microphone and confirms with
   /// `interrupted`. Implementations must not send anything to the server.

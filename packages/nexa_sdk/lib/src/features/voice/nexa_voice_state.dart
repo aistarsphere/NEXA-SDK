@@ -94,7 +94,6 @@ final class NexaVoiceState {
     this.voiceIdentity,
     this.switchingVoice = false,
     this.interruptConfirmed = false,
-    this.mutePending = false,
     this.hold,
     this.agentIssue,
   });
@@ -122,11 +121,6 @@ final class NexaVoiceState {
 
   final String? agentIdentity;
   final bool agentPresent;
-
-  /// The user asked to mute while a sentence was still being finished: the
-  /// microphone stays open for a short, bounded grace so the server can
-  /// close that turn, then closes. [muted] already reads true.
-  final bool mutePending;
 
   /// The platform holds the audio (a phone call, or on Android another app
   /// such as a WhatsApp call): the microphone is off until it ends, then
@@ -184,7 +178,6 @@ final class NexaVoiceState {
     bool clearVoiceIdentity = false,
     bool? switchingVoice,
     bool? interruptConfirmed,
-    bool? mutePending,
     NexaVoiceHold? hold,
     bool clearHold = false,
     NexaVoiceAgentIssue? agentIssue,
@@ -205,7 +198,6 @@ final class NexaVoiceState {
         : (voiceIdentity ?? this.voiceIdentity),
     switchingVoice: switchingVoice ?? this.switchingVoice,
     interruptConfirmed: interruptConfirmed ?? this.interruptConfirmed,
-    mutePending: mutePending ?? this.mutePending,
     hold: clearHold ? null : (hold ?? this.hold),
     agentIssue: clearAgentIssue ? null : (agentIssue ?? this.agentIssue),
   );
@@ -309,7 +301,6 @@ final class NexaVoiceOptions {
     this.maxTranscriptEntries = 50,
     this.allowLegacyHmac = false,
     this.restartOnVoiceActivation = true,
-    this.muteGrace = Duration.zero,
     this.configRereadDelay = const Duration(seconds: 5),
     this.backgroundGrace = const Duration(seconds: 25),
     this.holdOnPhoneCall = true,
@@ -323,15 +314,6 @@ final class NexaVoiceOptions {
       Duration(milliseconds: 2500),
     ],
   });
-
-  /// How long the microphone stays open after Mute when the user was
-  /// speaking, so the server hears the trailing silence and commits the
-  /// turn (a muted track sends nothing, so the reply otherwise waits until
-  /// the user unmutes: device test T-M07-01). Ends early when the reply
-  /// starts. The default, [Duration.zero], mutes at once: Mute must stop
-  /// the agent hearing anything (owner decision 2026-11-19); closing the
-  /// cut-off sentence is the server's job (listening control).
-  final Duration muteGrace;
 
   /// Second reading of the call's effective configuration after it
   /// connects (the server knows the isolation runtime state only then).

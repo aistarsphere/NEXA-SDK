@@ -763,111 +763,112 @@ void main() {
     });
   });
 
-  group('mute finalisation (E-01) and rapid toggles (E-02)', () {
-    const grace = Duration(milliseconds: 120);
-
-    Future<NexaVoiceController> speaking() async {
-      final v = await voice(options: const NexaVoiceOptions(muteGrace: grace));
-      await v.start();
-      await phase(v, VoiceState.listening);
-      transport.emit(const RealtimeUserSpeechStarted());
-      await phase(v, VoiceState.userSpeaking);
-      return v;
-    }
-
-    test('mute while the user is speaking keeps capture open for a bounded '
-        'grace, so the server can close the turn', () async {
-      final v = await speaking();
-      await v.toggleMute();
-      await phase(v, VoiceState.muted);
-      expect(v.state.value.muted, isTrue, reason: 'intent is shown at once');
-      expect(v.state.value.mutePending, isTrue);
-      expect(transport.isMicrophoneEnabled, isTrue, reason: 'still capturing');
-
-      await waitFor(() => !transport.isMicrophoneEnabled, reason: 'grace over');
-      expect(v.state.value.mutePending, isFalse);
-      expect(transport.microphoneCalls, [true, false]);
-    });
-
-    test('the reply starting ends the grace at once', () async {
-      final v = await voice(
-        options: const NexaVoiceOptions(muteGrace: Duration(seconds: 30)),
-      );
-      await v.start();
-      await phase(v, VoiceState.listening);
-      transport.emit(const RealtimeUserSpeechStarted());
-      await phase(v, VoiceState.userSpeaking);
-      await v.toggleMute();
-      expect(transport.isMicrophoneEnabled, isTrue);
-      transport.emit(const RealtimeAssistantThinking());
-      await waitFor(() => !transport.isMicrophoneEnabled, reason: 'muted');
-      expect(v.state.value.mutePending, isFalse);
-    });
-
-    test('unmuting during the grace keeps the microphone on', () async {
-      final v = await speaking();
-      await v.toggleMute();
-      await v.toggleMute();
-      await Future<void>.delayed(grace * 2);
-      expect(transport.isMicrophoneEnabled, isTrue);
-      expect(v.state.value.muted, isFalse);
-      expect(v.state.value.mutePending, isFalse);
-      expect(transport.microphoneCalls, isNot(contains(false)));
-    });
-
-    test('mute when nobody is speaking is immediate, as before', () async {
-      final v = await voice(options: const NexaVoiceOptions(muteGrace: grace));
-      await v.start();
-      await phase(v, VoiceState.listening);
-      await v.toggleMute();
-      await phase(v, VoiceState.muted);
-      await waitFor(() => !transport.isMicrophoneEnabled, reason: 'muted');
-      expect(v.state.value.mutePending, isFalse);
-    });
-
-    test('default: mute while the user speaks closes the mic at once '
-        '(owner decision 2026-11-19)', () async {
+  // Owner 2026-11-26: Mute only stops the user's voice reaching the server.
+  // It cancels nothing and signals nothing: the track stays published and
+  // sends silence, so the agent closes the sentence as usual and its reply
+  // is still generated and played.
+  group('mute is silence only', () {
+    test('mute right after a question: no listening signal, track still '
+        'published (silent), the reply comes and plays while muted', () async {
       final v = await voice();
       await v.start();
       await phase(v, VoiceState.listening);
-      transport.emit(const RealtimeUserSpeechStarted());
-      await phase(v, VoiceState.userSpeaking);
+      transport
+        ..emit(const RealtimeUserSpeechStarted())
+        ..emit(const RealtimeUserSpeechEnded());
+      await phase(v, VoiceState.transcribing);
+      final micCalls = transport.microphoneCalls.length;
       await v.toggleMute();
-      await waitFor(() => !transport.isMicrophoneEnabled, reason: 'muted');
-      expect(v.state.value.mutePending, isFalse);
-      expect(v.stats.value.muteMs, isNotNull);
+      await phase(v, VoiceState.muted);
+      await waitFor(() => transport.isMicrophoneSilenced, reason: 'silent');
+      expect(transport.isMicrophoneEnabled, isTrue, reason: 'still published');
+      expect(
+        transport.microphoneCalls.length,
+        micCalls,
+        reason: 'no unpublish',
+      );
+      expect(transport.signals, isEmpty, reason: 'nothing sent to the agent');
+
+      transport
+        ..emit(const RealtimeTranscript(text: 'what time is it', isFinal: true))
+        ..emit(const RealtimeAssistantThinking())
+        ..emit(const RealtimeAssistantSpeakingStarted())
+        ..emit(
+          const RealtimeAssistantTranscript(text: 'It is noon.', isFinal: true),
+        )
+        ..emit(const RealtimeAssistantSpeakingEnded());
+      await waitFor(
+        () => v.state.value.transcript.any(
+          (t) => t.speaker == VoiceSpeaker.assistant && t.text == 'It is noon.',
+        ),
+        reason: 'the reply arrives while muted',
+      );
+      expect(v.state.value.phase, VoiceState.muted);
+      expect(v.state.value.isActive, isTrue);
+      expect(provisioner.ended, isEmpty);
+
+      await v.toggleMute();
+      await phase(v, VoiceState.listening);
+      expect(transport.isMicrophoneSilenced, isFalse);
+      expect(transport.signals, isEmpty);
     });
 
-    test('muteGrace zero restores the immediate mute', () async {
-      final v = await voice(
-        options: const NexaVoiceOptions(muteGrace: Duration.zero),
-      );
+    test('mute while the reply is playing does not stop it', () async {
+      final v = await voice();
       await v.start();
       await phase(v, VoiceState.listening);
-      transport.emit(const RealtimeUserSpeechStarted());
-      await phase(v, VoiceState.userSpeaking);
+      transport
+        ..emit(const RealtimeAssistantThinking())
+        ..emit(const RealtimeAssistantSpeakingStarted());
+      await phase(v, VoiceState.aiSpeaking);
       await v.toggleMute();
-      await waitFor(() => !transport.isMicrophoneEnabled, reason: 'muted');
+      await phase(v, VoiceState.muted);
+      expect(transport.interrupts, 0, reason: 'no interruption');
+      expect(transport.signals, isEmpty);
+      expect(transport.isMicrophoneEnabled, isTrue);
     });
 
     test(
-      'ten toggles in a burst: few transport calls, last intent wins',
+      'mute while the user is speaking only silences the microphone',
       () async {
-        final v = await voice(
-          options: const NexaVoiceOptions(muteGrace: Duration.zero),
-        );
+        final v = await voice();
         await v.start();
         await phase(v, VoiceState.listening);
-        final before = transport.microphoneCalls.length;
-        for (var i = 0; i < 10; i++) {
-          unawaited(v.toggleMute());
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        expect(v.state.value.muted, isFalse, reason: 'ten toggles end unmuted');
+        transport.emit(const RealtimeUserSpeechStarted());
+        await phase(v, VoiceState.userSpeaking);
+        await v.toggleMute();
+        await waitFor(() => transport.isMicrophoneSilenced, reason: 'silent');
         expect(transport.isMicrophoneEnabled, isTrue);
-        expect(transport.microphoneCalls.length - before, lessThanOrEqualTo(3));
+        expect(transport.signals, isEmpty);
       },
     );
+
+    test('a new call starts unmuted even after a muted one', () async {
+      final v = await voice();
+      await v.start();
+      await phase(v, VoiceState.listening);
+      await v.toggleMute();
+      await waitFor(() => transport.isMicrophoneSilenced);
+      await v.end();
+      await phase(v, VoiceState.ended);
+      await v.start();
+      await phase(v, VoiceState.listening);
+      expect(transport.isMicrophoneSilenced, isFalse);
+      expect(v.state.value.muted, isFalse);
+    });
+
+    test('ten toggles in a burst: last intent wins', () async {
+      final v = await voice();
+      await v.start();
+      await phase(v, VoiceState.listening);
+      for (var i = 0; i < 10; i++) {
+        unawaited(v.toggleMute());
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(v.state.value.muted, isFalse, reason: 'ten toggles end unmuted');
+      expect(transport.isMicrophoneEnabled, isTrue);
+      expect(transport.isMicrophoneSilenced, isFalse);
+    });
   });
 
   group('agent state follows the server (T6)', () {
@@ -1079,8 +1080,9 @@ void main() {
       platform.facts['phoneCall'] = false;
       await v.callAudio!.refresh();
       await waitFor(() => !v.state.value.phoneCallHold, reason: 'released');
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(transport.isMicrophoneEnabled, isFalse);
+      await waitFor(() => transport.isMicrophoneEnabled, reason: 'republished');
+      // Back for the agent, but still silent: the user is muted.
+      expect(transport.isMicrophoneSilenced, isTrue);
       expect(v.state.value.muted, isTrue);
     });
 
@@ -1240,16 +1242,17 @@ void main() {
   });
 
   group('mute and network', () {
-    test('mute/unmute toggle the mic track only', () async {
+    test('mute/unmute only silence the published track', () async {
       final v = await voice();
       await v.start();
       await phase(v, VoiceState.listening);
       await v.toggleMute();
       await phase(v, VoiceState.muted);
-      expect(transport.isMicrophoneEnabled, isFalse);
+      expect(transport.isMicrophoneEnabled, isTrue);
       await v.toggleMute();
       await phase(v, VoiceState.listening);
-      expect(transport.microphoneCalls, [true, false, true]);
+      expect(transport.microphoneCalls, [true], reason: 'never unpublished');
+      expect(transport.silenceCalls, [true, false]);
     });
 
     test(

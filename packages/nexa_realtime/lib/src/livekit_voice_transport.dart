@@ -220,6 +220,28 @@ final class LiveKitVoiceTransport
     unawaited(_handshake(++_connection));
   }
 
+  bool _silenced = false;
+
+  @override
+  bool get isMicrophoneSilenced => _silenced;
+
+  @override
+  Future<void> setMicrophoneSilenced({required bool silenced}) async {
+    _check();
+    _silenced = silenced;
+    _applySilence();
+    _diagnostics.record('voice.microphone_silenced', {'silenced': silenced});
+  }
+
+  /// A disabled WebRTC audio track keeps sending, with silence in place of
+  /// the captured audio; no LiveKit mute is signalled to the room.
+  void _applySilence() {
+    final track =
+        _room?.localParticipant?.audioTrackPublications.firstOrNull?.track;
+    if (track == null) return;
+    track.mediaStreamTrack.enabled = !_silenced;
+  }
+
   @override
   Future<void> setMicrophoneEnabled({required bool enabled}) async {
     _check();
@@ -229,6 +251,8 @@ final class LiveKitVoiceTransport
     }
     try {
       await _publishMicrophone(local, enabled);
+      // A muted user stays silent when the track is republished.
+      if (enabled) _applySilence();
       _diagnostics.record('voice.microphone', {'enabled': enabled});
       if (enabled) unawaited(_applyProcessingToTrack(local, _processing));
     } on Object catch (e) {
