@@ -2,7 +2,7 @@ import 'package:nexa_core/src/ids/ids.dart';
 import 'package:nexa_core/src/voice/voice_effective_config.dart';
 import 'package:nexa_core/src/voice/voice_grant.dart';
 
-/// The four SDK calls of the NEXA voice API (contract `nexa.voice.v1` §3,
+/// The SDK calls of the NEXA voice API (contract `nexa.voice.v1` §3,
 /// backend handoff 1.0.0). Implemented by `GatewayVoiceProvisioner`
 /// (nexa_sdk). The SDK never talks to LiveKit's server API or holds API keys.
 abstract interface class VoiceProvisioner {

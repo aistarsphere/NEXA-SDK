@@ -8,7 +8,7 @@ import 'package:nexa_core/src/transport/voice_provisioner.dart';
 import 'package:nexa_core/src/voice/voice_effective_config.dart';
 import 'package:nexa_core/src/voice/voice_grant.dart';
 
-/// **MOCK - never ship.** In-memory stand-in for the four voice REST calls
+/// **MOCK - never ship.** In-memory stand-in for the voice REST calls
 /// so the controller and UI can run without a gateway or LiveKit. Tests
 /// script the authoritative server status with [serverStatus].
 final class MockVoiceProvisioner implements VoiceProvisioner {

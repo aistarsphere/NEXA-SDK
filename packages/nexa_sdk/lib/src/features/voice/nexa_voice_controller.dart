@@ -180,7 +180,7 @@ final class NexaVoiceController {
   /// contract), without touching [effectiveConfig]. Throws a
   /// `NexaException` (`ServerException` with `statusCode: 404` when the
   /// session is not the caller's).
-  Future<VoiceEffectiveConfig> getEffectiveConfig(String voiceSessionId) {
+  Future<VoiceEffectiveConfig> getEffectiveConfig(String voiceSessionId) async {
     _check();
     return _provisioner.effectiveConfig(voiceSessionId);
   }
