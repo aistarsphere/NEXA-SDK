@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:nexa_example/assistant/app_strings.dart';
 import 'package:nexa_example/assistant/device_assistant.dart';
 import 'package:nexa_example/assistant/device_assistant_strings.dart';
+import 'package:nexa_example/assistant/voice/voice_diagnostics_section.dart';
 import 'package:nexa_example/brand/ameer_logo.dart';
 import 'package:nexa_example/dev/dev_client_tools_section.dart';
 import 'package:nexa_example/dev/dev_token_section.dart';
@@ -119,6 +120,20 @@ class AssistantSettingsPage extends StatelessWidget {
                   title: Text(s.clearCache),
                   subtitle: Text(s.clearCacheBody),
                   onTap: () => _clearCache(context, history),
+                ),
+              ),
+            ],
+            // Only when this client can call: `client.voice` would create
+            // the voice stack otherwise.
+            if (client.config.requestedCapabilities.contains(
+              NexaCapability.liveVoice,
+            )) ...[
+              _SectionLabel(s.voiceCall),
+              _InfoCard(
+                icon: Icons.settings_voice_outlined,
+                child: VoiceDiagnosticsSection(
+                  state: client.voice.effectiveConfig,
+                  onRefresh: client.voice.refreshEffectiveConfig,
                 ),
               ),
             ],

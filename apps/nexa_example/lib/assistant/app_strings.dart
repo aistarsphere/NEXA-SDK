@@ -1,4 +1,6 @@
 import 'package:flutter/widgets.dart';
+import 'package:nexa_sdk/nexa_sdk.dart'
+    show NexaEffectiveConfigUnavailableReason, VoiceIsolationRuntimeState;
 
 /// Host-app chrome strings (the SDK localises its own widgets). English and
 /// Modern Standard Arabic, following the SDK's language setting.
@@ -103,6 +105,82 @@ final class AppStrings {
     'المحادثة المضمّنة والنافذة، وسجل أحداث الصوت، وتخصيص المظهر.',
   );
   String get diagnostics => _t('Diagnostics', 'التشخيص');
+
+  // Settings → Voice call → Diagnostics (effective configuration).
+  String get voiceCall => _t('Voice call', 'المكالمة الصوتية');
+  String get unknown => _t('Unknown', 'غير معروف');
+  String get yes => _t('Yes', 'نعم');
+  String get no => _t('No', 'لا');
+  String get refresh => _t('Refresh', 'تحديث');
+  String get copyDiagnostics => _t('Copy diagnostics', 'نسخ التشخيص');
+  String get diagnosticsCopied =>
+      _t('Diagnostics copied', 'تم نسخ معلومات التشخيص');
+  String get diagNoCall => _t(
+    'No call yet. Start a call to see its configuration.',
+    'لا توجد مكالمة بعد. ابدأ مكالمة لعرض إعداداتها.',
+  );
+  String get diagLoading => _t('Loading…', 'جارٍ التحميل…');
+  String get diagAvailable => _t(
+    'As reported by the service for this call.',
+    'كما أبلغت عنها الخدمة لهذه المكالمة.',
+  );
+  String diagUnavailable(String reason, {required bool lastKnown}) => _t(
+    'Unavailable: $reason${lastKnown ? '. Showing the last known values.' : ''}',
+    'غير متاح: $reason${lastKnown ? '. تُعرض آخر قيم معروفة.' : ''}',
+  );
+  String unavailableReason(NexaEffectiveConfigUnavailableReason? r) =>
+      switch (r) {
+        NexaEffectiveConfigUnavailableReason.notFound => _t(
+          'not provided by the service',
+          'لا تقدّمها الخدمة',
+        ),
+        NexaEffectiveConfigUnavailableReason.unauthorized => _t(
+          'access refused',
+          'تم رفض الوصول',
+        ),
+        NexaEffectiveConfigUnavailableReason.network => _t(
+          'no connection',
+          'لا يوجد اتصال',
+        ),
+        NexaEffectiveConfigUnavailableReason.invalidResponse => _t(
+          'unreadable response',
+          'استجابة غير مقروءة',
+        ),
+        NexaEffectiveConfigUnavailableReason.other ||
+        null => _t('error', 'خطأ'),
+      };
+  String isolationRuntime(VoiceIsolationRuntimeState state) => switch (state) {
+    VoiceIsolationRuntimeState.active => _t('Active', 'نشط'),
+    VoiceIsolationRuntimeState.bypassed => _t('Bypassed', 'متجاوَز'),
+    VoiceIsolationRuntimeState.failed => _t('Failed', 'فشل'),
+    VoiceIsolationRuntimeState.unknown => unknown,
+  };
+  String get diagSessionId => _t('Session ID', 'معرّف الجلسة');
+  String get diagProfileName => _t('Configuration', 'الإعداد');
+  String get diagProfileCode => _t('Configuration code', 'رمز الإعداد');
+  String get diagProfileVersion => _t('Version', 'الإصدار');
+  String get diagActivatedAt => _t('Activated at', 'وقت التفعيل');
+  String get diagSource => _t('Source', 'المصدر');
+  String get diagSttProvider =>
+      _t('Speech recognition provider', 'مزوّد التعرّف على الكلام');
+  String get diagSttModel =>
+      _t('Speech recognition model', 'نموذج التعرّف على الكلام');
+  String get diagLlmProvider =>
+      _t('Language model provider', 'مزوّد النموذج اللغوي');
+  String get diagLlmModel => _t('Language model', 'النموذج اللغوي');
+  String get diagTtsProvider =>
+      _t('Speech provider', 'مزوّد تحويل النص إلى كلام');
+  String get diagTtsModel => _t('Speech model', 'نموذج تحويل النص إلى كلام');
+  String get diagTtsVoice => _t('Voice', 'الصوت');
+  String get diagIsolationMode => _t('Voice isolation mode', 'وضع عزل الصوت');
+  String get diagIsolationEnabled =>
+      _t('Voice isolation enabled', 'عزل الصوت مفعّل');
+  String get diagIsolationRuntime =>
+      _t('Voice isolation state', 'حالة عزل الصوت');
+  String get diagIsolationDetail =>
+      _t('Voice isolation detail', 'تفاصيل عزل الصوت');
+  String get diagResolvedAt => _t('Resolved at', 'وقت التحديد');
+  String get diagFetchedAt => _t('Fetched at', 'وقت الجلب');
 
   List<String> suggestions() => _ar
       ? const [
