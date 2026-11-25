@@ -79,8 +79,12 @@ class VoiceConfigSection extends StatelessWidget {
                           ),
                         ),
                         Expanded(
+                          // Ids, model names and times read left to right
+                          // in Arabic too.
                           child: SelectableText(
                             value,
+                            textDirection: TextDirection.ltr,
+                            textAlign: TextAlign.start,
                             style: theme.textTheme.bodyMedium,
                           ),
                         ),

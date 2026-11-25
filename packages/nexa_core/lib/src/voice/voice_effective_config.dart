@@ -68,7 +68,8 @@ final class VoiceConfigProfile {
   static VoiceConfigProfile? fromJson(Object? json) => json is Map
       ? VoiceConfigProfile(
           profileCode: _str(json['profile_code']),
-          name: _str(json['name']),
+          // The server sends `profile_name` (handoff note said `name`).
+          name: _str(json['profile_name']) ?? _str(json['name']),
           version: json['version'] is int ? json['version'] as int : null,
           activatedAt: _time(json['activated_at']),
         )

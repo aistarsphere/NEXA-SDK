@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:nexa_core/nexa_core.dart';
 import 'package:test/test.dart';
 
@@ -8,7 +10,7 @@ void main() {
       'source': 'global_profile',
       'configuration': {
         'profile_code': 'platform_default',
-        'name': 'Platform default',
+        'profile_name': 'Platform default',
         'version': 28,
         'activated_at': '2026-11-25T15:59:36Z',
       },
@@ -67,5 +69,28 @@ void main() {
     expect(c.resolvedAt, isNull);
     expect(VoiceEffectiveConfig.fromJson(null), isNull);
     expect(VoiceEffectiveConfig.fromJson('x'), isNull);
+  });
+
+  test('the production response of 2026-11-25 (profile_name, microsecond '
+      'timestamps)', () {
+    final c = VoiceEffectiveConfig.fromJson(
+      jsonDecode(r'''
+{"voice_session_id":"vs_BTSZvdJsrwOCV-kWFXLnZA","source":"global_profile",
+ "configuration":{"profile_code":"platform-default","profile_name":"Platform default","version":28,"activated_at":"2026-11-25T15:59:36Z"},
+ "stt":{"provider":"openrouter","model":"deepgram/nova-3"},
+ "llm":{"provider":"openrouter","model":"anthropic/claude-haiku-5.5"},
+ "tts":{"provider":"openrouter","model":"google/gemini-3.1-flash-tts-preview","voice":"Leda"},
+ "isolation":{"mode":"hush","enabled":true,"runtime":{"state":"active","detail":null,"at":"2026-11-25T20:58:35.563222Z"}},
+ "resolved_at":"2026-11-25T20:58:28.902424Z","generated_at":"2026-11-25T20:59:03.643822Z"}
+'''),
+    )!;
+    expect(c.configuration!.name, 'Platform default');
+    expect(c.configuration!.profileCode, 'platform-default');
+    expect(c.stt!.model, 'deepgram/nova-3');
+    expect(
+      c.isolation!.runtimeAt,
+      DateTime.utc(2026, 11, 25, 20, 58, 35, 563, 222),
+    );
+    expect(c.resolvedAt!.isUtc, isTrue);
   });
 }
