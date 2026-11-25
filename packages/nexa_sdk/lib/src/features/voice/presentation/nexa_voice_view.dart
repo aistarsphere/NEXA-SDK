@@ -153,10 +153,27 @@ class _VoiceBodyState extends State<_VoiceBody> {
       ]),
       builder: (context, _) {
         final s = widget.controller.state.value;
+        // A reply failed but the call goes on: say so briefly; speaking
+        // again (or the next reply) clears it.
+        final issue = s.agentIssue != null && s.isActive
+            ? NexaLocalizations.of(context).voiceAgentIssue
+            : null;
         return Column(
           children: [
-            NexaLiveAnnouncer(message: _announcement),
+            NexaLiveAnnouncer(message: _announcement ?? issue),
             NexaVoiceIdentityNote(controller: widget.controller),
+            if (issue != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Text(
+                  issue,
+                  key: const Key('nexa_voice_agent_issue'),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
             Expanded(
               child: NexaVoiceCapsule(
                 state: s.phase,

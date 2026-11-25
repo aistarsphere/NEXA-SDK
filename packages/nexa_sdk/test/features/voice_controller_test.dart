@@ -480,25 +480,223 @@ void main() {
       await waitFor(() => v.state.value.rejectedEvents == 1);
       expect(v.state.value.phase, VoiceState.listening);
     });
+  });
 
-    test('non-retryable agent error fails the call (with DELETE)', () async {
+  // Contract nexa.voice.v1 §3: `error` is non-terminal (the agent drops the
+  // reply and listens again); only `session_ended`, a lost room or the
+  // server's status end a call. Field case 2026-11-24: an OpenRouter 429
+  // arrived as `llm_error retryable=false` and the app hung up 0.3 s later.
+  group('agent errors keep the call (recoverable per reply)', () {
+    Future<NexaVoiceController> thinking() async {
+      final v = await voice();
+      await v.start();
+      await phase(v, VoiceState.listening);
+      transport
+        ..emit(const RealtimeUserSpeechStarted())
+        ..emit(const RealtimeUserSpeechEnded())
+        ..emit(const RealtimeTranscript(text: 'nearest cafe', isFinal: true));
+      await phase(v, VoiceState.thinking);
+      return v;
+    }
+
+    Future<void> nextReplyPlays(NexaVoiceController v) async {
+      transport
+        ..emit(const RealtimeUserSpeechStarted())
+        ..emit(const RealtimeUserSpeechEnded())
+        ..emit(const RealtimeTranscript(text: 'again', isFinal: true))
+        ..emit(const RealtimeAssistantThinking())
+        ..emit(const RealtimeAssistantSpeakingStarted());
+      await phase(v, VoiceState.aiSpeaking);
+      transport.emit(const RealtimeAssistantSpeakingEnded());
+      await phase(v, VoiceState.listening);
+    }
+
+    test('LLM 429 (llm_error, not retried by the agent): still connected, '
+        'mic on, listening, a short notice; the next turn proceeds in the '
+        'same call', () async {
+      final v = await thinking();
+      final issues = <NexaVoiceAgentIssueOccurred>[];
+      final sub = v.events.listen((e) {
+        if (e is NexaVoiceAgentIssueOccurred) issues.add(e);
+      });
+      transport
+        ..emit(
+          const RealtimeAgentError(
+            code: 'llm_error',
+            component: 'llm',
+            retryable: false,
+          ),
+        )
+        ..emit(const RealtimeAssistantSpeakingEnded()); // turn_ended(failed)
+      await phase(v, VoiceState.listening);
+      await waitFor(() => provisioner.statusCalls > 0);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(v.state.value.isActive, isTrue);
+      expect(v.state.value.error, isNull, reason: 'not a failed call');
+      expect(v.state.value.agentIssue?.code, 'llm_error');
+      expect(transport.isConnected, isTrue);
+      expect(transport.isMicrophoneEnabled, isTrue);
+      expect(provisioner.ended, isEmpty, reason: 'no DELETE');
+      expect(issues, hasLength(1));
+
+      await nextReplyPlays(v);
+      expect(provisioner.created, 1, reason: 'same call, no new session');
+      expect(v.state.value.agentIssue, isNull, reason: 'cleared by speech');
+      await sub.cancel();
+    });
+
+    test('recoverable TTS failure while speaking stops playback, listens '
+        'again', () async {
+      final v = await thinking();
+      transport.emit(const RealtimeAssistantSpeakingStarted());
+      await phase(v, VoiceState.aiSpeaking);
+      transport.emit(
+        const RealtimeAgentError(
+          code: 'tts_error',
+          component: 'tts',
+          retryable: true,
+        ),
+      );
+      await phase(v, VoiceState.listening);
+      expect(v.state.value.isActive, isTrue);
+      expect(provisioner.ended, isEmpty);
+      expect(provisioner.statusCalls, 0, reason: 'retryable: no check');
+      await nextReplyPlays(v);
+    });
+
+    test(
+      'provider timeout while transcribing (pipeline_error) → listening',
+      () async {
+        final v = await voice();
+        await v.start();
+        await phase(v, VoiceState.listening);
+        transport
+          ..emit(const RealtimeUserSpeechStarted())
+          ..emit(const RealtimeUserSpeechEnded());
+        await phase(v, VoiceState.transcribing);
+        transport.emit(
+          const RealtimeAgentError(
+            code: 'pipeline_error',
+            component: 'pipeline',
+            retryable: false,
+          ),
+        );
+        await phase(v, VoiceState.listening);
+        expect(provisioner.ended, isEmpty);
+        await nextReplyPlays(v);
+      },
+    );
+
+    test('an agent error while muted keeps the user muted', () async {
+      final v = await voice();
+      await v.start();
+      await phase(v, VoiceState.listening);
+      await v.toggleMute();
+      await phase(v, VoiceState.muted);
+      transport.emit(
+        const RealtimeAgentError(code: 'llm_error', retryable: false),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(v.state.value.phase, VoiceState.muted);
+      expect(v.state.value.isActive, isTrue);
+    });
+
+    test('when the server says the call is over after the error, the call '
+        'ends with the server reason (no reconnect)', () async {
+      final v = await thinking();
+      provisioner.serverStatus = (id) =>
+          ended(id, 'server_ended', agent: 'left');
+      transport.emit(
+        const RealtimeAgentError(code: 'llm_error', retryable: false),
+      );
+      await phase(v, VoiceState.ended);
+      expect(v.state.value.endReason, 'server:server_ended');
+      expect(provisioner.created, 1);
+    });
+
+    test('rapid consecutive errors: the third in a row ends the call once '
+        '(no loop); a reply in between resets the count', () async {
+      final v = await thinking();
+      const e = RealtimeAgentError(code: 'llm_error', retryable: false);
+      transport
+        ..emit(e)
+        ..emit(e);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(v.state.value.isActive, isTrue);
+      await nextReplyPlays(v); // a reply reached the user: count resets
+      transport
+        ..emit(e)
+        ..emit(e);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(v.state.value.isActive, isTrue, reason: '2 in a row only');
+      transport.emit(e);
+      await phase(v, VoiceState.disconnected);
+      expect(v.state.value.error, isA<ServerException>());
+      expect(provisioner.ended, ['vs_mock_1']);
+      // More errors after the end change nothing.
+      transport
+        ..emit(e)
+        ..emit(e);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(provisioner.created, 1);
+      expect(provisioner.ended, ['vs_mock_1']);
+    });
+
+    test('fatal: a transport failure (auth) ends the call once', () async {
       final v = await voice();
       await v.start();
       await phase(v, VoiceState.listening);
       transport.emit(
-        const RealtimeAgentError(code: 'stt_failed', retryable: true),
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-      expect(
-        v.state.value.phase,
-        VoiceState.listening,
-        reason: 'retryable: logged only',
-      );
-      transport.emit(
-        const RealtimeAgentError(code: 'pipeline_dead', retryable: false),
+        const RealtimeFailed(AuthenticationException('token revoked')),
       );
       await phase(v, VoiceState.disconnected);
+      expect(v.state.value.error, isA<AuthenticationException>());
       expect(provisioner.ended, ['vs_mock_1']);
+    });
+
+    test(
+      'fatal: session_ended(revoked) ends the call with its reason',
+      () async {
+        final v = await voice();
+        await v.start();
+        await phase(v, VoiceState.listening);
+        transport.emit(const RealtimeSessionEnding('revoked'));
+        await phase(v, VoiceState.ended);
+        expect(v.state.value.endReason, 'server:revoked');
+        expect(provisioner.refreshed, 0, reason: 'never refreshed (§7)');
+      },
+    );
+
+    test('a new call started while the failed one is still closing waits '
+        'for it and connects (never stuck in reconnecting)', () async {
+      final v = await voice();
+      await v.start();
+      await phase(v, VoiceState.listening);
+      // Phone timing: the old room's echo lands while the new POST is in
+      // flight.
+      provisioner
+        ..endDelay = const Duration(milliseconds: 50)
+        ..createDelay = const Duration(milliseconds: 200);
+      transport.emit(const RealtimeFailed(TransportException('ice failed')));
+      await phase(v, VoiceState.disconnected);
+      // Field case: a second call screen started a call ~80 ms later, while
+      // the old DELETE was in flight; the old room's "disconnected: client"
+      // turned it into `reconnecting` and the new grant was dropped.
+      unawaited(v.start());
+      // LiveKit delivers the old room's "disconnected: client" after the
+      // DELETE returned (phone log order), while the new POST is in flight.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      transport.emit(
+        const RealtimeDisconnected(willReconnect: false, reason: 'client'),
+      );
+      await phase(v, VoiceState.listening);
+      expect(provisioner.ended, ['vs_mock_1']);
+      expect(provisioner.created, 2);
+      expect(transport.grants.last.voiceSessionId, 'vs_mock_2');
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(v.state.value.phase, VoiceState.listening);
+      expect(transport.isConnected, isTrue);
+      expect(provisioner.ended, ['vs_mock_1'], reason: 'new call kept');
     });
   });
 

@@ -512,6 +512,12 @@ abstract class NexaLocalizations {
   /// **'Reconnected'**
   String get voiceReconnected;
 
+  /// A reply failed on the server (e.g. the AI provider was busy); the call is still connected and the user can speak again.
+  ///
+  /// In en, this message translates to:
+  /// **'Sorry, I couldn\'t answer that. Please say it again.'**
+  String get voiceAgentIssue;
+
   /// No description provided for @voiceStateInterrupted.
   ///
   /// In en, this message translates to:

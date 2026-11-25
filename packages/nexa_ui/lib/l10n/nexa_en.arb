@@ -135,6 +135,8 @@
   "voiceStateAiSpeaking": "Speaking",
   "voiceStateBargeIn": "Listening to you…",
   "voiceReconnected": "Reconnected",
+  "voiceAgentIssue": "Sorry, I couldn't answer that. Please say it again.",
+  "@voiceAgentIssue": {"description": "A reply failed on the server (e.g. the AI provider was busy); the call is still connected and the user can speak again."},
   "voiceStateInterrupted": "Interrupted",
   "voiceStateMuted": "Muted",
   "voiceStateWeakNetwork": "Weak connection",

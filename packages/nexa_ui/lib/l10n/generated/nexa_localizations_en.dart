@@ -238,6 +238,10 @@ class NexaLocalizationsEn extends NexaLocalizations {
   String get voiceReconnected => 'Reconnected';
 
   @override
+  String get voiceAgentIssue =>
+      'Sorry, I couldn\'t answer that. Please say it again.';
+
+  @override
   String get voiceStateInterrupted => 'Interrupted';
 
   @override

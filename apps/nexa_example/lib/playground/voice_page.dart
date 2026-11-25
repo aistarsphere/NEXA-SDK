@@ -44,6 +44,8 @@ class _VoicePageState extends State<VoicePage> {
           'agent $identity ${present ? 'joined' : 'left'}',
         NexaVoiceMuteChanged(:final muted) => muted ? 'muted' : 'unmuted',
         NexaVoiceErrorOccurred(:final error) => 'error ${error.code.name}',
+        NexaVoiceAgentIssueOccurred(:final issue) =>
+          'reply failed ${issue.code} (call continues)',
         NexaVoiceEventRejected(:final reason) => 'REJECTED event: $reason',
         NexaVoiceEnded(:final reason) => 'ended ($reason)',
       };

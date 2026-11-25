@@ -172,4 +172,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(client.voice.state.value.phase, VoiceState.ended);
   });
+
+  testWidgets('a failed reply shows a short note, the call stays; speaking '
+      'again clears it', (tester) async {
+    await tester.pumpWidget(host(client.voiceView()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nexa_voice_start')));
+    await tester.pumpAndSettle();
+    expect(find.text('Listening'), findsOneWidget);
+
+    transport.emit(
+      const RealtimeAgentError(
+        code: 'llm_error',
+        component: 'llm',
+        retryable: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('nexa_voice_agent_issue')), findsOneWidget);
+    expect(client.voice.state.value.isActive, isTrue);
+    expect(find.text('Listening'), findsOneWidget);
+
+    transport.emit(const RealtimeUserSpeechStarted());
+    // The speaking orb animates continuously: pump frames, do not settle.
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byKey(const Key('nexa_voice_agent_issue')), findsNothing);
+    await client.voice.end();
+    await tester.pumpAndSettle();
+  });
 }

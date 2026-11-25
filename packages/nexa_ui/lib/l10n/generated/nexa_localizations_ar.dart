@@ -237,6 +237,9 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get voiceReconnected => 'عاد الاتصال';
 
   @override
+  String get voiceAgentIssue => 'عذرًا، تعذّر الرد. قلها مرة أخرى.';
+
+  @override
   String get voiceStateInterrupted => 'تمت المقاطعة';
 
   @override

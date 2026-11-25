@@ -69,6 +69,7 @@
   "voiceStateAiSpeaking": "يتحدث",
   "voiceStateBargeIn": "أستمع إليك…",
   "voiceReconnected": "عاد الاتصال",
+  "voiceAgentIssue": "عذرًا، تعذّر الرد. قلها مرة أخرى.",
   "voiceStateInterrupted": "تمت المقاطعة",
   "voiceStateMuted": "الصوت مكتوم",
   "voiceStateWeakNetwork": "الاتصال ضعيف",

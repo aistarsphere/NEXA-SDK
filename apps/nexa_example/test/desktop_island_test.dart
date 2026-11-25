@@ -254,10 +254,9 @@ void main() {
       await frames(tester, 20);
       expect(client.voice.state.value.isActive, isTrue);
 
-      // The server fails the call: the island stays, showing the error.
-      transport.emit(
-        const RealtimeAgentError(code: 'llm_error', retryable: false),
-      );
+      // The call fails for good (a reply error alone no longer ends a
+      // call): the island stays, showing the error.
+      transport.emit(const RealtimeFailed(TransportException('ice failed')));
       await frames(tester, 20);
       expect(client.voice.state.value.isActive, isFalse);
       expect(find.byKey(const Key('ameer_island')), findsOneWidget);

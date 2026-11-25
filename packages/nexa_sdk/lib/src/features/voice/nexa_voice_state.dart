@@ -96,6 +96,7 @@ final class NexaVoiceState {
     this.interruptConfirmed = false,
     this.mutePending = false,
     this.hold,
+    this.agentIssue,
   });
 
   /// The voice of this call as the gateway reported it at start (null when
@@ -131,6 +132,12 @@ final class NexaVoiceState {
   /// such as a WhatsApp call): the microphone is off until it ends, then
   /// the user's own mute choice applies again. Null when not held.
   final NexaVoiceHold? hold;
+
+  /// The last agent `error` of this call, while it is current: the reply
+  /// failed but the call goes on (show a short "say that again" note).
+  /// Cleared when a reply plays or a new call starts. Never set for a
+  /// failed call: that is [error].
+  final NexaVoiceAgentIssue? agentIssue;
 
   /// Whether any platform hold is active.
   bool get phoneCallHold => hold != null;
@@ -180,6 +187,8 @@ final class NexaVoiceState {
     bool? mutePending,
     NexaVoiceHold? hold,
     bool clearHold = false,
+    NexaVoiceAgentIssue? agentIssue,
+    bool clearAgentIssue = false,
   }) => NexaVoiceState(
     phase: phase ?? this.phase,
     muted: muted ?? this.muted,
@@ -198,6 +207,7 @@ final class NexaVoiceState {
     interruptConfirmed: interruptConfirmed ?? this.interruptConfirmed,
     mutePending: mutePending ?? this.mutePending,
     hold: clearHold ? null : (hold ?? this.hold),
+    agentIssue: clearAgentIssue ? null : (agentIssue ?? this.agentIssue),
   );
 }
 
@@ -231,6 +241,32 @@ final class NexaVoiceAgentPresence extends NexaVoiceEvent {
 final class NexaVoiceMuteChanged extends NexaVoiceEvent {
   const NexaVoiceMuteChanged(super.at, {required this.muted});
   final bool muted;
+}
+
+/// A reply failed on the agent (model stage error); the call continues.
+final class NexaVoiceAgentIssue {
+  const NexaVoiceAgentIssue({
+    required this.code,
+    required this.retryable,
+    required this.at,
+    this.component,
+  });
+
+  /// Generic code, e.g. `llm_error` (never provider text).
+  final String code;
+
+  /// `stt`, `llm`, `tts` or `pipeline`.
+  final String? component;
+
+  /// The agent retries that request itself.
+  final bool retryable;
+  final DateTime at;
+}
+
+/// [NexaVoiceState.agentIssue] was set: a reply failed, the call goes on.
+final class NexaVoiceAgentIssueOccurred extends NexaVoiceEvent {
+  const NexaVoiceAgentIssueOccurred(super.at, this.issue);
+  final NexaVoiceAgentIssue issue;
 }
 
 final class NexaVoiceErrorOccurred extends NexaVoiceEvent {

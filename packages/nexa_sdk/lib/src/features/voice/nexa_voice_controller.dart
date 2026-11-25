@@ -150,6 +150,16 @@ final class NexaVoiceController {
   bool _ending = false;
   bool _recovering = false;
   bool _tearingDown = false;
+  Future<void>? _teardownDone;
+
+  /// Agent `error`s since the last reply that reached the user (any
+  /// `assistant_audio_started` resets it). Each one is non-terminal
+  /// (contract §3); a run of them means the agent can no longer answer.
+  int _agentErrorRun = 0;
+
+  /// Consecutive agent errors after which the call is ended as failed
+  /// instead of leaving the user in a call that never answers.
+  static const maxConsecutiveAgentErrors = 3;
   Timer? _backgroundTimer;
   String _endReason = 'user';
 
@@ -243,8 +253,10 @@ final class NexaVoiceController {
         rejectedEvents: 0,
         muted: _options.startMuted,
         clearEndReason: true,
+        clearAgentIssue: true,
       ),
     );
+    _agentErrorRun = 0;
     _stats.value = const NexaVoiceCallStats();
     _bluetoothAsked = false;
     _callAudioOff(); // nothing from a previous call carries over
@@ -762,6 +774,11 @@ final class NexaVoiceController {
   }
 
   Future<void> _connect() async {
+    // A call started while the previous one is still closing (DELETE and
+    // room leave in flight) waits for it, so the old room's events cannot
+    // reach the new call.
+    final closing = _teardownDone;
+    if (closing != null) await closing;
     final notBefore = _retryNotBefore;
     if (notBefore != null) {
       final wait = notBefore.difference(clock.now());
@@ -1015,8 +1032,7 @@ final class NexaVoiceController {
         _resetEarlyMic(); // handled below as usual
       } else if (e is RealtimeSessionEnding ||
           e is RealtimeQuotaExceeded ||
-          e is RealtimeAgentUnresponsive ||
-          (e is RealtimeAgentError && !e.retryable)) {
+          e is RealtimeAgentUnresponsive) {
         // Terminal: applied at once, not after the media wait.
       } else if (e is! RealtimeAudioLevels) {
         held.add(e);
@@ -1043,6 +1059,10 @@ final class NexaVoiceController {
       case RealtimeReconnecting():
         _dispatch(const VoiceDisconnected(willReconnect: true));
       case RealtimeDisconnected(:final reason):
+        // The echo of our own disconnect() (teardown of this or a previous
+        // call) is never a lost connection: it must not turn a call that
+        // is starting into `reconnecting`.
+        if (reason == 'client') return;
         if (_tearingDown ||
             _state.value.phase == VoiceState.ended ||
             _state.value.phase == VoiceState.idle ||
@@ -1132,6 +1152,9 @@ final class NexaVoiceController {
           // the server confirms with `interrupted`.
           _diagnostics.record('voice.speech_during_reply');
         }
+        if (_state.value.agentIssue != null) {
+          _set(_state.value.copyWith(clearAgentIssue: true)); // speaking again
+        }
         _dispatch(const VoiceUserSpeechStarted());
       case RealtimeUserSpeechEnded():
         _dispatch(const VoiceUserSpeechEnded());
@@ -1161,6 +1184,10 @@ final class NexaVoiceController {
       case RealtimeAssistantThinking():
         _dispatch(const VoiceAssistantThinking());
       case RealtimeAssistantSpeakingStarted():
+        _agentErrorRun = 0;
+        if (_state.value.agentIssue != null) {
+          _set(_state.value.copyWith(clearAgentIssue: true));
+        }
         _dispatch(const VoiceAssistantAudioStarted());
       case RealtimeAssistantSpeakingEnded():
         _dispatch(const VoiceAssistantTurnEnded());
@@ -1201,15 +1228,7 @@ final class NexaVoiceController {
           NexaLogLevel.warning,
           'voice agent error $code (${component ?? '-'}) retryable=$retryable',
         );
-        if (!retryable) {
-          _fail(
-            ServerException(
-              statusCode: 0,
-              serverCode: code,
-              message: 'Voice agent error: $code',
-            ),
-          );
-        }
+        _onAgentError(code: code, component: component, retryable: retryable);
       case RealtimeEventRejected(:final reason):
         _set(
           _state.value.copyWith(
@@ -1267,7 +1286,13 @@ final class NexaVoiceController {
     try {
       final id = _voiceSessionId;
       final grant = _grant;
-      if (id == null || grant == null) return;
+      if (id == null || grant == null) {
+        // Nothing to rejoin: never rest in `reconnecting`.
+        if (_state.value.phase == VoiceState.reconnecting) {
+          _dispatch(const VoiceDisconnected(willReconnect: false));
+        }
+        return;
+      }
       final status = await _statusWithin(
         Duration(seconds: grant.reconnectGraceSeconds),
       );
@@ -1484,6 +1509,56 @@ final class NexaVoiceController {
     }
   }
 
+  /// Agent `error{code, component, retryable}` (contract §3: non-terminal).
+  /// The reply in progress is dropped and the call stays connected with the
+  /// microphone on, so the user can simply speak again. `retryable` only
+  /// says whether the agent's framework retries that request itself; the
+  /// call ends only through `session_ended`, a lost room, the server's
+  /// status, or a run of [maxConsecutiveAgentErrors] errors.
+  void _onAgentError({
+    required String code,
+    required String? component,
+    required bool retryable,
+  }) {
+    _agentErrorRun++;
+    _diagnostics.record('voice.agent_error', {
+      'code': code,
+      'component': component,
+      'retryable': retryable,
+      'run': _agentErrorRun,
+    });
+    final issue = NexaVoiceAgentIssue(
+      code: code,
+      component: component,
+      retryable: retryable,
+      at: clock.now(),
+    );
+    _set(_state.value.copyWith(agentIssue: issue));
+    _emit(NexaVoiceAgentIssueOccurred(issue.at, issue));
+    _dispatch(const VoiceTurnFailed());
+    if (_agentErrorRun >= maxConsecutiveAgentErrors) {
+      _fail(
+        ServerException(
+          statusCode: 0,
+          serverCode: code,
+          message: 'Voice agent error: $code ($_agentErrorRun in a row)',
+        ),
+      );
+      return;
+    }
+    // Not retried by the agent: ask the server whether the call is still
+    // running (its status is authoritative, contract §7).
+    if (!retryable) unawaited(_checkStillActive());
+  }
+
+  Future<void> _checkStillActive() async {
+    final id = _voiceSessionId;
+    if (id == null) return;
+    final status = await _statusWithin(const Duration(seconds: 5));
+    if (_disposed || _voiceSessionId != id || !_state.value.isActive) return;
+    if (status != null && status.isEnded) _applyServerEnd(status);
+  }
+
   void _finish(String reason) {
     _diagnostics.record('voice.ended', {
       'reason': reason,
@@ -1495,8 +1570,12 @@ final class NexaVoiceController {
 
   /// Cleanup obligations (lifecycle §cleanup): stop capture, `DELETE`,
   /// disconnect, drop the grant. Idempotent.
-  Future<void> _teardown() async {
-    if (_tearingDown) return;
+  Future<void> _teardown() {
+    if (_tearingDown) return _teardownDone ?? Future.value();
+    return _teardownDone = _teardownOnce();
+  }
+
+  Future<void> _teardownOnce() async {
     _tearingDown = true;
     _resetEarlyMic();
     try {
@@ -1522,6 +1601,7 @@ final class NexaVoiceController {
       });
     } finally {
       _tearingDown = false;
+      _teardownDone = null;
     }
   }
 
