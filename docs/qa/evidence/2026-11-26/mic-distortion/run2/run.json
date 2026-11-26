@@ -1,0 +1,59 @@
+{
+ "run": "20261126-002015",
+ "utc_start": "2026-11-26T00:20:28.393+00:00",
+ "mac_output_volume": "100",
+ "configs": "A!,B,E!,F,A!,G,C!,A!",
+ "capture": {
+  "A": {
+   "aec": true,
+   "ns": true,
+   "agc": true,
+   "hpf": true
+  },
+  "B": {
+   "aec": true,
+   "ns": true,
+   "agc": false,
+   "hpf": true
+  },
+  "C": {
+   "aec": true,
+   "ns": false,
+   "agc": false,
+   "hpf": true
+  },
+  "D": {
+   "aec": true,
+   "ns": false,
+   "agc": false,
+   "hpf": false
+  },
+  "E": {
+   "aec": false,
+   "ns": false,
+   "agc": false,
+   "hpf": false
+  },
+  "F": {
+   "aec": false,
+   "ns": false,
+   "agc": true,
+   "hpf": true
+  },
+  "G": {
+   "aec": true,
+   "ns": true,
+   "agc": true,
+   "hpf": true
+  }
+ },
+ "matrix": [
+  "NE30_v3",
+  "NEQ30_v3",
+  "NC30_v3",
+  "NCQ30_v3",
+  "S30_v3",
+  "DT60_v3"
+ ],
+ "utc_end": "2026-11-26T00:51:58.260+00:00"
+}
