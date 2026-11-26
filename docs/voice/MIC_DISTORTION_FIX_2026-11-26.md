@@ -225,3 +225,38 @@ the reference text and offsets.
 | Real call: AGC off read-back, mute, end-call release | PASS |
 | Real call: quiet utterance recognised | NOT TESTED (room speech) |
 | Production STT accuracy, human / Iraqi speech, other phones, iOS | NOT TESTED |
+
+## Quiet-room retest of the alternative source: BLOCKED (2026-11-26, about 13:00 UTC)
+
+**Requested.** VOICE_RECOGNITION + AEC3 against the shipped configuration (automatic, AGC off, `7f069c2`), 3 repeats
+each, in a quiet room. UNPROCESSED was to follow once if VOICE_RECOGNITION passed.
+
+**What was ready.**
+- Lab APKs for all three runs were built and then deleted:
+  - the normal route with the fix;
+  - VOICE_RECOGNITION;
+  - UNPROCESSED.
+- They were built with `lab_source_build.py`, which patches a plugin copy outside the repository; the checkout and
+  `pubspec.lock` are unchanged.
+- **Room-noise gate:** `lab.py --max-floor -65` (commit `f891a1d`). It re-records any segment whose silent pre-roll
+  (post-APM capture or pre-APM tap) is louder than −65 dBFS. In earlier captures, the HAL path gates the tap to
+  digital silence, about −110 dBFS, so on that path the gate only catches room sound loud enough to open it. In the
+  noisy session the VOICE_RECOGNITION tap pre-roll was −40 to −62 dBFS.
+
+**Why BLOCKED.**
+- **Nubia gone:** the Nubia NX679J (`bf5c6761`) dropped off USB before the first gated install. It did not come back
+  within about 15 minutes.
+- **Wrong phone attached:** another phone (Xiaomi `25010PN30G`, Android 16, `2ba15772`) is attached instead. It was
+  only identified, read-only, and was not used: the comparison has to be on the same device, and that phone was not
+  assigned to this task.
+
+**What ran.** No capture was taken, nothing was installed, and no LiveKit server or `adb reverse` was started.
+
+**Verdict for the alternative source: INCONCLUSIVE.** It stays NOT ADOPTED until this retest runs on the Nubia.
+
+**To resume.**
+1. Connect the Nubia.
+2. Rebuild the three lab APKs.
+3. Run `lab.py mic --configs 'B!,B!,B!' --matrix ab --max-floor -65` on the route build.
+4. Run `--configs 'A!,A!,A!'` on the VOICE_RECOGNITION build (AEC3, AGC software).
+5. Then run one block on the UNPROCESSED build.
