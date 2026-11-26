@@ -38,6 +38,7 @@
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>comgooglemaps</string>
+		<string>maps</string>
 		<string>waze</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
