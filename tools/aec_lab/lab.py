@@ -349,6 +349,22 @@ async def run(args):
     print(out)
 
 
+def preroll_floor(out, label, pre_s=2.5):
+    """Loudest of the post-APM capture and the pre-APM tap over the silent
+    pre-roll (before any stimulus), in dBFS: room noise / speech check."""
+    levels = []
+    for ext in (".wav", ".pre.wav"):
+        p = os.path.join(out, label + ext)
+        if not os.path.exists(p):
+            continue
+        with wave.open(p) as w:
+            x = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2")
+        x = x[int(0.3 * SR): int(pre_s * SR)].astype(np.float64) / 32768.0
+        if len(x):
+            levels.append(10 * np.log10(max(float((x ** 2).mean()), 1e-12)))
+    return max(levels) if levels else -120.0
+
+
 # Microphone-distortion lab: capture switches of the running track (the
 # processing mode stays `automatic`: platform AEC/NS when available).
 CAPTURE = {
@@ -439,11 +455,25 @@ async def mic(args):
               flush=True)
         await asyncio.sleep(3)
         for label, far, near, near_at, vol in m:
-            await lab.segment(f"{ci}_{name}__{label}", far, near, near_at, vol,
-                              meta={"config": name, "order": ci,
-                                    "capture_request": CAPTURE[cfg],
-                                    "set_capture_state": st}, tap=tap,
-                              snapshot=label == m[0][0])
+            seg_label = f"{ci}_{name}__{label}"
+            for attempt in range(args.retries + 1):
+                await lab.segment(seg_label, far, near, near_at, vol,
+                                  meta={"config": name, "order": ci,
+                                        "capture_request": CAPTURE[cfg],
+                                        "set_capture_state": st, "attempt": attempt},
+                                  tap=tap, snapshot=label == m[0][0] and attempt == 0)
+                floor = preroll_floor(out, seg_label)
+                if args.max_floor is None or floor <= args.max_floor:
+                    break
+                # Room noise / speech in the silent pre-roll: keep the files
+                # aside (never analysed) and record the segment again.
+                print(f"[{now_utc()}] {seg_label}: pre-roll floor {floor:.1f} dBFS "
+                      f"> {args.max_floor}: contaminated, retry", flush=True)
+                for ext in (".json", ".wav", ".pre.wav"):
+                    src = os.path.join(out, seg_label + ext)
+                    if os.path.exists(src):
+                        os.replace(src, os.path.join(out, f"NOISY{attempt}-{seg_label}{ext}"))
+                await asyncio.sleep(10)
     # Leave the phone in the production configuration.
     if lab.mode != "automatic":
         await lab.rpc("lab.set_processing", {"mode": "automatic"}, timeout=30)
@@ -466,6 +496,10 @@ def main():
     p.add_argument("--quick", action="store_true")
     p.add_argument("--tag", default="", help="run folder suffix, e.g. raw")
     p.add_argument("--matrix", default="", help="mic: 'ab' = MIC_AB in every block, 'echo' = its S30 + DT60 only")
+    p.add_argument("--max-floor", type=float, default=None,
+                   help="mic: re-record a segment whose silent pre-roll is louder (dBFS)")
+    p.add_argument("--retries", type=int, default=2,
+                   help="mic: re-recordings per contaminated segment")
     p.add_argument("--stop", action="store_true",
                    help="mic: end the phone's lab session at the end (lab.stop)")
     a = p.parse_args()
