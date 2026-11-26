@@ -32,6 +32,32 @@ abstract final class LiveKitAudioSetup {
     typingNoiseDetection: true,
   );
 
+  /// [capture] without WebRTC's software automatic gain control: what an
+  /// Android call on a listed device switches to once the engine reports
+  /// the PLATFORM echo canceller active
+  /// ([NexaAudioProcessingPolicy.disablesSoftwareAgc]).
+  ///
+  /// Measured on the Nubia NX679J (docs/voice/MIC_DISTORTION_2026-11-26.md):
+  /// its platform path (Qualcomm Fluence ECNS in the HAL) already levels the
+  /// voice; the software AGC on top added 1.5-4.8 dB of wandering gain and
+  /// lifted the noise / residual echo between words by 4-8 dB. Echo
+  /// suppression, double-talk, consonant-to-vowel balance and the 2-8 kHz
+  /// tilt did not change with it off.
+  static const AudioCaptureOptions platformAecCapture = AudioCaptureOptions(
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: false,
+    highPassFilter: true,
+    typingNoiseDetection: true,
+  );
+
+  /// Development / A-B only: keep the software AGC on top of the platform
+  /// echo canceller (the behaviour before 2026-11-26). Build flag
+  /// `NEXA_SOFTWARE_AGC_WITH_PLATFORM_AEC=true`.
+  static const bool softwareAgcWithPlatformAec = bool.fromEnvironment(
+    'NEXA_SOFTWARE_AGC_WITH_PLATFORM_AEC',
+  );
+
   /// [capture] with the echo canceller / noise suppressor of [mode]. Echo
   /// cancellation and noise suppression always use the same path (the
   /// engine rejects platform AEC with software NS); gain control follows

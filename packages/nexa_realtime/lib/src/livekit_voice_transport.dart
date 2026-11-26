@@ -90,6 +90,10 @@ final class LiveKitVoiceTransport
     'default',
   );
 
+  /// The call-audio plugin's platform / model (set per room join).
+  bool _android = false;
+  String? _model;
+
   /// The audio processing chosen for the current room (diagnostics, tests).
   NexaAudioProcessingDecision get audioProcessingDecision => _processing;
 
@@ -376,10 +380,9 @@ final class LiveKitVoiceTransport
     } on Object {
       device = null;
     }
-    _processing = audioProcessing.resolve(
-      model: device?['model'] as String?,
-      android: device?['platform'] == 'android',
-    );
+    _android = device?['platform'] == 'android';
+    _model = device?['model'] as String?;
+    _processing = audioProcessing.resolve(model: _model, android: _android);
     _diagnostics.record('voice.audio_processing_choice', {
       'mode': _processing.mode.wire,
       'reason': _processing.reason,
@@ -442,6 +445,31 @@ final class LiveKitVoiceTransport
       state = await _processingControl.read();
     } on Object {
       // experimental API; absent on some platforms
+    }
+    if (track != null &&
+        audioProcessing.mayDisableSoftwareAgc(
+          model: _model,
+          android: _android,
+          mode: decision.mode,
+        )) {
+      final agc = await disableSoftwareAgcOnPlatformAec(
+        decide: (s) => audioProcessing.disablesSoftwareAgc(
+          model: _model,
+          android: _android,
+          mode: decision.mode,
+          state: s,
+        ),
+        state: state,
+        apply: () => _processingControl.apply(
+          track,
+          LiveKitAudioSetup.platformAecCapture,
+        ),
+        read: _processingControl.read,
+      );
+      if (agc.result != null) {
+        state = agc.state;
+        _diagnostics.record('voice.software_agc', {'result': agc.result!});
+      }
     }
     _diagnostics.record('voice.audio_processing', {
       'mode': _processing.mode.wire,
@@ -783,6 +811,56 @@ final class LiveKitProcessingControl implements MicrophoneProcessingControl {
   @override
   Future<Map<String, String>> read() =>
       kIsWeb ? Future.value(const {}) : readLiveKitAudioProcessing();
+}
+
+/// Android + platform echo canceller on a listed device ([decide], see
+/// `NexaAudioProcessingPolicy.disablesSoftwareAgc`): switches WebRTC's
+/// software AGC off on the running microphone and re-reads the engine
+/// state. Right after a publish the engine may not report its processing
+/// yet (no `aec` / `agc`): the state is re-read up to [retries] times,
+/// [retryDelay] apart, before deciding. `result` is null when nothing was
+/// needed, else `off` (read back disabled), `not_applied` (the engine still
+/// reports the AGC), `undecided` (no read-back) or `failed_<error type>`;
+/// the microphone keeps working in every case.
+@visibleForTesting
+Future<({String? result, Map<String, String> state})>
+disableSoftwareAgcOnPlatformAec({
+  required bool Function(Map<String, String> state) decide,
+  required Map<String, String> state,
+  required Future<void> Function() apply,
+  required Future<Map<String, String>> Function() read,
+  bool keepSoftwareAgc = LiveKitAudioSetup.softwareAgcWithPlatformAec,
+  int retries = 3,
+  Duration retryDelay = const Duration(seconds: 1),
+}) async {
+  if (keepSoftwareAgc) return (result: null, state: state);
+  var current = state;
+  bool known(Map<String, String> s) => s['aec'] != null && s['agc'] != null;
+  for (var i = 0; i < retries && !known(current); i++) {
+    await Future<void>.delayed(retryDelay);
+    try {
+      current = await read();
+    } on Object {
+      // keep the last state
+    }
+  }
+  if (!known(current)) return (result: 'undecided', state: current);
+  if (!decide(current)) return (result: null, state: current);
+  try {
+    await apply();
+  } on Object catch (e) {
+    return (result: 'failed_${e.runtimeType}', state: current);
+  }
+  var after = current;
+  try {
+    after = await read();
+  } on Object {
+    // read-back unavailable: reported as not confirmed
+  }
+  return (
+    result: after['agc'] == 'disabled' ? 'off' : 'not_applied',
+    state: after,
+  );
 }
 
 /// Result of [applyProcessingWithFallback]: `result` is `accepted`,

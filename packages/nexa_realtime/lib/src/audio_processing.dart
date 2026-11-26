@@ -75,11 +75,16 @@ final class NexaAudioProcessingDecision {
 /// * Development builds can override everything with [devOverride] (debug
 ///   panel) or the build flag `NEXA_AUDIO_PROCESSING=automatic|platform|
 ///   software`.
+/// * Android devices matched by [noSoftwareAgcDevices] drop WebRTC's
+///   software AGC once the platform echo canceller is active
+///   ([disablesSoftwareAgc]): devices whose platform path is measured to
+///   level the voice already.
 @immutable
 final class NexaAudioProcessingPolicy {
   const NexaAudioProcessingPolicy({
     this.mode = NexaAudioProcessingMode.automatic,
     this.softwareEchoCancellerDevices = defaultSoftwareEchoCancellerDevices,
+    this.noSoftwareAgcDevices = defaultNoSoftwareAgcDevices,
   });
 
   final NexaAudioProcessingMode mode;
@@ -91,6 +96,46 @@ final class NexaAudioProcessingPolicy {
   /// Measured-broken platform echo cancellers. Empty: no device has been
   /// measured as broken yet.
   static const Set<String> defaultSoftwareEchoCancellerDevices = {};
+
+  /// Lower-case `"manufacturer model"` prefixes whose platform (HAL) echo
+  /// canceller path levels the voice itself, so WebRTC's software AGC on
+  /// top only adds gain wander and lifts noise / residual echo.
+  final Set<String> noSoftwareAgcDevices;
+
+  /// Measured devices only (docs/voice/MIC_DISTORTION_2026-11-26.md). Not
+  /// extended to every Android phone: where the platform path does not
+  /// level the voice, the software AGC is the only make-up gain (+11 dB
+  /// measured on quiet input).
+  static const Set<String> defaultNoSoftwareAgcDevices = {'nubia nx679j'};
+
+  /// Whether the running microphone should switch to
+  /// `LiveKitAudioSetup.platformAecCapture`: a listed Android device, the
+  /// automatic mode, and the engine read-back ([state], keys of
+  /// `readLiveKitAudioProcessing`) shows the platform echo canceller with
+  /// the software AGC. Never on iOS, never for a forced mode, and not when
+  /// the engine fell back to its software canceller.
+  bool disablesSoftwareAgc({
+    required String? model,
+    required bool android,
+    required NexaAudioProcessingMode mode,
+    required Map<String, String> state,
+  }) =>
+      mayDisableSoftwareAgc(model: model, android: android, mode: mode) &&
+      state['aec'] == 'platform' &&
+      state['agc'] == 'software';
+
+  /// The device / mode half of [disablesSoftwareAgc] (no engine state yet).
+  bool mayDisableSoftwareAgc({
+    required String? model,
+    required bool android,
+    required NexaAudioProcessingMode mode,
+  }) {
+    final m = model?.toLowerCase().trim();
+    return android &&
+        m != null &&
+        noSoftwareAgcDevices.any((d) => m.startsWith(d)) &&
+        mode == NexaAudioProcessingMode.automatic;
+  }
 
   /// Development override (debug panel); applies from the next microphone
   /// publish, and live to a running call's microphone.
@@ -132,11 +177,15 @@ final class NexaAudioProcessingPolicy {
       setEquals(
         other.softwareEchoCancellerDevices,
         softwareEchoCancellerDevices,
-      );
+      ) &&
+      setEquals(other.noSoftwareAgcDevices, noSoftwareAgcDevices);
 
   @override
-  int get hashCode =>
-      Object.hash(mode, Object.hashAllUnordered(softwareEchoCancellerDevices));
+  int get hashCode => Object.hash(
+    mode,
+    Object.hashAllUnordered(softwareEchoCancellerDevices),
+    Object.hashAllUnordered(noSoftwareAgcDevices),
+  );
 }
 
 /// Mean power (0..1 full scale) between two cumulative energy readings of
