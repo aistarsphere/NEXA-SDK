@@ -13,13 +13,31 @@
 //   lab.state                       → processing, route, capture, stats
 //   lab.set_processing {"mode": m}  → automatic | platform | software | off
 //   lab.speaker {"on": bool}        → loudspeaker / earpiece choice
+//   lab.stop                        → ends the lab session (mode normal)
+//   lab.set_capture {"aec","ns","agc","hpf": bool, "restart": bool}
+//                                   → the capture processing switches of
+//                                     the running microphone track (mic
+//                                     distortion lab); the processing
+//                                     mode stays as it is. restart: the
+//                                     microphone is unpublished and
+//                                     published again (new capture).
+//                                     Read back after.
+//   lab.tap {"on": bool, "label": s} → pre-APM tap (NEXA_AEC_LAB_TAP_PORT):
+//                                     streams the AudioRecord PCM (after
+//                                     the Android HAL / platform effects,
+//                                     BEFORE WebRTC's audio processing) to
+//                                     the Mac over a socket (adb reverse).
 // The microphone audio is never stored on the phone.
 
 // Diagnostics only: the peer connections are LiveKit internals.
 // ignore_for_file: invalid_use_of_internal_member
+// The capture-switch RPC uses LiveKit's experimental processing API, as the
+// transport does.
+// ignore_for_file: experimental_member_use
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -44,7 +62,90 @@ abstract final class AecLabConfig {
   /// echo attenuation. Never a production configuration.
   static const raw = bool.fromEnvironment('NEXA_AEC_LAB_RAW');
 
+  /// Mac port (through `adb reverse`) for the pre-APM tap; 0 = no tap.
+  static const tapPort = int.fromEnvironment('NEXA_AEC_LAB_TAP_PORT');
+
   static bool get configured => url.isNotEmpty && token.isNotEmpty;
+}
+
+/// Pre-APM tap: the local track's audio renderer is fed from
+/// `JavaAudioDeviceModule.SamplesReadyCallback` (flutter_webrtc
+/// `LocalAudioTrack.onWebRtcAudioRecordSamplesReady`), i.e. the AudioRecord
+/// buffer after the HAL / platform AEC-NS effects and before WebRTC's APM.
+/// Frames go straight to a socket on the Mac; nothing is kept on the phone.
+final class _PreApmTap {
+  Socket? _socket;
+  lk.CancelListenFunc? _cancel;
+  final _clock = Stopwatch();
+  int _frames = 0;
+  int _bytes = 0;
+  int _sampleRate = 0;
+  int _channels = 0;
+  int _maxGapMs = 0;
+  int _lastMs = 0;
+
+  Future<Map<String, Object?>> start(
+    lk.LocalAudioTrack track,
+    String label,
+  ) async {
+    await stop();
+    // Closed in stop().
+    // ignore: close_sinks
+    final socket = await Socket.connect(
+      InternetAddress.loopbackIPv4,
+      AecLabConfig.tapPort,
+      timeout: const Duration(seconds: 5),
+    );
+    socket.setOption(SocketOption.tcpNoDelay, true);
+    socket.add(utf8.encode('${jsonEncode({'label': label})}\n'));
+    _socket = socket;
+    _frames = _bytes = _maxGapMs = _lastMs = 0;
+    _clock
+      ..reset()
+      ..start();
+    _cancel = track.addAudioRenderer(
+      options: const lk.AudioRendererOptions(sampleRate: 48000),
+      onFrame: (f) {
+        final s = _socket;
+        if (s == null) return;
+        _sampleRate = f.sampleRate;
+        _channels = f.channels;
+        final now = _clock.elapsedMilliseconds;
+        if (_frames > 0 && now - _lastMs > _maxGapMs) _maxGapMs = now - _lastMs;
+        _lastMs = now;
+        _frames++;
+        _bytes += f.data.length;
+        s.add(f.data);
+      },
+    );
+    return {'tap': 'started'};
+  }
+
+  Future<Map<String, Object?>> stop() async {
+    final cancel = _cancel;
+    _cancel = null;
+    if (cancel != null) await cancel();
+    final s = _socket;
+    _socket = null;
+    if (s != null) {
+      // The Mac side may be gone (lab script stopped): never hang here.
+      try {
+        await s.flush().timeout(const Duration(seconds: 3));
+        await s.close().timeout(const Duration(seconds: 3));
+      } on Object {
+        s.destroy();
+      }
+    }
+    _clock.stop();
+    return {
+      'frames': _frames,
+      'bytes': _bytes,
+      'sample_rate': _sampleRate,
+      'channels': _channels,
+      'elapsed_ms': _clock.elapsedMilliseconds,
+      'max_gap_ms': _maxGapMs,
+    };
+  }
 }
 
 /// One lab session: the production call-audio and transport objects in the
@@ -67,6 +168,7 @@ final class AecLabSession {
   late final NexaCallAudio _audio;
   late final LiveKitVoiceTransport _transport;
   final ValueNotifier<String> status = ValueNotifier('idle');
+  final _tap = _PreApmTap();
 
   Future<void> start() async {
     status.value = 'permission';
@@ -115,6 +217,58 @@ final class AecLabSession {
       await Future<void>.delayed(const Duration(seconds: 3));
       await _audio.refresh();
       return jsonEncode(await state());
+    });
+    room.registerRpcMethod('lab.set_capture', (d) async {
+      final m = jsonDecode(d.payload) as Map;
+      bool flag(String k) => m[k] != false;
+      final track =
+          room.localParticipant?.audioTrackPublications.firstOrNull?.track;
+      if (track == null) return jsonEncode({'error': 'no microphone track'});
+      // Same base options as a call (LiveKitAudioSetup.capture, i.e. the
+      // automatic mode), with the requested switches. Applied to the running
+      // track like the transport's own mode switch.
+      final options = LiveKitAudioSetup.capture.copyWith(
+        echoCancellation: flag('aec'),
+        noiseSuppression: flag('ns'),
+        autoGainControl: flag('agc'),
+        highPassFilter: flag('hpf'),
+      );
+      String result;
+      try {
+        var target = track;
+        if (m['restart'] == true) {
+          // A new capture (the AudioRecord is opened again with these
+          // options), as at the start of a call.
+          final local = room.localParticipant!;
+          final sid = local.audioTrackPublications.firstOrNull?.sid;
+          if (sid != null) await local.removePublishedTrack(sid);
+          await Future<void>.delayed(const Duration(seconds: 1));
+          await local.setMicrophoneEnabled(true, audioCaptureOptions: options);
+          target = local.audioTrackPublications.firstOrNull?.track ?? target;
+        }
+        await target.setAudioProcessingOptions(options.processing);
+        result = m['restart'] == true ? 'restarted' : 'accepted';
+      } on Object catch (e) {
+        result = 'failed_${e.runtimeType}';
+      }
+      await Future<void>.delayed(const Duration(seconds: 2));
+      return jsonEncode({'set_capture_result': result, ...await state()});
+    });
+    room.registerRpcMethod('lab.stop', (_) async {
+      // Ends the lab session (communication mode released) after replying.
+      unawaited(Future<void>.delayed(const Duration(milliseconds: 300), stop));
+      return jsonEncode({'stopping': true});
+    });
+    room.registerRpcMethod('lab.tap', (d) async {
+      if (AecLabConfig.tapPort == 0) {
+        return jsonEncode({'error': 'no tap port'});
+      }
+      final m = jsonDecode(d.payload) as Map;
+      if (m['on'] != true) return jsonEncode(await _tap.stop());
+      final track =
+          room.localParticipant?.audioTrackPublications.firstOrNull?.track;
+      if (track == null) return jsonEncode({'error': 'no microphone track'});
+      return jsonEncode(await _tap.start(track, '${m['label']}'));
     });
     room.registerRpcMethod('lab.speaker', (d) async {
       final on = (jsonDecode(d.payload) as Map)['on'] == true;
@@ -189,6 +343,7 @@ final class AecLabSession {
   }
 
   Future<void> stop() async {
+    await _tap.stop();
     await _transport.dispose();
     await _audio.endCall();
     status.value = 'stopped';

@@ -13,6 +13,15 @@ Raw captures stay in captures/ (git-ignored, local only). Only metrics
 
   python lab.py token                 print the phone's lab token (24 h)
   python lab.py run --serial S [--configs automatic,software,off] [--quick]
+  python lab.py mic --serial S [--configs A,B,C,D,E,A,B,C,A-notap] [--stop]
+
+`mic` (microphone-distortion lab, 2026-11-26): keeps the processing mode
+`automatic` and switches the capture processing switches of the running
+track (lab.set_capture, CAPTURE below); records the phone's outgoing track
+(post-APM, post-Opus) AND, through a pre-APM tap (lab.tap; app built with
+NEXA_AEC_LAB_TAP_PORT, `adb reverse tcp:7890 tcp:7890`), the AudioRecord
+PCM before WebRTC's APM (after the Android HAL / platform effects). Both
+stay in captures/ (git-ignored).
 """
 import argparse
 import asyncio
@@ -36,6 +45,7 @@ PHONE = "phone"
 SR = 48000
 FRAME = 480  # 10 ms
 PKG = "com.nexa.nexa_example"
+TAP_PORT = 7890
 
 
 def token(identity, ttl_h=24):
@@ -132,12 +142,39 @@ class Lab:
         self.rec = None  # list of (t_arrival, int16 array) while recording
         self.fed = []  # (t_pushed, n_samples, is_signal)
         self.phone_track = asyncio.Event()
+        self.rec_task = None
+        self.tap_done = asyncio.Event()
+        self.mode = "automatic"
+
+    async def start_tap_server(self):
+        """Receives the pre-APM tap: one JSON header line, then raw int16
+        mono PCM until the phone closes the socket. Saved as
+        <label>.pre.wav next to the post-APM capture."""
+        async def handle(reader, writer):
+            try:
+                head = json.loads((await reader.readline()).decode())
+                data = await reader.read()
+                path = os.path.join(self.out_dir, f"{head['label']}.pre.wav")
+                with wave.open(path, "wb") as w:
+                    w.setnchannels(1)
+                    w.setsampwidth(2)
+                    w.setframerate(SR)
+                    w.writeframes(data[: len(data) // 2 * 2])
+            finally:
+                writer.close()
+                self.tap_done.set()
+
+        self.tap_server = await asyncio.start_server(handle, "127.0.0.1", TAP_PORT)
 
     async def start(self):
         @self.room.on("track_subscribed")
         def _on(track, pub, participant):
             if participant.identity == PHONE and track.kind == rtc.TrackKind.KIND_AUDIO:
-                asyncio.ensure_future(self._record(track))
+                # A republished microphone (lab.set_capture restart) is a new
+                # track: record only the newest one.
+                if self.rec_task is not None:
+                    self.rec_task.cancel()
+                self.rec_task = asyncio.ensure_future(self._record(track))
                 self.phone_track.set()
 
         await self.room.connect(URL, token(AGENT))
@@ -177,7 +214,8 @@ class Lab:
         return json.loads(r)
 
     async def segment(self, label, far=None, near=None, near_at=0.0,
-                      volume=3, pre=3.0, post=3.0, meta=None):
+                      volume=3, pre=3.0, post=3.0, meta=None, tap=False,
+                      snapshot=False):
         """One measured segment. far: reference name or None (silence);
         near: near-end reference played from the Mac speaker at near_at
         seconds after the far-end starts (or after pre-roll)."""
@@ -189,6 +227,10 @@ class Lab:
         before = await self.rpc("lab.state")
         perf = PerfSampler(self.adb)
         perf.start()
+        tap_stats = None
+        if tap:
+            self.tap_done = asyncio.Event()
+            await self.rpc("lab.tap", {"on": True, "label": label})
         self.rec = []
         self.fed = []
         t_rec = time.monotonic()
@@ -208,10 +250,20 @@ class Lab:
             rest = dur - near_at
         else:
             rest = dur
+        if snapshot and rest > 10:
+            # OS read-back of the capture route mid-segment (LOCAL ONLY).
+            await asyncio.sleep(5)
+            rest -= 5
+            for svc in ("media.audio_flinger", "audio"):
+                txt = await asyncio.to_thread(self.adb.sh, "dumpsys", svc, timeout=30)
+                open(os.path.join(self.out_dir, f"{label}.{svc}.txt"), "w").write(txt)
         await asyncio.sleep(max(rest, 0) + post)
         if player:
             player.wait(timeout=60)
         rec, self.rec = self.rec, None
+        if tap:
+            tap_stats = await self.rpc("lab.tap", {"on": False})
+            await asyncio.wait_for(self.tap_done.wait(), timeout=20)
         perf.stop_ev.set()
         after = await self.rpc("lab.state")
         # Save capture (LOCAL ONLY) and metadata.
@@ -236,7 +288,7 @@ class Lab:
             "far_fed_s": fed_signal,
             "capture_s": len(cap) / SR,
             "state_before": before, "state_after": after,
-            "perf": perf.samples, **(meta or {}),
+            "perf": perf.samples, "tap": tap_stats, **(meta or {}),
         }
         json.dump(m, open(os.path.join(self.out_dir, f"{label}.json"), "w"),
                   indent=1, default=str)
@@ -297,16 +349,117 @@ async def run(args):
     print(out)
 
 
+# Microphone-distortion lab: capture switches of the running track (the
+# processing mode stays `automatic`: platform AEC/NS when available).
+CAPTURE = {
+    "A": {"aec": True, "ns": True, "agc": True, "hpf": True},    # production
+    "B": {"aec": True, "ns": True, "agc": False, "hpf": True},   # AGC off
+    "C": {"aec": True, "ns": False, "agc": False, "hpf": True},  # AGC+NS off
+    "D": {"aec": True, "ns": False, "agc": False, "hpf": False},  # + HPF off
+    # Same-route control: VOICE_COMMUNICATION source, no WebRTC/platform
+    # AEC/NS/AGC/HPF (the HAL's own processing remains).
+    "E": {"aec": False, "ns": False, "agc": False, "hpf": False},
+    # Same route, no AEC/NS, WebRTC AGC + HPF on: what the WebRTC AGC does
+    # to the un-boosted signal.
+    "F": {"aec": False, "ns": False, "agc": True, "hpf": True},
+    # The policy's `software` mode (AEC3 + NS + AGC + HPF in WebRTC, no
+    # platform effects), set through lab.set_processing.
+    "G": {"aec": True, "ns": True, "agc": True, "hpf": True},
+}
+PROCESSING = {"G": "software"}
+MIC_MATRIX = [
+    ("NE30_v3", None, "near_30.wav", 0, 3),
+    ("NEQ30_v3", None, "near_30_q.wav", 0, 3),
+    ("NC30_v3", None, "cons_30.wav", 0, 3),
+    ("NCQ30_v3", None, "cons_30_q.wav", 0, 3),
+    ("S30_v3", "far_30.wav", None, 0, 3),
+    ("DT60_v3", "far_60.wav", "near_30.wav", 15, 3),
+]
+MIC_QUICK = [m for m in MIC_MATRIX if m[0] in ("NE30_v3", "NEQ30_v3", "NCQ30_v3")]
+
+
+async def mic(args):
+    adb = Adb(args.serial)
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
+    out = os.path.join(HERE, "captures", stamp + "-mic" + (f"-{args.tag}" if args.tag else ""))
+    os.makedirs(out, exist_ok=True)
+    lab = Lab(adb, out)
+    await lab.start_tap_server()
+    await lab.start()
+    print(f"[{now_utc()}] waiting for the phone's microphone track", flush=True)
+    await asyncio.wait_for(lab.phone_track.wait(), timeout=120)
+    await asyncio.sleep(5)
+    mac_vol = subprocess.run(
+        ["osascript", "-e", "output volume of (get volume settings)"],
+        capture_output=True, text=True).stdout.strip()
+    run_meta = {"run": stamp, "utc_start": now_utc(), "mac_output_volume": mac_vol,
+                "configs": args.configs, "capture": CAPTURE,
+                "matrix": [m[0] for m in MIC_MATRIX]}
+    json.dump(run_meta, open(os.path.join(out, "run.json"), "w"), indent=1)
+    seen = set()
+    for ci, name in enumerate(args.configs.split(",")):
+        # "X!" = restart the microphone (new capture, as at call start)
+        # with config X; "X-notap" = NE30 only, without the pre-APM tap.
+        cfg, _, flag = name.partition("-")
+        restart = cfg.endswith("!")
+        cfg = cfg.rstrip("!")
+        tap = flag != "notap"
+        m = MIC_QUICK if (name in seen or args.quick) else MIC_MATRIX
+        if flag == "notap":
+            m = [x for x in MIC_MATRIX if x[0] == "NE30_v3"]
+        seen.add(name)
+        if cfg in PROCESSING:
+            st = await lab.rpc("lab.set_processing", {"mode": PROCESSING[cfg]}, timeout=30)
+            st["set_capture_result"] = "mode_" + PROCESSING[cfg]
+        else:
+            if lab.mode != "automatic":
+                await lab.rpc("lab.set_processing", {"mode": "automatic"}, timeout=30)
+            st = await lab.rpc("lab.set_capture", {**CAPTURE[cfg], "restart": restart},
+                               timeout=30)
+        lab.mode = PROCESSING.get(cfg, "automatic")
+        p = st.get("processing", {})
+        print(f"[{now_utc()}] config {name}: result={st.get('set_capture_result')} "
+              f"aec={p.get('aec')} ns={p.get('ns')} agc={p.get('agc')} "
+              f"agc_sw={p.get('agc_sw')} hpf={p.get('hpf')} fx={st['capture'].get('client_fx')}",
+              flush=True)
+        await asyncio.sleep(3)
+        for label, far, near, near_at, vol in m:
+            await lab.segment(f"{ci}_{name}__{label}", far, near, near_at, vol,
+                              meta={"config": name, "order": ci,
+                                    "capture_request": CAPTURE[cfg],
+                                    "set_capture_state": st}, tap=tap,
+                              snapshot=label == "NE30_v3")
+    # Leave the phone in the production configuration.
+    if lab.mode != "automatic":
+        await lab.rpc("lab.set_processing", {"mode": "automatic"}, timeout=30)
+    await lab.rpc("lab.set_capture", CAPTURE["A"], timeout=30)
+    run_meta["utc_end"] = now_utc()
+    json.dump(run_meta, open(os.path.join(out, "run.json"), "w"), indent=1)
+    if args.stop:
+        await lab.rpc("lab.stop")
+        await asyncio.sleep(3)
+    await lab.room.disconnect()
+    lab.tap_server.close()
+    print(out)
+
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("cmd", choices=["token", "run"])
+    p.add_argument("cmd", choices=["token", "run", "mic"])
     p.add_argument("--serial")
     p.add_argument("--configs", default="automatic,software,off,automatic")
     p.add_argument("--quick", action="store_true")
     p.add_argument("--tag", default="", help="run folder suffix, e.g. raw")
+    p.add_argument("--stop", action="store_true",
+                   help="mic: end the phone's lab session at the end (lab.stop)")
     a = p.parse_args()
     if a.cmd == "token":
         print(token(PHONE))
+        return
+    if a.cmd == "mic":
+        if a.configs == p.get_default("configs"):
+            a.configs = "A,B,C,D,E,A,B,C,A-notap"
+        asyncio.run(mic(a))
         return
     asyncio.run(run(a))
 
