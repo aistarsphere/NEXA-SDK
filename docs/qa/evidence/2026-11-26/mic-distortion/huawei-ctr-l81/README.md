@@ -51,3 +51,17 @@ no network on the phone.
 
 No Xiaomi measurement was taken. The Xiaomi still has the AEC lab debug build installed; it could not be restored
 because it was unplugged.
+
+## Follow-up (Wi-Fi back): C and real calls
+
+- **C (VOICE_RECOGNITION + AEC3, 3 repeats).** Metrics are in `c-voice-recognition/` (local run
+  `20261126-203948-mic-hw-vr`).
+  - Echo: p90 −86.7 dBFS, VAD-risk 0.03 %.
+  - **Double-talk 0.63–0.64, against 0.91 for A/B.**
+  - Level about 25 dB below A.
+  - Verdict: **rejected**. D (UNPROCESSED) not tested.
+- **Real calls.**
+  - PASS: connect ×3 (12–24 s, no timeout), two-way, mute, barge-in, settings values, background/foreground (22 s),
+    no FATAL.
+  - **End call: FAIL.** The app re-opens a VOICE_COMMUNICATION recording 2–3 s after the call ends and keeps it while
+    the "call ended" screen is open. Details are in `docs/voice/MIC_DISTORTION_FIX_2026-11-26.md`.

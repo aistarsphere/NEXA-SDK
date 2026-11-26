@@ -1,0 +1,98 @@
+{
+ "0_A!__NW30_v3": {
+  "record_activity": [
+   "session:169 -- source client=VOICE_RECOGNITION, dev=1ch 48000Hz ENCODING_PCM_16BIT -- uid:10192 -- patch:54 -- pack:com.nexa.nexa_example -- format client=1ch 48000Hz ENCODING_PCM_16BIT, dev=1ch 48000Hz ENCODING_PCM_16BIT -- silenced:false -- effects client=, dev="
+  ],
+  "record_threads": [
+   {
+    "input_device": "0x80000080 (AUDIO_DEVICE_IN_BACK_MIC)",
+    "audio_source": "6 (AUDIO_SOURCE_VOICE_RECOGNITION)",
+    "stream_flags": "0 (AUDIO_INPUT_FLAG_NONE)",
+    "sample_rate": "48000 Hz",
+    "channel_mask": "0x0000000c (left, right)",
+    "effects": [
+     {
+      "uuid": "0f8d0d2a-59e5-45fe-b6e4-248c8a799109",
+      "type": "7b491460-8d4d-11e0-bd61-0002a5d5c51b",
+      "name": "Acoustic Echo Canceler",
+      "implementor": "Qualcomm Fluence",
+      "flags": "00420203 (conn. mode: preproc, insert pref: any, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, hardware acceleration: tunneled, offloadable)",
+      "registered_enabled_suspended": "ynn"
+     },
+     {
+      "uuid": "1d97bb0b-9e2f-4403-9ae3-58c2554306f8",
+      "type": "58b4b260-8e06-11e0-aa8e-0002a5d5c51b",
+      "name": "Noise Suppression",
+      "implementor": "Qualcomm Fluence",
+      "flags": "00420203 (conn. mode: preproc, insert pref: any, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, hardware acceleration: tunneled, offloadable)",
+      "registered_enabled_suspended": "ynn"
+     }
+    ]
+   }
+  ]
+ },
+ "1_A!__NW30_v3": {
+  "record_activity": [
+   "session:177 -- source client=VOICE_RECOGNITION, dev=1ch 48000Hz ENCODING_PCM_16BIT -- uid:10192 -- patch:57 -- pack:com.nexa.nexa_example -- format client=1ch 48000Hz ENCODING_PCM_16BIT, dev=1ch 48000Hz ENCODING_PCM_16BIT -- silenced:false -- effects client=, dev="
+  ],
+  "record_threads": [
+   {
+    "input_device": "0x80000080 (AUDIO_DEVICE_IN_BACK_MIC)",
+    "audio_source": "6 (AUDIO_SOURCE_VOICE_RECOGNITION)",
+    "stream_flags": "0 (AUDIO_INPUT_FLAG_NONE)",
+    "sample_rate": "48000 Hz",
+    "channel_mask": "0x0000000c (left, right)",
+    "effects": [
+     {
+      "uuid": "0f8d0d2a-59e5-45fe-b6e4-248c8a799109",
+      "type": "7b491460-8d4d-11e0-bd61-0002a5d5c51b",
+      "name": "Acoustic Echo Canceler",
+      "implementor": "Qualcomm Fluence",
+      "flags": "00420203 (conn. mode: preproc, insert pref: any, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, hardware acceleration: tunneled, offloadable)",
+      "registered_enabled_suspended": "ynn"
+     },
+     {
+      "uuid": "1d97bb0b-9e2f-4403-9ae3-58c2554306f8",
+      "type": "58b4b260-8e06-11e0-aa8e-0002a5d5c51b",
+      "name": "Noise Suppression",
+      "implementor": "Qualcomm Fluence",
+      "flags": "00420203 (conn. mode: preproc, insert pref: any, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, hardware acceleration: tunneled, offloadable)",
+      "registered_enabled_suspended": "ynn"
+     }
+    ]
+   }
+  ]
+ },
+ "2_A!__NW30_v3": {
+  "record_activity": [
+   "session:185 -- source client=VOICE_RECOGNITION, dev=1ch 48000Hz ENCODING_PCM_16BIT -- uid:10192 -- patch:60 -- pack:com.nexa.nexa_example -- format client=1ch 48000Hz ENCODING_PCM_16BIT, dev=1ch 48000Hz ENCODING_PCM_16BIT -- silenced:false -- effects client=, dev="
+  ],
+  "record_threads": [
+   {
+    "input_device": "0x80000080 (AUDIO_DEVICE_IN_BACK_MIC)",
+    "audio_source": "6 (AUDIO_SOURCE_VOICE_RECOGNITION)",
+    "stream_flags": "0 (AUDIO_INPUT_FLAG_NONE)",
+    "sample_rate": "48000 Hz",
+    "channel_mask": "0x0000000c (left, right)",
+    "effects": [
+     {
+      "uuid": "0f8d0d2a-59e5-45fe-b6e4-248c8a799109",
+      "type": "7b491460-8d4d-11e0-bd61-0002a5d5c51b",
+      "name": "Acoustic Echo Canceler",
+      "implementor": "Qualcomm Fluence",
+      "flags": "00420203 (conn. mode: preproc, insert pref: any, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, hardware acceleration: tunneled, offloadable)",
+      "registered_enabled_suspended": "ynn"
+     },
+     {
+      "uuid": "1d97bb0b-9e2f-4403-9ae3-58c2554306f8",
+      "type": "58b4b260-8e06-11e0-aa8e-0002a5d5c51b",
+      "name": "Noise Suppression",
+      "implementor": "Qualcomm Fluence",
+      "flags": "00420203 (conn. mode: preproc, insert pref: any, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, hardware acceleration: tunneled, offloadable)",
+      "registered_enabled_suspended": "ynn"
+     }
+    ]
+   }
+  ]
+ }
+}

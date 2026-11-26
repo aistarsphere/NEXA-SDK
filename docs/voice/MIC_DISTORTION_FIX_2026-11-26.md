@@ -332,3 +332,67 @@ foreground. 8. No FATAL.
 - Screen timeout restored to 5 min; stay-awake setting left as found (7).
 - `adb reverse` removed; LiveKit server stopped; lab token and lab APKs deleted.
 - Mac output volume restored to 94.
+
+## Huawei CTR-L81: alternative source (C) and real calls, completed (2026-11-26, about 20:30–21:12 UTC)
+
+The Huawei was back on Wi-Fi.
+
+**Run conditions.**
+- Screen kept on (`svc power stayon`, 30 min timeout, restored afterwards); app in the foreground.
+- Relative room-noise guard (`d449959`). The silent baseline for this run was median −68.8 / p90 −44.9 dBFS. One
+  segment was re-recorded; nothing contaminated was kept.
+
+**What C ran on.** VOICE_RECOGNITION through the lab-only plugin patch (copy outside the checkout), 3 fresh-capture
+repeats.
+
+**Read-back for every C capture.**
+- OS: `AUDIO_SOURCE_VOICE_RECOGNITION`, flags NONE, Fluence AEC/NS registered but **not** enabled.
+- Engine: AEC / NS / AGC = **software / software / software**. WebRTC AEC3 ran in all 18 segments.
+
+| Huawei | Speech clarity (measured, level-independent) | Gain | Echo p90 / p99 / VAD-risk | Double-talk |
+|---|---|---|---|---|
+| **A** production automatic (AGC on), already measured | Onsets against body, before WebRTC: stops −3.6 to −5.5 dB, emphatics −2.6 to +0.9, fricatives +2.7 to +4.7. Envelope after WebRTC 0.87–0.94. High-band tilt against stimulus, end to end, −4.9 to −8.1 dB | Path delivers −10.8 / −21.2 dBFS (loud / quiet); WebRTC adds +0.7 / +2.9 to +3.8 dB | −58.3 dBFS / −40.3 / 4.6 % (n=1; the residual is the room floor) | 0.91 (n=1) |
+| **B** AGC off, already measured | Same as A; envelope 0.91–0.95; end-to-end tilt −4.3 to −7.8 dB | −0.3 / −0.4 dB | −63.6 / −42.6 / 2.5 % (n=1) | 0.91 (n=1) |
+| **C** VOICE_RECOGNITION + AEC3, AGC on (n=3) | Onsets before WebRTC: stops −4.3 to +1.2, emphatics −1.2 to +1.8, fricatives +1.0 to +6.6, so no better than A. AEC3/NS then lowers fricative onsets by 0.8–4.7 dB. Envelope after WebRTC 0.77–0.91. End-to-end tilt −0.3 to −8.0 dB | Path delivers **−36.2 / −46.4 dBFS, about 25 dB below A**. WebRTC AGC adds only +11.6 dB, so C reaches the server **about 13 dB quieter than A**. Reaching A's level needs about +25 dB | **−86.7 / −61.9 to −83.2 dBFS / 0.03 %** | **0.63–0.64** (0.638 / 0.630 / 0.643) |
+| **D** UNPROCESSED | NOT TESTED (C failed) | — | — | — |
+
+**Verdict for the alternative source on the Huawei: NO (rejected).**
+- **Double-talk is clearly worse:** 0.63–0.64 over three tight repeats, against 0.91 on the shipped path.
+- **Level:** the source arrives about 25 dB lower and would need about +25 dB of make-up gain. The AGC gives 11.6 dB.
+- **Clarity:** better by no measure, because this phone's driver path already keeps word onsets.
+- **Echo:** suppression with AEC3 is excellent, but that does not offset the above.
+
+UNPROCESSED was not tested, by the rule "only if C passes".
+
+**Is AGC-off worth it on the Huawei?** B is equal or better on every measure (n=1–2), consistent with the Nubia. Not
+enough repeats to add the device to the list in `7f069c2`.
+
+### Real production-gateway calls on the Huawei (normal debug build, main checkout `2cfce6b`, gated install)
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Connect 3 times; connect time; LiveKit timeout | **PASS:** 3 of 3 connected, no timeout. Tap to first non-"connecting" phase: about 20 s, 12–24 s and 15.5 s (screenshot polling, ±2 s). Slow but within the 25 s handshake window | debug panel phase |
+| 2 | Two-way conversation (Mac `say -v Majed`) | **PASS:** speech start → transcribing → thinking → agent speaking; agent replies complete | panel phases; server speech-start counter |
+| 3 | Mute: silence only, reply keeps playing | **PASS:** muted during the agent's reply; mic packets +0/s; no interruption; the reply played to the end (transcript completed, phase returned to listening); unmute resumed +50 packets/s | panel |
+| 4 | Barge-in; no self-interruption from echo | **PASS:** a 45 s agent reply with interruptions 0 (no echo self-interruption); TTS barge-in raised interruptions 2 → 3 and the agent stopped (phase listening). **Caveat:** people in the room produced two extra interruptions and user turns before the barge-in; those were not echo (transcripts were room speech, not quoted) | panel counters |
+| 5 | End call: mic released, `MODE_NORMAL` | **FAIL (finding).** `MODE_NORMAL` was restored, but about 2–3 s after "end call" the app **opened a new VOICE_COMMUNICATION recording** (`rec update riid 327` at 00:03:55, and `rec start riid 351` after call 2), not silenced. It stayed open on the "call ended" screen (more than 4 min after call 1, until the next call). It closed only when the call screen was left (X): `rec stop` at 00:10:19, then no recording. Not seen on the Nubia (released within 5 s, twice). **Hypothesis, not verified:** LiveKit's Android `startCapture` → `prewarmRecording()` path, which is only stopped by `stopLocalRecording`, runs again after teardown | `dumpsys audio` RecordActivityMonitor / audio event log |
+| 6 | Settings "Voice call configuration" shows server values | **PASS:** session `vs_GuJrkaIK74hvsjUbDm3KBA`; Platform default, version 31; STT openrouter · google/gemini-3.5-transcribe; LLM openrouter · anthropic/claude-haiku-5.5; TTS openrouter · google/gemini-3.1-flash-tts-preview; voice Leda; noise isolation **off · bypassed**; read 2026-11-26 21:09:45 UTC. Note: STT is no longer deepgram/nova-3 and Hush is bypassed in this server configuration | settings screen |
+| 7 | Background / foreground during a call | **PASS** (22 s): process alive, `MODE_IN_COMMUNICATION` held, recording not silenced. Back in the foreground the call was still listening with +48 packets/s. EMUI did not kill or silence it in 22 s. Longer backgrounding NOT TESTED. Earlier finding stands: **screen-off** ended a lab call within about 20 s | `dumpsys audio`, panel |
+| 8 | No FATAL | **PASS:** crash buffer empty; one app process (pid unchanged) through all 3 calls | `logcat -b crash`, `pidof` |
+
+**Privacy.** People were talking in the room during the calls. Their speech reached the server as user turns; it is
+not quoted or kept here.
+
+**Samples** (local, git-ignored):
+- `tools/aec_lab/captures/20261126-144558-mic-hw-ab/0_A!__NCQ30_v3.wav` (A)
+- `…/1_B!__NCQ30_v3.wav` (B)
+- `tools/aec_lab/captures/20261126-203948-mic-hw-vr/0_A!__NCQ30_v3.wav` (C)
+
+Each has a matching `.pre.wav` tap.
+
+**State left.**
+- Huawei: normal debug build (main checkout), home screen, idle, `MODE_NORMAL`, no recording. Screen timeout
+  restored to 5 min; stay-awake setting as found (7).
+- `adb reverse` removed; LiveKit server stopped; lab token and lab APKs deleted.
+- Mac volume 94.
+- No production code change; nothing pushed.

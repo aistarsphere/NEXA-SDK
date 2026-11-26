@@ -1,0 +1,140 @@
+[
+ {
+  "run": "20261126-203948-mic-hw-vr",
+  "label": "0_A!__NW30_v3",
+  "config": "A!",
+  "stop": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -1.16,
+   "pre_onset_vs_body_db": -4.33,
+   "post_onset_vs_body_db": -5.25
+  },
+  "emphatic": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -0.93,
+   "pre_onset_vs_body_db": 1.03,
+   "post_onset_vs_body_db": -1.37
+  },
+  "fricative": {
+   "n": 9,
+   "webrtc_onset_vs_body_db": -1.94,
+   "pre_onset_vs_body_db": 2.73,
+   "post_onset_vs_body_db": -0.41
+  }
+ },
+ {
+  "run": "20261126-203948-mic-hw-vr",
+  "label": "0_A!__NWQ30_v3",
+  "config": "A!",
+  "stop": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -1.54,
+   "pre_onset_vs_body_db": -2.14,
+   "post_onset_vs_body_db": -3.12
+  },
+  "emphatic": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -1.76,
+   "pre_onset_vs_body_db": -1.21,
+   "post_onset_vs_body_db": -5.23
+  },
+  "fricative": {
+   "n": 9,
+   "webrtc_onset_vs_body_db": -4.73,
+   "pre_onset_vs_body_db": 0.96,
+   "post_onset_vs_body_db": -5.18
+  }
+ },
+ {
+  "run": "20261126-203948-mic-hw-vr",
+  "label": "1_A!__NW30_v3",
+  "config": "A!",
+  "stop": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -0.34,
+   "pre_onset_vs_body_db": -3.67,
+   "post_onset_vs_body_db": -3.78
+  },
+  "emphatic": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -0.59,
+   "pre_onset_vs_body_db": 1.08,
+   "post_onset_vs_body_db": -0.26
+  },
+  "fricative": {
+   "n": 9,
+   "webrtc_onset_vs_body_db": -2.37,
+   "pre_onset_vs_body_db": 6.59,
+   "post_onset_vs_body_db": 1.26
+  }
+ },
+ {
+  "run": "20261126-203948-mic-hw-vr",
+  "label": "1_A!__NWQ30_v3",
+  "config": "A!",
+  "stop": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -1.13,
+   "pre_onset_vs_body_db": 1.22,
+   "post_onset_vs_body_db": 0.45
+  },
+  "emphatic": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -2.62,
+   "pre_onset_vs_body_db": 1.65,
+   "post_onset_vs_body_db": 0.46
+  },
+  "fricative": {
+   "n": 9,
+   "webrtc_onset_vs_body_db": -1.35,
+   "pre_onset_vs_body_db": 5.43,
+   "post_onset_vs_body_db": -4.07
+  }
+ },
+ {
+  "run": "20261126-203948-mic-hw-vr",
+  "label": "2_A!__NW30_v3",
+  "config": "A!",
+  "stop": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -0.88,
+   "pre_onset_vs_body_db": -4.04,
+   "post_onset_vs_body_db": -5.02
+  },
+  "emphatic": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -0.51,
+   "pre_onset_vs_body_db": 1.78,
+   "post_onset_vs_body_db": -0.98
+  },
+  "fricative": {
+   "n": 9,
+   "webrtc_onset_vs_body_db": -0.77,
+   "pre_onset_vs_body_db": 5.04,
+   "post_onset_vs_body_db": 2.3
+  }
+ },
+ {
+  "run": "20261126-203948-mic-hw-vr",
+  "label": "2_A!__NWQ30_v3",
+  "config": "A!",
+  "stop": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -0.57,
+   "pre_onset_vs_body_db": -1.83,
+   "post_onset_vs_body_db": -2.25
+  },
+  "emphatic": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -0.84,
+   "pre_onset_vs_body_db": -0.54,
+   "post_onset_vs_body_db": -3.35
+  },
+  "fricative": {
+   "n": 9,
+   "webrtc_onset_vs_body_db": -1.95,
+   "pre_onset_vs_body_db": 3.4,
+   "post_onset_vs_body_db": -3.09
+  }
+ }
+]
