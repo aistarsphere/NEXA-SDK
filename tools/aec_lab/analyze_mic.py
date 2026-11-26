@@ -204,6 +204,46 @@ def static_curves(frames_by_label, rows):
     return out
 
 
+def class_gains(frames_by_label, rows):
+    """Paired by stimulus frame: per config block, the pre-APM gain against
+    the run's first ECNS-off block (pre-APM level below -24 dBFS for the
+    loud clips, -30 dBFS for the quiet ones), separately for frames whose STIMULUS is
+    consonant-like (2-8 kHz level >= 0.3-2 kHz level - 3 dB: fricatives,
+    bursts) and vowel-like (2-8 kHz <= 0.3-2 kHz - 20 dB). Median of
+    the per-frame full-band and 2-8 kHz differences, and frame counts."""
+    by = {}
+    for x in rows:
+        if x["label"] in frames_by_label:
+            by.setdefault((f"{x['order']}:{x['config']}", x["kind"]), []).append(x)
+    ref = {}
+    for (c, kind), xs in by.items():
+        lvl = xs[0].get("pre_rms_dbfs")
+        limit = -30.0 if kind.startswith(("NEQ", "NCQ")) else -24.0
+        # ECNS-off blocks are identified by their pre-APM level (see report).
+        if lvl is not None and lvl < limit:
+            ref.setdefault(kind, xs[0]["label"])
+    out = {}
+    for (c, kind), xs in by.items():
+        if kind not in ref or xs[0]["label"] == ref[kind]:
+            continue
+        fa, fe = frames_by_label[xs[0]["label"]], frames_by_label[ref[kind]]
+        n = min(len(fa["act"]) - fa["k0"], len(fe["act"]) - fe["k0"])
+        j = np.arange(max(0, -fa["k0"], -fe["k0"]), n)
+        ia, ie = j + fa["k0"], j + fe["k0"]
+        act = fa["act"][ia] & fe["act"][ie]
+        tilt = fa["sdb_hb"][ia] - fa["sdb_mid"][ia]
+        res = {"ref": ref[kind]}
+        for cls, m in (("consonant_like", act & (tilt >= -3)),
+                       ("vowel_like", act & (tilt <= -20))):
+            if m.sum() < 10:
+                continue
+            res[cls] = {"frames": int(m.sum()),
+                        "full_gain_db": r(np.median(fa["edb"][ia][m] - fe["edb"][ie][m])),
+                        "hb_gain_db": r(np.median(fa["edb_hb"][ia][m] - fe["edb_hb"][ie][m]))}
+        out[f"{c}__{kind}"] = res
+    return out
+
+
 def slope(x, y):
     if len(x) < 20 or np.std(x) == 0:
         return None
@@ -329,7 +369,8 @@ def analyse_segment(run, m):
                          "edb_hb": fdb(bandpass(pre_a))[:L], "odb_hb": fdb(bandpass(post))[:L],
                          "sdb_hb": fdb(bandpass(stim_a))[:L],
                          "edb_mid": fdb(bandpass(pre_a, 300.0, 2000.0))[:L],
-                         "edb_lo": fdb(bandpass(pre_a, 50.0, 300.0))[:L]}
+                         "edb_lo": fdb(bandpass(pre_a, 50.0, 300.0))[:L],
+                         "sdb_mid": fdb(bandpass(stim_a, 300.0, 2000.0))[:L]}
         amask = frames_mask_to_samples(act, n)
         out["spectra"] = {k: spectrum(x[: len(amask)][amask]) for k, x in
                           (("stim", stim_a), ("pre", pre_a), ("post", post))}
@@ -383,6 +424,8 @@ def main():
             frames[m["label"]] = res["frames"]
     rows.sort(key=lambda x: (x["order"], x["kind"]))
     json.dump(rows, open(os.path.join(run, "mic_metrics.json"), "w"), indent=1)
+    json.dump(class_gains(frames, rows), open(os.path.join(run, "mic_class_gains.json"), "w"),
+              indent=1)
     curves = static_curves(frames, rows)
     json.dump(curves, open(os.path.join(run, "mic_static_curves.json"), "w"), indent=1)
     keys = sorted({k for x in rows for k in x})

@@ -1,0 +1,340 @@
+{
+ "0:A!__NC30_v3": {
+  "ref": "6_C!__NC30_v3",
+  "consonant_like": {
+   "frames": 142,
+   "full_gain_db": 10.1,
+   "hb_gain_db": 10.8
+  },
+  "vowel_like": {
+   "frames": 271,
+   "full_gain_db": 12.4,
+   "hb_gain_db": 1.7
+  }
+ },
+ "0:A!__NCQ30_v3": {
+  "ref": "6_C!__NCQ30_v3",
+  "consonant_like": {
+   "frames": 142,
+   "full_gain_db": 15.2,
+   "hb_gain_db": 13.4
+  },
+  "vowel_like": {
+   "frames": 265,
+   "full_gain_db": 17.4,
+   "hb_gain_db": 3.7
+  }
+ },
+ "0:A!__NE30_v3": {
+  "ref": "6_C!__NE30_v3",
+  "consonant_like": {
+   "frames": 54,
+   "full_gain_db": 14.4,
+   "hb_gain_db": 13.6
+  },
+  "vowel_like": {
+   "frames": 211,
+   "full_gain_db": 12.6,
+   "hb_gain_db": 7.4
+  }
+ },
+ "0:A!__NEQ30_v3": {
+  "ref": "6_C!__NEQ30_v3",
+  "consonant_like": {
+   "frames": 54,
+   "full_gain_db": 18.6,
+   "hb_gain_db": 14.8
+  },
+  "vowel_like": {
+   "frames": 211,
+   "full_gain_db": 17.4,
+   "hb_gain_db": 8.4
+  }
+ },
+ "1:B__NC30_v3": {
+  "ref": "6_C!__NC30_v3",
+  "consonant_like": {
+   "frames": 142,
+   "full_gain_db": 10.0,
+   "hb_gain_db": 11.2
+  },
+  "vowel_like": {
+   "frames": 271,
+   "full_gain_db": 12.7,
+   "hb_gain_db": 1.0
+  }
+ },
+ "1:B__NCQ30_v3": {
+  "ref": "6_C!__NCQ30_v3",
+  "consonant_like": {
+   "frames": 142,
+   "full_gain_db": 15.6,
+   "hb_gain_db": 14.3
+  },
+  "vowel_like": {
+   "frames": 265,
+   "full_gain_db": 17.8,
+   "hb_gain_db": 4.6
+  }
+ },
+ "1:B__NE30_v3": {
+  "ref": "6_C!__NE30_v3",
+  "consonant_like": {
+   "frames": 54,
+   "full_gain_db": 13.7,
+   "hb_gain_db": 12.7
+  },
+  "vowel_like": {
+   "frames": 211,
+   "full_gain_db": 12.1,
+   "hb_gain_db": 5.7
+  }
+ },
+ "1:B__NEQ30_v3": {
+  "ref": "6_C!__NEQ30_v3",
+  "consonant_like": {
+   "frames": 54,
+   "full_gain_db": 17.9,
+   "hb_gain_db": 14.3
+  },
+  "vowel_like": {
+   "frames": 211,
+   "full_gain_db": 17.1,
+   "hb_gain_db": 9.4
+  }
+ },
+ "2:E!__NC30_v3": {
+  "ref": "6_C!__NC30_v3",
+  "consonant_like": {
+   "frames": 142,
+   "full_gain_db": 10.0,
+   "hb_gain_db": 11.2
+  },
+  "vowel_like": {
+   "frames": 271,
+   "full_gain_db": 12.3,
+   "hb_gain_db": 0.7
+  }
+ },
+ "2:E!__NCQ30_v3": {
+  "ref": "6_C!__NCQ30_v3",
+  "consonant_like": {
+   "frames": 142,
+   "full_gain_db": 14.0,
+   "hb_gain_db": 13.6
+  },
+  "vowel_like": {
+   "frames": 265,
+   "full_gain_db": 17.2,
+   "hb_gain_db": 2.6
+  }
+ },
+ "2:E!__NE30_v3": {
+  "ref": "6_C!__NE30_v3",
+  "consonant_like": {
+   "frames": 54,
+   "full_gain_db": 15.4,
+   "hb_gain_db": 16.2
+  },
+  "vowel_like": {
+   "frames": 211,
+   "full_gain_db": 12.3,
+   "hb_gain_db": 7.3
+  }
+ },
+ "2:E!__NEQ30_v3": {
+  "ref": "6_C!__NEQ30_v3",
+  "consonant_like": {
+   "frames": 54,
+   "full_gain_db": 21.9,
+   "hb_gain_db": 22.6
+  },
+  "vowel_like": {
+   "frames": 211,
+   "full_gain_db": 17.7,
+   "hb_gain_db": 14.4
+  }
+ },
+ "3:F__NC30_v3": {
+  "ref": "6_C!__NC30_v3",
+  "consonant_like": {
+   "frames": 142,
+   "full_gain_db": 10.3,
+   "hb_gain_db": 10.7
+  },
+  "vowel_like": {
+   "frames": 271,
+   "full_gain_db": 12.6,
+   "hb_gain_db": -0.3
+  }
+ },
+ "3:F__NCQ30_v3": {
+  "ref": "6_C!__NCQ30_v3",
+  "consonant_like": {
+   "frames": 142,
+   "full_gain_db": 13.7,
+   "hb_gain_db": 14.0
+  },
+  "vowel_like": {
+   "frames": 265,
+   "full_gain_db": 17.9,
+   "hb_gain_db": 3.5
+  }
+ },
+ "3:F__NE30_v3": {
+  "ref": "6_C!__NE30_v3",
+  "consonant_like": {
+   "frames": 54,
+   "full_gain_db": 14.9,
+   "hb_gain_db": 14.1
+  },
+  "vowel_like": {
+   "frames": 211,
+   "full_gain_db": 13.2,
+   "hb_gain_db": 7.1
+  }
+ },
+ "3:F__NEQ30_v3": {
+  "ref": "6_C!__NEQ30_v3",
+  "consonant_like": {
+   "frames": 54,
+   "full_gain_db": 17.1,
+   "hb_gain_db": 14.5
+  },
+  "vowel_like": {
+   "frames": 211,
+   "full_gain_db": 17.3,
+   "hb_gain_db": 8.5
+  }
+ },
+ "4:A!__NCQ30_v3": {
+  "ref": "6_C!__NCQ30_v3",
+  "consonant_like": {
+   "frames": 142,
+   "full_gain_db": 14.6,
+   "hb_gain_db": 14.3
+  },
+  "vowel_like": {
+   "frames": 265,
+   "full_gain_db": 18.0,
+   "hb_gain_db": 4.5
+  }
+ },
+ "4:A!__NE30_v3": {
+  "ref": "6_C!__NE30_v3",
+  "consonant_like": {
+   "frames": 54,
+   "full_gain_db": 13.7,
+   "hb_gain_db": 12.7
+  },
+  "vowel_like": {
+   "frames": 211,
+   "full_gain_db": 12.2,
+   "hb_gain_db": 5.8
+  }
+ },
+ "4:A!__NEQ30_v3": {
+  "ref": "6_C!__NEQ30_v3",
+  "consonant_like": {
+   "frames": 54,
+   "full_gain_db": 18.3,
+   "hb_gain_db": 15.7
+  },
+  "vowel_like": {
+   "frames": 211,
+   "full_gain_db": 17.0,
+   "hb_gain_db": 10.4
+  }
+ },
+ "5:G__NC30_v3": {
+  "ref": "6_C!__NC30_v3",
+  "consonant_like": {
+   "frames": 142,
+   "full_gain_db": 10.5,
+   "hb_gain_db": 10.5
+  },
+  "vowel_like": {
+   "frames": 271,
+   "full_gain_db": 13.0,
+   "hb_gain_db": 0.8
+  }
+ },
+ "5:G__NCQ30_v3": {
+  "ref": "6_C!__NCQ30_v3",
+  "consonant_like": {
+   "frames": 142,
+   "full_gain_db": 16.4,
+   "hb_gain_db": 14.9
+  },
+  "vowel_like": {
+   "frames": 265,
+   "full_gain_db": 17.5,
+   "hb_gain_db": 5.6
+  }
+ },
+ "5:G__NE30_v3": {
+  "ref": "6_C!__NE30_v3",
+  "consonant_like": {
+   "frames": 54,
+   "full_gain_db": 14.3,
+   "hb_gain_db": 11.9
+  },
+  "vowel_like": {
+   "frames": 211,
+   "full_gain_db": 12.2,
+   "hb_gain_db": 5.4
+  }
+ },
+ "5:G__NEQ30_v3": {
+  "ref": "6_C!__NEQ30_v3",
+  "consonant_like": {
+   "frames": 54,
+   "full_gain_db": 20.0,
+   "hb_gain_db": 15.3
+  },
+  "vowel_like": {
+   "frames": 211,
+   "full_gain_db": 17.6,
+   "hb_gain_db": 10.0
+  }
+ },
+ "7:A!__NCQ30_v3": {
+  "ref": "6_C!__NCQ30_v3",
+  "consonant_like": {
+   "frames": 142,
+   "full_gain_db": 15.0,
+   "hb_gain_db": 14.6
+  },
+  "vowel_like": {
+   "frames": 265,
+   "full_gain_db": 18.1,
+   "hb_gain_db": 4.1
+  }
+ },
+ "7:A!__NE30_v3": {
+  "ref": "6_C!__NE30_v3",
+  "consonant_like": {
+   "frames": 54,
+   "full_gain_db": 14.2,
+   "hb_gain_db": 12.7
+  },
+  "vowel_like": {
+   "frames": 211,
+   "full_gain_db": 12.3,
+   "hb_gain_db": 5.9
+  }
+ },
+ "7:A!__NEQ30_v3": {
+  "ref": "6_C!__NEQ30_v3",
+  "consonant_like": {
+   "frames": 54,
+   "full_gain_db": 19.3,
+   "hb_gain_db": 15.9
+  },
+  "vowel_like": {
+   "frames": 211,
+   "full_gain_db": 18.0,
+   "hb_gain_db": 10.3
+  }
+ }
+}
