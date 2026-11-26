@@ -1,0 +1,140 @@
+[
+ {
+  "run": "20261126-144558-mic-hw-ab",
+  "label": "0_A!__NW30_v3",
+  "config": "A!",
+  "stop": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -0.06,
+   "pre_onset_vs_body_db": -5.34,
+   "post_onset_vs_body_db": -3.57
+  },
+  "emphatic": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": 0.51,
+   "pre_onset_vs_body_db": -2.29,
+   "post_onset_vs_body_db": -1.9
+  },
+  "fricative": {
+   "n": 9,
+   "webrtc_onset_vs_body_db": -0.32,
+   "pre_onset_vs_body_db": 2.68,
+   "post_onset_vs_body_db": 2.52
+  }
+ },
+ {
+  "run": "20261126-144558-mic-hw-ab",
+  "label": "0_A!__NWQ30_v3",
+  "config": "A!",
+  "stop": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -1.19,
+   "pre_onset_vs_body_db": -3.6,
+   "post_onset_vs_body_db": -4.98
+  },
+  "emphatic": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -2.65,
+   "pre_onset_vs_body_db": -2.09,
+   "post_onset_vs_body_db": -4.95
+  },
+  "fricative": {
+   "n": 9,
+   "webrtc_onset_vs_body_db": -2.83,
+   "pre_onset_vs_body_db": 4.66,
+   "post_onset_vs_body_db": 1.44
+  }
+ },
+ {
+  "run": "20261126-144558-mic-hw-ab",
+  "label": "1_B!__NW30_v3",
+  "config": "B!",
+  "stop": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -0.15,
+   "pre_onset_vs_body_db": -1.57,
+   "post_onset_vs_body_db": -1.46
+  },
+  "emphatic": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -0.23,
+   "pre_onset_vs_body_db": -3.95,
+   "post_onset_vs_body_db": -4.66
+  },
+  "fricative": {
+   "n": 9,
+   "webrtc_onset_vs_body_db": -0.58,
+   "pre_onset_vs_body_db": 2.17,
+   "post_onset_vs_body_db": 0.04
+  }
+ },
+ {
+  "run": "20261126-144558-mic-hw-ab",
+  "label": "1_B!__NWQ30_v3",
+  "config": "B!",
+  "stop": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -0.57,
+   "pre_onset_vs_body_db": -3.55,
+   "post_onset_vs_body_db": -4.08
+  },
+  "emphatic": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -0.59,
+   "pre_onset_vs_body_db": -2.64,
+   "post_onset_vs_body_db": -3.44
+  },
+  "fricative": {
+   "n": 9,
+   "webrtc_onset_vs_body_db": -1.1,
+   "pre_onset_vs_body_db": 3.44,
+   "post_onset_vs_body_db": 1.69
+  }
+ },
+ {
+  "run": "20261126-144558-mic-hw-ab",
+  "label": "2_A!__NW30_v3",
+  "config": "A!",
+  "stop": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": 0.85,
+   "pre_onset_vs_body_db": -5.54,
+   "post_onset_vs_body_db": -1.73
+  },
+  "emphatic": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": 0.74,
+   "pre_onset_vs_body_db": -2.59,
+   "post_onset_vs_body_db": -2.44
+  },
+  "fricative": {
+   "n": 9,
+   "webrtc_onset_vs_body_db": -0.75,
+   "pre_onset_vs_body_db": 2.93,
+   "post_onset_vs_body_db": 1.83
+  }
+ },
+ {
+  "run": "20261126-144558-mic-hw-ab",
+  "label": "2_A!__NWQ30_v3",
+  "config": "A!",
+  "stop": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -0.87,
+   "pre_onset_vs_body_db": -3.61,
+   "post_onset_vs_body_db": -4.95
+  },
+  "emphatic": {
+   "n": 8,
+   "webrtc_onset_vs_body_db": -0.97,
+   "pre_onset_vs_body_db": 0.86,
+   "post_onset_vs_body_db": -1.45
+  },
+  "fricative": {
+   "n": 9,
+   "webrtc_onset_vs_body_db": -2.94,
+   "pre_onset_vs_body_db": 3.2,
+   "post_onset_vs_body_db": -0.1
+  }
+ }
+]

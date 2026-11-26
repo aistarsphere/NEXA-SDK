@@ -260,3 +260,75 @@ each, in a quiet room. UNPROCESSED was to follow once if VOICE_RECOGNITION passe
 3. Run `lab.py mic --configs 'B!,B!,B!' --matrix ab --max-floor -65` on the route build.
 4. Run `--configs 'A!,A!,A!'` on the VOICE_RECOGNITION build (AEC3, AGC software).
 5. Then run one block on the UNPROCESSED build.
+
+## Other phones, same day (later): Xiaomi, then Huawei. Partial; C/D and real calls BLOCKED
+
+The owner asked for the whole plan to be run on one other phone, because the Nubia was unplugged:
+- A (production automatic), B (AGC off), C (VOICE_RECOGNITION + AEC3), D (UNPROCESSED);
+- the 8 real-call checks.
+
+**Each phone stands alone.** Numbers are compared only within one device; none of them is comparable with the Nubia.
+
+### Xiaomi 25010PN30G (Android 16)
+
+**No measurement.**
+- **Attempt 1:** the phone joined the local LiveKit and published. ICE stayed on UDP for about 20 s, then the server
+  logged `PEER_CONNECTION_DISCONNECTED` and the lab's RPC timed out. The full app log was saved locally. This resembles
+  the "LiveKit gave up about 20 s after the session was created" failures seen on this phone in production calls; it
+  is a pointer, not a diagnosis.
+- **Attempt 2:** interrupted when the phone was unplugged.
+- **State left:** the Xiaomi still has the lab debug build. It could not be restored because it was unplugged.
+
+### Huawei CTR-L81 (Android 12, EMUI)
+
+`docs/qa/evidence/2026-11-26/mic-distortion/huawei-ctr-l81/`
+
+**Route.** The OS read-back is the same as on the Nubia:
+- VOICE_COMMUNICATION, VOIP_TX;
+- Qualcomm Fluence AEC/NS enabled;
+- engine platform / platform, AGC software in A and disabled in B.
+
+**Room.** The room was quiet by the relative guard. This phone's silent floor is stationary at about −42 dBFS, so the
+absolute −65 dBFS guard could not be used.
+
+**Coverage.** A: 1 full block plus 4 near-end segments; B: 1 full block. The phone then dropped (screen-off → network
+loss).
+
+| Huawei | Speech clarity (measured) | Gain added by WebRTC | Echo p90 / VAD-risk (S30, n=1) | Double-talk |
+|---|---|---|---|---|
+| **A** production automatic (AGC on) | **Driver keeps word onsets:** onset against body, before WebRTC — stops −3.6 to −5.5 dB, emphatics −2.6 to +0.9, fricatives +2.7 to +4.7. Envelope corr 0.86–0.93. WebRTC consonant/vowel change −0.9 to −2.0 dB | +0.7 dB loud, +2.9 to +3.8 dB quiet (n=2) | −58.3 dBFS / 4.6 %; residual echo after APM +1.5 dB | 0.91 (n=1) |
+| **B** AGC off | Same driver behaviour: onsets −1.6 to −3.6 / −2.6 to −4.0 / +2.2 to +3.4. Envelope corr 0.89–0.95 | −0.3 to −0.4 dB (Opus) | −63.6 dBFS / 2.5 %; residual echo after APM −4.0 dB | 0.91 (n=1) |
+| **C** VOICE_RECOGNITION + AEC3 | BLOCKED | BLOCKED | BLOCKED | BLOCKED |
+| **D** UNPROCESSED | BLOCKED (C not tested) | — | — | — |
+
+**Findings (MEASURED, small n).**
+- **No onset loss on this driver path:**
+  - The Huawei's VOICE_COMMUNICATION path does not show the Nubia's onset loss. Emphatic onsets come out at −4 to
+    +0.9 dB against the stimulus, against about −18 to −20 dB on the Nubia.
+  - The speech envelope is well kept (0.86–0.95).
+  - Level compression is milder: a 15 dB quieter talker comes out 10.4 dB quieter.
+
+  The distortion mechanism measured on the Nubia is therefore **device-specific**.
+- **Would AGC-off help this phone? Same direction as the Nubia, smaller in size, not proven.**
+  - AGC adds 0.7–3.8 dB, and +1.5 dB to residual echo, against −4.0 dB without it.
+  - VAD-risk 4.6 % against 2.5 %, with one sample each, so not significant.
+  - Double-talk is the same (0.91).
+  - The device list in `7f069c2` stays Nubia-only.
+
+**Is the alternative source safe to adopt on this phone? INCONCLUSIVE** (not tested). Its reason to exist is also
+weaker here, because this driver path does not destroy onsets.
+
+**Real-call checks (Part 2), all BLOCKED.**
+1. Connect ×3. 2. Two-way. 3. Mute. 4. Barge-in. 5. End-call release. 6. Settings configuration. 7. Background /
+foreground. 8. No FATAL.
+
+**Cause:**
+- The Huawei lost Wi-Fi at about 18:00 and did not reconnect (`Active default network: none`).
+- With no network, both the production gateway and the lab client fail (`NetworkException`).
+- **EMUI finding:** turning the screen off ended the lab call within about 20 s.
+
+**State left.**
+- Huawei: normal debug build from the main checkout (gated install), idle in `MODE_NORMAL`.
+- Screen timeout restored to 5 min; stay-awake setting left as found (7).
+- `adb reverse` removed; LiveKit server stopped; lab token and lab APKs deleted.
+- Mac output volume restored to 94.
