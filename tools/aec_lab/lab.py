@@ -376,6 +376,17 @@ MIC_MATRIX = [
     ("DT60_v3", "far_60.wav", "near_30.wav", 15, 3),
 ]
 MIC_QUICK = [m for m in MIC_MATRIX if m[0] in ("NE30_v3", "NEQ30_v3", "NCQ30_v3")]
+# A/B fix check (2026-11-26, phase 2): isolated words (stops, emphatics,
+# fricatives) and consonant-dense sentences, loud and quiet, plus echo and
+# double-talk, in every block.
+MIC_AB = [
+    ("NW30_v3", None, "words_30.wav", 0, 3),
+    ("NWQ30_v3", None, "words_30_q.wav", 0, 3),
+    ("NC30_v3", None, "cons_30.wav", 0, 3),
+    ("NCQ30_v3", None, "cons_30_q.wav", 0, 3),
+    ("S30_v3", "far_30.wav", None, 0, 3),
+    ("DT60_v3", "far_60.wav", "near_30.wav", 15, 3),
+]
 
 
 async def mic(args):
@@ -405,6 +416,10 @@ async def mic(args):
         cfg = cfg.rstrip("!")
         tap = flag != "notap"
         m = MIC_QUICK if (name in seen or args.quick) else MIC_MATRIX
+        if args.matrix == "ab":
+            m = MIC_AB
+        elif args.matrix == "echo":
+            m = [x for x in MIC_AB if x[0] in ("S30_v3", "DT60_v3")]
         if flag == "notap":
             m = [x for x in MIC_MATRIX if x[0] == "NE30_v3"]
         seen.add(name)
@@ -428,7 +443,7 @@ async def mic(args):
                               meta={"config": name, "order": ci,
                                     "capture_request": CAPTURE[cfg],
                                     "set_capture_state": st}, tap=tap,
-                              snapshot=label == "NE30_v3")
+                              snapshot=label == m[0][0])
     # Leave the phone in the production configuration.
     if lab.mode != "automatic":
         await lab.rpc("lab.set_processing", {"mode": "automatic"}, timeout=30)
@@ -450,6 +465,7 @@ def main():
     p.add_argument("--configs", default="automatic,software,off,automatic")
     p.add_argument("--quick", action="store_true")
     p.add_argument("--tag", default="", help="run folder suffix, e.g. raw")
+    p.add_argument("--matrix", default="", help="mic: 'ab' = MIC_AB in every block, 'echo' = its S30 + DT60 only")
     p.add_argument("--stop", action="store_true",
                    help="mic: end the phone's lab session at the end (lab.stop)")
     a = p.parse_args()

@@ -273,6 +273,11 @@ def analyse(run):
             ne = next((s for s in segs.values() if s.get("config") == m.get("config")
                        and s.get("order") == m.get("order")
                        and kind(s["label"]).startswith("NE")), None)
+            mask = m.get("dt_mask")
+            if mask is not None and mask.sum() > 10:
+                # Near-end shape during double-talk, also without an NE-only
+                # segment in the block (mic-distortion A/B matrix).
+                r["dt_ne_corr"] = round(env_corr(m["near_cap"], frames_db(ref(m["near"])), mask) or 0, 3)
             if ne is not None and "near_cap" in ne:
                 mask = m["dt_mask"]
                 if mask.sum() > 10:

@@ -38,6 +38,13 @@ Metrics (20 ms frames, dBFS = 10*log10(mean square), full scale = 1):
   hb_post_minus_pre_db, hb_pre_minus_stim_db: consonant-band tilt change.
 * <pre|post>_<lo|mid|hb>_<mean|median>_dbfs: band level (50-300 Hz,
   0.3-2 kHz, 2-8 kHz) over active frames, mean power and median frame.
+* wg_<fric|burst|vowel>_<full|hb>_db: WebRTC gain (post - pre) per
+  stimulus frame class, median over frames paired by stimulus index:
+  fric = 2-8 kHz >= 0.3-2 kHz - 3 dB (fricatives / frication), burst =
+  onset >= 12 dB above the level 40-80 ms earlier (stop releases, onsets),
+  vowel = 2-8 kHz <= 0.3-2 kHz - 20 dB. wg_cvr_change_db = fric - vowel
+  (negative: the APM lowers consonants relative to vowels; independent of
+  overall loudness).
 * env_corr_*: correlation of the 20 ms log-energy envelope with the stim
   over active frames (1 = speech shape preserved).
 Far-end-only segments (S30): residual p50/p90 of pre and post over the
@@ -311,6 +318,7 @@ def analyse_segment(run, m):
         sdb, edb, odb = sdb[:L], edb[:L], odb[:L]
         speech = 10 * np.log10(np.mean(10 ** (fdb(stim)[fdb(stim) > -60] / 10)))
         act = sdb > speech - 25
+        act_raw = act.copy()  # not eroded: keeps word onsets (bursts)
         act = act & np.roll(act, 1) & np.roll(act, -1) & np.roll(act, 2) & np.roll(act, -2)
         quiet = sdb < speech - 50
         near_act = np.convolve(act.astype(float), np.ones(11), "same") > 0
@@ -371,6 +379,26 @@ def analyse_segment(run, m):
                          "edb_mid": fdb(bandpass(pre_a, 300.0, 2000.0))[:L],
                          "edb_lo": fdb(bandpass(pre_a, 50.0, 300.0))[:L],
                          "sdb_mid": fdb(bandpass(stim_a, 300.0, 2000.0))[:L]}
+        # WebRTC (post - pre) gain per stimulus class, paired frame by frame:
+        # level-independent (each class against the same capture).
+        f = out["frames"]
+        tilt = f["sdb_hb"] - f["sdb_mid"]
+        prev = np.maximum.reduce([np.roll(sdb, k) for k in (2, 3, 4)])
+        classes = {"fric": act & (tilt >= -3),
+                   "burst": act_raw & (sdb - prev >= 12) & (tilt >= -15),
+                   "vowel": act & (tilt <= -20)}
+        for cls, m in classes.items():
+            row[f"wg_{cls}_n"] = int(m.sum())
+            if m.sum() >= 10:
+                row[f"wg_{cls}_full_db"] = r(np.median(odb[m] - edb[m]), 2)
+                row[f"wg_{cls}_hb_db"] = r(np.median(f["odb_hb"][m] - f["edb_hb"][m]), 2)
+                # stimulus-relative level of the class in the post / pre signal
+                row[f"post_{cls}_minus_stim_db"] = r(np.median(odb[m] - sdb[m]), 2)
+                row[f"pre_{cls}_minus_stim_db"] = r(np.median(edb[m] - sdb[m]), 2)
+        if row.get("wg_fric_full_db") is not None and row.get("wg_vowel_full_db") is not None:
+            row["wg_cvr_change_db"] = r(row["wg_fric_full_db"] - row["wg_vowel_full_db"], 2)
+        if row.get("wg_burst_full_db") is not None and row.get("wg_vowel_full_db") is not None:
+            row["wg_burst_vs_vowel_db"] = r(row["wg_burst_full_db"] - row["wg_vowel_full_db"], 2)
         amask = frames_mask_to_samples(act, n)
         out["spectra"] = {k: spectrum(x[: len(amask)][amask]) for k, x in
                           (("stim", stim_a), ("pre", pre_a), ("post", post))}

@@ -62,6 +62,13 @@ abstract final class AecLabConfig {
   /// echo attenuation. Never a production configuration.
   static const raw = bool.fromEnvironment('NEXA_AEC_LAB_RAW');
 
+  /// Alternative-capture-source lab build only (`NEXA_AEC_LAB_SOURCE=
+  /// voiceRecognition|unprocessed`): passed to `WebRTC.initialize` as
+  /// `androidAudioSource`, with the platform AEC/NS effects off. Needs the
+  /// lab-patched flutter_webrtc (tools/aec_lab/lab_source_build.sh); the
+  /// released plugin ignores the key. Never a production configuration.
+  static const source = String.fromEnvironment('NEXA_AEC_LAB_SOURCE');
+
   /// Mac port (through `adb reverse`) for the pre-APM tap; 0 = no tap.
   static const tapPort = int.fromEnvironment('NEXA_AEC_LAB_TAP_PORT');
 
@@ -180,7 +187,16 @@ final class AecLabSession {
       return;
     }
     status.value = 'connecting';
-    if (AecLabConfig.raw) {
+    if (AecLabConfig.source.isNotEmpty) {
+      await rtc.WebRTC.initialize(
+        options: {
+          'logSeverity': 'none',
+          'networkIgnoreMask': ['adapterTypeLoopback'],
+          'androidUseHardwareAudioProcessing': false,
+          'androidAudioSource': AecLabConfig.source,
+        },
+      );
+    } else if (AecLabConfig.raw) {
       // Before the transport's own initialise (which then skips).
       await rtc.WebRTC.initialize(
         options: {'logSeverity': 'none', 'bypassVoiceProcessing': true},
@@ -328,6 +344,7 @@ final class AecLabSession {
     ];
     return {
       'raw_build': AecLabConfig.raw,
+      'lab_source': AecLabConfig.source,
       'mode_choice': _transport.audioProcessingDecision.mode.wire,
       'mode_reason': _transport.audioProcessingDecision.reason,
       'route': a.route.name,
