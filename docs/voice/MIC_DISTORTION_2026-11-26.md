@@ -25,6 +25,17 @@ real calls (amplified, compressed, "echo-like" audio; Iraqi Arabic consonants un
 - **Turning WebRTC's AGC off does not remove the distortion.** The AGC only matters for input that arrives quiet:
   there it adds about +11 dB.
 
+> **Follow-up (2026-11-26, later the same day):** `MIC_DISTORTION_FIX_2026-11-26.md`. It covers:
+> - A/B repeats;
+> - word-onset analysis by consonant class: the HAL suppresses emphatic, fricative and stop onsets;
+> - a lab-only VOICE_RECOGNITION capture source;
+> - the shipped fix: AGC off on the Nubia with platform AEC, commit `7f069c2`;
+> - real-call verification.
+>
+> Two statements below are superseded by the follow-up:
+> - "a direct consonant loss is not shown": word onsets are now measured, against the stimulus;
+> - fix item 1 "not applied": it is now applied, scoped to the measured device.
+
 **Labels.** PASS / FAIL / BLOCKED / NOT TESTED / NOT IMPLEMENTED. One phone; not representative of other OEMs and
 not of iOS. Every "user" was macOS text-to-speech played from the Mac speaker; no person was recorded.
 

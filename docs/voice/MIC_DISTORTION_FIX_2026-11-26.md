@@ -1,0 +1,227 @@
+# Microphone distortion: fix and evidence (Nubia NX679J, 2026-11-26)
+
+This continues `MIC_DISTORTION_2026-11-26.md` (the investigation). The investigation was not restarted.
+
+**Labels.**
+- PASS / FAIL / BLOCKED / NOT TESTED.
+- **MEASURED** means a number from a capture.
+- **HYPOTHESIS** means an inference not yet measured.
+
+**Scope.**
+- **Device.** One phone, on the loudspeaker route at volume 3.
+- **Stimulus.** macOS `say -v Majed`: TTS, Modern Standard Arabic, played from the Mac speaker at 100 %.
+- **Not covered.** No human or Iraqi speech, no iOS.
+
+## Summary
+
+| Configuration | Speech clarity (measured) | Gain added by WebRTC | Echo p90 / VAD-risk | Double-talk (near-end corr) |
+|---|---|---|---|---|
+| **Current** (platform AEC/NS + software AGC) | **HAL path:** word onsets lost against the word body. Emphatics −17.6 to −19.8 dB (median), fricatives −9.1 to −10.9, stops −5.8 to −6.2. Envelope corr 0.65–0.74. WebRTC's own part ≤ 1 dB. | **+1.3 to +4.8 dB**, slowly wandering (std 0.7–1.5); noise between words +4 to +5 dB | Quiet room (runs 1–2): −69 / −71 dBFS, 3.9 / 5.2 %. Residual echo after APM +3.2 to +10.5 dB over pre-APM | 0.68–0.71 (quiet room; session 2 clean 0.70) |
+| **AGC OFF** (fix, shipped for the Nubia) | Same as current (the HAL dominates). WebRTC consonant/vowel, onset and 2–8 kHz changes not distinguishable from current | **−0.3 dB** (Opus only); no gap lift; wander 0.3–0.6 | Quiet room: −64 dBFS, 4.6 % (single runs, within variation). Residual echo after APM −0.1 to −0.8 dB over pre-APM | 0.59–0.68 (quiet room); 0.63 / 0.68 (session 2 clean) |
+| **Alternative source** VOICE_RECOGNITION + WebRTC AEC3 (lab only) | **Onsets kept:** emphatics +0.4 to +1.2 dB, fricatives +3.2 to +5.7, stops −2.8 to −3.8. Envelope corr 0.74–0.92. No HAL levelling | Needs AGC: +11.5 dB (pre −29.5 loud / −39.7 quiet) | **BLOCKED** (room noise): one borderline-clean segment −63.7 dBFS / 0.6 %; others noise-dominated | **Inconclusive:** 0.49–0.72 (borderline-clean 0.60 / 0.70) |
+
+**Confirmed root cause (MEASURED).** The distortion is created **before WebRTC**, by the Qualcomm Fluence ECNS of the
+Nubia HAL on the VOICE_COMMUNICATION / VOIP_TX route. It:
+- levels speech (+12 to +18 dB; a 15 dB quieter talker comes out only 4.6–5.1 dB quieter);
+- limits peaks by about 4 dB;
+- dulls vowels in 2–8 kHz;
+- **suppresses word onsets.** Emphatic onsets are about 18–20 dB down against the stimulus; fricative onsets about
+  9–11 dB, stop onsets about 6 dB.
+
+The same words captured through VOICE_RECOGNITION, which has no HAL processing, keep their onsets. WebRTC's software
+AGC adds slowly wandering gain on top and lifts noise and residual echo between words. It does not change consonant
+or vowel balance.
+
+**Uncertain.**
+- Whether this is what users hear as "unclear consonants". That needs human Iraqi speech and production STT; both are
+  NOT TESTED.
+- Echo and double-talk with the alternative source: the room was noisy.
+- Other phones.
+
+**Best configuration now: AGC OFF on the measured Nubia.** It removes a redundant gain stage. Turning it off was
+measured not to change:
+- the AEC, which is upstream on the platform path;
+- clipping;
+- consonant or vowel balance.
+
+It **does not** fix the HAL distortion. The alternative source fixes the clarity measures, but is not adopted, for
+three reasons:
+- its echo result is BLOCKED;
+- its double-talk result is inconclusive;
+- it needs a forked flutter_webrtc.
+
+**Fix implemented.**
+- **Commit** `7f069c2`.
+- **Scope:** Android, listed device (`nubia nx679j`), automatic mode.
+- **Trigger:** once the engine reports the platform AEC with the software AGC, the running microphone is switched to
+  the same options with the AGC off and read back. The read is retried for up to 3 s after a publish.
+- **Unchanged:** publish options, iOS, forced modes, mute, playback and interruption.
+- **Revert:** `NEXA_SOFTWARE_AGC_WITH_PLATFORM_AEC=true`.
+- **Tests:** unit-tested in `packages/nexa_realtime/test/software_agc_test.dart`.
+- **Real calls:** two, on the production gateway (`docs/qa/evidence/2026-11-26/mic-distortion/real_call_2026-11-26.md`).
+
+**Scope decision for the owner.** The device list holds only the measured phone. On phones whose platform path does
+not level the voice, the software AGC is the only make-up gain: on quiet input it added +11 dB. Extending the list
+needs a measurement per device; this lab does it in about 30 minutes.
+
+---
+
+## Phase 1: review of the existing captures (quiet room, runs 1–3, nothing re-run)
+
+**A (AGC on) against B (AGC off).**
+
+| Point | Result | Label |
+|---|---|---|
+| Gain | A +1.3 to +3.8 dB, B −0.3 dB (Opus); A rises about 1.5 → 5 dB over 30 s on quiet speech | MEASURED |
+| Clipping | none (A: ≤ 1 sample ≥ 0.999 in one 36 s segment) | MEASURED |
+| Compression / dynamics | slope post on pre 0.96–1.02 (A) and 0.99–1.07 (B); gain wander 0.5–1.0 against 0.1–0.5 dB | MEASURED |
+| Clarity, consonant-like against vowel-like frames (paired, level-independent) | WebRTC change −0.5 to −1.4 dB (A) and −0.8 to −1.4 dB (B): no difference | MEASURED |
+| Clarity, 2–8 kHz tilt post − pre | A −0.2 to −2.4, B −1.0 to −2.0 dB: no difference (Opus/HPF in both) | MEASURED |
+| Stop bursts | too few onset frames in those stimuli (8–9) | NOT TESTED there (done in phase 2) |
+| Residual echo | post − pre: A +3.2 / +4.5 dB, B −0.3 to −0.8 dB. Absolute p90 A −69 / −71, B −64 dBFS; VAD-risk 3.9 / 5.2 % against 4.6 % (single runs, within run-to-run variation) | MEASURED |
+| Noise between words | post − pre gap: A +1.3 to +5.6 dB (one outlier, +21.5), B −0.3 to −1.4 dB | MEASURED |
+| HAL distorts before WebRTC | level compression, peak limiting, vowel 2–8 kHz dulling, envelope (investigation §2.3) | MEASURED |
+| HAL causes unclear consonants | from the old stimuli: consonant frames kept their level against vowels; onsets were not testable | HYPOTHESIS then (onsets measured in phase 2/3) |
+
+## Phase 2: A against B on the Nubia (`20261126-091957-mic-p2ab`, `20261126-101755-mic-p2echo`)
+
+**Design.**
+- Fresh capture per block, as at call start (`A!` / `B!` = `lab.set_capture` with `restart`), alternated
+  A!, B!, A!, B!, A!, B!.
+- Run p2ab: 6 blocks of isolated words (stops, emphatics, fricatives), loud and −15 dB; consonant-dense sentences,
+  loud and −15 dB; echo (S30); double-talk (DT60).
+- Run p2echo: 6 more blocks with echo and double-talk only.
+
+**HAL ECNS state per capture.** All 12 blocks had Fluence AEC and NS enabled (`yyn`, OS read-back of the first
+segment) and pre-APM levels in the "on" range. No ECNS-off capture occurred, so none was excluded.
+
+**Session effect.** The quiet clips arrived at −22.2 dBFS before WebRTC, against −19.5 in the investigation
+session. Compare A/B within this session only.
+
+**Room.** The room was not quiet in this session: pre-roll floors −24 to −56 dBFS in many segments, people talking.
+Echo and double-talk segments are therefore split into **clean** (floor ≤ −55 dBFS) and **noisy**.
+
+**Results** (mean [min..max] over the 3 blocks per config, `ab_stats.json`):
+
+| Metric | A (AGC on) | B (AGC off) | Beats run-to-run variation? |
+|---|---|---|---|
+| Gain, loud words / loud sentences | +2.4 [1.8..3.6] / +1.5 [1.4..1.7] | −0.3 / −0.3 | yes |
+| Gain, quiet words / quiet sentences | +4.8 [4.4..5.6] / +4.8 [4.7..4.9] | −0.3 / −0.3 | yes |
+| Gain wander (500 ms std) | 0.7–1.5 | 0.3–0.6 | yes |
+| Noise between words, post − pre | +4.4 to +5.3 (1.7..8.2) | −0.4 to +1.6 | yes |
+| Consonant-like against vowel-like (WebRTC part) | −0.7 to −1.7 | −1.1 to −1.4 | no difference |
+| 2–8 kHz tilt (WebRTC part) | −0.7 to −2.2 | −1.2 to −1.9 | no difference |
+| Word onsets against word body (WebRTC part), stops / emphatics / fricatives, median | +0.1 / −0.8 / −0.8 | −0.4 / −0.9 / −0.5 | no difference |
+| Clipping (≥ 0.98) | ≤ 0.001 % (peak −0.0 dBFS once) | 0 | — |
+| Residual echo, post − pre (room-independent) | +4.0 to +5.7 (p2ab), +6.3 to +10.5 (p2echo) | −0.1 to −0.5 | yes |
+| Echo, clean segments: post p90 / VAD-risk | −48.0 / 10.9 % (n=1) | −50.8 / 9.2 % (n=2) | — (absolute echo in this room: BLOCKED) |
+| Double-talk, clean segments | 0.70 (n=1) | 0.68, 0.63 (n=2) | no significant difference; noisy 0.51–0.72 for both |
+
+**Stop-burst claim.** The quiet-words burst-against-vowel figure (A −2.57 against B −0.56) did not replicate on the
+alternative source. That claim is now a **HYPOTHESIS**, not a reason for the fix.
+
+## Phase 3: alternative capture source (`20261126-094939-mic-p3vr`)
+
+**How it was built (lab only).**
+- `tools/aec_lab/lab_source_build.py` builds a lab APK with a temporary, never-committed `pubspec_overrides.yaml`
+  pointing at a patched copy of flutter_webrtc 1.6.2+hotfix.4. The copy sits outside the repository and is deleted
+  after the build, and `pubspec.lock` is restored.
+- The patch adds `androidAudioSource` → `JavaAudioDeviceModule.Builder.setAudioSource`.
+- The lab app passes `voiceRecognition` with `androidUseHardwareAudioProcessing: false`.
+- The released plugin ignores the key, so there is no production effect.
+
+**Read-back (PASS).**
+- **OS:** source `AUDIO_SOURCE_VOICE_RECOGNITION` (6), back mic, flags NONE (no VOIP_TX). The Fluence AEC and NS
+  effects are registered but not enabled (`ynn`).
+- **Plugin log:** "NEXA LAB: audio source 6".
+- **Echo cancellation actually running:** engine AEC / NS = **software / software**, i.e. WebRTC AEC3. AGC was
+  software in A! and G, disabled in B!.
+
+**Results.**
+- **Clarity: better on every proxy (MEASURED).**
+  - Word onsets against body: emphatics +0.4 to +1.2 dB (HAL path −17.6 to −19.8). Fricatives +3.2 to +5.7 (HAL −9.1
+    to −10.9). Stops −2.8 to −3.8 (HAL −5.8 to −6.2).
+  - Pre-APM envelope correlation 0.74–0.92.
+  - 2–8 kHz against stimulus −2.5 to +0.4 dB (HAL path −3 to −7).
+- **Level.** −29.5 dBFS loud and −39.7 quiet before WebRTC, with no levelling: a 15 dB step stays about 10 dB. With
+  the AGC on it adds +11.5 dB; without it, quiet talkers arrive at about −40 dBFS. **AGC is needed on this source.**
+- **Echo: BLOCKED.** AEC3 was running, but the room floor was −44 to −64 dBFS during the run. One borderline-clean
+  segment (B!, floor −60.8) gave post p90 −63.7 dBFS and VAD-risk 0.6 %. The noisy segments gave −40 to −60 dBFS and
+  2–27 %.
+- **Double-talk: inconclusive.** 0.49–0.72; the borderline-clean ones 0.60 / 0.70. This is not the 0.33–0.40 failure
+  of software AEC on the HAL path, nor clearly at the production level of 0.68–0.71.
+- **Verdict: NOT ADOPTED.**
+  - Echo is BLOCKED and double-talk inconclusive.
+  - It needs a flutter_webrtc fork, or an upstream option for the audio source.
+  - Next step: repeat p3vr against A! in a quiet room (the floor must stay ≤ −70 dBFS), with 3 repeats.
+
+## Phase 4: LiveKit path, measured on the same aligned segments
+
+For every segment above, these are compared on one timeline:
+- the pre-APM tap (AudioRecord after the HAL, before WebRTC);
+- the phone's outgoing track as the LiveKit server receives it (post-APM, post-Opus 48 kbps, decoded by the Mac
+  agent).
+
+**What the step from tap to outgoing track adds:**
+- WebRTC gain: AGC as above; −0.3 dB without it.
+- A 2–8 kHz tilt of −1 to −2 dB (Opus/HPF).
+- A −0.5 to −2 dB change in consonant against vowel, and in onset against body, in every configuration.
+
+Nothing in this step comes close to the HAL's onset loss.
+
+**Backend capture spec (UNVERIFIED; no backend access).** The backend should capture, per voice session:
+- the user track after LiveKit Opus decode and before Hush / VAD / STT, mono PCM at the native rate;
+- the same audio after Hush;
+- the server receive UTC of the first frame and the RTP timestamps;
+- the STT input format;
+- the deepgram/nova-3 transcripts with word timestamps.
+
+Compare them with the aligned clips in the manifests (`stt_clips_manifest.json`, `samples_fix_manifest.json`). No
+independently recorded microphone stream was used or labelled as WebRTC output.
+
+## Phase 5: fix and real-call verification
+
+The fix and the real-call checks are summarised above. Real-call details:
+- **AGC:** read back disabled at +1 s in call 1, after mute and unmute, and on call 2 once the microphone was on.
+- **Route unchanged:** VOICE_COMMUNICATION / VOIP_TX with Fluence AEC/NS.
+- **Mute:** silence only (+0 packets/s).
+- **End of call:** microphone released (`MODE_NORMAL`, no recording).
+- **Two-way turns:** server speech starts and agent replies were present.
+- **Quiet-utterance recognition:** NOT TESTED. The room speech made attribution impossible.
+
+## Before / after samples (local, git-ignored, never committed)
+
+All files are in `tools/aec_lab/captures/samples_fix/`. Each clip comes as `.post.wav` (what the server receives) and
+`.pre.wav` (tap). Only segments with a pre-roll floor ≤ −60 dBFS (no room speech) are included; `manifest.json` gives
+the reference text and offsets.
+
+**Before / after the fix** (same session, consonant-dense sentences):
+- **Before** (current), quiet: `20261126-091957-mic-p2ab__0_A!__NCQ30_v3.post.wav`
+- **After** (AGC off), quiet: `20261126-091957-mic-p2ab__1_B!__NCQ30_v3.post.wav`
+- **Before**, loud: `…__2_A!__NC30_v3.post.wav`
+- **After**, loud: `…__3_B!__NC30_v3.post.wav`
+
+**Alternative source** (VOICE_RECOGNITION + AEC3, AGC off):
+- `20261126-094939-mic-p3vr__1_B!__NCQ30_v3.post.wav`
+- `…__1_B!__NWQ30_v3.post.wav`
+- For the HAL path, the matching quiet-words clip with a clean floor is `…p2ab__4_A!__NWQ30_v3`.
+
+## Status
+
+| Item | Status |
+|---|---|
+| Phase 1 review | PASS |
+| A/B repeats with the ECNS state per capture (12 captures, all ECNS on) | PASS |
+| A/B gain, noise and residual-echo difference beyond run-to-run variation | PASS |
+| A/B clarity difference | none measured (AGC is not the clarity problem) |
+| A/B absolute echo in this session | BLOCKED (room noise); quiet-room runs 1–2 used |
+| Double-talk with AGC off | PASS (no significant change; B never higher than A, watch item) |
+| Alternative source, read-back of software AEC | PASS |
+| Alternative source, clarity | PASS (measured better) |
+| Alternative source, echo | BLOCKED (room noise) |
+| Alternative source, double-talk | inconclusive |
+| UNPROCESSED source | NOT TESTED (VOICE_RECOGNITION already bypassed the HAL processing; echo blocked first) |
+| Fix implemented (AGC off, Nubia only) | PASS: commit `7f069c2`, `tool/check.sh` PASS |
+| Real call: AGC off read-back, mute, end-call release | PASS |
+| Real call: quiet utterance recognised | NOT TESTED (room speech) |
+| Production STT accuracy, human / Iraqi speech, other phones, iOS | NOT TESTED |

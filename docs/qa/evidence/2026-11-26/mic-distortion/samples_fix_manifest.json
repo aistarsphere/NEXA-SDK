@@ -1,0 +1,757 @@
+{
+ "note": "Audio stays local (captures/, git-ignored). Reference text: macOS `say -v Majed` (Modern Standard Arabic TTS), not Iraqi, not human.",
+ "scripts": {
+  "cons_30_q.wav": [
+   {
+    "start_s": 0.0,
+    "text": "قال الشيخ صالح: خذ الكتاب من الصف الثالث.",
+    "cut": false
+   },
+   {
+    "start_s": 5.76,
+    "text": "ثلاثة قطط صغيرة قفزت فوق السقف.",
+    "cut": false
+   },
+   {
+    "start_s": 11.21,
+    "text": "شكرا جزيلا، سأتصل بك بعد ساعتين تقريبا.",
+    "cut": false
+   },
+   {
+    "start_s": 17.36,
+    "text": "ضع الصحن فوق الطاولة قرب الشباك.",
+    "cut": false
+   },
+   {
+    "start_s": 21.99,
+    "text": "حجزت تذكرتين للقطار السريع غدا صباحا.",
+    "cut": false
+   },
+   {
+    "start_s": 27.68,
+    "text": "خفف السرعة قبل التقاطع الثاني.",
+    "cut": true
+   }
+  ],
+  "words_30.wav": [
+   {
+    "start_s": 0.0,
+    "text": "باب",
+    "cut": false
+   },
+   {
+    "start_s": 1.19,
+    "text": "تين",
+    "cut": false
+   },
+   {
+    "start_s": 2.3,
+    "text": "دار",
+    "cut": false
+   },
+   {
+    "start_s": 3.4,
+    "text": "كتاب",
+    "cut": false
+   },
+   {
+    "start_s": 4.66,
+    "text": "قلم",
+    "cut": false
+   },
+   {
+    "start_s": 5.79,
+    "text": "بقرة",
+    "cut": false
+   },
+   {
+    "start_s": 7.02,
+    "text": "تمر",
+    "cut": false
+   },
+   {
+    "start_s": 8.23,
+    "text": "دقيق",
+    "cut": false
+   },
+   {
+    "start_s": 9.58,
+    "text": "طبق",
+    "cut": false
+   },
+   {
+    "start_s": 10.71,
+    "text": "ضوء",
+    "cut": false
+   },
+   {
+    "start_s": 11.88,
+    "text": "صبر",
+    "cut": false
+   },
+   {
+    "start_s": 13.12,
+    "text": "ظهر",
+    "cut": false
+   },
+   {
+    "start_s": 14.35,
+    "text": "طريق",
+    "cut": false
+   },
+   {
+    "start_s": 15.56,
+    "text": "ضرب",
+    "cut": false
+   },
+   {
+    "start_s": 16.71,
+    "text": "صوت",
+    "cut": false
+   },
+   {
+    "start_s": 17.91,
+    "text": "ظل",
+    "cut": false
+   },
+   {
+    "start_s": 19.15,
+    "text": "سمك",
+    "cut": false
+   },
+   {
+    "start_s": 20.35,
+    "text": "شمس",
+    "cut": false
+   },
+   {
+    "start_s": 21.65,
+    "text": "زيت",
+    "cut": false
+   },
+   {
+    "start_s": 22.82,
+    "text": "ثوب",
+    "cut": false
+   },
+   {
+    "start_s": 24.18,
+    "text": "ذهب",
+    "cut": false
+   },
+   {
+    "start_s": 25.42,
+    "text": "فجر",
+    "cut": false
+   },
+   {
+    "start_s": 26.54,
+    "text": "خبز",
+    "cut": false
+   },
+   {
+    "start_s": 27.78,
+    "text": "حليب",
+    "cut": false
+   },
+   {
+    "start_s": 29.08,
+    "text": "هواء",
+    "cut": false
+   }
+  ],
+  "cons_30.wav": [
+   {
+    "start_s": 0.0,
+    "text": "قال الشيخ صالح: خذ الكتاب من الصف الثالث.",
+    "cut": false
+   },
+   {
+    "start_s": 5.76,
+    "text": "ثلاثة قطط صغيرة قفزت فوق السقف.",
+    "cut": false
+   },
+   {
+    "start_s": 11.21,
+    "text": "شكرا جزيلا، سأتصل بك بعد ساعتين تقريبا.",
+    "cut": false
+   },
+   {
+    "start_s": 17.36,
+    "text": "ضع الصحن فوق الطاولة قرب الشباك.",
+    "cut": false
+   },
+   {
+    "start_s": 21.99,
+    "text": "حجزت تذكرتين للقطار السريع غدا صباحا.",
+    "cut": false
+   },
+   {
+    "start_s": 27.68,
+    "text": "خفف السرعة قبل التقاطع الثاني.",
+    "cut": true
+   }
+  ],
+  "words_30_q.wav": [
+   {
+    "start_s": 0.0,
+    "text": "باب",
+    "cut": false
+   },
+   {
+    "start_s": 1.19,
+    "text": "تين",
+    "cut": false
+   },
+   {
+    "start_s": 2.3,
+    "text": "دار",
+    "cut": false
+   },
+   {
+    "start_s": 3.4,
+    "text": "كتاب",
+    "cut": false
+   },
+   {
+    "start_s": 4.66,
+    "text": "قلم",
+    "cut": false
+   },
+   {
+    "start_s": 5.79,
+    "text": "بقرة",
+    "cut": false
+   },
+   {
+    "start_s": 7.02,
+    "text": "تمر",
+    "cut": false
+   },
+   {
+    "start_s": 8.23,
+    "text": "دقيق",
+    "cut": false
+   },
+   {
+    "start_s": 9.58,
+    "text": "طبق",
+    "cut": false
+   },
+   {
+    "start_s": 10.71,
+    "text": "ضوء",
+    "cut": false
+   },
+   {
+    "start_s": 11.88,
+    "text": "صبر",
+    "cut": false
+   },
+   {
+    "start_s": 13.12,
+    "text": "ظهر",
+    "cut": false
+   },
+   {
+    "start_s": 14.35,
+    "text": "طريق",
+    "cut": false
+   },
+   {
+    "start_s": 15.56,
+    "text": "ضرب",
+    "cut": false
+   },
+   {
+    "start_s": 16.71,
+    "text": "صوت",
+    "cut": false
+   },
+   {
+    "start_s": 17.91,
+    "text": "ظل",
+    "cut": false
+   },
+   {
+    "start_s": 19.15,
+    "text": "سمك",
+    "cut": false
+   },
+   {
+    "start_s": 20.35,
+    "text": "شمس",
+    "cut": false
+   },
+   {
+    "start_s": 21.65,
+    "text": "زيت",
+    "cut": false
+   },
+   {
+    "start_s": 22.82,
+    "text": "ثوب",
+    "cut": false
+   },
+   {
+    "start_s": 24.18,
+    "text": "ذهب",
+    "cut": false
+   },
+   {
+    "start_s": 25.42,
+    "text": "فجر",
+    "cut": false
+   },
+   {
+    "start_s": 26.54,
+    "text": "خبز",
+    "cut": false
+   },
+   {
+    "start_s": 27.78,
+    "text": "حليب",
+    "cut": false
+   },
+   {
+    "start_s": 29.08,
+    "text": "هواء",
+    "cut": false
+   }
+  ]
+ },
+ "clips": [
+  {
+   "clip": "20261126-091957-mic-p2ab__0_A!__NCQ30_v3",
+   "run": "20261126-091957-mic-p2ab",
+   "label": "0_A!__NCQ30_v3",
+   "config": "A!",
+   "readback": {
+    "aec": "platform",
+    "ns": "platform",
+    "agc": "software",
+    "hpf": "software",
+    "agc_sw": "11",
+    "agc_pf": "000",
+    "ns_pf": "111",
+    "aec_pf": "111",
+    "client_fx": "aec,ns",
+    "device_fx": "aec,ns",
+    "route": "speaker",
+    "audio_mode": "in_communication"
+   },
+   "stimulus": "cons_30_q.wav",
+   "stimulus_offset_in_capture_s": 3.26,
+   "clip_starts_0_2_s_before_stimulus": true,
+   "segment_utc_end": "2026-11-26T09:22:49.813+00:00",
+   "post_rms_dbfs": -17.5,
+   "pre_rms_dbfs": -22.2,
+   "preroll_floor_dbfs": -85.0
+  },
+  {
+   "clip": "20261126-091957-mic-p2ab__0_A!__NW30_v3",
+   "run": "20261126-091957-mic-p2ab",
+   "label": "0_A!__NW30_v3",
+   "config": "A!",
+   "readback": {
+    "aec": "platform",
+    "ns": "platform",
+    "agc": "software",
+    "hpf": "software",
+    "agc_sw": "11",
+    "agc_pf": "000",
+    "ns_pf": "111",
+    "aec_pf": "111",
+    "client_fx": "aec,ns",
+    "device_fx": "aec,ns",
+    "route": "speaker",
+    "audio_mode": "in_communication"
+   },
+   "stimulus": "words_30.wav",
+   "stimulus_offset_in_capture_s": 3.28,
+   "clip_starts_0_2_s_before_stimulus": true,
+   "segment_utc_end": "2026-11-26T09:20:51.514+00:00",
+   "post_rms_dbfs": -13.2,
+   "pre_rms_dbfs": -15.4,
+   "preroll_floor_dbfs": -61.3
+  },
+  {
+   "clip": "20261126-091957-mic-p2ab__1_B!__NCQ30_v3",
+   "run": "20261126-091957-mic-p2ab",
+   "label": "1_B!__NCQ30_v3",
+   "config": "B!",
+   "readback": {
+    "aec": "platform",
+    "ns": "platform",
+    "agc": "disabled",
+    "hpf": "software",
+    "agc_sw": "00",
+    "agc_pf": "000",
+    "ns_pf": "111",
+    "aec_pf": "111",
+    "client_fx": "aec,ns",
+    "device_fx": "aec,ns",
+    "route": "speaker",
+    "audio_mode": "in_communication"
+   },
+   "stimulus": "cons_30_q.wav",
+   "stimulus_offset_in_capture_s": 3.26,
+   "clip_starts_0_2_s_before_stimulus": true,
+   "segment_utc_end": "2026-11-26T09:27:22.882+00:00",
+   "post_rms_dbfs": -22.5,
+   "pre_rms_dbfs": -22.2,
+   "preroll_floor_dbfs": -76.9
+  },
+  {
+   "clip": "20261126-091957-mic-p2ab__2_A!__NC30_v3",
+   "run": "20261126-091957-mic-p2ab",
+   "label": "2_A!__NC30_v3",
+   "config": "A!",
+   "readback": {
+    "aec": "platform",
+    "ns": "platform",
+    "agc": "software",
+    "hpf": "software",
+    "agc_sw": "11",
+    "agc_pf": "000",
+    "ns_pf": "111",
+    "aec_pf": "111",
+    "client_fx": "aec,ns",
+    "device_fx": "aec,ns",
+    "route": "speaker",
+    "audio_mode": "in_communication"
+   },
+   "stimulus": "cons_30.wav",
+   "stimulus_offset_in_capture_s": 3.24,
+   "clip_starts_0_2_s_before_stimulus": true,
+   "segment_utc_end": "2026-11-26T09:31:16.323+00:00",
+   "post_rms_dbfs": -13.1,
+   "pre_rms_dbfs": -14.6,
+   "preroll_floor_dbfs": -75.6
+  },
+  {
+   "clip": "20261126-091957-mic-p2ab__2_A!__NCQ30_v3",
+   "run": "20261126-091957-mic-p2ab",
+   "label": "2_A!__NCQ30_v3",
+   "config": "A!",
+   "readback": {
+    "aec": "platform",
+    "ns": "platform",
+    "agc": "software",
+    "hpf": "software",
+    "agc_sw": "11",
+    "agc_pf": "000",
+    "ns_pf": "111",
+    "aec_pf": "111",
+    "client_fx": "aec,ns",
+    "device_fx": "aec,ns",
+    "route": "speaker",
+    "audio_mode": "in_communication"
+   },
+   "stimulus": "cons_30_q.wav",
+   "stimulus_offset_in_capture_s": 3.28,
+   "clip_starts_0_2_s_before_stimulus": true,
+   "segment_utc_end": "2026-11-26T09:31:55.699+00:00",
+   "post_rms_dbfs": -17.0,
+   "pre_rms_dbfs": -22.1,
+   "preroll_floor_dbfs": -84.4
+  },
+  {
+   "clip": "20261126-091957-mic-p2ab__3_B!__NC30_v3",
+   "run": "20261126-091957-mic-p2ab",
+   "label": "3_B!__NC30_v3",
+   "config": "B!",
+   "readback": {
+    "aec": "platform",
+    "ns": "platform",
+    "agc": "disabled",
+    "hpf": "software",
+    "agc_sw": "00",
+    "agc_pf": "000",
+    "ns_pf": "111",
+    "aec_pf": "111",
+    "client_fx": "aec,ns",
+    "device_fx": "aec,ns",
+    "route": "speaker",
+    "audio_mode": "in_communication"
+   },
+   "stimulus": "cons_30.wav",
+   "stimulus_offset_in_capture_s": 3.28,
+   "clip_starts_0_2_s_before_stimulus": true,
+   "segment_utc_end": "2026-11-26T09:35:49.043+00:00",
+   "post_rms_dbfs": -14.9,
+   "pre_rms_dbfs": -14.6,
+   "preroll_floor_dbfs": -93.9
+  },
+  {
+   "clip": "20261126-091957-mic-p2ab__4_A!__NCQ30_v3",
+   "run": "20261126-091957-mic-p2ab",
+   "label": "4_A!__NCQ30_v3",
+   "config": "A!",
+   "readback": {
+    "aec": "platform",
+    "ns": "platform",
+    "agc": "software",
+    "hpf": "software",
+    "agc_sw": "11",
+    "agc_pf": "000",
+    "ns_pf": "111",
+    "aec_pf": "111",
+    "client_fx": "aec,ns",
+    "device_fx": "aec,ns",
+    "route": "speaker",
+    "audio_mode": "in_communication"
+   },
+   "stimulus": "cons_30_q.wav",
+   "stimulus_offset_in_capture_s": 3.28,
+   "clip_starts_0_2_s_before_stimulus": true,
+   "segment_utc_end": "2026-11-26T09:41:01.279+00:00",
+   "post_rms_dbfs": -17.5,
+   "pre_rms_dbfs": -22.3,
+   "preroll_floor_dbfs": -84.6
+  },
+  {
+   "clip": "20261126-091957-mic-p2ab__4_A!__NWQ30_v3",
+   "run": "20261126-091957-mic-p2ab",
+   "label": "4_A!__NWQ30_v3",
+   "config": "A!",
+   "readback": {
+    "aec": "platform",
+    "ns": "platform",
+    "agc": "software",
+    "hpf": "software",
+    "agc_sw": "11",
+    "agc_pf": "000",
+    "ns_pf": "111",
+    "aec_pf": "111",
+    "client_fx": "aec,ns",
+    "device_fx": "aec,ns",
+    "route": "speaker",
+    "audio_mode": "in_communication"
+   },
+   "stimulus": "words_30_q.wav",
+   "stimulus_offset_in_capture_s": 3.3,
+   "clip_starts_0_2_s_before_stimulus": true,
+   "segment_utc_end": "2026-11-26T09:39:42.462+00:00",
+   "post_rms_dbfs": -17.6,
+   "pre_rms_dbfs": -23.0,
+   "preroll_floor_dbfs": -79.1
+  },
+  {
+   "clip": "20261126-091957-mic-p2ab__5_B!__NC30_v3",
+   "run": "20261126-091957-mic-p2ab",
+   "label": "5_B!__NC30_v3",
+   "config": "B!",
+   "readback": {
+    "aec": "platform",
+    "ns": "platform",
+    "agc": "disabled",
+    "hpf": "software",
+    "agc_sw": "00",
+    "agc_pf": "000",
+    "ns_pf": "111",
+    "aec_pf": "111",
+    "client_fx": "aec,ns",
+    "device_fx": "aec,ns",
+    "route": "speaker",
+    "audio_mode": "in_communication"
+   },
+   "stimulus": "cons_30.wav",
+   "stimulus_offset_in_capture_s": 3.26,
+   "clip_starts_0_2_s_before_stimulus": true,
+   "segment_utc_end": "2026-11-26T09:44:54.780+00:00",
+   "post_rms_dbfs": -14.7,
+   "pre_rms_dbfs": -14.5,
+   "preroll_floor_dbfs": -77.9
+  },
+  {
+   "clip": "20261126-091957-mic-p2ab__5_B!__NCQ30_v3",
+   "run": "20261126-091957-mic-p2ab",
+   "label": "5_B!__NCQ30_v3",
+   "config": "B!",
+   "readback": {
+    "aec": "platform",
+    "ns": "platform",
+    "agc": "disabled",
+    "hpf": "software",
+    "agc_sw": "00",
+    "agc_pf": "000",
+    "ns_pf": "111",
+    "aec_pf": "111",
+    "client_fx": "aec,ns",
+    "device_fx": "aec,ns",
+    "route": "speaker",
+    "audio_mode": "in_communication"
+   },
+   "stimulus": "cons_30_q.wav",
+   "stimulus_offset_in_capture_s": 3.28,
+   "clip_starts_0_2_s_before_stimulus": true,
+   "segment_utc_end": "2026-11-26T09:45:34.180+00:00",
+   "post_rms_dbfs": -22.4,
+   "pre_rms_dbfs": -22.2,
+   "preroll_floor_dbfs": -80.9
+  },
+  {
+   "clip": "20261126-094939-mic-p3vr__1_B!__NC30_v3",
+   "run": "20261126-094939-mic-p3vr",
+   "label": "1_B!__NC30_v3",
+   "config": "B!",
+   "readback": {
+    "aec": "software",
+    "ns": "software",
+    "agc": "disabled",
+    "hpf": "software",
+    "agc_sw": "00",
+    "agc_pf": "000",
+    "ns_pf": "000",
+    "aec_pf": "000",
+    "client_fx": "none",
+    "device_fx": "none",
+    "route": "speaker",
+    "audio_mode": "in_communication"
+   },
+   "stimulus": "cons_30.wav",
+   "stimulus_offset_in_capture_s": 3.3,
+   "clip_starts_0_2_s_before_stimulus": true,
+   "segment_utc_end": "2026-11-26T09:56:29.987+00:00",
+   "post_rms_dbfs": -30.3,
+   "pre_rms_dbfs": -29.9,
+   "preroll_floor_dbfs": -64.1
+  },
+  {
+   "clip": "20261126-094939-mic-p3vr__1_B!__NCQ30_v3",
+   "run": "20261126-094939-mic-p3vr",
+   "label": "1_B!__NCQ30_v3",
+   "config": "B!",
+   "readback": {
+    "aec": "software",
+    "ns": "software",
+    "agc": "disabled",
+    "hpf": "software",
+    "agc_sw": "00",
+    "agc_pf": "000",
+    "ns_pf": "000",
+    "aec_pf": "000",
+    "client_fx": "none",
+    "device_fx": "none",
+    "route": "speaker",
+    "audio_mode": "in_communication"
+   },
+   "stimulus": "cons_30_q.wav",
+   "stimulus_offset_in_capture_s": 3.32,
+   "clip_starts_0_2_s_before_stimulus": true,
+   "segment_utc_end": "2026-11-26T09:57:09.461+00:00",
+   "post_rms_dbfs": -40.5,
+   "pre_rms_dbfs": -39.9,
+   "preroll_floor_dbfs": -62.4
+  },
+  {
+   "clip": "20261126-094939-mic-p3vr__1_B!__NWQ30_v3",
+   "run": "20261126-094939-mic-p3vr",
+   "label": "1_B!__NWQ30_v3",
+   "config": "B!",
+   "readback": {
+    "aec": "software",
+    "ns": "software",
+    "agc": "disabled",
+    "hpf": "software",
+    "agc_sw": "00",
+    "agc_pf": "000",
+    "ns_pf": "000",
+    "aec_pf": "000",
+    "client_fx": "none",
+    "device_fx": "none",
+    "route": "speaker",
+    "audio_mode": "in_communication"
+   },
+   "stimulus": "words_30_q.wav",
+   "stimulus_offset_in_capture_s": 3.28,
+   "clip_starts_0_2_s_before_stimulus": true,
+   "segment_utc_end": "2026-11-26T09:55:50.563+00:00",
+   "post_rms_dbfs": -40.1,
+   "pre_rms_dbfs": -39.6,
+   "preroll_floor_dbfs": -71.4
+  },
+  {
+   "clip": "20261126-094939-mic-p3vr__4_B!__NC30_v3",
+   "run": "20261126-094939-mic-p3vr",
+   "label": "4_B!__NC30_v3",
+   "config": "B!",
+   "readback": {
+    "aec": "software",
+    "ns": "software",
+    "agc": "disabled",
+    "hpf": "software",
+    "agc_sw": "00",
+    "agc_pf": "000",
+    "ns_pf": "000",
+    "aec_pf": "000",
+    "client_fx": "none",
+    "device_fx": "none",
+    "route": "speaker",
+    "audio_mode": "in_communication"
+   },
+   "stimulus": "cons_30.wav",
+   "stimulus_offset_in_capture_s": 3.26,
+   "clip_starts_0_2_s_before_stimulus": true,
+   "segment_utc_end": "2026-11-26T10:10:10.893+00:00",
+   "post_rms_dbfs": -30.0,
+   "pre_rms_dbfs": -29.6,
+   "preroll_floor_dbfs": -60.8
+  },
+  {
+   "clip": "20261126-094939-mic-p3vr__4_B!__NCQ30_v3",
+   "run": "20261126-094939-mic-p3vr",
+   "label": "4_B!__NCQ30_v3",
+   "config": "B!",
+   "readback": {
+    "aec": "software",
+    "ns": "software",
+    "agc": "disabled",
+    "hpf": "software",
+    "agc_sw": "00",
+    "agc_pf": "000",
+    "ns_pf": "000",
+    "aec_pf": "000",
+    "client_fx": "none",
+    "device_fx": "none",
+    "route": "speaker",
+    "audio_mode": "in_communication"
+   },
+   "stimulus": "cons_30_q.wav",
+   "stimulus_offset_in_capture_s": 3.28,
+   "clip_starts_0_2_s_before_stimulus": true,
+   "segment_utc_end": "2026-11-26T10:10:50.165+00:00",
+   "post_rms_dbfs": -40.3,
+   "pre_rms_dbfs": -39.8,
+   "preroll_floor_dbfs": -64.6
+  },
+  {
+   "clip": "20261126-094939-mic-p3vr__4_B!__NWQ30_v3",
+   "run": "20261126-094939-mic-p3vr",
+   "label": "4_B!__NWQ30_v3",
+   "config": "B!",
+   "readback": {
+    "aec": "software",
+    "ns": "software",
+    "agc": "disabled",
+    "hpf": "software",
+    "agc_sw": "00",
+    "agc_pf": "000",
+    "ns_pf": "000",
+    "aec_pf": "000",
+    "client_fx": "none",
+    "device_fx": "none",
+    "route": "speaker",
+    "audio_mode": "in_communication"
+   },
+   "stimulus": "words_30_q.wav",
+   "stimulus_offset_in_capture_s": 3.28,
+   "clip_starts_0_2_s_before_stimulus": true,
+   "segment_utc_end": "2026-11-26T10:09:31.622+00:00",
+   "post_rms_dbfs": -39.3,
+   "pre_rms_dbfs": -38.7,
+   "preroll_floor_dbfs": -67.4
+  }
+ ]
+}

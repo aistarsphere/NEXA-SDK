@@ -1,0 +1,194 @@
+{
+ "0_A!__NW30_v3": {
+  "record_activity": [
+   "session:841 -- source client=VOICE_COMMUNICATION, dev=١ch ٤٨٠٠٠Hz ENCODING_PCM_16BIT -- uid:11337 -- patch:232 -- pack:com.nexa.nexa_example -- format client=١ch ٤٨٠٠٠Hz ENCODING_PCM_16BIT, dev=١ch ٤٨٠٠٠Hz ENCODING_PCM_16BIT -- silenced:false -- effects client='Acoustic Echo Canceler' 'Noise Suppression' , dev='Acoustic Echo Canceler' 'Noise Suppression'"
+  ],
+  "record_threads": [
+   {
+    "input_device": "0x80000080 (AUDIO_DEVICE_IN_BACK_MIC)",
+    "audio_source": "7 (AUDIO_SOURCE_VOICE_COMMUNICATION)",
+    "stream_flags": "0x20 (AUDIO_INPUT_FLAG_VOIP_TX)",
+    "sample_rate": "48000 Hz",
+    "channel_mask": "0x00000010 (front)",
+    "effects": [
+     {
+      "uuid": "0f8d0d2a-59e5-45fe-b6e4-248c8a799109",
+      "type": "7b491460-8d4d-11e0-bd61-0002a5d5c51b",
+      "name": "Acoustic Echo Canceler",
+      "implementor": "Qualcomm Fluence",
+      "flags": "00420203 (conn. mode: preproc, insert pref: any, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, hardware acceleration: tunneled, offloadable)",
+      "registered_enabled_suspended": "yyn"
+     },
+     {
+      "uuid": "1d97bb0b-9e2f-4403-9ae3-58c2554306f8",
+      "type": "58b4b260-8e06-11e0-aa8e-0002a5d5c51b",
+      "name": "Noise Suppression",
+      "implementor": "Qualcomm Fluence",
+      "flags": "00420203 (conn. mode: preproc, insert pref: any, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, hardware acceleration: tunneled, offloadable)",
+      "registered_enabled_suspended": "yyn"
+     }
+    ]
+   }
+  ]
+ },
+ "1_B!__NW30_v3": {
+  "record_activity": [
+   "session:849 -- source client=VOICE_COMMUNICATION, dev=١ch ٤٨٠٠٠Hz ENCODING_PCM_16BIT -- uid:11337 -- patch:235 -- pack:com.nexa.nexa_example -- format client=١ch ٤٨٠٠٠Hz ENCODING_PCM_16BIT, dev=١ch ٤٨٠٠٠Hz ENCODING_PCM_16BIT -- silenced:false -- effects client='Acoustic Echo Canceler' 'Noise Suppression' , dev='Acoustic Echo Canceler' 'Noise Suppression'"
+  ],
+  "record_threads": [
+   {
+    "input_device": "0x80000080 (AUDIO_DEVICE_IN_BACK_MIC)",
+    "audio_source": "7 (AUDIO_SOURCE_VOICE_COMMUNICATION)",
+    "stream_flags": "0x20 (AUDIO_INPUT_FLAG_VOIP_TX)",
+    "sample_rate": "48000 Hz",
+    "channel_mask": "0x00000010 (front)",
+    "effects": [
+     {
+      "uuid": "0f8d0d2a-59e5-45fe-b6e4-248c8a799109",
+      "type": "7b491460-8d4d-11e0-bd61-0002a5d5c51b",
+      "name": "Acoustic Echo Canceler",
+      "implementor": "Qualcomm Fluence",
+      "flags": "00420203 (conn. mode: preproc, insert pref: any, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, hardware acceleration: tunneled, offloadable)",
+      "registered_enabled_suspended": "yyn"
+     },
+     {
+      "uuid": "1d97bb0b-9e2f-4403-9ae3-58c2554306f8",
+      "type": "58b4b260-8e06-11e0-aa8e-0002a5d5c51b",
+      "name": "Noise Suppression",
+      "implementor": "Qualcomm Fluence",
+      "flags": "00420203 (conn. mode: preproc, insert pref: any, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, hardware acceleration: tunneled, offloadable)",
+      "registered_enabled_suspended": "yyn"
+     }
+    ]
+   }
+  ]
+ },
+ "2_A!__NW30_v3": {
+  "record_activity": [
+   "session:865 -- source client=VOICE_COMMUNICATION, dev=١ch ٤٨٠٠٠Hz ENCODING_PCM_16BIT -- uid:11337 -- patch:238 -- pack:com.nexa.nexa_example -- format client=١ch ٤٨٠٠٠Hz ENCODING_PCM_16BIT, dev=١ch ٤٨٠٠٠Hz ENCODING_PCM_16BIT -- silenced:false -- effects client='Acoustic Echo Canceler' 'Noise Suppression' , dev='Acoustic Echo Canceler' 'Noise Suppression'"
+  ],
+  "record_threads": [
+   {
+    "input_device": "0x80000080 (AUDIO_DEVICE_IN_BACK_MIC)",
+    "audio_source": "7 (AUDIO_SOURCE_VOICE_COMMUNICATION)",
+    "stream_flags": "0x20 (AUDIO_INPUT_FLAG_VOIP_TX)",
+    "sample_rate": "48000 Hz",
+    "channel_mask": "0x00000010 (front)",
+    "effects": [
+     {
+      "uuid": "0f8d0d2a-59e5-45fe-b6e4-248c8a799109",
+      "type": "7b491460-8d4d-11e0-bd61-0002a5d5c51b",
+      "name": "Acoustic Echo Canceler",
+      "implementor": "Qualcomm Fluence",
+      "flags": "00420203 (conn. mode: preproc, insert pref: any, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, hardware acceleration: tunneled, offloadable)",
+      "registered_enabled_suspended": "yyn"
+     },
+     {
+      "uuid": "1d97bb0b-9e2f-4403-9ae3-58c2554306f8",
+      "type": "58b4b260-8e06-11e0-aa8e-0002a5d5c51b",
+      "name": "Noise Suppression",
+      "implementor": "Qualcomm Fluence",
+      "flags": "00420203 (conn. mode: preproc, insert pref: any, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, hardware acceleration: tunneled, offloadable)",
+      "registered_enabled_suspended": "yyn"
+     }
+    ]
+   }
+  ]
+ },
+ "3_B!__NW30_v3": {
+  "record_activity": [
+   "session:873 -- source client=VOICE_COMMUNICATION, dev=١ch ٤٨٠٠٠Hz ENCODING_PCM_16BIT -- uid:11337 -- patch:241 -- pack:com.nexa.nexa_example -- format client=١ch ٤٨٠٠٠Hz ENCODING_PCM_16BIT, dev=١ch ٤٨٠٠٠Hz ENCODING_PCM_16BIT -- silenced:false -- effects client='Acoustic Echo Canceler' 'Noise Suppression' , dev='Acoustic Echo Canceler' 'Noise Suppression'"
+  ],
+  "record_threads": [
+   {
+    "input_device": "0x80000080 (AUDIO_DEVICE_IN_BACK_MIC)",
+    "audio_source": "7 (AUDIO_SOURCE_VOICE_COMMUNICATION)",
+    "stream_flags": "0x20 (AUDIO_INPUT_FLAG_VOIP_TX)",
+    "sample_rate": "48000 Hz",
+    "channel_mask": "0x00000010 (front)",
+    "effects": [
+     {
+      "uuid": "0f8d0d2a-59e5-45fe-b6e4-248c8a799109",
+      "type": "7b491460-8d4d-11e0-bd61-0002a5d5c51b",
+      "name": "Acoustic Echo Canceler",
+      "implementor": "Qualcomm Fluence",
+      "flags": "00420203 (conn. mode: preproc, insert pref: any, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, hardware acceleration: tunneled, offloadable)",
+      "registered_enabled_suspended": "yyn"
+     },
+     {
+      "uuid": "1d97bb0b-9e2f-4403-9ae3-58c2554306f8",
+      "type": "58b4b260-8e06-11e0-aa8e-0002a5d5c51b",
+      "name": "Noise Suppression",
+      "implementor": "Qualcomm Fluence",
+      "flags": "00420203 (conn. mode: preproc, insert pref: any, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, hardware acceleration: tunneled, offloadable)",
+      "registered_enabled_suspended": "yyn"
+     }
+    ]
+   }
+  ]
+ },
+ "4_A!__NW30_v3": {
+  "record_activity": [
+   "session:881 -- source client=VOICE_COMMUNICATION, dev=١ch ٤٨٠٠٠Hz ENCODING_PCM_16BIT -- uid:11337 -- patch:244 -- pack:com.nexa.nexa_example -- format client=١ch ٤٨٠٠٠Hz ENCODING_PCM_16BIT, dev=١ch ٤٨٠٠٠Hz ENCODING_PCM_16BIT -- silenced:false -- effects client='Acoustic Echo Canceler' 'Noise Suppression' , dev='Acoustic Echo Canceler' 'Noise Suppression'"
+  ],
+  "record_threads": [
+   {
+    "input_device": "0x80000080 (AUDIO_DEVICE_IN_BACK_MIC)",
+    "audio_source": "7 (AUDIO_SOURCE_VOICE_COMMUNICATION)",
+    "stream_flags": "0x20 (AUDIO_INPUT_FLAG_VOIP_TX)",
+    "sample_rate": "48000 Hz",
+    "channel_mask": "0x00000010 (front)",
+    "effects": [
+     {
+      "uuid": "0f8d0d2a-59e5-45fe-b6e4-248c8a799109",
+      "type": "7b491460-8d4d-11e0-bd61-0002a5d5c51b",
+      "name": "Acoustic Echo Canceler",
+      "implementor": "Qualcomm Fluence",
+      "flags": "00420203 (conn. mode: preproc, insert pref: any, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, hardware acceleration: tunneled, offloadable)",
+      "registered_enabled_suspended": "yyn"
+     },
+     {
+      "uuid": "1d97bb0b-9e2f-4403-9ae3-58c2554306f8",
+      "type": "58b4b260-8e06-11e0-aa8e-0002a5d5c51b",
+      "name": "Noise Suppression",
+      "implementor": "Qualcomm Fluence",
+      "flags": "00420203 (conn. mode: preproc, insert pref: any, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, hardware acceleration: tunneled, offloadable)",
+      "registered_enabled_suspended": "yyn"
+     }
+    ]
+   }
+  ]
+ },
+ "5_B!__NW30_v3": {
+  "record_activity": [
+   "session:889 -- source client=VOICE_COMMUNICATION, dev=١ch ٤٨٠٠٠Hz ENCODING_PCM_16BIT -- uid:11337 -- patch:247 -- pack:com.nexa.nexa_example -- format client=١ch ٤٨٠٠٠Hz ENCODING_PCM_16BIT, dev=١ch ٤٨٠٠٠Hz ENCODING_PCM_16BIT -- silenced:false -- effects client='Acoustic Echo Canceler' 'Noise Suppression' , dev='Acoustic Echo Canceler' 'Noise Suppression'"
+  ],
+  "record_threads": [
+   {
+    "input_device": "0x80000080 (AUDIO_DEVICE_IN_BACK_MIC)",
+    "audio_source": "7 (AUDIO_SOURCE_VOICE_COMMUNICATION)",
+    "stream_flags": "0x20 (AUDIO_INPUT_FLAG_VOIP_TX)",
+    "sample_rate": "48000 Hz",
+    "channel_mask": "0x00000010 (front)",
+    "effects": [
+     {
+      "uuid": "0f8d0d2a-59e5-45fe-b6e4-248c8a799109",
+      "type": "7b491460-8d4d-11e0-bd61-0002a5d5c51b",
+      "name": "Acoustic Echo Canceler",
+      "implementor": "Qualcomm Fluence",
+      "flags": "00420203 (conn. mode: preproc, insert pref: any, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, hardware acceleration: tunneled, offloadable)",
+      "registered_enabled_suspended": "yyn"
+     },
+     {
+      "uuid": "1d97bb0b-9e2f-4403-9ae3-58c2554306f8",
+      "type": "58b4b260-8e06-11e0-aa8e-0002a5d5c51b",
+      "name": "Noise Suppression",
+      "implementor": "Qualcomm Fluence",
+      "flags": "00420203 (conn. mode: preproc, insert pref: any, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, hardware acceleration: tunneled, offloadable)",
+      "registered_enabled_suspended": "yyn"
+     }
+    ]
+   }
+  ]
+ }
+}

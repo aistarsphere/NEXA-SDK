@@ -1,0 +1,1166 @@
+{
+ "20261126-094939-mic-p3vr|A!|DT60_v3_clean": {
+  "residual_gain_db": null,
+  "post_residual_p90_dbfs": null,
+  "post_vad_risk_pct": null,
+  "pre_residual_p90_dbfs": null,
+  "dt_ne_corr": {
+   "mean": 0.49,
+   "min": 0.49,
+   "max": 0.49,
+   "n": 1
+  },
+  "floor": {
+   "mean": -58.8,
+   "min": -58.8,
+   "max": -58.8,
+   "n": 1
+  }
+ },
+ "20261126-094939-mic-p3vr|A!|DT60_v3_noisy": {
+  "residual_gain_db": null,
+  "post_residual_p90_dbfs": null,
+  "post_vad_risk_pct": null,
+  "pre_residual_p90_dbfs": null,
+  "dt_ne_corr": {
+   "mean": 0.55,
+   "min": 0.55,
+   "max": 0.55,
+   "n": 1
+  },
+  "floor": {
+   "mean": -44.0,
+   "min": -44.0,
+   "max": -44.0,
+   "n": 1
+  }
+ },
+ "20261126-094939-mic-p3vr|A!|NC30_v3": {
+  "gain_median_db": {
+   "mean": 11.6,
+   "min": 11.6,
+   "max": 11.6,
+   "n": 2
+  },
+  "gain_std_db": {
+   "mean": 0.8,
+   "min": 0.8,
+   "max": 0.8,
+   "n": 2
+  },
+  "gap_gain_db": {
+   "mean": 7.85,
+   "min": 7.6,
+   "max": 8.1,
+   "n": 2
+  },
+  "wg_cvr_change_db": {
+   "mean": -1.77,
+   "min": -1.79,
+   "max": -1.76,
+   "n": 2
+  },
+  "wg_burst_vs_vowel_db": {
+   "mean": -0.99,
+   "min": -1.18,
+   "max": -0.81,
+   "n": 2
+  },
+  "hb_post_minus_pre_db": {
+   "mean": -2.3,
+   "min": -2.4,
+   "max": -2.2,
+   "n": 2
+  },
+  "post_env_corr": {
+   "mean": 0.9,
+   "min": 0.9,
+   "max": 0.91,
+   "n": 2
+  },
+  "pre_env_corr": {
+   "mean": 0.87,
+   "min": 0.86,
+   "max": 0.88,
+   "n": 2
+  },
+  "pre_rms_dbfs": {
+   "mean": -29.6,
+   "min": -29.7,
+   "max": -29.5,
+   "n": 2
+  },
+  "post_rms_dbfs": {
+   "mean": -18.05,
+   "min": -18.2,
+   "max": -17.9,
+   "n": 2
+  },
+  "post_peak_dbfs": {
+   "mean": -3.9,
+   "min": -4.0,
+   "max": -3.8,
+   "n": 2
+  },
+  "post_clip98_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0,
+   "n": 2
+  },
+  "pump_db": {
+   "mean": 0.45,
+   "min": 0.4,
+   "max": 0.5,
+   "n": 2
+  }
+ },
+ "20261126-094939-mic-p3vr|A!|NCQ30_v3": {
+  "gain_median_db": {
+   "mean": 11.5,
+   "min": 11.5,
+   "max": 11.5,
+   "n": 2
+  },
+  "gain_std_db": {
+   "mean": 1.2,
+   "min": 1.1,
+   "max": 1.3,
+   "n": 2
+  },
+  "gap_gain_db": {
+   "mean": 8.15,
+   "min": 7.8,
+   "max": 8.5,
+   "n": 2
+  },
+  "wg_cvr_change_db": {
+   "mean": -1.85,
+   "min": -1.98,
+   "max": -1.73,
+   "n": 2
+  },
+  "wg_burst_vs_vowel_db": {
+   "mean": -4.42,
+   "min": -6.31,
+   "max": -2.53,
+   "n": 2
+  },
+  "hb_post_minus_pre_db": {
+   "mean": -2.75,
+   "min": -2.8,
+   "max": -2.7,
+   "n": 2
+  },
+  "post_env_corr": {
+   "mean": 0.92,
+   "min": 0.91,
+   "max": 0.93,
+   "n": 2
+  },
+  "pre_env_corr": {
+   "mean": 0.92,
+   "min": 0.91,
+   "max": 0.93,
+   "n": 2
+  },
+  "pre_rms_dbfs": {
+   "mean": -39.8,
+   "min": -39.8,
+   "max": -39.8,
+   "n": 2
+  },
+  "post_rms_dbfs": {
+   "mean": -28.25,
+   "min": -28.3,
+   "max": -28.2,
+   "n": 2
+  },
+  "post_peak_dbfs": {
+   "mean": -13.95,
+   "min": -14.2,
+   "max": -13.7,
+   "n": 2
+  },
+  "post_clip98_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0,
+   "n": 2
+  },
+  "pump_db": {
+   "mean": 0.5,
+   "min": 0.5,
+   "max": 0.5,
+   "n": 2
+  }
+ },
+ "20261126-094939-mic-p3vr|A!|NW30_v3": {
+  "gain_median_db": {
+   "mean": 11.5,
+   "min": 11.5,
+   "max": 11.5,
+   "n": 2
+  },
+  "gain_std_db": {
+   "mean": 2.05,
+   "min": 1.6,
+   "max": 2.5,
+   "n": 2
+  },
+  "gap_gain_db": {
+   "mean": 9.75,
+   "min": 9.1,
+   "max": 10.4,
+   "n": 2
+  },
+  "wg_cvr_change_db": {
+   "mean": -1.38,
+   "min": -1.41,
+   "max": -1.35,
+   "n": 2
+  },
+  "wg_burst_vs_vowel_db": {
+   "mean": -1.31,
+   "min": -1.56,
+   "max": -1.07,
+   "n": 2
+  },
+  "hb_post_minus_pre_db": {
+   "mean": -2.2,
+   "min": -2.3,
+   "max": -2.1,
+   "n": 2
+  },
+  "post_env_corr": {
+   "mean": 0.82,
+   "min": 0.8,
+   "max": 0.85,
+   "n": 2
+  },
+  "pre_env_corr": {
+   "mean": 0.84,
+   "min": 0.8,
+   "max": 0.87,
+   "n": 2
+  },
+  "pre_rms_dbfs": {
+   "mean": -29.2,
+   "min": -29.3,
+   "max": -29.1,
+   "n": 2
+  },
+  "post_rms_dbfs": {
+   "mean": -17.9,
+   "min": -18.2,
+   "max": -17.6,
+   "n": 2
+  },
+  "post_peak_dbfs": {
+   "mean": -4.2,
+   "min": -4.3,
+   "max": -4.1,
+   "n": 2
+  },
+  "post_clip98_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0,
+   "n": 2
+  },
+  "pump_db": {
+   "mean": 1.0,
+   "min": 0.5,
+   "max": 1.5,
+   "n": 2
+  }
+ },
+ "20261126-094939-mic-p3vr|A!|NWQ30_v3": {
+  "gain_median_db": {
+   "mean": 11.45,
+   "min": 11.4,
+   "max": 11.5,
+   "n": 2
+  },
+  "gain_std_db": {
+   "mean": 1.1,
+   "min": 1.0,
+   "max": 1.2,
+   "n": 2
+  },
+  "gap_gain_db": {
+   "mean": 8.9,
+   "min": 7.7,
+   "max": 10.1,
+   "n": 2
+  },
+  "wg_cvr_change_db": {
+   "mean": -1.74,
+   "min": -1.79,
+   "max": -1.69,
+   "n": 2
+  },
+  "wg_burst_vs_vowel_db": {
+   "mean": -1.71,
+   "min": -2.06,
+   "max": -1.35,
+   "n": 2
+  },
+  "hb_post_minus_pre_db": {
+   "mean": -2.75,
+   "min": -3.0,
+   "max": -2.5,
+   "n": 2
+  },
+  "post_env_corr": {
+   "mean": 0.83,
+   "min": 0.82,
+   "max": 0.84,
+   "n": 2
+  },
+  "pre_env_corr": {
+   "mean": 0.81,
+   "min": 0.8,
+   "max": 0.82,
+   "n": 2
+  },
+  "pre_rms_dbfs": {
+   "mean": -39.65,
+   "min": -39.8,
+   "max": -39.5,
+   "n": 2
+  },
+  "post_rms_dbfs": {
+   "mean": -28.2,
+   "min": -28.4,
+   "max": -28.0,
+   "n": 2
+  },
+  "post_peak_dbfs": {
+   "mean": -14.25,
+   "min": -14.9,
+   "max": -13.6,
+   "n": 2
+  },
+  "post_clip98_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0,
+   "n": 2
+  },
+  "pump_db": {
+   "mean": 0.5,
+   "min": 0.5,
+   "max": 0.5,
+   "n": 2
+  }
+ },
+ "20261126-094939-mic-p3vr|A!|S30_v3_noisy": {
+  "residual_gain_db": {
+   "mean": -0.9,
+   "min": -1.8,
+   "max": 0.0,
+   "n": 2
+  },
+  "post_residual_p90_dbfs": {
+   "mean": -57.75,
+   "min": -60.4,
+   "max": -55.1,
+   "n": 2
+  },
+  "post_vad_risk_pct": {
+   "mean": 5.1,
+   "min": 3.4,
+   "max": 6.8,
+   "n": 2
+  },
+  "pre_residual_p90_dbfs": {
+   "mean": -52.4,
+   "min": -54.0,
+   "max": -50.8,
+   "n": 2
+  },
+  "dt_ne_corr": null,
+  "floor": {
+   "mean": -47.95,
+   "min": -48.1,
+   "max": -47.8,
+   "n": 2
+  }
+ },
+ "20261126-094939-mic-p3vr|B!|DT60_v3_clean": {
+  "residual_gain_db": null,
+  "post_residual_p90_dbfs": null,
+  "post_vad_risk_pct": null,
+  "pre_residual_p90_dbfs": null,
+  "dt_ne_corr": {
+   "mean": 0.65,
+   "min": 0.6,
+   "max": 0.7,
+   "n": 2
+  },
+  "floor": {
+   "mean": -57.75,
+   "min": -60.2,
+   "max": -55.3,
+   "n": 2
+  }
+ },
+ "20261126-094939-mic-p3vr|B!|NC30_v3": {
+  "gain_median_db": {
+   "mean": -0.4,
+   "min": -0.4,
+   "max": -0.4,
+   "n": 2
+  },
+  "gain_std_db": {
+   "mean": 0.8,
+   "min": 0.8,
+   "max": 0.8,
+   "n": 2
+  },
+  "gap_gain_db": {
+   "mean": -4.8,
+   "min": -4.9,
+   "max": -4.7,
+   "n": 2
+  },
+  "wg_cvr_change_db": {
+   "mean": -1.78,
+   "min": -1.86,
+   "max": -1.7,
+   "n": 2
+  },
+  "wg_burst_vs_vowel_db": {
+   "mean": -0.65,
+   "min": -0.97,
+   "max": -0.33,
+   "n": 2
+  },
+  "hb_post_minus_pre_db": {
+   "mean": -2.4,
+   "min": -2.4,
+   "max": -2.4,
+   "n": 2
+  },
+  "post_env_corr": {
+   "mean": 0.88,
+   "min": 0.84,
+   "max": 0.91,
+   "n": 2
+  },
+  "pre_env_corr": {
+   "mean": 0.84,
+   "min": 0.81,
+   "max": 0.88,
+   "n": 2
+  },
+  "pre_rms_dbfs": {
+   "mean": -29.75,
+   "min": -29.9,
+   "max": -29.6,
+   "n": 2
+  },
+  "post_rms_dbfs": {
+   "mean": -30.15,
+   "min": -30.3,
+   "max": -30.0,
+   "n": 2
+  },
+  "post_peak_dbfs": {
+   "mean": -16.0,
+   "min": -16.2,
+   "max": -15.8,
+   "n": 2
+  },
+  "post_clip98_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0,
+   "n": 2
+  },
+  "pump_db": {
+   "mean": 0.4,
+   "min": 0.4,
+   "max": 0.4,
+   "n": 2
+  }
+ },
+ "20261126-094939-mic-p3vr|B!|NCQ30_v3": {
+  "gain_median_db": {
+   "mean": -0.65,
+   "min": -0.7,
+   "max": -0.6,
+   "n": 2
+  },
+  "gain_std_db": {
+   "mean": 1.3,
+   "min": 1.3,
+   "max": 1.3,
+   "n": 2
+  },
+  "gap_gain_db": {
+   "mean": -3.6,
+   "min": -5.3,
+   "max": -1.9,
+   "n": 2
+  },
+  "wg_cvr_change_db": {
+   "mean": -2.06,
+   "min": -2.22,
+   "max": -1.91,
+   "n": 2
+  },
+  "wg_burst_vs_vowel_db": {
+   "mean": -1.27,
+   "min": -2.12,
+   "max": -0.42,
+   "n": 2
+  },
+  "hb_post_minus_pre_db": {
+   "mean": -3.15,
+   "min": -3.3,
+   "max": -3.0,
+   "n": 2
+  },
+  "post_env_corr": {
+   "mean": 0.9,
+   "min": 0.86,
+   "max": 0.94,
+   "n": 2
+  },
+  "pre_env_corr": {
+   "mean": 0.88,
+   "min": 0.84,
+   "max": 0.93,
+   "n": 2
+  },
+  "pre_rms_dbfs": {
+   "mean": -39.85,
+   "min": -39.9,
+   "max": -39.8,
+   "n": 2
+  },
+  "post_rms_dbfs": {
+   "mean": -40.4,
+   "min": -40.5,
+   "max": -40.3,
+   "n": 2
+  },
+  "post_peak_dbfs": {
+   "mean": -23.3,
+   "min": -26.6,
+   "max": -20.0,
+   "n": 2
+  },
+  "post_clip98_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0,
+   "n": 2
+  },
+  "pump_db": {
+   "mean": 0.5,
+   "min": 0.5,
+   "max": 0.5,
+   "n": 2
+  }
+ },
+ "20261126-094939-mic-p3vr|B!|NW30_v3": {
+  "gain_median_db": {
+   "mean": -0.4,
+   "min": -0.4,
+   "max": -0.4,
+   "n": 2
+  },
+  "gain_std_db": {
+   "mean": 0.9,
+   "min": 0.6,
+   "max": 1.2,
+   "n": 2
+  },
+  "gap_gain_db": {
+   "mean": -2.6,
+   "min": -2.8,
+   "max": -2.4,
+   "n": 2
+  },
+  "wg_cvr_change_db": {
+   "mean": -1.44,
+   "min": -1.49,
+   "max": -1.4,
+   "n": 2
+  },
+  "wg_burst_vs_vowel_db": {
+   "mean": -0.52,
+   "min": -0.76,
+   "max": -0.27,
+   "n": 2
+  },
+  "hb_post_minus_pre_db": {
+   "mean": -2.2,
+   "min": -2.3,
+   "max": -2.1,
+   "n": 2
+  },
+  "post_env_corr": {
+   "mean": 0.82,
+   "min": 0.81,
+   "max": 0.83,
+   "n": 2
+  },
+  "pre_env_corr": {
+   "mean": 0.8,
+   "min": 0.79,
+   "max": 0.81,
+   "n": 2
+  },
+  "pre_rms_dbfs": {
+   "mean": -29.25,
+   "min": -29.3,
+   "max": -29.2,
+   "n": 2
+  },
+  "post_rms_dbfs": {
+   "mean": -29.65,
+   "min": -29.7,
+   "max": -29.6,
+   "n": 2
+  },
+  "post_peak_dbfs": {
+   "mean": -15.5,
+   "min": -15.8,
+   "max": -15.2,
+   "n": 2
+  },
+  "post_clip98_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0,
+   "n": 2
+  },
+  "pump_db": {
+   "mean": 0.35,
+   "min": 0.3,
+   "max": 0.4,
+   "n": 2
+  }
+ },
+ "20261126-094939-mic-p3vr|B!|NWQ30_v3": {
+  "gain_median_db": {
+   "mean": -0.6,
+   "min": -0.7,
+   "max": -0.5,
+   "n": 2
+  },
+  "gain_std_db": {
+   "mean": 1.6,
+   "min": 1.0,
+   "max": 2.2,
+   "n": 2
+  },
+  "gap_gain_db": {
+   "mean": -3.7,
+   "min": -4.4,
+   "max": -3.0,
+   "n": 2
+  },
+  "wg_cvr_change_db": {
+   "mean": -2.18,
+   "min": -2.58,
+   "max": -1.78,
+   "n": 2
+  },
+  "wg_burst_vs_vowel_db": {
+   "mean": -3.4,
+   "min": -3.85,
+   "max": -2.94,
+   "n": 2
+  },
+  "hb_post_minus_pre_db": {
+   "mean": -2.95,
+   "min": -3.0,
+   "max": -2.9,
+   "n": 2
+  },
+  "post_env_corr": {
+   "mean": 0.88,
+   "min": 0.84,
+   "max": 0.91,
+   "n": 2
+  },
+  "pre_env_corr": {
+   "mean": 0.89,
+   "min": 0.87,
+   "max": 0.9,
+   "n": 2
+  },
+  "pre_rms_dbfs": {
+   "mean": -39.15,
+   "min": -39.6,
+   "max": -38.7,
+   "n": 2
+  },
+  "post_rms_dbfs": {
+   "mean": -39.7,
+   "min": -40.1,
+   "max": -39.3,
+   "n": 2
+  },
+  "post_peak_dbfs": {
+   "mean": -18.25,
+   "min": -26.4,
+   "max": -10.1,
+   "n": 2
+  },
+  "post_clip98_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0,
+   "n": 2
+  },
+  "pump_db": {
+   "mean": 0.55,
+   "min": 0.4,
+   "max": 0.7,
+   "n": 2
+  }
+ },
+ "20261126-094939-mic-p3vr|B!|S30_v3_clean": {
+  "residual_gain_db": {
+   "mean": -13.7,
+   "min": -13.7,
+   "max": -13.7,
+   "n": 1
+  },
+  "post_residual_p90_dbfs": {
+   "mean": -63.7,
+   "min": -63.7,
+   "max": -63.7,
+   "n": 1
+  },
+  "post_vad_risk_pct": {
+   "mean": 0.6,
+   "min": 0.6,
+   "max": 0.6,
+   "n": 1
+  },
+  "pre_residual_p90_dbfs": {
+   "mean": -49.7,
+   "min": -49.7,
+   "max": -49.7,
+   "n": 1
+  },
+  "dt_ne_corr": null,
+  "floor": {
+   "mean": -60.8,
+   "min": -60.8,
+   "max": -60.8,
+   "n": 1
+  }
+ },
+ "20261126-094939-mic-p3vr|B!|S30_v3_noisy": {
+  "residual_gain_db": {
+   "mean": -8.9,
+   "min": -8.9,
+   "max": -8.9,
+   "n": 1
+  },
+  "post_residual_p90_dbfs": {
+   "mean": -55.6,
+   "min": -55.6,
+   "max": -55.6,
+   "n": 1
+  },
+  "post_vad_risk_pct": {
+   "mean": 2.4,
+   "min": 2.4,
+   "max": 2.4,
+   "n": 1
+  },
+  "pre_residual_p90_dbfs": {
+   "mean": -48.5,
+   "min": -48.5,
+   "max": -48.5,
+   "n": 1
+  },
+  "dt_ne_corr": null,
+  "floor": {
+   "mean": -54.4,
+   "min": -54.4,
+   "max": -54.4,
+   "n": 1
+  }
+ },
+ "20261126-094939-mic-p3vr|G|DT60_v3_noisy": {
+  "residual_gain_db": null,
+  "post_residual_p90_dbfs": null,
+  "post_vad_risk_pct": null,
+  "pre_residual_p90_dbfs": null,
+  "dt_ne_corr": {
+   "mean": 0.63,
+   "min": 0.54,
+   "max": 0.72,
+   "n": 2
+  },
+  "floor": {
+   "mean": -39.05,
+   "min": -44.9,
+   "max": -33.2,
+   "n": 2
+  }
+ },
+ "20261126-094939-mic-p3vr|G|NC30_v3": {
+  "gain_median_db": {
+   "mean": 11.55,
+   "min": 11.5,
+   "max": 11.6,
+   "n": 2
+  },
+  "gain_std_db": {
+   "mean": 1.2,
+   "min": 0.8,
+   "max": 1.6,
+   "n": 2
+  },
+  "gap_gain_db": {
+   "mean": 7.3,
+   "min": 5.6,
+   "max": 9.0,
+   "n": 2
+  },
+  "wg_cvr_change_db": {
+   "mean": -1.83,
+   "min": -1.86,
+   "max": -1.8,
+   "n": 2
+  },
+  "wg_burst_vs_vowel_db": {
+   "mean": -1.39,
+   "min": -1.47,
+   "max": -1.3,
+   "n": 2
+  },
+  "hb_post_minus_pre_db": {
+   "mean": -2.45,
+   "min": -2.5,
+   "max": -2.4,
+   "n": 2
+  },
+  "post_env_corr": {
+   "mean": 0.86,
+   "min": 0.82,
+   "max": 0.91,
+   "n": 2
+  },
+  "pre_env_corr": {
+   "mean": 0.79,
+   "min": 0.71,
+   "max": 0.87,
+   "n": 2
+  },
+  "pre_rms_dbfs": {
+   "mean": -29.8,
+   "min": -29.9,
+   "max": -29.7,
+   "n": 2
+  },
+  "post_rms_dbfs": {
+   "mean": -18.15,
+   "min": -18.2,
+   "max": -18.1,
+   "n": 2
+  },
+  "post_peak_dbfs": {
+   "mean": -3.95,
+   "min": -4.0,
+   "max": -3.9,
+   "n": 2
+  },
+  "post_clip98_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0,
+   "n": 2
+  },
+  "pump_db": {
+   "mean": 0.45,
+   "min": 0.4,
+   "max": 0.5,
+   "n": 2
+  }
+ },
+ "20261126-094939-mic-p3vr|G|NCQ30_v3": {
+  "gain_median_db": {
+   "mean": 11.45,
+   "min": 11.4,
+   "max": 11.5,
+   "n": 2
+  },
+  "gain_std_db": {
+   "mean": 1.3,
+   "min": 1.2,
+   "max": 1.4,
+   "n": 2
+  },
+  "gap_gain_db": {
+   "mean": 8.4,
+   "min": 7.8,
+   "max": 9.0,
+   "n": 2
+  },
+  "wg_cvr_change_db": {
+   "mean": -1.94,
+   "min": -1.94,
+   "max": -1.93,
+   "n": 2
+  },
+  "wg_burst_vs_vowel_db": {
+   "mean": -1.58,
+   "min": -1.92,
+   "max": -1.24,
+   "n": 2
+  },
+  "hb_post_minus_pre_db": {
+   "mean": -2.8,
+   "min": -2.9,
+   "max": -2.7,
+   "n": 2
+  },
+  "post_env_corr": {
+   "mean": 0.9,
+   "min": 0.88,
+   "max": 0.91,
+   "n": 2
+  },
+  "pre_env_corr": {
+   "mean": 0.88,
+   "min": 0.86,
+   "max": 0.9,
+   "n": 2
+  },
+  "pre_rms_dbfs": {
+   "mean": -39.75,
+   "min": -39.9,
+   "max": -39.6,
+   "n": 2
+  },
+  "post_rms_dbfs": {
+   "mean": -28.25,
+   "min": -28.3,
+   "max": -28.2,
+   "n": 2
+  },
+  "post_peak_dbfs": {
+   "mean": -13.8,
+   "min": -14.0,
+   "max": -13.6,
+   "n": 2
+  },
+  "post_clip98_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0,
+   "n": 2
+  },
+  "pump_db": {
+   "mean": 0.5,
+   "min": 0.5,
+   "max": 0.5,
+   "n": 2
+  }
+ },
+ "20261126-094939-mic-p3vr|G|NW30_v3": {
+  "gain_median_db": {
+   "mean": 11.5,
+   "min": 11.5,
+   "max": 11.5,
+   "n": 2
+  },
+  "gain_std_db": {
+   "mean": 1.5,
+   "min": 1.5,
+   "max": 1.5,
+   "n": 2
+  },
+  "gap_gain_db": {
+   "mean": 7.5,
+   "min": 7.5,
+   "max": 7.5,
+   "n": 2
+  },
+  "wg_cvr_change_db": {
+   "mean": -1.58,
+   "min": -1.6,
+   "max": -1.55,
+   "n": 2
+  },
+  "wg_burst_vs_vowel_db": {
+   "mean": -1.77,
+   "min": -1.95,
+   "max": -1.59,
+   "n": 2
+  },
+  "hb_post_minus_pre_db": {
+   "mean": -2.1,
+   "min": -2.1,
+   "max": -2.1,
+   "n": 2
+  },
+  "post_env_corr": {
+   "mean": 0.82,
+   "min": 0.8,
+   "max": 0.85,
+   "n": 2
+  },
+  "pre_env_corr": {
+   "mean": 0.82,
+   "min": 0.79,
+   "max": 0.85,
+   "n": 2
+  },
+  "pre_rms_dbfs": {
+   "mean": -29.25,
+   "min": -29.3,
+   "max": -29.2,
+   "n": 2
+  },
+  "post_rms_dbfs": {
+   "mean": -18.2,
+   "min": -18.2,
+   "max": -18.2,
+   "n": 2
+  },
+  "post_peak_dbfs": {
+   "mean": -3.9,
+   "min": -3.9,
+   "max": -3.9,
+   "n": 2
+  },
+  "post_clip98_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0,
+   "n": 2
+  },
+  "pump_db": {
+   "mean": 1.5,
+   "min": 1.5,
+   "max": 1.5,
+   "n": 2
+  }
+ },
+ "20261126-094939-mic-p3vr|G|NWQ30_v3": {
+  "gain_median_db": {
+   "mean": 11.4,
+   "min": 11.4,
+   "max": 11.4,
+   "n": 2
+  },
+  "gain_std_db": {
+   "mean": 1.55,
+   "min": 1.5,
+   "max": 1.6,
+   "n": 2
+  },
+  "gap_gain_db": {
+   "mean": 10.2,
+   "min": 9.4,
+   "max": 11.0,
+   "n": 2
+  },
+  "wg_cvr_change_db": {
+   "mean": -2.29,
+   "min": -2.98,
+   "max": -1.59,
+   "n": 2
+  },
+  "wg_burst_vs_vowel_db": {
+   "mean": -1.32,
+   "min": -2.02,
+   "max": -0.63,
+   "n": 2
+  },
+  "hb_post_minus_pre_db": {
+   "mean": -2.55,
+   "min": -3.2,
+   "max": -1.9,
+   "n": 2
+  },
+  "post_env_corr": {
+   "mean": 0.77,
+   "min": 0.71,
+   "max": 0.83,
+   "n": 2
+  },
+  "pre_env_corr": {
+   "mean": 0.74,
+   "min": 0.68,
+   "max": 0.81,
+   "n": 2
+  },
+  "pre_rms_dbfs": {
+   "mean": -38.6,
+   "min": -39.4,
+   "max": -37.8,
+   "n": 2
+  },
+  "post_rms_dbfs": {
+   "mean": -27.1,
+   "min": -27.9,
+   "max": -26.3,
+   "n": 2
+  },
+  "post_peak_dbfs": {
+   "mean": -10.6,
+   "min": -13.7,
+   "max": -7.5,
+   "n": 2
+  },
+  "post_clip98_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0,
+   "n": 2
+  },
+  "pump_db": {
+   "mean": 0.75,
+   "min": 0.7,
+   "max": 0.8,
+   "n": 2
+  }
+ },
+ "20261126-094939-mic-p3vr|G|S30_v3_noisy": {
+  "residual_gain_db": {
+   "mean": 3.4,
+   "min": 0.8,
+   "max": 6.0,
+   "n": 2
+  },
+  "post_residual_p90_dbfs": {
+   "mean": -42.75,
+   "min": -45.7,
+   "max": -39.8,
+   "n": 2
+  },
+  "post_vad_risk_pct": {
+   "mean": 21.85,
+   "min": 16.4,
+   "max": 27.3,
+   "n": 2
+  },
+  "pre_residual_p90_dbfs": {
+   "mean": -47.55,
+   "min": -48.4,
+   "max": -46.7,
+   "n": 2
+  },
+  "dt_ne_corr": null,
+  "floor": {
+   "mean": -50.35,
+   "min": -51.0,
+   "max": -49.7,
+   "n": 2
+  }
+ }
+}

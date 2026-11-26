@@ -19,13 +19,17 @@ import wave
 
 import numpy as np
 
-from make_mic_refs import CONS
+from make_mic_refs import CONS, WORDS
 from make_refs import NEAR, SR, say
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # (sentences, `say` rate, gap s) as built by make_refs.py / make_mic_refs.py
 CLIPS = {"near_30.wav": (NEAR, 190, 1.5), "near_30_q.wav": (NEAR, 190, 1.5),
-         "cons_30.wav": (CONS, 170, 1.0), "cons_30_q.wav": (CONS, 170, 1.0)}
+         "cons_30.wav": (CONS, 170, 1.0), "cons_30_q.wav": (CONS, 170, 1.0),
+         "words_30.wav": (WORDS, 150, 0.45), "words_30_q.wav": (WORDS, 150, 0.45)}
+# Segments whose 3 s pre-roll (before the stimulus) is louder than this are
+# skipped: room noise / people in the room (env NEXA_LAB_MAX_FLOOR, dBFS).
+MAX_FLOOR = float(os.environ.get("NEXA_LAB_MAX_FLOOR", "0"))
 
 
 def script(name, seconds=30.0):
@@ -60,8 +64,12 @@ def main():
     scripts, manifest = {}, []
     for run in runs:
         tag = os.path.basename(run.rstrip("/"))
+        floors = {b["label"]: b.get("floor_dbfs") for b in
+                  json.load(open(os.path.join(run, "metrics.json")))}
         for x in json.load(open(os.path.join(run, "mic_metrics.json"))):
-            if not x["kind"].startswith(("NE", "NC")) or x.get("lag_stim_post_s") is None:
+            if not x["kind"].startswith(("NE", "NC", "NW")) or x.get("lag_stim_post_s") is None:
+                continue
+            if (floors.get(x["label"]) or -120) > MAX_FLOOR:
                 continue
             m = json.load(open(os.path.join(run, x["label"] + ".json")))
             near = m["near"]
@@ -82,6 +90,7 @@ def main():
                 "clip_starts_0_2_s_before_stimulus": True,
                 "segment_utc_end": m["utc_end"],
                 "post_rms_dbfs": x.get("post_rms_dbfs"), "pre_rms_dbfs": x.get("pre_rms_dbfs"),
+                "preroll_floor_dbfs": floors.get(x["label"]),
             })
     json.dump({"note": "Audio stays local (captures/, git-ignored). Reference text: "
                        "macOS `say -v Majed` (Modern Standard Arabic TTS), not Iraqi, not human.",

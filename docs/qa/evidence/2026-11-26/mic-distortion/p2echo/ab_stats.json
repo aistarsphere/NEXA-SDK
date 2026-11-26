@@ -1,0 +1,122 @@
+{
+ "20261126-101755-mic-p2echo|A!|DT60_v3_noisy": {
+  "residual_gain_db": null,
+  "post_residual_p90_dbfs": null,
+  "post_vad_risk_pct": null,
+  "pre_residual_p90_dbfs": null,
+  "dt_ne_corr": {
+   "mean": 0.64,
+   "min": 0.58,
+   "max": 0.72,
+   "n": 3
+  },
+  "floor": {
+   "mean": -36.07,
+   "min": -46.9,
+   "max": -24.7,
+   "n": 3
+  }
+ },
+ "20261126-101755-mic-p2echo|A!|S30_v3_noisy": {
+  "residual_gain_db": {
+   "mean": 7.87,
+   "min": 6.3,
+   "max": 10.5,
+   "n": 3
+  },
+  "post_residual_p90_dbfs": {
+   "mean": -31.83,
+   "min": -40.3,
+   "max": -20.3,
+   "n": 3
+  },
+  "post_vad_risk_pct": {
+   "mean": 24.53,
+   "min": 16.5,
+   "max": 38.2,
+   "n": 3
+  },
+  "pre_residual_p90_dbfs": {
+   "mean": -39.7,
+   "min": -46.4,
+   "max": -31.2,
+   "n": 3
+  },
+  "dt_ne_corr": null,
+  "floor": {
+   "mean": -32.87,
+   "min": -42.4,
+   "max": -23.5,
+   "n": 3
+  }
+ },
+ "20261126-101755-mic-p2echo|B!|DT60_v3_clean": {
+  "residual_gain_db": null,
+  "post_residual_p90_dbfs": null,
+  "post_vad_risk_pct": null,
+  "pre_residual_p90_dbfs": null,
+  "dt_ne_corr": {
+   "mean": 0.63,
+   "min": 0.63,
+   "max": 0.63,
+   "n": 1
+  },
+  "floor": {
+   "mean": -81.2,
+   "min": -81.2,
+   "max": -81.2,
+   "n": 1
+  }
+ },
+ "20261126-101755-mic-p2echo|B!|DT60_v3_noisy": {
+  "residual_gain_db": null,
+  "post_residual_p90_dbfs": null,
+  "post_vad_risk_pct": null,
+  "pre_residual_p90_dbfs": null,
+  "dt_ne_corr": {
+   "mean": 0.67,
+   "min": 0.63,
+   "max": 0.71,
+   "n": 2
+  },
+  "floor": {
+   "mean": -31.95,
+   "min": -33.1,
+   "max": -30.8,
+   "n": 2
+  }
+ },
+ "20261126-101755-mic-p2echo|B!|S30_v3_noisy": {
+  "residual_gain_db": {
+   "mean": -0.3,
+   "min": -0.4,
+   "max": -0.1,
+   "n": 3
+  },
+  "post_residual_p90_dbfs": {
+   "mean": -36.13,
+   "min": -41.5,
+   "max": -29.4,
+   "n": 3
+  },
+  "post_vad_risk_pct": {
+   "mean": 24.4,
+   "min": 16.7,
+   "max": 35.7,
+   "n": 3
+  },
+  "pre_residual_p90_dbfs": {
+   "mean": -35.9,
+   "min": -41.3,
+   "max": -29.1,
+   "n": 3
+  },
+  "dt_ne_corr": null,
+  "floor": {
+   "mean": -35.7,
+   "min": -40.5,
+   "max": -32.4,
+   "n": 3
+  }
+ }
+}
