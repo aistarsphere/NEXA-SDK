@@ -349,6 +349,24 @@ async def run(args):
     print(out)
 
 
+def preroll_stats(out, label, pre_s=2.5):
+    """(median, p90) of 20 ms frame levels over the silent pre-roll, the
+    louder of the post-APM capture and the pre-APM tap, in dBFS."""
+    best = (-120.0, -120.0)
+    for ext in (".wav", ".pre.wav"):
+        p = os.path.join(out, label + ext)
+        if not os.path.exists(p):
+            continue
+        with wave.open(p) as w:
+            x = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2")
+        x = x[int(0.3 * SR): int(pre_s * SR)].astype(np.float64) / 32768.0
+        n = len(x) // 960
+        if n:
+            f = 10 * np.log10(np.maximum((x[: n * 960].reshape(n, 960) ** 2).mean(axis=1), 1e-12))
+            best = max(best, (float(np.median(f)), float(np.percentile(f, 90))))
+    return best
+
+
 def preroll_floor(out, label, pre_s=2.5):
     """Loudest of the post-APM capture and the pre-APM tap over the silent
     pre-roll (before any stimulus), in dBFS: room noise / speech check."""
@@ -424,6 +442,18 @@ async def mic(args):
                 "matrix": [m[0] for m in MIC_MATRIX]}
     json.dump(run_meta, open(os.path.join(out, "run.json"), "w"), indent=1)
     seen = set()
+    lab.baseline = None
+    if args.baseline_s:
+        # Silent baseline: nothing played, phone in the first config's
+        # state is not needed (the capture path is the same route).
+        label = "BASELINE"
+        await lab.segment(label, None, None, 0, args.volume or 3, pre=args.baseline_s,
+                          post=0.0, meta={"config": "baseline", "order": -1}, tap=True)
+        lab.baseline = preroll_stats(out, label, pre_s=args.baseline_s)
+        run_meta["silent_baseline_median_p90_dbfs"] = [round(v, 1) for v in lab.baseline]
+        json.dump(run_meta, open(os.path.join(out, "run.json"), "w"), indent=1)
+        print(f"[{now_utc()}] silent baseline median/p90 {lab.baseline[0]:.1f} / "
+              f"{lab.baseline[1]:.1f} dBFS", flush=True)
     for ci, name in enumerate(args.configs.split(",")):
         # "X!" = restart the microphone (new capture, as at call start)
         # with config X; "X-notap" = NE30 only, without the pre-APM tap.
@@ -456,6 +486,7 @@ async def mic(args):
         await asyncio.sleep(3)
         for label, far, near, near_at, vol in m:
             seg_label = f"{ci}_{name}__{label}"
+            vol = args.volume or vol
             for attempt in range(args.retries + 1):
                 await lab.segment(seg_label, far, near, near_at, vol,
                                   meta={"config": name, "order": ci,
@@ -463,7 +494,24 @@ async def mic(args):
                                         "set_capture_state": st, "attempt": attempt},
                                   tap=tap, snapshot=label == m[0][0] and attempt == 0)
                 floor = preroll_floor(out, seg_label)
-                if args.max_floor is None or floor <= args.max_floor:
+                med, p90 = preroll_stats(out, seg_label)
+                if lab.baseline is not None:
+                    # Relative guard (phones whose path never gates silence):
+                    # contaminated when the pre-roll rises above the run's
+                    # own silent baseline (room speech / events).
+                    noisy = p90 > lab.baseline[1] + args.rel_floor_db
+                    floor = p90
+                else:
+                    noisy = args.max_floor is not None and floor > args.max_floor
+                if not noisy:
+                    break
+                if attempt == args.retries:
+                    # Keep the last attempt, flagged (analysis can exclude it).
+                    mp = os.path.join(out, seg_label + ".json")
+                    mj = json.load(open(mp))
+                    mj["contaminated_preroll_dbfs"] = round(floor, 1)
+                    json.dump(mj, open(mp, "w"), indent=1, default=str)
+                    print(f"[{now_utc()}] {seg_label}: kept, flagged contaminated", flush=True)
                     break
                 # Room noise / speech in the silent pre-roll: keep the files
                 # aside (never analysed) and record the segment again.
@@ -496,8 +544,14 @@ def main():
     p.add_argument("--quick", action="store_true")
     p.add_argument("--tag", default="", help="run folder suffix, e.g. raw")
     p.add_argument("--matrix", default="", help="mic: 'ab' = MIC_AB in every block, 'echo' = its S30 + DT60 only")
+    p.add_argument("--volume", type=int, default=0,
+                   help="mic: voice-call volume index for every segment (0 = matrix's)")
     p.add_argument("--max-floor", type=float, default=None,
                    help="mic: re-record a segment whose silent pre-roll is louder (dBFS)")
+    p.add_argument("--baseline-s", type=float, default=0.0,
+                   help="mic: record this many seconds of silence first; the pre-roll guard "
+                        "then flags pre-rolls whose p90 exceeds the baseline p90 + --rel-floor-db")
+    p.add_argument("--rel-floor-db", type=float, default=6.0)
     p.add_argument("--retries", type=int, default=2,
                    help="mic: re-recordings per contaminated segment")
     p.add_argument("--stop", action="store_true",

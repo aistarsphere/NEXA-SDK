@@ -127,7 +127,7 @@ def env_corr(a_db, b_db, mask):
 def analyse(run):
     segs = {}
     for name in sorted(os.listdir(run)):
-        if name.endswith(".json") and "__" in name:
+        if name.endswith(".json") and "__" in name and not name.startswith("NOISY"):
             m = json.load(open(os.path.join(run, name)))
             m["cap"] = wav(os.path.join(run, name[:-5] + ".wav"))
             segs[m["label"]] = m

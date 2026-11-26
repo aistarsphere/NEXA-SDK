@@ -43,7 +43,7 @@ def main():
     rows = []
     for run in sys.argv[1:]:
         for name in sorted(os.listdir(run)):
-            if not (name.endswith(".json") and ("__NW30" in name or "__NWQ30" in name)):
+            if not (name.endswith(".json") and ("__NW30" in name or "__NWQ30" in name)) or name.startswith("NOISY"):
                 continue
             label = name[:-5]
             m, x, e, o, s, lag = seg(run, label)

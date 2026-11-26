@@ -438,7 +438,7 @@ def main():
                 delays[x["label"]] = x["delay_s"]
     rows, tracks, spectra, frames = [], {}, {}, {}
     for name in sorted(os.listdir(run)):
-        if not (name.endswith(".json") and "__" in name):
+        if not (name.endswith(".json") and "__" in name) or name.startswith(("NOISY", "BASELINE")):
             continue
         m = json.load(open(os.path.join(run, name)))
         m["_delay_s"] = delays.get(m["label"])
