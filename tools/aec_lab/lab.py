@@ -38,7 +38,10 @@ import numpy as np
 from livekit import api, rtc
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-URL = "ws://127.0.0.1:7880"
+# LAB_URL / LAB_TAP_BIND: the iPhone lab runs the server on the Mac's LAN
+# address (server-lan.yaml), there is no adb reverse on iOS.
+URL = os.environ.get("LAB_URL", "ws://127.0.0.1:7880")
+TAP_BIND = os.environ.get("LAB_TAP_BIND", "127.0.0.1")
 ROOM = "aec-lab"
 AGENT = "nexa-agent-aeclab"
 PHONE = "phone"
@@ -66,6 +69,26 @@ def load(name):
 
 def now_utc():
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds")
+
+
+class NoAdb:
+    """iPhone lab: no adb. Volume is set by hand on the phone (recorded in
+    the read-back); no telephony / perf sampling."""
+
+    serial = "ios"
+
+    def sh(self, *args, timeout=15):
+        return ""
+
+    def set_volume(self, n):
+        pass
+
+    def call_state_ok(self):
+        return True
+
+    def perf(self):
+        return {"cpu_pct": None, "pss_kb": None, "battery_temp_dc": None,
+                "thermal_status": None}
 
 
 class Adb:
@@ -164,7 +187,7 @@ class Lab:
                 writer.close()
                 self.tap_done.set()
 
-        self.tap_server = await asyncio.start_server(handle, "127.0.0.1", TAP_PORT)
+        self.tap_server = await asyncio.start_server(handle, TAP_BIND, TAP_PORT)
 
     async def start(self):
         @self.room.on("track_subscribed")
@@ -315,7 +338,7 @@ QUICK = [m for m in MATRIX if m[0] in ("S30_v3", "NE30_v3", "DT60_v3")]
 
 
 async def run(args):
-    adb = Adb(args.serial)
+    adb = NoAdb() if args.serial == "ios" else Adb(args.serial)
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
     out = os.path.join(HERE, "captures", stamp + (f"-{args.tag}" if args.tag else ""))
     os.makedirs(out, exist_ok=True)
@@ -424,7 +447,7 @@ MIC_AB = [
 
 
 async def mic(args):
-    adb = Adb(args.serial)
+    adb = NoAdb() if args.serial == "ios" else Adb(args.serial)
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
     out = os.path.join(HERE, "captures", stamp + "-mic" + (f"-{args.tag}" if args.tag else ""))
     os.makedirs(out, exist_ok=True)

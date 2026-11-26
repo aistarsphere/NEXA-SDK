@@ -1,0 +1,15 @@
+# LOCAL ONLY lab server for the iPhone (no adb reverse on iOS): bound to the
+# Mac's LAN address only, dev key pair (same as server.yaml), no production
+# keys. Edit node_ip / bind_addresses to the Mac's current LAN address.
+port: 7880
+bind_addresses: ["192.168.0.180"]
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50100
+  use_external_ip: false
+  node_ip: 192.168.0.180
+keys:
+  devkey: secret
+logging:
+  level: info

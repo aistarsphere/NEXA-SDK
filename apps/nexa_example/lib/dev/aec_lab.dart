@@ -69,6 +69,10 @@ abstract final class AecLabConfig {
   /// released plugin ignores the key. Never a production configuration.
   static const source = String.fromEnvironment('NEXA_AEC_LAB_SOURCE');
 
+  /// Mac address for the tap when there is no `adb reverse` (iPhone on the
+  /// lab LAN): `NEXA_AEC_LAB_TAP_HOST`; empty = loopback.
+  static const tapHost = String.fromEnvironment('NEXA_AEC_LAB_TAP_HOST');
+
   /// Mac port (through `adb reverse`) for the pre-APM tap; 0 = no tap.
   static const tapPort = int.fromEnvironment('NEXA_AEC_LAB_TAP_PORT');
 
@@ -99,7 +103,9 @@ final class _PreApmTap {
     // Closed in stop().
     // ignore: close_sinks
     final socket = await Socket.connect(
-      InternetAddress.loopbackIPv4,
+      AecLabConfig.tapHost.isEmpty
+          ? InternetAddress.loopbackIPv4
+          : InternetAddress(AecLabConfig.tapHost),
       AecLabConfig.tapPort,
       timeout: const Duration(seconds: 5),
     );
@@ -162,6 +168,9 @@ final class AecLabSession {
     : _diagnostics = MemoryNexaDiagnostics(),
       _logger = logger ?? const _QuietLogger() {
     _audio = NexaCallAudio(diagnostics: _diagnostics);
+    // Status only (no audio, no tokens): visible in `flutter run` / logs
+    // where the screen cannot be seen (iPhone lab).
+    status.addListener(() => debugPrint('[aec-lab] ${status.value}'));
     _transport = LiveKitVoiceTransport(
       logger: _logger,
       diagnostics: _diagnostics,
@@ -383,7 +392,7 @@ class _AecLabAppState extends State<AecLabApp> {
     super.initState();
     unawaited(
       _session.start().catchError((Object e) {
-        _session.status.value = 'failed: ${e.runtimeType}';
+        _session.status.value = 'failed: ${e.runtimeType}: $e';
       }),
     );
   }

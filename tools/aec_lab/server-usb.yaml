@@ -1,0 +1,15 @@
+# LOCAL ONLY lab server for the iPhone over the USB link (iPhone USB
+# network interface, link-local; the iPhone was not on the Mac LAN). Same
+# dev key pair as server.yaml, no production keys. Edit the addresses to the Mac's en (iPhone USB) link-local IPv4.
+port: 7880
+bind_addresses: ["169.254.65.150"]
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50100
+  use_external_ip: false
+  node_ip: 169.254.65.150
+keys:
+  devkey: secret
+logging:
+  level: info
