@@ -66,6 +66,24 @@ abstract class StarSphereConfig with _$StarSphereConfig {
     @Default(false) bool clientToolProtocol,
   }) = _StarSphereConfig;
 
+  /// Hosts that plain-http development may use: `localhost`, `127.0.0.0/8`,
+  /// `::1` and the Android emulator's alias of the host machine `10.0.2.2`.
+  static bool isLocalDevelopmentHost(String host) {
+    final h = host.toLowerCase();
+    if (h == 'localhost' || h == '::1' || h == '[::1]' || h == '10.0.2.2') {
+      return true;
+    }
+    final parts = h.split('.');
+    if (parts.length != 4 || parts.first != '127') return false;
+    for (final p in parts) {
+      final n = int.tryParse(p);
+      if (n == null || n < 0 || n > 255 || p.isEmpty || p.length > 3) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /// Languages the SDK UI ships localisations for.
   static const supportedLanguageTags = {'en', 'ar'};
 
@@ -79,11 +97,20 @@ abstract class StarSphereConfig with _$StarSphereConfig {
         'gatewayBaseUri must be absolute, got "$gatewayBaseUri".',
       );
     }
-    if (environment == NexaEnvironment.production &&
-        gatewayBaseUri.scheme != 'https') {
-      throw const ConfigurationException(
-        'Production gateway must be reached over https.',
-      );
+    // The bearer token travels with every request: https everywhere, plain
+    // http only to this device (loopback, the Android emulator's host alias)
+    // in development.
+    final scheme = gatewayBaseUri.scheme.toLowerCase();
+    if (scheme != 'https') {
+      final local =
+          scheme == 'http' && isLocalDevelopmentHost(gatewayBaseUri.host);
+      if (!local || environment != NexaEnvironment.development) {
+        throw ConfigurationException(
+          'gatewayBaseUri must use https (plain http only to localhost, '
+          '127.0.0.0/8, ::1 or 10.0.2.2 with NexaEnvironment.development), '
+          'got "${gatewayBaseUri.scheme}://${gatewayBaseUri.host}".',
+        );
+      }
     }
     if (!supportedLanguageTags.contains(languageTag)) {
       throw ConfigurationException(
