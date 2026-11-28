@@ -6,7 +6,6 @@ import 'package:nexa_core/testing.dart';
 import 'package:nexa_sdk/nexa_sdk.dart';
 import 'package:nexa_sdk/src/features/chat/bloc/chat_bloc.dart';
 import 'package:nexa_sdk/src/features/chat/bloc/chat_event.dart';
-import 'package:nexa_sdk/src/features/chat/bloc/chat_state.dart';
 import 'package:nexa_sdk/src/session/session_manager.dart';
 
 import '../helpers.dart';

@@ -15,6 +15,7 @@ import 'package:nexa_sdk/src/features/assistant/nexa_assistant_view.dart';
 import 'package:nexa_sdk/src/features/chat/bloc/chat_bloc.dart';
 import 'package:nexa_sdk/src/features/chat/presentation/nexa_chat_screen.dart';
 import 'package:nexa_sdk/src/features/chat/presentation/nexa_chat_view.dart';
+import 'package:nexa_sdk/src/features/chat/star_sphere_chat.dart';
 import 'package:nexa_sdk/src/features/conversation/conversation_coordinator.dart';
 import 'package:nexa_sdk/src/features/dynamic_ui/nexa_host_capabilities.dart';
 import 'package:nexa_sdk/src/features/dynamic_ui/nexa_surface_controller.dart';
@@ -325,6 +326,42 @@ final class NexaClient {
                 : MessageOrigin.text,
           ),
     ], nextBefore: page.nextBefore);
+  }
+
+  /// The user's conversations, most recently active first
+  /// (`GET /v1/sdk/conversations`). Same user on another device: same
+  /// list. Pass `nextCursor` of a page as [cursor] for the next one.
+  Future<LabeebConversationPage> listConversations({
+    String? cursor,
+    int limit = 20,
+    String? kind,
+  }) {
+    _checkAlive();
+    return api.conversations(cursor: cursor, limit: limit, kind: kind);
+  }
+
+  /// One page of a conversation's messages, chronological
+  /// (`GET /v1/sdk/conversations/{id}/messages`). Pass `nextBefore` of a
+  /// page as [beforeSeq] for the next older page.
+  Future<LabeebMessagePage> conversationMessages(
+    String conversationId, {
+    int? beforeSeq,
+    int limit = 50,
+  }) {
+    _checkAlive();
+    return api.messages(conversationId, limit: limit, beforeSeq: beforeSeq);
+  }
+
+  /// Headless chat on the current conversation (no widget): streaming,
+  /// reconnect, send, retry, stop. Close it when done. With
+  /// [bindToolCalls] the chat answers tool calls through [toolCalls], as a
+  /// chat view does.
+  StarSphereChat createChat({bool bindToolCalls = true}) {
+    _checkAlive();
+    return StarSphereChat.attach(
+      _injector<ChatBloc>(),
+      toolCalls: bindToolCalls ? toolCalls : null,
+    );
   }
 
   /// Starts a fresh server conversation on the next session.

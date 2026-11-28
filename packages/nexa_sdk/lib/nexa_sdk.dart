@@ -34,6 +34,8 @@ export 'src/data/network/error_mapper.dart'
     show gatewayErrorCode, gatewayStatus;
 export 'src/features/assistant/nexa_assistant_options.dart';
 export 'src/features/assistant/nexa_assistant_view.dart' show NexaAssistantView;
+export 'src/features/chat/bloc/chat_state.dart' show ChatConnection, ChatState;
+export 'src/features/chat/star_sphere_chat.dart';
 export 'src/features/conversation/conversation_coordinator.dart';
 export 'src/features/dynamic_ui/nexa_host_capabilities.dart';
 export 'src/features/dynamic_ui/nexa_surface_controller.dart';

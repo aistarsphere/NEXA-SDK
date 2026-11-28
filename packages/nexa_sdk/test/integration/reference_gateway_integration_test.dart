@@ -12,7 +12,6 @@ import 'package:nexa_reference_gateway/nexa_reference_gateway.dart';
 import 'package:nexa_sdk/nexa_sdk.dart';
 import 'package:nexa_sdk/src/features/chat/bloc/chat_bloc.dart';
 import 'package:nexa_sdk/src/features/chat/bloc/chat_event.dart';
-import 'package:nexa_sdk/src/features/chat/bloc/chat_state.dart';
 
 import '../helpers.dart';
 import 'reference_auth_provider.dart';
