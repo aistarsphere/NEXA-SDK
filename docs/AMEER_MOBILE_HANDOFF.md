@@ -10,7 +10,7 @@ in the app or in this file.
 |---|---|
 | Repository | `https://github.com/aistarsphere/NEXA-SDK.git` |
 | Branch | `feature/star-sphere-sdk` |
-| Commit | `d86db4d` (full SHA in the YAML below; pin this exact commit). Verified there on 2026-11-28 against the Star Sphere Agent platform: `integration/flutter-sdk` 19/19 and the AMEER end-to-end acceptance (real SDK → AMEER Backend → platform, Python and Go) all steps passed. Later commits on the branch only edit this file. |
+| Commit | `578135a` (full SHA in the YAML below; pin this exact commit). Verified there on 2026-11-28 against the Star Sphere Agent platform: `integration/flutter-sdk` 19/19 and the AMEER end-to-end acceptance (real SDK → AMEER Backend → platform, Python and Go) all steps passed; includes the security fixes (https outside loopback development; same-origin voice token-refresh path). Later commits on the branch only edit this file. |
 | Packages the app depends on directly | `star_sphere_sdk` (re-exports `star_sphere_core` and the public parts of `star_sphere_ui`, `star_sphere_device` and `star_sphere_realtime`). Add `star_sphere_assistant` only if the app uses the Android default-assistant/wake-phrase plugin. Add `star_sphere_core` only if the app imports `package:star_sphere_core/...` itself (for example `testing.dart` in tests). |
 | Tested with | Flutter 3.47.7 (Dart 3.12), `tool/check.sh` green; SDK constraint `sdk: ^3.12.0`, `flutter: ">=3.44.0"` |
 
@@ -19,12 +19,12 @@ dependencies:
   star_sphere_sdk:
     git:
       url: https://github.com/aistarsphere/NEXA-SDK.git
-      ref: d86db4d6ca9ee23393ff94c93a92f6e9b4d7e957
+      ref: 578135a57e4e516ab6b2046e6d84850271b281d2
       path: packages/star_sphere_sdk
   star_sphere_assistant:            # only if the app uses it
     git:
       url: https://github.com/aistarsphere/NEXA-SDK.git
-      ref: d86db4d6ca9ee23393ff94c93a92f6e9b4d7e957
+      ref: 578135a57e4e516ab6b2046e6d84850271b281d2
       path: packages/star_sphere_assistant
 ```
 
