@@ -93,7 +93,7 @@ void main() {
     c.toolCalls.pendingStore = pending;
     await pending.save(
       'conv_2',
-      const LabeebPendingState(
+      const StarSpherePendingState(
         uiValues: {
           'ui_1': {'name': 'x'},
         },
@@ -137,7 +137,7 @@ void main() {
     c.toolCalls.pendingStore = pending;
     await pending.save(
       'conv_1',
-      const LabeebPendingState(
+      const StarSpherePendingState(
         uiValues: {
           'ui_1': {'name': 'x'},
         },

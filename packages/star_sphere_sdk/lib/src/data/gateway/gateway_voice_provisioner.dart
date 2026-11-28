@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
+import 'package:star_sphere_sdk/src/data/network/gateway_scope.dart';
 
 /// [VoiceProvisioner] over the NEXA voice REST API, contract
 /// `nexa.voice.v1` (backend handoff 1.0.0, `voice-contract-v1.md` §3).
@@ -69,10 +70,22 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
     }
   }
 
+  /// Whether [path] may be requested with the user's bearer token: it must be
+  /// relative to the configured gateway base (see [GatewayScope.isSafePath]).
+  static bool isSafeGatewayPath(String path) => GatewayScope.isSafePath(path);
+
   @override
   Future<VoiceGrant> refreshToken(VoiceGrant grant) async {
     final path =
-        grant.tokenRefreshPath ?? '$_base/${grant.voiceSessionId}/token';
+        grant.tokenRefreshPath ??
+        '$_base/${GatewayScope.segment(grant.voiceSessionId)}/token';
+    if (!isSafeGatewayPath(path)) {
+      // Never send the bearer token to a server-supplied absolute URL.
+      throw const ContractViolationException(
+        'token_refresh_path refused: not a path under the gateway base.',
+        path: 'reconnect.token_refresh_path',
+      );
+    }
     try {
       final res = await _dio.post<Map<String, Object?>>(path);
       final body = res.data;
@@ -111,7 +124,7 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
   Future<VoiceSessionStatus> status(String voiceSessionId) async {
     try {
       final res = await _dio.get<Map<String, Object?>>(
-        '$_base/$voiceSessionId',
+        '$_base/${GatewayScope.segment(voiceSessionId)}',
       );
       return parseStatus(res.data ?? const {});
     } on Object catch (e) {
@@ -122,7 +135,9 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
   @override
   Future<VoiceEffectiveConfig> effectiveConfig(String voiceSessionId) async {
     try {
-      final res = await _dio.get<Object?>('$_base/$voiceSessionId/config');
+      final res = await _dio.get<Object?>(
+        '$_base/${GatewayScope.segment(voiceSessionId)}/config',
+      );
       return parseEffectiveConfig(res.data, voiceSessionId: voiceSessionId);
     } on Object catch (e) {
       throw mapError(e);
@@ -133,7 +148,7 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
   Future<VoiceSessionStatus?> end(String voiceSessionId) async {
     try {
       final res = await _dio.delete<Map<String, Object?>>(
-        '$_base/$voiceSessionId',
+        '$_base/${GatewayScope.segment(voiceSessionId)}',
       );
       return parseStatus(res.data ?? const {});
     } on Object catch (e) {

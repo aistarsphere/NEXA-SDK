@@ -10,7 +10,7 @@ flutter analyze packages apps tools
 for pkg in packages/star_sphere_core tools/nexa_reference_gateway; do
   echo "== dart test: $pkg"; (cd "$pkg" && dart test)
 done
-for pkg in packages/star_sphere_ui packages/star_sphere_realtime packages/star_sphere_device packages/star_sphere_assistant packages/star_sphere_sdk tools/legacy_consumer apps/nexa_example; do
+for pkg in packages/star_sphere_ui packages/star_sphere_realtime packages/star_sphere_device packages/star_sphere_assistant packages/star_sphere_sdk tools/legacy_consumer apps/nexa_example apps/star_sphere_example; do
   echo "== flutter test: $pkg"; (cd "$pkg" && flutter test)
 done
 echo "ALL CHECKS PASSED"

@@ -56,7 +56,7 @@ void main() {
     transport.emit(
       const RealtimeToolEvent('tool_call_requested', {
         'tool_call_id': 'tc_1',
-        'tool': LabeebTools.webSearch,
+        'tool': StarSphereTools.webSearch,
         'side': 'server',
         'status': 'running',
       }),
@@ -71,7 +71,7 @@ void main() {
     transport.emit(
       const RealtimeToolEvent('tool_call_completed', {
         'tool_call_id': 'tc_1',
-        'tool': LabeebTools.webSearch,
+        'tool': StarSphereTools.webSearch,
         'side': 'server',
         'status': 'succeeded',
       }),

@@ -16,8 +16,8 @@ import 'package:star_sphere_ui/star_sphere_ui.dart';
 /// user taps "Start recording" on the sheet; the sheet shows a recording
 /// indicator and the user finishes it. The temporary file is deleted after
 /// the upload, and no audio is logged.
-final class LabeebRecordSampleTool implements LabeebDeviceTool {
-  LabeebRecordSampleTool({
+final class StarSphereRecordSampleTool implements StarSphereDeviceTool {
+  StarSphereRecordSampleTool({
     NexaMicrophoneRecorder Function()? recorder,
     this.onOpenSettings,
   }) : _recorder = recorder ?? PluginMicrophoneRecorder.new;
@@ -33,7 +33,7 @@ final class LabeebRecordSampleTool implements LabeebDeviceTool {
   }
 
   @override
-  String get name => LabeebTools.recordSample;
+  String get name => StarSphereTools.recordSample;
 
   @override
   bool get needsUi => true;
@@ -43,7 +43,7 @@ final class LabeebRecordSampleTool implements LabeebDeviceTool {
 
   @override
   Future<NexaToolCallAnswer> run(
-    LabeebToolRunContext ctx,
+    StarSphereToolRunContext ctx,
     NexaToolCall call,
   ) async {
     final context = ctx.context;
@@ -51,7 +51,7 @@ final class LabeebRecordSampleTool implements LabeebDeviceTool {
       return _failure(NexaDeviceErrorCodes.cancelled);
     }
     final (min, max) = bounds(call.arguments);
-    final outcome = await showModalBottomSheet<LabeebSampleOutcome>(
+    final outcome = await showModalBottomSheet<StarSphereSampleOutcome>(
       context: context,
       isDismissible: false,
       enableDrag: false,
@@ -59,7 +59,7 @@ final class LabeebRecordSampleTool implements LabeebDeviceTool {
       useSafeArea: true,
       builder: (_) => nexaScoped(
         context,
-        LabeebRecordSampleSheet(
+        StarSphereRecordSampleSheet(
           purpose: call.arguments['purpose'] as String?,
           minSeconds: min,
           maxSeconds: max,
@@ -69,7 +69,7 @@ final class LabeebRecordSampleTool implements LabeebDeviceTool {
       ),
     );
     switch (outcome) {
-      case LabeebSampleRecorded(:final file, :final duration):
+      case StarSphereSampleRecorded(:final file, :final duration):
         try {
           final id = await ctx.upload(
             await file.readAsBytes(),
@@ -83,11 +83,11 @@ final class LabeebRecordSampleTool implements LabeebDeviceTool {
         } finally {
           if (file.existsSync()) file.deleteSync();
         }
-      case LabeebSampleDenied():
+      case StarSphereSampleDenied():
         return _failure(NexaDeviceErrorCodes.permissionDenied);
-      case LabeebSampleFailed():
+      case StarSphereSampleFailed():
         return _failure(NexaDeviceErrorCodes.deviceError);
-      case LabeebSampleCancelled() || null:
+      case StarSphereSampleCancelled() || null:
         return _failure(NexaDeviceErrorCodes.cancelled);
     }
   }
@@ -97,26 +97,26 @@ final class LabeebRecordSampleTool implements LabeebDeviceTool {
 }
 
 /// How the recording sheet closed.
-sealed class LabeebSampleOutcome {
-  const LabeebSampleOutcome();
+sealed class StarSphereSampleOutcome {
+  const StarSphereSampleOutcome();
 }
 
-final class LabeebSampleRecorded extends LabeebSampleOutcome {
-  const LabeebSampleRecorded(this.file, this.duration);
+final class StarSphereSampleRecorded extends StarSphereSampleOutcome {
+  const StarSphereSampleRecorded(this.file, this.duration);
   final File file;
   final Duration duration;
 }
 
-final class LabeebSampleCancelled extends LabeebSampleOutcome {
-  const LabeebSampleCancelled();
+final class StarSphereSampleCancelled extends StarSphereSampleOutcome {
+  const StarSphereSampleCancelled();
 }
 
-final class LabeebSampleDenied extends LabeebSampleOutcome {
-  const LabeebSampleDenied();
+final class StarSphereSampleDenied extends StarSphereSampleOutcome {
+  const StarSphereSampleDenied();
 }
 
-final class LabeebSampleFailed extends LabeebSampleOutcome {
-  const LabeebSampleFailed();
+final class StarSphereSampleFailed extends StarSphereSampleOutcome {
+  const StarSphereSampleFailed();
 }
 
 enum _Phase { ready, asking, denied, recording, finishing }
@@ -124,8 +124,8 @@ enum _Phase { ready, asking, denied, recording, finishing }
 /// Consent-first recording sheet: what is captured and why, then a
 /// user-started recording with a visible indicator, elapsed time, the
 /// minimum still needed, and Finish / Cancel. Stops itself at the maximum.
-class LabeebRecordSampleSheet extends StatefulWidget {
-  const LabeebRecordSampleSheet({
+class StarSphereRecordSampleSheet extends StatefulWidget {
+  const StarSphereRecordSampleSheet({
     required this.minSeconds,
     required this.maxSeconds,
     required this.recorder,
@@ -141,11 +141,11 @@ class LabeebRecordSampleSheet extends StatefulWidget {
   final VoidCallback? onOpenSettings;
 
   @override
-  State<LabeebRecordSampleSheet> createState() =>
+  State<StarSphereRecordSampleSheet> createState() =>
       _LabeebRecordSampleSheetState();
 }
 
-class _LabeebRecordSampleSheetState extends State<LabeebRecordSampleSheet> {
+class _LabeebRecordSampleSheetState extends State<StarSphereRecordSampleSheet> {
   late final NexaMicrophoneRecorder _recorder = widget.recorder();
   final Stopwatch _watch = clock.stopwatch();
   Timer? _ticker;
@@ -157,7 +157,7 @@ class _LabeebRecordSampleSheetState extends State<LabeebRecordSampleSheet> {
   Duration get _elapsed => _watch.elapsed;
   bool get _longEnough => _elapsed.inSeconds >= widget.minSeconds;
 
-  void _close(LabeebSampleOutcome outcome) {
+  void _close(StarSphereSampleOutcome outcome) {
     if (_closed || !mounted) return;
     _closed = true;
     Navigator.of(context).pop(outcome);
@@ -174,7 +174,7 @@ class _LabeebRecordSampleSheetState extends State<LabeebRecordSampleSheet> {
     try {
       await _recorder.start();
     } on Object {
-      _close(const LabeebSampleFailed());
+      _close(const StarSphereSampleFailed());
       return;
     }
     if (!mounted) return;
@@ -207,8 +207,8 @@ class _LabeebRecordSampleSheetState extends State<LabeebRecordSampleSheet> {
     }
     _close(
       file == null
-          ? const LabeebSampleFailed()
-          : LabeebSampleRecorded(file, duration),
+          ? const StarSphereSampleFailed()
+          : StarSphereSampleRecorded(file, duration),
     );
   }
 
@@ -224,7 +224,11 @@ class _LabeebRecordSampleSheetState extends State<LabeebRecordSampleSheet> {
         // Nothing kept either way.
       }
     }
-    _close(denied ? const LabeebSampleDenied() : const LabeebSampleCancelled());
+    _close(
+      denied
+          ? const StarSphereSampleDenied()
+          : const StarSphereSampleCancelled(),
+    );
   }
 
   @override

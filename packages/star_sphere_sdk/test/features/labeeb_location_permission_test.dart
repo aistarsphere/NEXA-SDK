@@ -153,7 +153,7 @@ ConversationEvent _event(String type, Map<String, Object?> f, int seq) =>
 void main() {
   late _Gateway gw;
   late _Phone phone;
-  late LabeebToolCallController c;
+  late StarSphereToolCallController c;
   late NexaConversationMedia media;
 
   void build(_Phone p) {
@@ -162,10 +162,10 @@ void main() {
     final dio = Dio(BaseOptions(baseUrl: 'https://gw.test/nexa/api'))
       ..httpClientAdapter = gw;
     media = NexaConversationMedia();
-    c = LabeebToolCallController(
-      api: LabeebSdkClient(dio),
+    c = StarSphereToolCallController(
+      api: StarSphereSdkClient(dio),
       media: media,
-      tools: [LabeebLocationTool(phone)],
+      tools: [StarSphereLocationTool(phone)],
     )..chatSession = (() => 'ses_1');
     gw.routes['POST $_path/approval'] = (r) => (200, _call('awaiting_client'));
     gw.routes['POST $_path/result'] = (r) {
@@ -198,7 +198,10 @@ void main() {
 
   /// The call arrives, the user taps Allow in the card.
   Future<void> requestAndAllow(WidgetTester tester) async {
-    await host(tester, LabeebToolCallCard(toolCallId: 'tc_1', controller: c));
+    await host(
+      tester,
+      StarSphereToolCallCard(toolCallId: 'tc_1', controller: c),
+    );
     c.ingest(_event('tool_call_requested', _call('awaiting_approval'), 1));
     await tester.pump();
     expect(phone.dialogs, 0, reason: 'no OS dialog before the user allows');
@@ -252,12 +255,12 @@ void main() {
     expect(resultBody(), {
       'error': {
         'code': 'permission_denied',
-        'message': LabeebDeviceReasons.permissionDenied,
+        'message': StarSphereDeviceReasons.permissionDenied,
         'retryable': false,
       },
     });
     final l10n = NexaLocalizations.of(
-      tester.element(find.byType(LabeebToolCallCard)),
+      tester.element(find.byType(StarSphereToolCallCard)),
     );
     expect(find.text(l10n.toolDenied), findsOneWidget);
     // Denied once: Android asks again next time, so no Settings detour.
@@ -273,9 +276,9 @@ void main() {
     expect(phone.fixes, 0);
     expect(
       (resultBody()['error']! as Map)['message'],
-      LabeebDeviceReasons.permissionBlocked,
+      StarSphereDeviceReasons.permissionBlocked,
     );
-    expect(c.activity('tc_1')!.recovery, LabeebRecovery.appSettings);
+    expect(c.activity('tc_1')!.recovery, StarSphereRecovery.appSettings);
     await tester.tap(find.byKey(const Key('labeeb_tc_recover_tc_1')));
     await tester.pump();
     expect(phone.appSettingsOpened, 1);
@@ -292,12 +295,12 @@ void main() {
     expect(resultBody(), {
       'error': {
         'code': 'unavailable',
-        'message': LabeebDeviceReasons.locationServicesOff,
+        'message': StarSphereDeviceReasons.locationServicesOff,
         'retryable': true,
       },
     });
     final l10n = NexaLocalizations.of(
-      tester.element(find.byType(LabeebToolCallCard)),
+      tester.element(find.byType(StarSphereToolCallCard)),
     );
     expect(find.text(l10n.locationServiceOff), findsOneWidget);
     await tester.tap(find.byKey(const Key('labeeb_tc_recover_tc_1')));
@@ -314,7 +317,7 @@ void main() {
     expect(phone.fixes, 0);
     expect(
       (resultBody()['error']! as Map)['message'],
-      LabeebDeviceReasons.noActivity,
+      StarSphereDeviceReasons.noActivity,
     );
   });
 
@@ -330,7 +333,7 @@ void main() {
       );
       return (200, _call('awaiting_client'));
     };
-    await host(tester, LabeebVoiceCompanion(media: media, controller: c));
+    await host(tester, StarSphereVoiceCompanion(media: media, controller: c));
     c.ingestVoice(
       'tool_call_requested',
       _call('awaiting_approval'),
@@ -352,7 +355,7 @@ void main() {
   testWidgets('voice: a call failed for location services stays in the '
       'companion with its fix', (tester) async {
     build(_Phone(state: LocationPermissionState.granted, services: false));
-    await host(tester, LabeebVoiceCompanion(media: media, controller: c));
+    await host(tester, StarSphereVoiceCompanion(media: media, controller: c));
     c.ingestVoice(
       'tool_call_requested',
       _call('awaiting_approval'),
@@ -368,13 +371,13 @@ void main() {
 
   test('the fix wait leaves time to answer before deadline_at', () {
     final now = DateTime.utc(2026, 11, 23, 10);
-    final tool = LabeebLocationTool(_Phone(), now: () => now);
+    final tool = StarSphereLocationTool(_Phone(), now: () => now);
     NexaToolCall call(Duration left) => NexaToolCall.fromJson(
       _call('awaiting_client', deadline: now.add(left).toIso8601String()),
     )!;
     expect(
       tool.fixWait(call(const Duration(seconds: 60))),
-      LabeebLocationTool.maxFixWait,
+      StarSphereLocationTool.maxFixWait,
     );
     expect(
       tool.fixWait(call(const Duration(seconds: 12))),
@@ -382,7 +385,7 @@ void main() {
     );
     expect(
       tool.fixWait(call(const Duration(seconds: 2))),
-      LabeebLocationTool.minFixWait,
+      StarSphereLocationTool.minFixWait,
     );
   });
 

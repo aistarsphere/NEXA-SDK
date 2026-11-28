@@ -6,7 +6,7 @@ const labeebContractId = 'labeeb.sdk/1';
 
 /// Tool names of contract `labeeb.sdk/1` `tools` (an open set: unknown
 /// names are shown generically and never executed on the device).
-abstract final class LabeebTools {
+abstract final class StarSphereTools {
   // Client (device) tools.
   static const location = 'device.location.get_current';
   static const camera = 'device.camera.capture';

@@ -32,6 +32,7 @@ export 'package:star_sphere_ui/star_sphere_ui.dart'
         NexaVoiceHold,
         NexaVoiceOutput;
 
+export 'src/compat/labeeb_names.dart';
 export 'src/compat/legacy_names.dart';
 export 'src/data/labeeb/labeeb_sdk_client.dart';
 export 'src/data/network/error_mapper.dart'

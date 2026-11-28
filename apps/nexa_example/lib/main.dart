@@ -310,7 +310,7 @@ Future<StarSphereClient> _initialize({
   required StarSphereAuthProvider auth,
   required QaRecorder? qa,
   required LabeebThemeController theme,
-  required LabeebPendingStore pendingStore,
+  required StarSpherePendingStore pendingStore,
   required NexaInstallationIdStore installationStore,
   required NexaHistoryStore historyCache,
 }) async {

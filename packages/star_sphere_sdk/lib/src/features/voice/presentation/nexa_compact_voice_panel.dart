@@ -54,7 +54,7 @@ class NexaCompactVoicePanel extends StatefulWidget {
   });
 
   final NexaVoiceController voice;
-  final LabeebToolCallController? tools;
+  final StarSphereToolCallController? tools;
 
   /// Host brand name shown in the header.
   final String? title;
@@ -182,7 +182,7 @@ class _NexaCompactVoicePanelState extends State<NexaCompactVoicePanel> {
     widget.onExpand!();
   }
 
-  LabeebToolActivity? get _activeTool => widget.tools?.activities
+  StarSphereToolActivity? get _activeTool => widget.tools?.activities
       .where(
         (a) => switch (a.call.status) {
           NexaToolCallStatus.awaitingApproval ||
@@ -205,7 +205,7 @@ class _NexaCompactVoicePanelState extends State<NexaCompactVoicePanel> {
     final approval = widget.tools?.activities
         .where(
           (a) =>
-              a.phase == LabeebLocalPhase.awaitingUser &&
+              a.phase == StarSphereLocalPhase.awaitingUser &&
               a.call.status == NexaToolCallStatus.awaitingApproval,
         )
         .lastOrNull;
@@ -213,7 +213,7 @@ class _NexaCompactVoicePanelState extends State<NexaCompactVoicePanel> {
         ? widget.tools?.activities
               .where(
                 (a) =>
-                    a.phase == LabeebLocalPhase.awaitingUser &&
+                    a.phase == StarSphereLocalPhase.awaitingUser &&
                     a.call.status == NexaToolCallStatus.awaitingClient,
               )
               .lastOrNull
@@ -230,10 +230,10 @@ class _NexaCompactVoicePanelState extends State<NexaCompactVoicePanel> {
     final status = failed
         ? NexaVoiceCapsule.voiceErrorText(l10n, error)
         : waiting != null
-        ? '${labeebToolTitle(l10n, waiting.call.tool)}: '
+        ? '${starSphereToolTitle(l10n, waiting.call.tool)}: '
               '${approval != null ? l10n.panelNeedsApproval : l10n.panelOpenToContinue}'
         : tool != null
-        ? '${l10n.panelWorking} ${labeebToolTitle(l10n, tool.call.tool)}'
+        ? '${l10n.panelWorking} ${starSphereToolTitle(l10n, tool.call.tool)}'
         : state.hold != null && state.isActive
         ? nexaVoiceHoldLabel(l10n, state.hold!)
         : state.agentIssue != null && state.isActive

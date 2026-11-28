@@ -41,6 +41,30 @@ final class _SseStatus implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+/// One SSE response: a broken event quoting user text, then the end.
+final class _SseBody implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final text =
+        'data: {"type":"user_message","text":"my card is 4111 secret\n\n'
+        'data: ${jsonEncode(raw(1, type: 'session_ended'))}\n\n';
+    return ResponseBody(
+      Stream.value(Uint8List.fromList(utf8.encode(text))),
+      200,
+      headers: {
+        Headers.contentTypeHeader: ['text/event-stream'],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
 Map<String, Object?> raw(int seq, {String type = 'assistant_text_delta'}) => {
   'type': type,
   'event_id': 'e$seq',
@@ -293,6 +317,23 @@ void main() {
       final events = await t.events(const SessionId('s')).toList();
       expect(events.map((e) => e.sequence), [1, 2]);
       expect(adapter.requests, 2, reason: 'no further SSE request');
+      await t.dispose();
+    });
+
+    test('a broken event is logged without its content', () async {
+      final logger = MemoryNexaLogger();
+      final t = GatewayChatTransport(
+        api: api,
+        dio: Dio()..httpClientAdapter = _SseBody(),
+        config: testConfig(),
+        logger: logger,
+        longPollWait: Duration.zero,
+      );
+      final events = await t.events(const SessionId('s')).toList();
+      expect(events.map((e) => e.sequence), [1]);
+      final line = logger.lines.singleWhere((l) => l.contains('unparseable'));
+      expect(line, isNot(contains('secret')));
+      expect(line, isNot(contains('4111')));
       await t.dispose();
     });
 

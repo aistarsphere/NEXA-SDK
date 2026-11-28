@@ -1,10 +1,18 @@
 # Star Sphere SDK (Flutter)
 
-Embeddable chat and live-voice SDK for independent Flutter client apps of **Star Sphere Agent**. It was formerly
-the "NEXA Flutter SDK". Contracts: `labeeb.sdk/1` (REST/SSE), `nexa.ui/1` (dynamic UI) and `nexa.voice.v1` (LiveKit
-voice). Those wire ids keep their names (ADR 0009).
+Embeddable chat and live-voice SDK for independent Flutter client apps of **Star Sphere Agent**. Any company can
+integrate it with its own backend, auth method and branding. It was formerly the "NEXA Flutter SDK". Contracts:
+`labeeb.sdk/1` (REST/SSE), `nexa.ui/1` (dynamic UI) and `nexa.voice.v1` (LiveKit voice). Those wire ids keep their
+names (ADR 0009).
 
-> **Migrating the AMEER app?** Start with [docs/AMEER_MOBILE_HANDOFF.md](docs/AMEER_MOBILE_HANDOFF.md).
+> **New integration?** Start with the generic example [apps/star_sphere_example](apps/star_sphere_example) (no
+> client-specific code) and the sections below.
+>
+> **AMEER** is the first reference client (`apps/nexa_example`, its own backend and Google sign-in). Migrating it:
+> [docs/AMEER_MOBILE_HANDOFF.md](docs/AMEER_MOBILE_HANDOFF.md).
+>
+> **Backend team:** what the SDK expects from the new Client API:
+> [docs/STAR_SPHERE_AGENT_BACKEND_HANDOFF.md](docs/STAR_SPHERE_AGENT_BACKEND_HANDOFF.md).
 
 > **Legacy names.** Until 0.2.0 the packages were `nexa_core`, `nexa_ui`, `nexa_realtime`, `nexa_device`,
 > `nexa_assistant` and `nexa_sdk`, and the entry types were `Nexa`, `NexaClient`, `NexaConfig` and `NexaAuthProvider`.
@@ -22,7 +30,8 @@ Monorepo (pub workspace):
 | `packages/star_sphere_assistant` | Android default-assistant integration (system role, on-device wake phrase) |
 | `packages/star_sphere_sdk` | Public API (`StarSphere`, `StarSphereClient`), session, chat engine (SSE and long-poll), headless chat, voice controller, conversations, chat and voice views |
 | `packages/nexa_*` | **Deprecated** re-export shims of the packages above (old import paths keep working) |
-| `apps/nexa_example` | Example host app |
+| `apps/star_sphere_example` | **Generic example**: minimal host for any company (config, credential provider, managed and headless chat, voice, conversations, sign-out, user switch); offline demo mode |
+| `apps/nexa_example` | AMEER reference client (client-specific: AMEER branding, auth and tools) |
 | `tools/nexa_reference_gateway` | **Development infrastructure, not a backend.** Local gateway with scripted replies |
 | `tools/legacy_consumer` | Test tooling: a host written against the pre-rename names, kept compiling by the shims |
 
@@ -35,7 +44,8 @@ cd apps/nexa_example && flutter run        # talks to the gateway above over HTT
 make e2e              # on-device journey: tool/e2e.sh [device-id] [test-file]
 ```
 
-Example app switches: `--dart-define=NEXA_GATEWAY_URL=http://host:port`,
+Example app switches: `--dart-define=NEXA_GATEWAY_URL=http://127.0.0.1:port` (plain http only to `localhost`,
+`127.0.0.0/8`, `::1` or `10.0.2.2` in development; https everywhere else),
 `--dart-define=NEXA_USE_MOCK=true` (in-memory mock, no server).
 
 ## Depending on the SDK
@@ -55,6 +65,26 @@ dependencies:
 A path dependency on a checkout works the same way (`path: ../star-sphere-sdk/packages/star_sphere_sdk`).
 Existing pubspecs that point at `packages/nexa_sdk` (and `dependency_overrides` for the other `nexa_*` paths) keep
 resolving through the shims.
+
+## Platforms and native setup
+
+| | Supported | Notes |
+|---|---|---|
+| Android | minSdk 24, compileSdk per Flutter | `INTERNET`, `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `BLUETOOTH_CONNECT` (+ `BLUETOOTH` maxSdk 30) for voice. Device tools: `CAMERA`, `ACCESS_FINE_LOCATION`/`ACCESS_COARSE_LOCATION`, and a `<queries>` entry for `https` VIEW intents (maps/browser). |
+| iOS | 13.0 minimum for the SDK plugins (both example apps target 15.0) | `NSMicrophoneUsageDescription`; for device tools `NSCameraUsageDescription`, `NSLocationWhenInUseUsageDescription`, `NSPhotoLibraryUsageDescription`; `UIBackgroundModes: audio` to keep a call alive in the background. |
+| Web, desktop | Not supported (macOS is used for development only) | |
+
+- Flutter >= 3.44, Dart >= 3.12. CI uses Flutter 3.47.7.
+- The SDK never asks for OS permissions itself: pass a `NexaPermissionHandler` in `NexaOverrides` (the default denies
+  everything, so voice needs one). Device tools are on by default; turn off what you do not ship with
+  `NexaClientToolOptions` and leave out its permissions.
+- `star_sphere_assistant` (optional, Android only) merges `RECORD_AUDIO`, `FOREGROUND_SERVICE_MICROPHONE`,
+  `POST_NOTIFICATIONS` and `RECEIVE_BOOT_COMPLETED`, an exported voice-interaction service (bound only by the
+  system, `BIND_VOICE_INTERACTION`) and an exported `RecognitionService` that relays to the device's recogniser. Its
+  wake phrases are AMEER's ("أمير", default `amir`); a different product needs its own phrase models.
+- Plain http is accepted only to `localhost`, `127.0.0.0/8`, `::1` and `10.0.2.2` with
+  `NexaEnvironment.development`. The bearer token is sent only to the configured gateway (same scheme, host, port,
+  under its base path; ids are encoded path segments), and LiveKit URLs must be `wss://`.
 
 ## Host integration
 
@@ -178,6 +208,24 @@ await voice.end();
 final capsule = client.voiceView();         // managed Live Voice Capsule
 ```
 
+## Testing your integration
+
+`package:star_sphere_sdk/testing.dart` exports in-memory mocks (`MockChatTransport`, `MockRealtimeVoiceTransport`,
+`MockVoiceProvisioner`, `MockAuthProvider`). Pass them through `NexaOverrides` in tests and demos only; the SDK logs
+a warning when an override is active outside `NexaEnvironment.development`. The generic example's offline mode uses
+them.
+
+## Limitations
+
+- The packages are not on pub.dev; depend on the repository by git commit (above).
+- `star_sphere_sdk` depends on `star_sphere_device` (camera, location, file picker, share, url_launcher, record)
+  and `star_sphere_realtime` (LiveKit/WebRTC) and `audioplayers`. Every host links those native plugins even when it
+  turns the features off.
+- UI languages: `en` and `ar`.
+- The SDK's own types still use the `Nexa*` prefix for most classes (`NexaVoiceController`, `NexaException`);
+  `Labeeb*` names are deprecated aliases (see [MIGRATION.md](MIGRATION.md)).
+- Features that the deployed (older) production gateway lacks are not SDK defects; see the backend handoff.
+
 ## Status
 
 - Implemented: session lifecycle, streaming replies (SSE, long-poll, automatic fallback), stop, retry with
@@ -187,7 +235,8 @@ final capsule = client.voiceView();         // managed Live Voice Capsule
 - Validated against: the local reference gateway (`packages/star_sphere_sdk/test/integration`). The Star Sphere
   Agent integration harness (platform repository `integration/flutter-sdk`) is run by the platform team.
 - Readiness audit: [docs/star-sphere-sdk-readiness.md](docs/star-sphere-sdk-readiness.md).
-- Not verified here: iOS builds (podspec/SwiftPM renamed), release signing, real-device acceptance.
+- Built here (2026-11-28, Flutter 3.47.7): Android debug APK and iOS `--no-codesign --debug` for both example apps.
+  Not verified here: release signing, real-device acceptance.
 
 Read `.ai/flutter-architecture.md` and `.ai/assumptions-and-blockers.md` before contributing; decisions are in
 `docs/adr/`.

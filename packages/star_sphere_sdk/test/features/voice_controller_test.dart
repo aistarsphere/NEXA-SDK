@@ -1658,6 +1658,25 @@ void main() {
       expect(v.state.value.transcript, isEmpty);
     });
 
+    test('user end: the microphone sends silence while the DELETE runs '
+        '(nothing said after "end" leaves the device); the next call is '
+        'not silenced', () async {
+      provisioner.endDelay = const Duration(milliseconds: 200);
+      final v = await voice();
+      await v.start();
+      await phase(v, VoiceState.listening);
+      expect(transport.isMicrophoneSilenced, isFalse);
+      await v.end();
+      await waitFor(() => provisioner.ended.isNotEmpty);
+      expect(transport.isConnected, isTrue, reason: 'DELETE still running');
+      expect(transport.isMicrophoneSilenced, isTrue);
+      await waitFor(() => !transport.isConnected);
+      await v.start();
+      await phase(v, VoiceState.listening);
+      expect(transport.isMicrophoneSilenced, isFalse);
+      expect(v.state.value.muted, isFalse);
+    });
+
     test(
       'end while creating: the late grant is released with DELETE',
       () async {

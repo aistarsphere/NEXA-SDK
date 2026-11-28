@@ -34,7 +34,7 @@ abstract final class Labeeb {
 
   /// What the company set for this application (`GET /assistant`), once
   /// loaded. Unset values keep LABEEB's own.
-  static final profile = ValueNotifier<LabeebAssistantProfile?>(null);
+  static final profile = ValueNotifier<StarSphereAssistantProfile?>(null);
 
   /// Reads the company profile in the background (never delays start).
   static Future<void> loadProfile(StarSphereClient client) async {

@@ -113,7 +113,7 @@ final class NexaAssistantCapabilities {
   final int? evidenceWakeAt;
   final int? evidenceWakeLockedAt;
 
-  /// The system assistant route reached AMEER while the phone was locked.
+  /// The system assistant route reached the host app while the phone was locked.
   final int? evidenceAssistLockedAt;
   final int? evidenceRoleSeenAt;
 
@@ -408,7 +408,7 @@ NexaSetupStep _wake(NexaAssistantCapabilities c, bool hasWakeModel) {
     id: id,
     state: NexaStepState.todo,
     action: NexaStepAction.enableWake,
-    // After a reboot or a force-stop Android only lets it start while AMEER is open.
+    // After a reboot or a force-stop Android only lets it start while the host app is open.
     note: c.wakeEnabled ? 'enabled_but_not_running' : '',
   );
 }

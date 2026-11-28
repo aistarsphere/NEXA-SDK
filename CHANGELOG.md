@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased: SDK hardening (branch `integration/sdk-hardening`)
+
+Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier changed.
+
+### Deprecated (compatible)
+- Every public `Labeeb*` type and `labeeb*` function has a client-neutral `StarSphere*` / `starSphere*` name; the old
+  names are deprecated aliases. See [MIGRATION.md §6](MIGRATION.md).
+
+### Security
+- The bearer token is sent only to the configured gateway: same scheme, host and port, under the base path, by a
+  plain relative path. Absolute URLs, `.`/`..` segments (raw or percent-encoded) and encoded slashes are refused
+  before the credential is read (`ContractViolationException`). Ids from the server or the model are encoded as one
+  path segment (an asset id `../me/assistant-data` used to turn `DELETE /assets/{id}` into
+  `DELETE /me/assistant-data`). A cross-host redirect does not carry the `Authorization` header (tested).
+- Path traversal: the share tool, the asset card and the audio player wrote downloaded bytes to
+  `systemTemp/<asset id or server file name>`. Names are now one sanitised component in `systemTemp/nexa_tmp/`;
+  shared files are deleted after the share sheet, and `signOut()` deletes the directory.
+- Logging: an unparseable event was logged with the `FormatException` text, which quotes the payload (message
+  content). Only the reason and offset are logged now. The idle-timeout trace is debug-only.
+
+### Changed (voice end path; defensive, device check pending)
+- Voice: a join still starting when the call was ended (for example a recovery rejoin racing "end") completed and
+  left a room open; it is now abandoned. A microphone publish that finished after teardown releases its capture.
+  After leaving a room the SDK sends livekit_client's `stopLocalRecording` on Android (the WebRTC "prewarm"
+  capture that LiveKit starts for every track is otherwise closed only by WebRTC's own stop). Between "end" and
+  leaving the room the microphone sends silence. Context: Huawei "mic reopens after end"; its root cause is not
+  found and these changes are not proven to fix it. The late-publish release is not covered by a test.
+
+### Added
+- `package:star_sphere_sdk/testing.dart` (re-exports the core mocks).
+- `apps/star_sphere_example`: generic integration example; in the workspace and `tool/check.sh`.
+- Public API surface test, streaming benchmark (`star_sphere_core/test/perf`).
+
 ## 0.2.0: Star Sphere SDK
 
 Branch `feature/star-sphere-sdk`, on top of `feature/effective-config` and `feature/voice-stability`.
@@ -32,6 +65,14 @@ Branch `feature/star-sphere-sdk`, on top of `feature/effective-config` and `feat
   `AuthenticationException(retryable: true)` (was: immediately, not retryable). An open chat now reconnects after
   such a transient failure. `NexaOverrides.authRetryDelays` tunes it.
 - `X-Nexa-Sdk-Version: 0.2.0`.
+
+### Security (Phase 9 review)
+- `StarSphereConfig.validate` requires https for every gateway host. Plain http is allowed only for `localhost`,
+  `127.0.0.0/8`, `::1` and `10.0.2.2`, with `NexaEnvironment.development` (before, https was enforced only in
+  `production`). `StarSphereConfig.isLocalDevelopmentHost` exposes the rule.
+- Voice token refresh: a server-supplied `token_refresh_path` that is not a relative path under the gateway base
+  (scheme, authority, `//host`, `..`, backslash, fragment, control characters) is refused before any request,
+  with a non-retryable `ContractViolationException`, so the bearer token cannot be sent to another host.
 
 ### Fixed
 - A provider failure raised inside the HTTP interceptor was reported as a retryable `TransportException`, which made

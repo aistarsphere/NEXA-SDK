@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_sdk/src/features/tools/sdk_temp_files.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// Plays one local audio file (a seam for tests).
@@ -41,8 +42,8 @@ final class PluginAudioPlayback implements NexaAudioPlayback {
 /// An audio asset (e.g. a `voice.profile.preview` sample): downloaded on
 /// the first Play into a private temporary file, deleted again on
 /// dispose. The bytes are never logged.
-class LabeebAudioAssetTile extends StatefulWidget {
-  const LabeebAudioAssetTile({
+class StarSphereAudioAssetTile extends StatefulWidget {
+  const StarSphereAudioAssetTile({
     required this.asset,
     required this.bytes,
     this.trailing,
@@ -56,12 +57,12 @@ class LabeebAudioAssetTile extends StatefulWidget {
   final NexaAudioPlayback Function()? playback;
 
   @override
-  State<LabeebAudioAssetTile> createState() => _LabeebAudioAssetTileState();
+  State<StarSphereAudioAssetTile> createState() => _LabeebAudioAssetTileState();
 }
 
 enum _Audio { idle, loading, playing, paused, failed }
 
-class _LabeebAudioAssetTileState extends State<LabeebAudioAssetTile> {
+class _LabeebAudioAssetTileState extends State<StarSphereAudioAssetTile> {
   NexaAudioPlayback? _player;
   StreamSubscription<void>? _done;
   File? _file;
@@ -102,9 +103,7 @@ class _LabeebAudioAssetTileState extends State<LabeebAudioAssetTile> {
       'audio/mp4' || 'audio/aac' => '.m4a',
       _ => '.wav',
     };
-    final f = File(
-      '${Directory.systemTemp.path}/labeeb_audio_${widget.asset.id}$ext',
-    );
+    final f = await SdkTempFiles.file('labeeb_audio_${widget.asset.id}$ext');
     await f.writeAsBytes(data, flush: true);
     return f;
   }

@@ -7,12 +7,13 @@ import 'package:star_sphere_device/star_sphere_device.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_host_capabilities.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_conversation_media.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_record_sample.dart';
+import 'package:star_sphere_sdk/src/features/tools/sdk_temp_files.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// What a device tool may use while it runs (all scoped to the current
 /// conversation; nothing is uploaded except the user's chosen file).
-final class LabeebToolRunContext {
-  const LabeebToolRunContext({
+final class StarSphereToolRunContext {
+  const StarSphereToolRunContext({
     this.context,
     required this.upload,
     required this.download,
@@ -21,7 +22,7 @@ final class LabeebToolRunContext {
   });
 
   /// The view presenting device UI; null when none is on screen (only
-  /// tools with [LabeebDeviceTool.needsUi] require it).
+  /// tools with [StarSphereDeviceTool.needsUi] require it).
   final BuildContext? context;
 
   /// `POST /conversations/{id}/assets`; returns the `ast_*` id.
@@ -40,7 +41,7 @@ final class LabeebToolRunContext {
 /// A `labeeb.sdk/1` client tool, implemented exactly as the contract
 /// declares it (arguments in, `result` schema out). Errors use the
 /// contract's open code set.
-abstract interface class LabeebDeviceTool {
+abstract interface class StarSphereDeviceTool {
   String get name;
 
   /// Whether it shows system UI (camera, pickers, share sheet) and so
@@ -50,7 +51,10 @@ abstract interface class LabeebDeviceTool {
   /// Whether this device can run it now (declared in `client_tools`).
   Future<bool> supported();
 
-  Future<NexaToolCallAnswer> run(LabeebToolRunContext ctx, NexaToolCall call);
+  Future<NexaToolCallAnswer> run(
+    StarSphereToolRunContext ctx,
+    NexaToolCall call,
+  );
 }
 
 NexaToolCallAnswer _fail(
@@ -83,10 +87,10 @@ String? uploadMimeFor(String filename) {
 }
 
 /// 10 MB (contract `chat.attachments`).
-const labeebMaxUploadBytes = 10 * 1024 * 1024;
+const starSphereMaxUploadBytes = 10 * 1024 * 1024;
 
 Future<NexaToolCallAnswer> _uploadFile(
-  LabeebToolRunContext ctx,
+  StarSphereToolRunContext ctx,
   String path,
   String name,
 ) async {
@@ -94,7 +98,7 @@ Future<NexaToolCallAnswer> _uploadFile(
   if (mime == null) return _fail('unsupported_media_type', name);
   final file = File(path);
   if (!file.existsSync()) return _fail(NexaDeviceErrorCodes.deviceError);
-  if (file.lengthSync() > labeebMaxUploadBytes) {
+  if (file.lengthSync() > starSphereMaxUploadBytes) {
     return _fail('asset_too_large');
   }
   final id = await ctx.upload(await file.readAsBytes(), mime, name);
@@ -103,7 +107,7 @@ Future<NexaToolCallAnswer> _uploadFile(
 
 /// What the user can do on this device so that a failed device tool works
 /// next time (shown with the failed call; never retried automatically).
-enum LabeebRecovery {
+enum StarSphereRecovery {
   /// Turn on the device's location services (system location page).
   locationServices,
 
@@ -114,7 +118,7 @@ enum LabeebRecovery {
 /// The `error.message` of device failures that the user can fix on the
 /// device. Sent to the gateway as is, so the assistant can explain it and
 /// offer an alternative (for example a city typed by the user).
-abstract final class LabeebDeviceReasons {
+abstract final class StarSphereDeviceReasons {
   static const locationServicesOff = 'location_services_off';
   static const permissionBlocked = 'permission_blocked';
   static const permissionDenied = 'permission_denied_by_user';
@@ -122,28 +126,28 @@ abstract final class LabeebDeviceReasons {
 }
 
 /// The recovery a failed [answer] calls for, if any.
-LabeebRecovery? labeebRecoveryOf(NexaToolCallAnswer answer) {
+StarSphereRecovery? starSphereRecoveryOf(NexaToolCallAnswer answer) {
   final e = answer.error;
   if (answer.ok || e == null) return null;
   return switch ((e.code, e.message)) {
     (
       NexaDeviceErrorCodes.unavailable,
-      LabeebDeviceReasons.locationServicesOff,
+      StarSphereDeviceReasons.locationServicesOff,
     ) =>
-      LabeebRecovery.locationServices,
+      StarSphereRecovery.locationServices,
     (
       NexaDeviceErrorCodes.permissionDenied,
-      LabeebDeviceReasons.permissionBlocked,
+      StarSphereDeviceReasons.permissionBlocked,
     ) =>
-      LabeebRecovery.appSettings,
+      StarSphereRecovery.appSettings,
     _ => null,
   };
 }
 
 /// A device tool whose failures the user can fix from the tool card.
-abstract interface class LabeebRecoverableTool {
+abstract interface class StarSphereRecoverableTool {
   /// Opens the system page for [recovery]; false when it could not open.
-  Future<bool> recover(LabeebRecovery recovery);
+  Future<bool> recover(StarSphereRecovery recovery);
 }
 
 /// `device.location.get_current` → `{latitude, longitude, accuracy_m,
@@ -153,16 +157,16 @@ abstract interface class LabeebRecoverableTool {
 /// Android runtime dialog appears right after that tap:
 /// 1. permission: already granted → no prompt; not yet asked or denied
 ///    once → the OS dialog; refused for good → `permission_denied`
-///    ([LabeebDeviceReasons.permissionBlocked], card offers Settings).
+///    ([StarSphereDeviceReasons.permissionBlocked], card offers Settings).
 /// 2. location services off → `unavailable`
-///    ([LabeebDeviceReasons.locationServicesOff], card offers the location
+///    ([StarSphereDeviceReasons.locationServicesOff], card offers the location
 ///    page). Checked after the permission so a first request always shows
 ///    the OS dialog.
 /// 3. one fix, bounded by the call's `deadline_at`. Coordinates are never
 ///    invented, cached or logged.
-final class LabeebLocationTool
-    implements LabeebDeviceTool, LabeebRecoverableTool {
-  LabeebLocationTool(
+final class StarSphereLocationTool
+    implements StarSphereDeviceTool, StarSphereRecoverableTool {
+  StarSphereLocationTool(
     this.platform, {
     this.onOpenSettings,
     DateTime Function()? now,
@@ -183,7 +187,7 @@ final class LabeebLocationTool
   static const answerMargin = Duration(seconds: 3);
 
   @override
-  String get name => LabeebTools.location;
+  String get name => StarSphereTools.location;
 
   @override
   bool get needsUi => false;
@@ -192,9 +196,9 @@ final class LabeebLocationTool
   Future<bool> supported() async => true;
 
   @override
-  Future<bool> recover(LabeebRecovery recovery) => switch (recovery) {
-    LabeebRecovery.locationServices => platform.openLocationSettings(),
-    LabeebRecovery.appSettings =>
+  Future<bool> recover(StarSphereRecovery recovery) => switch (recovery) {
+    StarSphereRecovery.locationServices => platform.openLocationSettings(),
+    StarSphereRecovery.appSettings =>
       onOpenSettings?.call() ?? platform.openAppSettings(),
   };
 
@@ -210,7 +214,7 @@ final class LabeebLocationTool
 
   @override
   Future<NexaToolCallAnswer> run(
-    LabeebToolRunContext ctx,
+    StarSphereToolRunContext ctx,
     NexaToolCall call,
   ) async {
     LocationPermissionState perm;
@@ -224,7 +228,7 @@ final class LabeebLocationTool
       // No activity to show the OS dialog on (e.g. the assistant panel).
       return _fail(
         NexaDeviceErrorCodes.permissionDenied,
-        LabeebDeviceReasons.noActivity,
+        StarSphereDeviceReasons.noActivity,
         true,
       );
     }
@@ -232,13 +236,13 @@ final class LabeebLocationTool
       case LocationPermissionState.blocked:
         return _fail(
           NexaDeviceErrorCodes.permissionDenied,
-          LabeebDeviceReasons.permissionBlocked,
+          StarSphereDeviceReasons.permissionBlocked,
         );
       case LocationPermissionState.denied ||
           LocationPermissionState.notDetermined:
         return _fail(
           NexaDeviceErrorCodes.permissionDenied,
-          LabeebDeviceReasons.permissionDenied,
+          StarSphereDeviceReasons.permissionDenied,
         );
       case LocationPermissionState.granted:
         break;
@@ -246,7 +250,7 @@ final class LabeebLocationTool
     if (!await platform.serviceEnabled()) {
       return _fail(
         NexaDeviceErrorCodes.unavailable,
-        LabeebDeviceReasons.locationServicesOff,
+        StarSphereDeviceReasons.locationServicesOff,
         true,
       );
     }
@@ -268,13 +272,13 @@ final class LabeebLocationTool
         // Turned off between the check and the fix.
         ClientToolErrorCode.serviceDisabled => _fail(
           NexaDeviceErrorCodes.unavailable,
-          LabeebDeviceReasons.locationServicesOff,
+          StarSphereDeviceReasons.locationServicesOff,
           true,
         ),
         ClientToolErrorCode.permissionDenied ||
         ClientToolErrorCode.permissionBlocked => _fail(
           NexaDeviceErrorCodes.permissionDenied,
-          LabeebDeviceReasons.permissionDenied,
+          StarSphereDeviceReasons.permissionDenied,
         ),
         _ => _fail(NexaDeviceErrorCodes.unavailable, e.code.name, true),
       };
@@ -283,13 +287,13 @@ final class LabeebLocationTool
 }
 
 /// `device.camera.capture` → upload → `{asset_id}`.
-final class LabeebCameraTool implements LabeebDeviceTool {
-  LabeebCameraTool({this.sessionFactory, this.onOpenSettings});
+final class StarSphereCameraTool implements StarSphereDeviceTool {
+  StarSphereCameraTool({this.sessionFactory, this.onOpenSettings});
   final NexaCameraSessionFactory? sessionFactory;
   final VoidCallback? onOpenSettings;
 
   @override
-  String get name => LabeebTools.camera;
+  String get name => StarSphereTools.camera;
 
   @override
   bool get needsUi => true;
@@ -299,7 +303,7 @@ final class LabeebCameraTool implements LabeebDeviceTool {
 
   @override
   Future<NexaToolCallAnswer> run(
-    LabeebToolRunContext ctx,
+    StarSphereToolRunContext ctx,
     NexaToolCall call,
   ) async {
     final context = ctx.context;
@@ -336,12 +340,12 @@ final class LabeebCameraTool implements LabeebDeviceTool {
 }
 
 /// `device.photo.pick` → upload → `{asset_id}`.
-final class LabeebPhotoPickTool implements LabeebDeviceTool {
-  LabeebPhotoPickTool(this.picker);
+final class StarSpherePhotoPickTool implements StarSphereDeviceTool {
+  StarSpherePhotoPickTool(this.picker);
   final NexaImagePicker picker;
 
   @override
-  String get name => LabeebTools.photoPick;
+  String get name => StarSphereTools.photoPick;
 
   @override
   bool get needsUi => true;
@@ -351,7 +355,7 @@ final class LabeebPhotoPickTool implements LabeebDeviceTool {
 
   @override
   Future<NexaToolCallAnswer> run(
-    LabeebToolRunContext ctx,
+    StarSphereToolRunContext ctx,
     NexaToolCall call,
   ) async {
     final path = await picker.pickFromLibrary();
@@ -366,12 +370,12 @@ final class LabeebPhotoPickTool implements LabeebDeviceTool {
 }
 
 /// `device.file.pick` → upload → `{asset_id}`.
-final class LabeebFilePickTool implements LabeebDeviceTool {
-  LabeebFilePickTool(this.picker);
+final class StarSphereFilePickTool implements StarSphereDeviceTool {
+  StarSphereFilePickTool(this.picker);
   final NexaFilePicker picker;
 
   @override
-  String get name => LabeebTools.filePick;
+  String get name => StarSphereTools.filePick;
 
   @override
   bool get needsUi => true;
@@ -381,7 +385,7 @@ final class LabeebFilePickTool implements LabeebDeviceTool {
 
   @override
   Future<NexaToolCallAnswer> run(
-    LabeebToolRunContext ctx,
+    StarSphereToolRunContext ctx,
     NexaToolCall call,
   ) async {
     final f = await picker.pickFile();
@@ -392,12 +396,12 @@ final class LabeebFilePickTool implements LabeebDeviceTool {
 
 /// `maps.open_directions` → `{opened}`. The gateway resolves
 /// `destination.place_id` to that exact place's coordinates.
-final class LabeebDirectionsTool implements LabeebDeviceTool {
-  LabeebDirectionsTool(this.opener);
+final class StarSphereDirectionsTool implements StarSphereDeviceTool {
+  StarSphereDirectionsTool(this.opener);
   final UrlOpener opener;
 
   @override
-  String get name => LabeebTools.directions;
+  String get name => StarSphereTools.directions;
 
   @override
   bool get needsUi => false;
@@ -407,7 +411,7 @@ final class LabeebDirectionsTool implements LabeebDeviceTool {
 
   @override
   Future<NexaToolCallAnswer> run(
-    LabeebToolRunContext ctx,
+    StarSphereToolRunContext ctx,
     NexaToolCall call,
   ) async {
     final d = call.arguments['destination'];
@@ -432,12 +436,12 @@ final class LabeebDirectionsTool implements LabeebDeviceTool {
 /// `browser.open_url` → `{opened}`. Opens only the gateway-validated
 /// `arguments.url` (https), after the user's approval; never a URL the
 /// model wrote into text.
-final class LabeebOpenUrlTool implements LabeebDeviceTool {
-  LabeebOpenUrlTool(this.opener);
+final class StarSphereOpenUrlTool implements StarSphereDeviceTool {
+  StarSphereOpenUrlTool(this.opener);
   final UrlOpener opener;
 
   @override
-  String get name => LabeebTools.openUrl;
+  String get name => StarSphereTools.openUrl;
 
   @override
   bool get needsUi => false;
@@ -447,7 +451,7 @@ final class LabeebOpenUrlTool implements LabeebDeviceTool {
 
   @override
   Future<NexaToolCallAnswer> run(
-    LabeebToolRunContext ctx,
+    StarSphereToolRunContext ctx,
     NexaToolCall call,
   ) async {
     final raw = call.arguments['url'];
@@ -460,12 +464,12 @@ final class LabeebOpenUrlTool implements LabeebDeviceTool {
 }
 
 /// `device.network.get_status` → `{online, type}` (never network names).
-final class LabeebNetworkTool implements LabeebDeviceTool {
-  LabeebNetworkTool(this.network);
+final class StarSphereNetworkTool implements StarSphereDeviceTool {
+  StarSphereNetworkTool(this.network);
   final NexaNetworkPlatform network;
 
   @override
-  String get name => LabeebTools.network;
+  String get name => StarSphereTools.network;
 
   @override
   bool get needsUi => false;
@@ -475,7 +479,7 @@ final class LabeebNetworkTool implements LabeebDeviceTool {
 
   @override
   Future<NexaToolCallAnswer> run(
-    LabeebToolRunContext ctx,
+    StarSphereToolRunContext ctx,
     NexaToolCall call,
   ) async {
     final types = await network.connectionTypes();
@@ -493,12 +497,12 @@ final class LabeebNetworkTool implements LabeebDeviceTool {
 }
 
 /// `device.share.content` → `{shared}` (the user picks the target).
-final class LabeebShareTool implements LabeebDeviceTool {
-  LabeebShareTool(this.sheet);
+final class StarSphereShareTool implements StarSphereDeviceTool {
+  StarSphereShareTool(this.sheet);
   final NexaShareSheet sheet;
 
   @override
-  String get name => LabeebTools.share;
+  String get name => StarSphereTools.share;
 
   @override
   bool get needsUi => true;
@@ -508,7 +512,7 @@ final class LabeebShareTool implements LabeebDeviceTool {
 
   @override
   Future<NexaToolCallAnswer> run(
-    LabeebToolRunContext ctx,
+    StarSphereToolRunContext ctx,
     NexaToolCall call,
   ) async {
     final a = call.arguments;
@@ -519,33 +523,36 @@ final class LabeebShareTool implements LabeebDeviceTool {
     final files = <String>[];
     if (a['asset_id'] case final String assetId) {
       final bytes = await ctx.download(assetId);
-      final f = File('${Directory.systemTemp.path}/nexa_share_$assetId');
+      final f = await SdkTempFiles.file('nexa_share_$assetId');
       await f.writeAsBytes(bytes, flush: true);
       files.add(f.path);
     }
     if (text.isEmpty && files.isEmpty) {
       return _fail(NexaDeviceErrorCodes.invalidArguments);
     }
-    final status = await sheet.share(
-      text: text.isEmpty ? null : text,
-      filePaths: files,
-    );
-    for (final p in files) {
-      final f = File(p);
-      if (f.existsSync()) await f.delete();
+    try {
+      final status = await sheet.share(
+        text: text.isEmpty ? null : text,
+        filePaths: files,
+      );
+      return NexaToolCallAnswer.success({'shared': status == 'success'});
+    } finally {
+      for (final p in files) {
+        final f = File(p);
+        if (f.existsSync()) await f.delete();
+      }
     }
-    return NexaToolCallAnswer.success({'shared': status == 'success'});
   }
 }
 
 /// `device.app.open_settings` → `{opened}`.
-final class LabeebSettingsTool implements LabeebDeviceTool {
-  LabeebSettingsTool(this.location, {this.onOpenSettings});
+final class StarSphereSettingsTool implements StarSphereDeviceTool {
+  StarSphereSettingsTool(this.location, {this.onOpenSettings});
   final LocationPlatform location;
   final Future<bool> Function()? onOpenSettings;
 
   @override
-  String get name => LabeebTools.openSettings;
+  String get name => StarSphereTools.openSettings;
 
   @override
   bool get needsUi => false;
@@ -555,7 +562,7 @@ final class LabeebSettingsTool implements LabeebDeviceTool {
 
   @override
   Future<NexaToolCallAnswer> run(
-    LabeebToolRunContext ctx,
+    StarSphereToolRunContext ctx,
     NexaToolCall call,
   ) async {
     final section = call.arguments['section'] as String? ?? 'app';
@@ -595,11 +602,11 @@ NexaThemeSpec? themeSpecOf(NexaToolCall call) {
 /// Registered only when the host provides a theme controller. The host
 /// previews; nothing is applied without the user's confirmation, which is
 /// the approval step (see the tool-call controller).
-final class LabeebThemeApplyTool implements LabeebDeviceTool {
-  const LabeebThemeApplyTool();
+final class StarSphereThemeApplyTool implements StarSphereDeviceTool {
+  const StarSphereThemeApplyTool();
 
   @override
-  String get name => LabeebTools.themeApply;
+  String get name => StarSphereTools.themeApply;
 
   @override
   bool get needsUi => false;
@@ -609,7 +616,7 @@ final class LabeebThemeApplyTool implements LabeebDeviceTool {
 
   @override
   Future<NexaToolCallAnswer> run(
-    LabeebToolRunContext ctx,
+    StarSphereToolRunContext ctx,
     NexaToolCall call,
   ) async {
     final theme = ctx.theme;
@@ -630,11 +637,11 @@ final class LabeebThemeApplyTool implements LabeebDeviceTool {
 }
 
 /// `app.theme.reset` → `{status: reset|cancelled}`.
-final class LabeebThemeResetTool implements LabeebDeviceTool {
-  const LabeebThemeResetTool();
+final class StarSphereThemeResetTool implements StarSphereDeviceTool {
+  const StarSphereThemeResetTool();
 
   @override
-  String get name => LabeebTools.themeReset;
+  String get name => StarSphereTools.themeReset;
 
   @override
   bool get needsUi => false;
@@ -644,7 +651,7 @@ final class LabeebThemeResetTool implements LabeebDeviceTool {
 
   @override
   Future<NexaToolCallAnswer> run(
-    LabeebToolRunContext ctx,
+    StarSphereToolRunContext ctx,
     NexaToolCall call,
   ) async {
     final theme = ctx.theme;
@@ -661,7 +668,7 @@ final class LabeebThemeResetTool implements LabeebDeviceTool {
 }
 
 /// The device tools this client offers, from the host's options.
-List<LabeebDeviceTool> labeebDeviceTools(
+List<StarSphereDeviceTool> starSphereDeviceTools(
   NexaClientToolOptions o, {
   NexaHostThemeController? theme,
 }) {
@@ -669,7 +676,7 @@ List<LabeebDeviceTool> labeebDeviceTools(
   final opener = o.urlOpener ?? const PluginUrlOpener();
   return [
     if (o.location)
-      LabeebLocationTool(
+      StarSphereLocationTool(
         loc,
         onOpenSettings: o.onOpenSettings == null
             ? null
@@ -679,20 +686,21 @@ List<LabeebDeviceTool> labeebDeviceTools(
               },
       ),
     if (o.camera)
-      LabeebCameraTool(
+      StarSphereCameraTool(
         sessionFactory: o.cameraSessionFactory,
         onOpenSettings: o.onOpenSettings,
       ),
     if (o.photoLibrary)
-      LabeebPhotoPickTool(o.imagePicker ?? const PluginImagePicker()),
-    if (o.files) LabeebFilePickTool(o.filePicker ?? const PluginFilePicker()),
-    if (o.directions) LabeebDirectionsTool(opener),
-    if (o.browser) LabeebOpenUrlTool(opener),
+      StarSpherePhotoPickTool(o.imagePicker ?? const PluginImagePicker()),
+    if (o.files)
+      StarSphereFilePickTool(o.filePicker ?? const PluginFilePicker()),
+    if (o.directions) StarSphereDirectionsTool(opener),
+    if (o.browser) StarSphereOpenUrlTool(opener),
     if (o.network)
-      LabeebNetworkTool(o.networkPlatform ?? const PluginNetworkPlatform()),
-    if (o.share) LabeebShareTool(o.shareSheet ?? const PluginShareSheet()),
+      StarSphereNetworkTool(o.networkPlatform ?? const PluginNetworkPlatform()),
+    if (o.share) StarSphereShareTool(o.shareSheet ?? const PluginShareSheet()),
     if (o.settings)
-      LabeebSettingsTool(
+      StarSphereSettingsTool(
         loc,
         onOpenSettings: o.onOpenSettings == null
             ? null
@@ -702,14 +710,14 @@ List<LabeebDeviceTool> labeebDeviceTools(
               },
       ),
     if (o.microphoneSample)
-      LabeebRecordSampleTool(
+      StarSphereRecordSampleTool(
         recorder: o.microphoneRecorder,
         onOpenSettings: o.onOpenSettings,
       ),
     // Theme tools only with a host theme callback (contract `theme`).
     if (theme != null) ...const [
-      LabeebThemeApplyTool(),
-      LabeebThemeResetTool(),
+      StarSphereThemeApplyTool(),
+      StarSphereThemeResetTool(),
     ],
   ];
 }

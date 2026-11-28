@@ -87,7 +87,7 @@ void main() {
 
   late _Gateway gw;
   late LabeebThemeController theme;
-  late LabeebToolCallController tools;
+  late StarSphereToolCallController tools;
   late Directory tmp;
   BuildContext? ctx;
 
@@ -111,11 +111,11 @@ void main() {
     final dio = Dio(BaseOptions(baseUrl: 'https://gw.test/nexa/api'))
       ..httpClientAdapter = gw;
     tools =
-        LabeebToolCallController(
-            api: LabeebSdkClient(dio),
+        StarSphereToolCallController(
+            api: StarSphereSdkClient(dio),
             media: NexaConversationMedia(),
             host: NexaHostCapabilities(theme: theme),
-            tools: [const LabeebThemeApplyTool()],
+            tools: [const StarSphereThemeApplyTool()],
           )
           ..chatSession = (() => 'ses_1')
           ..conversation = (() => 'conv_1')
@@ -155,7 +155,10 @@ void main() {
     await tester.pumpWidget(
       host(
         SingleChildScrollView(
-          child: LabeebToolCallCard(toolCallId: 'tc_qa1', controller: tools),
+          child: StarSphereToolCallCard(
+            toolCallId: 'tc_qa1',
+            controller: tools,
+          ),
         ),
       ),
     );
@@ -238,7 +241,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      host(LabeebToolCallCard(toolCallId: 'tc_bad', controller: tools)),
+      host(StarSphereToolCallCard(toolCallId: 'tc_bad', controller: tools)),
     );
     tools.ingestVoice('tool_call_requested', {
       'tool': 42,

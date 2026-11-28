@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_core/testing.dart';
 import 'package:star_sphere_sdk/src/features/chat/bloc/chat_bloc.dart';
 import 'package:star_sphere_sdk/src/features/chat/bloc/chat_event.dart';
+import 'package:star_sphere_sdk/src/features/tools/sdk_temp_files.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 import '../helpers.dart';
@@ -97,7 +98,7 @@ void main() {
 
   Future<StarSphereClient> init({
     NexaHistoryOptions? history,
-    LabeebPendingStore? pending,
+    StarSpherePendingStore? pending,
     NexaMediaStore? media,
     ChatTransport? transport,
   }) => StarSphere.initialize(
@@ -210,9 +211,9 @@ void main() {
       final pending = JsonFilePendingStore.forAccount(dir, 'acct');
       await pending.save(
         'cnv_A',
-        LabeebPendingState(
+        StarSpherePendingState(
           calls: {
-            'tc_1': LabeebPendingCall(
+            'tc_1': StarSpherePendingCall(
               sessionId: 'ses_A',
               status: 'awaiting_approval',
               seenAt: DateTime.now().toUtc(),
@@ -227,6 +228,11 @@ void main() {
         origin: NexaAttachmentOrigin.captured,
       );
       expect(await media.count(), 1);
+      // A shared / played asset left in the SDK temp directory.
+      SdkTempFiles.root = dir;
+      final shared = await SdkTempFiles.file('nexa_share_ast_1');
+      shared.writeAsBytesSync([1]);
+      addTearDown(() => SdkTempFiles.root = null);
 
       final client = await init(
         history: NexaHistoryOptions(cache: cache),
@@ -251,6 +257,7 @@ void main() {
       expect(historyFile.existsSync(), isFalse, reason: 'history cache');
       expect(pending.file.existsSync(), isFalse, reason: 'pending store');
       expect(await media.count(), 0, reason: 'captured media');
+      expect(shared.existsSync(), isFalse, reason: 'SDK temp files');
       await waitFor(() => bloc.state.connection == ChatConnection.disconnected);
       expect(bloc.state.conversation.messages, isEmpty);
       // Stopped renewing.

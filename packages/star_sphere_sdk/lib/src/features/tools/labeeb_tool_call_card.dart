@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -9,13 +8,14 @@ import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_audio_player.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_device_tools.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
+import 'package:star_sphere_sdk/src/features/tools/sdk_temp_files.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// "Working on it… (tool title)" while a call-scoped tool runs or waits (same rule
 /// as the compact panel); null when none does.
-String? labeebWorkingLabel(
+String? starSphereWorkingLabel(
   NexaLocalizations l10n,
-  LabeebToolCallController? tools,
+  StarSphereToolCallController? tools,
 ) {
   final active = tools?.activities
       .where(
@@ -29,67 +29,70 @@ String? labeebWorkingLabel(
       .lastOrNull;
   return active == null
       ? null
-      : '${l10n.panelWorking} ${labeebToolTitle(l10n, active.call.tool)}';
+      : '${l10n.panelWorking} ${starSphereToolTitle(l10n, active.call.tool)}';
 }
 
 /// User-facing title of a contract tool (never the raw name).
-String labeebToolTitle(NexaLocalizations l10n, String tool) => switch (tool) {
-  LabeebTools.location => l10n.tcToolLocation,
-  LabeebTools.camera => l10n.tcToolCamera,
-  LabeebTools.photoPick => l10n.tcToolPhoto,
-  LabeebTools.filePick => l10n.tcToolFile,
-  LabeebTools.directions => l10n.tcToolDirections,
-  LabeebTools.openUrl => l10n.tcToolOpenUrl,
-  LabeebTools.network => l10n.tcToolNetwork,
-  LabeebTools.share => l10n.tcToolShare,
-  LabeebTools.openSettings => l10n.tcToolSettings,
-  LabeebTools.themeApply => l10n.tcToolTheme,
-  LabeebTools.themeReset => l10n.tcToolThemeReset,
-  LabeebTools.placesNearby || LabeebTools.placesText => l10n.tcToolPlaces,
-  LabeebTools.vision => l10n.tcToolVision,
-  LabeebTools.imageGenerate => l10n.tcToolImageGenerate,
-  LabeebTools.imageEdit => l10n.tcToolImageEdit,
-  LabeebTools.ocr => l10n.tcToolOcr,
-  LabeebTools.fileRead => l10n.tcToolFileRead,
-  LabeebTools.fileCreate => l10n.tcToolFileCreate,
-  LabeebTools.webSearch => l10n.tcToolWeb,
-  LabeebTools.news => l10n.tcToolNews,
-  LabeebTools.sports => l10n.tcToolSports,
-  LabeebTools.video => l10n.tcToolVideo,
-  LabeebTools.themePalettes => l10n.tcToolPalettes,
-  LabeebTools.jobsStatus || LabeebTools.jobsCancel => l10n.tcToolJobs,
-  LabeebTools.recordSample => l10n.recTitle,
-  // Tool families: new tools of a known group need no SDK change.
-  _ when tool.startsWith('voice.profile.') => l10n.tcToolVoiceProfile,
-  _ when tool.startsWith('jira.') => l10n.tcToolJira,
-  _ => l10n.tcToolOther,
-};
+String starSphereToolTitle(NexaLocalizations l10n, String tool) =>
+    switch (tool) {
+      StarSphereTools.location => l10n.tcToolLocation,
+      StarSphereTools.camera => l10n.tcToolCamera,
+      StarSphereTools.photoPick => l10n.tcToolPhoto,
+      StarSphereTools.filePick => l10n.tcToolFile,
+      StarSphereTools.directions => l10n.tcToolDirections,
+      StarSphereTools.openUrl => l10n.tcToolOpenUrl,
+      StarSphereTools.network => l10n.tcToolNetwork,
+      StarSphereTools.share => l10n.tcToolShare,
+      StarSphereTools.openSettings => l10n.tcToolSettings,
+      StarSphereTools.themeApply => l10n.tcToolTheme,
+      StarSphereTools.themeReset => l10n.tcToolThemeReset,
+      StarSphereTools.placesNearby ||
+      StarSphereTools.placesText => l10n.tcToolPlaces,
+      StarSphereTools.vision => l10n.tcToolVision,
+      StarSphereTools.imageGenerate => l10n.tcToolImageGenerate,
+      StarSphereTools.imageEdit => l10n.tcToolImageEdit,
+      StarSphereTools.ocr => l10n.tcToolOcr,
+      StarSphereTools.fileRead => l10n.tcToolFileRead,
+      StarSphereTools.fileCreate => l10n.tcToolFileCreate,
+      StarSphereTools.webSearch => l10n.tcToolWeb,
+      StarSphereTools.news => l10n.tcToolNews,
+      StarSphereTools.sports => l10n.tcToolSports,
+      StarSphereTools.video => l10n.tcToolVideo,
+      StarSphereTools.themePalettes => l10n.tcToolPalettes,
+      StarSphereTools.jobsStatus ||
+      StarSphereTools.jobsCancel => l10n.tcToolJobs,
+      StarSphereTools.recordSample => l10n.recTitle,
+      // Tool families: new tools of a known group need no SDK change.
+      _ when tool.startsWith('voice.profile.') => l10n.tcToolVoiceProfile,
+      _ when tool.startsWith('jira.') => l10n.tcToolJira,
+      _ => l10n.tcToolOther,
+    };
 
 IconData _toolIcon(String tool) => switch (tool) {
-  LabeebTools.location ||
-  LabeebTools.directions ||
-  LabeebTools.placesNearby ||
-  LabeebTools.placesText => Icons.place_outlined,
-  LabeebTools.camera => Icons.photo_camera_outlined,
-  LabeebTools.photoPick ||
-  LabeebTools.vision ||
-  LabeebTools.imageGenerate ||
-  LabeebTools.imageEdit => Icons.image_outlined,
-  LabeebTools.filePick ||
-  LabeebTools.fileRead ||
-  LabeebTools.fileCreate ||
-  LabeebTools.ocr => Icons.description_outlined,
-  LabeebTools.openUrl || LabeebTools.webSearch => Icons.travel_explore,
-  LabeebTools.network => Icons.wifi_rounded,
-  LabeebTools.share => Icons.ios_share_rounded,
-  LabeebTools.openSettings => Icons.settings_outlined,
-  LabeebTools.themeApply ||
-  LabeebTools.themeReset ||
-  LabeebTools.themePalettes => Icons.palette_outlined,
-  LabeebTools.news => Icons.article_outlined,
-  LabeebTools.sports => Icons.sports_soccer_outlined,
-  LabeebTools.video => Icons.play_circle_outline,
-  LabeebTools.recordSample => Icons.mic_none_rounded,
+  StarSphereTools.location ||
+  StarSphereTools.directions ||
+  StarSphereTools.placesNearby ||
+  StarSphereTools.placesText => Icons.place_outlined,
+  StarSphereTools.camera => Icons.photo_camera_outlined,
+  StarSphereTools.photoPick ||
+  StarSphereTools.vision ||
+  StarSphereTools.imageGenerate ||
+  StarSphereTools.imageEdit => Icons.image_outlined,
+  StarSphereTools.filePick ||
+  StarSphereTools.fileRead ||
+  StarSphereTools.fileCreate ||
+  StarSphereTools.ocr => Icons.description_outlined,
+  StarSphereTools.openUrl || StarSphereTools.webSearch => Icons.travel_explore,
+  StarSphereTools.network => Icons.wifi_rounded,
+  StarSphereTools.share => Icons.ios_share_rounded,
+  StarSphereTools.openSettings => Icons.settings_outlined,
+  StarSphereTools.themeApply ||
+  StarSphereTools.themeReset ||
+  StarSphereTools.themePalettes => Icons.palette_outlined,
+  StarSphereTools.news => Icons.article_outlined,
+  StarSphereTools.sports => Icons.sports_soccer_outlined,
+  StarSphereTools.video => Icons.play_circle_outline,
+  StarSphereTools.recordSample => Icons.mic_none_rounded,
   _ when tool.startsWith('voice.profile.') => Icons.record_voice_over_outlined,
   _ when tool.startsWith('jira.') => Icons.view_kanban_outlined,
   _ => Icons.auto_awesome_outlined,
@@ -97,7 +100,10 @@ IconData _toolIcon(String tool) => switch (tool) {
 
 /// The message for a contract error code (provider/GPU blocks are said
 /// plainly; nothing is faked).
-String labeebErrorText(NexaLocalizations l10n, String code) => switch (code) {
+String starSphereErrorText(
+  NexaLocalizations l10n,
+  String code,
+) => switch (code) {
   'requires_configuration' ||
   'provider_unavailable' ||
   'provider_unreachable' ||
@@ -135,8 +141,8 @@ String labeebErrorText(NexaLocalizations l10n, String code) => switch (code) {
 };
 
 /// One tool call in the timeline: approval, progress, result or error.
-class LabeebToolCallCard extends StatelessWidget {
-  const LabeebToolCallCard({
+class StarSphereToolCallCard extends StatelessWidget {
+  const StarSphereToolCallCard({
     required this.toolCallId,
     required this.controller,
     this.openExternal,
@@ -145,7 +151,7 @@ class LabeebToolCallCard extends StatelessWidget {
   });
 
   final String toolCallId;
-  final LabeebToolCallController controller;
+  final StarSphereToolCallController controller;
   final NexaExternalOpener? openExternal;
   final bool compact;
 
@@ -161,21 +167,21 @@ class LabeebToolCallCard extends StatelessWidget {
         final scheme = theme.colorScheme;
         final colors = NexaColors.of(context);
         final c = a.call;
-        final title = labeebToolTitle(l10n, c.tool);
+        final title = starSphereToolTitle(l10n, c.tool);
         final purpose = c.arguments['purpose'];
 
         final (String status, Color color, Widget? lead) = switch (c.status) {
           NexaToolCallStatus.awaitingApproval => (
-            a.phase == LabeebLocalPhase.approving
+            a.phase == StarSphereLocalPhase.approving
                 ? l10n.tcRunning
-                : c.tool == LabeebTools.themeApply
+                : c.tool == StarSphereTools.themeApply
                 ? l10n.tcThemePreview
                 : l10n.tcWaitingForYou,
             colors.warning,
             null,
           ),
           NexaToolCallStatus.awaitingClient => (
-            a.phase == LabeebLocalPhase.answering
+            a.phase == StarSphereLocalPhase.answering
                 ? l10n.tcSending
                 : l10n.tcRunning,
             colors.info,
@@ -192,9 +198,9 @@ class LabeebToolCallCard extends StatelessWidget {
           ),
           NexaToolCallStatus.succeeded => (l10n.tcDone, colors.success, null),
           NexaToolCallStatus.failed => (
-            a.recovery == LabeebRecovery.locationServices
+            a.recovery == StarSphereRecovery.locationServices
                 ? l10n.locationServiceOff
-                : labeebErrorText(l10n, c.error?.code ?? 'internal_error'),
+                : starSphereErrorText(l10n, c.error?.code ?? 'internal_error'),
             scheme.error,
             null,
           ),
@@ -288,7 +294,7 @@ class LabeebToolCallCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                labeebErrorText(l10n, a.localError!),
+                starSphereErrorText(l10n, a.localError!),
                 key: Key('labeeb_tc_local_error_${c.id}'),
                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
               ),
@@ -300,7 +306,7 @@ class LabeebToolCallCard extends StatelessWidget {
                 key: Key('labeeb_tc_recover_${c.id}'),
                 onPressed: () => controller.recover(c.id),
                 icon: Icon(
-                  a.recovery == LabeebRecovery.locationServices
+                  a.recovery == StarSphereRecovery.locationServices
                       ? Icons.location_on_outlined
                       : Icons.settings_outlined,
                   size: 18,
@@ -309,8 +315,8 @@ class LabeebToolCallCard extends StatelessWidget {
               ),
             ),
           if (c.status == NexaToolCallStatus.awaitingApproval &&
-              (a.phase == LabeebLocalPhase.awaitingUser ||
-                  a.phase == LabeebLocalPhase.approving))
+              (a.phase == StarSphereLocalPhase.awaitingUser ||
+                  a.phase == StarSphereLocalPhase.approving))
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: Wrap(
@@ -319,18 +325,18 @@ class LabeebToolCallCard extends StatelessWidget {
                 children: [
                   OutlinedButton(
                     key: Key('labeeb_tc_deny_${c.id}'),
-                    onPressed: a.phase == LabeebLocalPhase.approving
+                    onPressed: a.phase == StarSphereLocalPhase.approving
                         ? null
                         : () => controller.decide(c.id, allow: false),
                     child: Text(l10n.tcNotNow),
                   ),
                   FilledButton(
                     key: Key('labeeb_tc_allow_${c.id}'),
-                    onPressed: a.phase == LabeebLocalPhase.approving
+                    onPressed: a.phase == StarSphereLocalPhase.approving
                         ? null
                         : () => controller.decide(c.id, allow: true),
                     child: Text(
-                      c.tool == LabeebTools.themeApply
+                      c.tool == StarSphereTools.themeApply
                           ? l10n.tcApplyTheme
                           : l10n.tcAllow,
                     ),
@@ -339,7 +345,7 @@ class LabeebToolCallCard extends StatelessWidget {
               ),
             ),
           if (c.status == NexaToolCallStatus.succeeded && c.result != null)
-            LabeebResultList(
+            StarSphereResultList(
               tool: c.tool,
               result: c.result!,
               openExternal: openExternal,
@@ -347,7 +353,7 @@ class LabeebToolCallCard extends StatelessWidget {
           for (final asset in a.assets)
             Padding(
               padding: const EdgeInsets.only(top: 10),
-              child: LabeebAssetView(
+              child: StarSphereAssetView(
                 asset: asset,
                 bytes: controller.assetBytes,
                 onDelete: controller.deleteAsset,
@@ -387,8 +393,8 @@ class _Spinner extends StatelessWidget {
 /// places). Items show only what the gateway returned; attribution rules
 /// of contract `sources` apply (news: "first seen", never "published";
 /// `coverage: encyclopedia_only` labelled as reference articles).
-class LabeebResultList extends StatelessWidget {
-  const LabeebResultList({
+class StarSphereResultList extends StatelessWidget {
+  const StarSphereResultList({
     required this.tool,
     required this.result,
     this.openExternal,
@@ -400,12 +406,12 @@ class LabeebResultList extends StatelessWidget {
   final NexaExternalOpener? openExternal;
 
   static const _listKeys = {
-    LabeebTools.webSearch: 'results',
-    LabeebTools.news: 'articles',
-    LabeebTools.sports: 'matches',
-    LabeebTools.video: 'videos',
-    LabeebTools.placesNearby: 'places',
-    LabeebTools.placesText: 'places',
+    StarSphereTools.webSearch: 'results',
+    StarSphereTools.news: 'articles',
+    StarSphereTools.sports: 'matches',
+    StarSphereTools.video: 'videos',
+    StarSphereTools.placesNearby: 'places',
+    StarSphereTools.placesText: 'places',
   };
 
   @override
@@ -496,8 +502,8 @@ class LabeebResultList extends StatelessWidget {
 /// files as a tile, a deleted file as a placeholder. Share and Delete are
 /// in the menu; deletion is confirmed first ([onDelete] returns the
 /// gateway error code, null when deleted).
-class LabeebAssetView extends StatefulWidget {
-  const LabeebAssetView({
+class StarSphereAssetView extends StatefulWidget {
+  const StarSphereAssetView({
     required this.asset,
     required this.bytes,
     this.onDelete,
@@ -517,10 +523,10 @@ class LabeebAssetView extends StatefulWidget {
   final NexaShareSheet? share;
 
   @override
-  State<LabeebAssetView> createState() => _LabeebAssetViewState();
+  State<StarSphereAssetView> createState() => _LabeebAssetViewState();
 }
 
-class _LabeebAssetViewState extends State<LabeebAssetView> {
+class _LabeebAssetViewState extends State<StarSphereAssetView> {
   late final Future<Uint8List>? _data = widget.asset.isImage
       ? widget.bytes(widget.asset.id)
       : null;
@@ -542,14 +548,20 @@ class _LabeebAssetViewState extends State<LabeebAssetView> {
         'audio/mpeg' => '.mp3',
         _ => '',
       };
-      final f = File(
-        '${Directory.systemTemp.path}/'
-        '${_asset.filename ?? 'labeeb_${_asset.id}$ext'}',
+      // The file name comes from the server: one safe name in the SDK's
+      // temp directory, deleted after the share sheet closes.
+      final f = await SdkTempFiles.file(
+        _asset.filename ?? 'labeeb_${_asset.id}$ext',
+        fallback: 'labeeb_asset$ext',
       );
       await f.writeAsBytes(bytes, flush: true);
-      await (widget.share ?? const PluginShareSheet()).share(
-        filePaths: [f.path],
-      );
+      try {
+        await (widget.share ?? const PluginShareSheet()).share(
+          filePaths: [f.path],
+        );
+      } finally {
+        if (f.existsSync()) await f.delete();
+      }
     } on Object {
       if (mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -674,7 +686,7 @@ class _LabeebAssetViewState extends State<LabeebAssetView> {
       );
     }
     if (_asset.isAudio) {
-      return LabeebAudioAssetTile(
+      return StarSphereAudioAssetTile(
         asset: _asset,
         bytes: widget.bytes,
         playback: widget.playback,

@@ -103,7 +103,7 @@ class NexaAssistantView extends StatelessWidget {
           onDeleted: (e) async {
             await client.toolCalls.pendingStore?.save(
               e.conversationId,
-              const LabeebPendingState(),
+              const StarSpherePendingState(),
             );
             if (client.conversationId == e.conversationId) {
               await client.newConversation();
@@ -801,7 +801,7 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
                         () => _dismissedSurfaces.add(surface.surfaceId),
                       ),
                     ),
-                  LabeebVoiceCompanion(
+                  StarSphereVoiceCompanion(
                     media: a.client.media,
                     controller: a.client.toolCalls,
                     openExternal: (u) =>

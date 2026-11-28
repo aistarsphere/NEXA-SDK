@@ -10,7 +10,7 @@ in the app or in this file.
 |---|---|
 | Repository | `https://github.com/aistarsphere/NEXA-SDK.git` |
 | Branch | `feature/star-sphere-sdk` |
-| Commit | `d86db4d` (full SHA in the YAML below; pin this exact commit). Verified there on 2026-11-28 against the Star Sphere Agent platform: `integration/flutter-sdk` 19/19 and the AMEER end-to-end acceptance (real SDK → AMEER Backend → platform, Python and Go) all steps passed. Later commits on the branch only edit this file. |
+| Commit | `578135a` (full SHA in the YAML below; pin this exact commit). Verified there on 2026-11-28 against the Star Sphere Agent platform: `integration/flutter-sdk` 19/19 and the AMEER end-to-end acceptance (real SDK → AMEER Backend → platform, Python and Go) all steps passed; includes the security fixes (https outside loopback development; same-origin voice token-refresh path). Later commits on the branch only edit this file. |
 | Packages the app depends on directly | `star_sphere_sdk` (re-exports `star_sphere_core` and the public parts of `star_sphere_ui`, `star_sphere_device` and `star_sphere_realtime`). Add `star_sphere_assistant` only if the app uses the Android default-assistant/wake-phrase plugin. Add `star_sphere_core` only if the app imports `package:star_sphere_core/...` itself (for example `testing.dart` in tests). |
 | Tested with | Flutter 3.47.7 (Dart 3.12), `tool/check.sh` green; SDK constraint `sdk: ^3.12.0`, `flutter: ">=3.44.0"` |
 
@@ -19,12 +19,12 @@ dependencies:
   star_sphere_sdk:
     git:
       url: https://github.com/aistarsphere/NEXA-SDK.git
-      ref: d86db4d6ca9ee23393ff94c93a92f6e9b4d7e957
+      ref: 578135a57e4e516ab6b2046e6d84850271b281d2
       path: packages/star_sphere_sdk
   star_sphere_assistant:            # only if the app uses it
     git:
       url: https://github.com/aistarsphere/NEXA-SDK.git
-      ref: d86db4d6ca9ee23393ff94c93a92f6e9b4d7e957
+      ref: 578135a57e4e516ab6b2046e6d84850271b281d2
       path: packages/star_sphere_assistant
 ```
 
@@ -349,17 +349,41 @@ Create three OAuth clients in AMEER's Google Cloud project:
 |---|---|---|
 | AMEER base URL | `http://10.0.2.2:<port>` (Android emulator to host loopback), `http://127.0.0.1:<port>` (iOS simulator) | `https://<ameer host>` |
 | Star Sphere base URL | from the token response (`base_url`) | from the token response (`https://<host>/nexa/api`) |
-| `StarSphereConfig.environment` | `NexaEnvironment.development` (allows `http`) | `NexaEnvironment.production` (requires `https`) |
+| `StarSphereConfig.environment` | `NexaEnvironment.development` | `NexaEnvironment.production` |
 | Android cleartext | `android:usesCleartextTraffic="true"` in the **debug/profile** manifests only | `false` (main manifest) |
 | iOS ATS | an `NSAppTransportSecurity` exception for the development host, Debug only | no exception |
 
 Pass the AMEER base URL per build, for example `--dart-define=AMEER_BASE_URL=...`.
 
+**The SDK enforces https for the Star Sphere `base_url`, in every environment.** Plain `http` is accepted only for
+`localhost`, `127.0.0.0/8`, `::1` and `10.0.2.2` (the Android emulator's alias of the host machine), and only with
+`NexaEnvironment.development`. Anything else makes `StarSphere.initialize` throw `ConfigurationException`, including
+a LAN address such as `http://192.168.x.y` or `http` with `staging`. So in development:
+- AMEER's `STARSPHERE_SDK_BASE_URL` must be reachable as one of those hosts from the device. Use `10.0.2.2` for the
+  Android emulator and `127.0.0.1` for the iOS simulator.
+- On a physical Android phone, use `adb reverse tcp:<port> tcp:<port>` and `http://127.0.0.1:<port>`, or an https
+  development host.
+
+The SDK also refuses a server-supplied voice `token_refresh_path` that is not a relative path under the gateway (no
+scheme, host or `..`). It sends no request and fails with a non-retryable `ContractViolationException`.
+
 ## 8. Limitations and requirements found in verification
 
+- **First native build happens on macOS.** The renamed packages were verified with `flutter analyze`, every package's
+  Dart/Flutter tests, the platform integration test and the AMEER end-to-end test, but NOT built natively: the
+  backend host has no Android toolchain and cannot build iOS. On the first `flutter build apk` / `flutter build ios`
+  check the renamed native packaging: Android Gradle project names (`:star_sphere_assistant`, `:star_sphere_realtime`;
+  plugin namespaces stay `com.nexa.*`), the iOS pod / SwiftPM package `star_sphere_realtime`, and that plugin
+  registration still finds the frozen channel names (`nexa_assistant/methods`, `nexa_realtime/call_audio`).
+  Report any native build error against this commit.
+- Verified against BOTH the migrated Star Sphere Agent and the current production platform code (`31b2c06`):
+  `integration/flutter-sdk` 19/19 on each, so the app works against the production gateway the live AMEER backend
+  uses today.
 - One SDK client per process: `StarSphere.initialize` throws on a second call until `dispose()`.
+- https is required for every non-loopback Star Sphere host, whatever the environment flag (section 7).
 - The AMEER Backend repository is local to the backend host (no remote). The app integrates against its deployed
-  URL; deployment is owner-gated.
+  URL (see the AMEER backend's own `docs/mobile-google-sign-in-handoff.md` for the live base URL and Google client
+  IDs; that document still names SDK commit `d86db4d` — use the commit pinned HERE).
 - AMEER's password login `POST /auth/login` is **development only**: not routed with `AMEER_ENV=production`. Do not
   ship UI for it.
 - AMEER rate limits on `/v1/auth/google` and `/v1/auth/refresh`: 60/min per client IP, 10/min per account (defaults).
@@ -369,5 +393,3 @@ Pass the AMEER base URL per build, for example `--dart-define=AMEER_BASE_URL=...
 - Not supported yet: the `hostActions` capability (`host_action` event) and BCP-47 `locale` in the SDK (it sends
   `language_tag` `ar`/`en`; AMEER passes `locale`/`tz` in the token).
 - Voice needs a deployed LiveKit; it was not exercised end to end in this verification.
-- The iOS build of the renamed packages (pod/SwiftPM `star_sphere_realtime`) is untested; the Android release build
-  is not verified either.

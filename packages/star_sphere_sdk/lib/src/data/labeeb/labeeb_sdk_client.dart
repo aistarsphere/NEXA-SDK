@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:meta/meta.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
+import 'package:star_sphere_sdk/src/data/network/gateway_scope.dart';
 
 /// REST surface of contract `labeeb.sdk/1` beyond the chat event stream:
 /// conversations and history, attachments, the tool catalogue and the
@@ -12,8 +13,8 @@ import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
 /// Uses the SDK's [Dio] (bearer `nxs_` token, `X-Nexa-App-Id`,
 /// `X-Nexa-Sdk-Version`, installation id). Every failure is a mapped
 /// `NexaException`; the gateway's `error.code` is kept, never guessed.
-final class LabeebSdkClient {
-  LabeebSdkClient(this._dio);
+final class StarSphereSdkClient {
+  StarSphereSdkClient(this._dio);
 
   final Dio _dio;
 
@@ -24,6 +25,9 @@ final class LabeebSdkClient {
       throw mapError(e);
     }
   }
+
+  /// An id as one path segment (ids come from the server and the model).
+  static String _s(String id) => GatewayScope.segment(id);
 
   Map<String, Object?> _map(Object? v) =>
       v is Map ? v.cast<String, Object?>() : const {};
@@ -39,21 +43,21 @@ final class LabeebSdkClient {
   // ---------------------------------------------------------------- tools
 
   /// `GET /v1/sdk/tools` (scope `tools:use`).
-  Future<LabeebToolCatalogue> tools() => _call(() async {
+  Future<StarSphereToolCatalogue> tools() => _call(() async {
     final r = await _dio.get<Object?>('/v1/sdk/tools');
     final j = _map(r.data);
-    return LabeebToolCatalogue(
+    return StarSphereToolCatalogue(
       enabled: j['enabled'] == true,
       tools: [
         for (final t in (j['tools'] as List?) ?? const [])
           if (t is Map && t['name'] is String)
-            LabeebToolEntry.fromJson(t.cast<String, Object?>()),
+            StarSphereToolEntry.fromJson(t.cast<String, Object?>()),
       ],
     );
   });
 
   String _tc(String sessionId, String toolCallId) =>
-      '/v1/sdk/sessions/$sessionId/tool-calls/$toolCallId';
+      '/v1/sdk/sessions/${_s(sessionId)}/tool-calls/${_s(toolCallId)}';
 
   NexaToolCall _toolCall(Object? data, String id) =>
       NexaToolCall.fromJson({'tool_call_id': id, ..._map(data)}) ??
@@ -99,7 +103,7 @@ final class LabeebSdkClient {
   // -------------------------------------------------------- conversations
 
   /// `POST /v1/sdk/conversations` (idempotent per [clientRef]).
-  Future<LabeebConversation> createConversation({
+  Future<StarSphereConversation> createConversation({
     String? title,
     String kind = 'chat',
     String? clientRef,
@@ -108,11 +112,11 @@ final class LabeebSdkClient {
       '/v1/sdk/conversations',
       data: {'title': ?title, 'kind': kind, 'client_ref': ?clientRef},
     );
-    return LabeebConversation.fromJson(_map(r.data));
+    return StarSphereConversation.fromJson(_map(r.data));
   });
 
   /// `GET /v1/sdk/conversations` (newest activity first).
-  Future<LabeebConversationPage> conversations({
+  Future<StarSphereConversationPage> conversations({
     String? cursor,
     int limit = 20,
     String? kind,
@@ -128,29 +132,30 @@ final class LabeebSdkClient {
       },
     );
     final j = _map(r.data);
-    return LabeebConversationPage([
+    return StarSphereConversationPage([
       for (final c in (j['items'] as List?) ?? const [])
-        if (c is Map) LabeebConversation.fromJson(c.cast<String, Object?>()),
+        if (c is Map)
+          StarSphereConversation.fromJson(c.cast<String, Object?>()),
     ], nextCursor: j['next_cursor'] as String?);
   });
 
-  Future<LabeebConversation> conversation(String id) => _call(() async {
-    final r = await _dio.get<Object?>('/v1/sdk/conversations/$id');
-    return LabeebConversation.fromJson(_map(r.data));
+  Future<StarSphereConversation> conversation(String id) => _call(() async {
+    final r = await _dio.get<Object?>('/v1/sdk/conversations/${_s(id)}');
+    return StarSphereConversation.fromJson(_map(r.data));
   });
 
-  Future<LabeebConversation> renameConversation(String id, String title) =>
+  Future<StarSphereConversation> renameConversation(String id, String title) =>
       _call(() async {
         final r = await _dio.patch<Object?>(
-          '/v1/sdk/conversations/$id',
+          '/v1/sdk/conversations/${_s(id)}',
           data: {'title': title},
         );
-        return LabeebConversation.fromJson(_map(r.data));
+        return StarSphereConversation.fromJson(_map(r.data));
       });
 
   /// Returns the server's `deleted` counts.
   Future<Map<String, int>> deleteConversation(String id) => _call(() async {
-    final r = await _dio.delete<Object?>('/v1/sdk/conversations/$id');
+    final r = await _dio.delete<Object?>('/v1/sdk/conversations/${_s(id)}');
     return _counts(r.data);
   });
 
@@ -173,19 +178,19 @@ final class LabeebSdkClient {
   }
 
   /// Chronological page; [beforeSeq] pages to older messages.
-  Future<LabeebMessagePage> messages(
+  Future<StarSphereMessagePage> messages(
     String conversationId, {
     int limit = 50,
     int? beforeSeq,
   }) => _call(() async {
     final r = await _dio.get<Object?>(
-      '/v1/sdk/conversations/$conversationId/messages',
+      '/v1/sdk/conversations/${_s(conversationId)}/messages',
       queryParameters: {'limit': limit, 'before_seq': ?beforeSeq},
     );
     final j = _map(r.data);
-    return LabeebMessagePage([
+    return StarSphereMessagePage([
       for (final m in (j['items'] as List?) ?? const [])
-        if (m is Map) LabeebMessage.fromJson(m.cast<String, Object?>()),
+        if (m is Map) StarSphereMessage.fromJson(m.cast<String, Object?>()),
     ], nextBefore: j['next_before'] as int?);
   });
 
@@ -194,10 +199,10 @@ final class LabeebSdkClient {
   Future<bool> reportVoiceTurns(
     String conversationId, {
     required String voiceSessionId,
-    required List<LabeebVoiceTurn> turns,
+    required List<StarSphereVoiceTurn> turns,
   }) => _call(() async {
     final r = await _dio.post<Object?>(
-      '/v1/sdk/conversations/$conversationId/voice-turns',
+      '/v1/sdk/conversations/${_s(conversationId)}/voice-turns',
       data: {
         'voice_session_id': voiceSessionId,
         'turns': [for (final t in turns) t.toJson()],
@@ -217,7 +222,7 @@ final class LabeebSdkClient {
     String? filename,
   }) => _call(() async {
     final r = await _dio.post<Object?>(
-      '/v1/sdk/conversations/$conversationId/assets',
+      '/v1/sdk/conversations/${_s(conversationId)}/assets',
       data: Stream.fromIterable([bytes]),
       options: Options(
         contentType: mime,
@@ -232,7 +237,7 @@ final class LabeebSdkClient {
   });
 
   Future<NexaAssetRef> asset(String id) => _call(() async {
-    final r = await _dio.get<Object?>('/v1/sdk/assets/$id');
+    final r = await _dio.get<Object?>('/v1/sdk/assets/${_s(id)}');
     return NexaAssetRef.fromJson(_map(r.data)) ??
         (throw const ContractViolationException('asset missing'));
   });
@@ -240,14 +245,14 @@ final class LabeebSdkClient {
   /// Asset bytes (never cached by the SDK beyond memory).
   Future<Uint8List> assetContent(String id) => _call(() async {
     final r = await _dio.get<List<int>>(
-      '/v1/sdk/assets/$id/content',
+      '/v1/sdk/assets/${_s(id)}/content',
       options: Options(responseType: ResponseType.bytes),
     );
     return Uint8List.fromList(r.data ?? const []);
   });
 
   Future<void> deleteAsset(String id) =>
-      _call(() => _dio.delete<Object?>('/v1/sdk/assets/$id'));
+      _call(() => _dio.delete<Object?>('/v1/sdk/assets/${_s(id)}'));
 
   // ---------------------------------------------------------- preferences
 
@@ -271,9 +276,9 @@ final class LabeebSdkClient {
 
   /// `GET /assistant`: the identity and appearance the company set for
   /// this application (data for the host to render in its own design).
-  Future<LabeebAssistantProfile> assistantProfile() => _call(() async {
+  Future<StarSphereAssistantProfile> assistantProfile() => _call(() async {
     final r = await _dio.get<Object?>('/v1/sdk/assistant');
-    return LabeebAssistantProfile.fromJson(_map(r.data));
+    return StarSphereAssistantProfile.fromJson(_map(r.data));
   });
 
   /// Everything this subject owns in this app.
@@ -285,18 +290,18 @@ final class LabeebSdkClient {
 
 /// `GET /tools`.
 @immutable
-final class LabeebToolCatalogue {
-  const LabeebToolCatalogue({required this.enabled, required this.tools});
+final class StarSphereToolCatalogue {
+  const StarSphereToolCatalogue({required this.enabled, required this.tools});
   final bool enabled;
-  final List<LabeebToolEntry> tools;
+  final List<StarSphereToolEntry> tools;
 
-  LabeebToolEntry? operator [](String name) =>
+  StarSphereToolEntry? operator [](String name) =>
       tools.where((t) => t.name == name).firstOrNull;
 }
 
 @immutable
-final class LabeebToolEntry {
-  const LabeebToolEntry({
+final class StarSphereToolEntry {
+  const StarSphereToolEntry({
     required this.name,
     required this.available,
     this.unavailableReason,
@@ -305,14 +310,15 @@ final class LabeebToolEntry {
     this.raw = const {},
   });
 
-  factory LabeebToolEntry.fromJson(Map<String, Object?> j) => LabeebToolEntry(
-    name: j['name']! as String,
-    available: j['available'] == true,
-    unavailableReason: j['unavailable_reason'] as String?,
-    side: j['side'] as String?,
-    group: j['group'] as String?,
-    raw: j,
-  );
+  factory StarSphereToolEntry.fromJson(Map<String, Object?> j) =>
+      StarSphereToolEntry(
+        name: j['name']! as String,
+        available: j['available'] == true,
+        unavailableReason: j['unavailable_reason'] as String?,
+        side: j['side'] as String?,
+        group: j['group'] as String?,
+        raw: j,
+      );
 
   final String name;
   final bool available;
@@ -326,8 +332,8 @@ final class LabeebToolEntry {
 
 /// A server-owned conversation.
 @immutable
-final class LabeebConversation {
-  const LabeebConversation({
+final class StarSphereConversation {
+  const StarSphereConversation({
     required this.id,
     this.title,
     this.titleSource,
@@ -340,13 +346,13 @@ final class LabeebConversation {
     this.latestSessionId,
   });
 
-  factory LabeebConversation.fromJson(Map<String, Object?> j) {
+  factory StarSphereConversation.fromJson(Map<String, Object?> j) {
     DateTime? at(String k) =>
         j[k] is String ? DateTime.tryParse(j[k]! as String) : null;
     final sessions = j['sessions'] is Map
         ? (j['sessions']! as Map).cast<String, Object?>()
         : const <String, Object?>{};
-    return LabeebConversation(
+    return StarSphereConversation(
       id: j['id']! as String,
       title: j['title'] as String?,
       titleSource: j['title_source'] as String?,
@@ -377,16 +383,16 @@ final class LabeebConversation {
 }
 
 @immutable
-final class LabeebConversationPage {
-  const LabeebConversationPage(this.items, {this.nextCursor});
-  final List<LabeebConversation> items;
+final class StarSphereConversationPage {
+  const StarSphereConversationPage(this.items, {this.nextCursor});
+  final List<StarSphereConversation> items;
   final String? nextCursor;
 }
 
 /// A stored message (`role`, `text`, typed `parts`, `seq`).
 @immutable
-final class LabeebMessage {
-  const LabeebMessage({
+final class StarSphereMessage {
+  const StarSphereMessage({
     required this.id,
     required this.role,
     required this.text,
@@ -398,22 +404,23 @@ final class LabeebMessage {
     this.sessionId,
   });
 
-  factory LabeebMessage.fromJson(Map<String, Object?> j) => LabeebMessage(
-    id: j['id'] as String? ?? '',
-    role: j['role'] as String? ?? 'assistant',
-    text: j['text'] as String? ?? '',
-    seq: j['seq'] as int?,
-    channel: j['channel'] as String?,
-    status: j['status'] as String?,
-    parts: [
-      for (final p in (j['parts'] as List?) ?? const [])
-        if (p is Map) p.cast<String, Object?>(),
-    ],
-    createdAt: j['created_at'] is String
-        ? DateTime.tryParse(j['created_at']! as String)
-        : null,
-    sessionId: j['session_id'] as String?,
-  );
+  factory StarSphereMessage.fromJson(Map<String, Object?> j) =>
+      StarSphereMessage(
+        id: j['id'] as String? ?? '',
+        role: j['role'] as String? ?? 'assistant',
+        text: j['text'] as String? ?? '',
+        seq: j['seq'] as int?,
+        channel: j['channel'] as String?,
+        status: j['status'] as String?,
+        parts: [
+          for (final p in (j['parts'] as List?) ?? const [])
+            if (p is Map) p.cast<String, Object?>(),
+        ],
+        createdAt: j['created_at'] is String
+            ? DateTime.tryParse(j['created_at']! as String)
+            : null,
+        sessionId: j['session_id'] as String?,
+      );
 
   final String id;
 
@@ -439,17 +446,17 @@ final class LabeebMessage {
 }
 
 @immutable
-final class LabeebMessagePage {
-  const LabeebMessagePage(this.items, {this.nextBefore});
-  final List<LabeebMessage> items;
+final class StarSphereMessagePage {
+  const StarSphereMessagePage(this.items, {this.nextBefore});
+  final List<StarSphereMessage> items;
 
   /// Pass as `before_seq` for older messages; null at the start.
   final int? nextBefore;
 }
 
 @immutable
-final class LabeebVoiceTurn {
-  const LabeebVoiceTurn({
+final class StarSphereVoiceTurn {
+  const StarSphereVoiceTurn({
     required this.role,
     required this.text,
     required this.clientTurnId,
@@ -468,8 +475,8 @@ final class LabeebVoiceTurn {
 /// `GET /assistant`. Unset values are null; the host keeps its own
 /// defaults for them. Only an https logo and a `#RRGGBB` colour are kept.
 @immutable
-final class LabeebAssistantProfile {
-  const LabeebAssistantProfile({
+final class StarSphereAssistantProfile {
+  const StarSphereAssistantProfile({
     required this.applicationId,
     this.applicationName,
     this.environment,
@@ -479,14 +486,14 @@ final class LabeebAssistantProfile {
     this.welcomeMessage,
   });
 
-  factory LabeebAssistantProfile.fromJson(Map<String, Object?> j) {
+  factory StarSphereAssistantProfile.fromJson(Map<String, Object?> j) {
     final a = j['assistant'] is Map
         ? (j['assistant']! as Map).cast<String, Object?>()
         : const <String, Object?>{};
     String? text(Object? v) => v is String && v.trim().isNotEmpty ? v : null;
     final color = text(a['accent_color']);
     final logo = text(a['logo_url']);
-    return LabeebAssistantProfile(
+    return StarSphereAssistantProfile(
       applicationId: j['application_id'] as String? ?? '',
       applicationName: text(j['application_name']),
       environment: text(j['environment']),

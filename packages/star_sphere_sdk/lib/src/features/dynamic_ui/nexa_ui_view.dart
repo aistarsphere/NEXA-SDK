@@ -25,7 +25,7 @@ class NexaUiView extends StatefulWidget {
   });
 
   final String uiId;
-  final LabeebToolCallController controller;
+  final StarSphereToolCallController controller;
   final NexaExternalOpener? openExternal;
   final VoidCallback? onDismiss;
 
@@ -46,7 +46,7 @@ class _NexaUiViewState extends State<NexaUiView> {
   /// Sends the failed event again (a delivery failure, not a stale one).
   Future<void> Function()? _retry;
 
-  LabeebToolCallController get _c => widget.controller;
+  StarSphereToolCallController get _c => widget.controller;
 
   /// Returns the gateway refusal code of a `ui_event`, else null.
   Future<String?> _send(
@@ -91,7 +91,7 @@ class _NexaUiViewState extends State<NexaUiView> {
           setState(() {
             _sending = null;
             // An ignored second tap is not a refusal.
-            if (code != LabeebToolCallController.uiEventInFlight) {
+            if (code != StarSphereToolCallController.uiEventInFlight) {
               _refused = code;
               _retry = code == null || stale
                   ? null
@@ -830,7 +830,7 @@ class _CloseOnApproval extends StatefulWidget {
     required this.child,
   });
 
-  final LabeebToolCallController controller;
+  final StarSphereToolCallController controller;
   final VoidCallback onClose;
   final Widget child;
 
@@ -878,7 +878,7 @@ class _CloseOnApprovalState extends State<_CloseOnApproval> {
 /// navigator and never end a live call underneath.
 Future<void> showNexaUi(
   BuildContext context,
-  LabeebToolCallController controller,
+  StarSphereToolCallController controller,
   String uiId, {
   NexaExternalOpener? openExternal,
   NexaUiPresentation? as,
@@ -968,7 +968,7 @@ class NexaUiDocumentCard extends StatefulWidget {
   });
 
   final String uiId;
-  final LabeebToolCallController controller;
+  final StarSphereToolCallController controller;
   final NexaExternalOpener? openExternal;
 
   /// Open overlay presentations once when they arrive.

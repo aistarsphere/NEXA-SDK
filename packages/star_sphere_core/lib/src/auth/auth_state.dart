@@ -1,6 +1,7 @@
 /// Thrown by the host's auth provider (`fetchSessionCredential`) when the
-/// user is **signed out**. For AMEER this means a 401 after one refresh of the
-/// AMEER session, or a 403 (`account_disabled` / `subject_blocked`).
+/// user is **signed out**: for example the company backend answered 401
+/// after one refresh of its own session, or 403 (`account_disabled` /
+/// `subject_blocked`).
 ///
 /// The SDK does not retry it. It stops renewing: no further provider calls
 /// until the host calls `resumeAuthentication()`. It also closes the chat

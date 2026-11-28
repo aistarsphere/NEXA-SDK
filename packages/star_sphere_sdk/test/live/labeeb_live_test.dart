@@ -93,7 +93,7 @@ void main() {
         expect(reply.role, MessageRole.assistant);
         expect(reply.text, isNotEmpty);
 
-        final api = LabeebConversationsApi(c.api);
+        final api = StarSphereConversationsApi(c.api);
         final page = await api.list();
         expect(page.items.map((e) => e.id), contains(cid));
         final messages = await api.open(cid);
@@ -159,7 +159,7 @@ void main() {
           conv.id,
           voiceSessionId: grant.voiceSessionId,
           turns: [
-            LabeebVoiceTurn(
+            StarSphereVoiceTurn(
               role: 'user',
               text: 'hello',
               clientTurnId: '${grant.voiceSessionId}_1',

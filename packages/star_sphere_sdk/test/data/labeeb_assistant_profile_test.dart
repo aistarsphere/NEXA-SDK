@@ -3,7 +3,7 @@ import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 void main() {
   test('assistant profile: set values, unsafe ones dropped', () {
-    final p = LabeebAssistantProfile.fromJson({
+    final p = StarSphereAssistantProfile.fromJson({
       'application_id': 'app_1',
       'application_name': 'S1',
       'environment': 'prod',
@@ -19,7 +19,7 @@ void main() {
     expect(p.logoUrl, Uri.parse('https://cdn.example/logo.png'));
     expect(p.welcomeMessage, 'Hello');
 
-    final unsafe = LabeebAssistantProfile.fromJson({
+    final unsafe = StarSphereAssistantProfile.fromJson({
       'application_id': 'app_1',
       'assistant': {
         'accent_color': 'red',
@@ -33,7 +33,7 @@ void main() {
   });
 
   test('unset assistant block (production today) is all null', () {
-    final p = LabeebAssistantProfile.fromJson({
+    final p = StarSphereAssistantProfile.fromJson({
       'application_id': 'app_1',
       'application_name': 'S1',
       'environment': 'dev',

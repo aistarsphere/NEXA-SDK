@@ -21,7 +21,7 @@ class IslandSession extends ChangeNotifier {
   });
 
   final NexaVoiceController voice;
-  final LabeebToolCallController? tools;
+  final StarSphereToolCallController? tools;
   final Duration? idleTimeout;
 
   /// Called once when the session is over (the host collapses the island).

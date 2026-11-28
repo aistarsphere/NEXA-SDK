@@ -5,10 +5,10 @@ import 'package:star_sphere_sdk/src/features/history/nexa_history.dart';
 /// Server-owned history of contract `labeeb.sdk/1` (`conversations.history`,
 /// E2E_VERIFIED): list, open (message pages), rename and deletion that
 /// cascades on the server. The local cache only mirrors it.
-final class LabeebConversationsApi implements NexaConversationsApi {
-  LabeebConversationsApi(this.api, {this.installationId});
+final class StarSphereConversationsApi implements NexaConversationsApi {
+  StarSphereConversationsApi(this.api, {this.installationId});
 
-  final LabeebSdkClient api;
+  final StarSphereSdkClient api;
 
   /// Lists only this installation's conversations when set.
   final String? installationId;

@@ -129,11 +129,11 @@ void main() {
     });
   });
 
-  group('LabeebConversationsApi', () {
+  group('StarSphereConversationsApi', () {
     late _Gateway gw;
-    LabeebConversationsApi api({String? installation}) =>
-        LabeebConversationsApi(
-          LabeebSdkClient(
+    StarSphereConversationsApi api({String? installation}) =>
+        StarSphereConversationsApi(
+          StarSphereSdkClient(
             Dio(BaseOptions(baseUrl: 'https://gw.test'))
               ..httpClientAdapter = gw,
           ),

@@ -58,7 +58,7 @@ final class _FakeRecorder implements NexaMicrophoneRecorder {
 
 NexaToolCall _call(Map<String, Object?> args) => NexaToolCall.fromJson({
   'tool_call_id': 'tc_rec',
-  'tool': LabeebTools.recordSample,
+  'tool': StarSphereTools.recordSample,
   'side': 'client',
   'arguments': {'purpose': 'Create your voice', ...args},
   'status': 'awaiting_client',
@@ -94,9 +94,9 @@ void main() {
         ),
       ),
     );
-    final tool = LabeebRecordSampleTool(recorder: () => recorder);
+    final tool = StarSphereRecordSampleTool(recorder: () => recorder);
     final answer = tool.run(
-      LabeebToolRunContext(
+      StarSphereToolRunContext(
         context: ctx,
         upload: (bytes, mime, name) async {
           uploads.add((bytes.length, mime, name));
@@ -181,16 +181,16 @@ void main() {
   });
 
   test('argument bounds follow the contract', () {
-    expect(LabeebRecordSampleTool.bounds(const {}), (5, 30));
+    expect(StarSphereRecordSampleTool.bounds(const {}), (5, 30));
     expect(
-      LabeebRecordSampleTool.bounds(const {
+      StarSphereRecordSampleTool.bounds(const {
         'min_seconds': 2,
         'max_seconds': 90,
       }),
       (5, 60),
     );
     expect(
-      LabeebRecordSampleTool.bounds(const {
+      StarSphereRecordSampleTool.bounds(const {
         'min_seconds': 25,
         'max_seconds': 10,
       }),

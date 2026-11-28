@@ -13,6 +13,7 @@ import 'package:star_sphere_realtime/src/audio_processing.dart';
 import 'package:star_sphere_realtime/src/call_audio.dart';
 import 'package:star_sphere_realtime/src/livekit_audio_setup.dart';
 import 'package:star_sphere_realtime/src/livekit_stats_sampler.dart';
+import 'package:star_sphere_realtime/src/local_capture_release.dart';
 import 'package:star_sphere_realtime/src/playback_monitor.dart';
 
 /// [RealtimeVoiceTransport] over the official LiveKit Flutter SDK, for
@@ -49,6 +50,7 @@ final class LiveKitVoiceTransport
     NexaCallAudioPlatform devicePlatform =
         const MethodChannelCallAudioPlatform(),
     MicrophoneProcessingControl? processingControl,
+    LocalCaptureRelease? captureRelease,
     this.statsInterval = const Duration(
       milliseconds: int.fromEnvironment(
         'NEXA_STATS_INTERVAL_MS',
@@ -59,6 +61,7 @@ final class LiveKitVoiceTransport
        _diagnostics = diagnostics,
        _devicePlatform = devicePlatform,
        _processingControl = processingControl ?? LiveKitProcessingControl(),
+       _captureRelease = captureRelease ?? const LocalCaptureRelease(),
        _roomFactory =
            roomFactory ??
            (() => lk.Room(roomOptions: LiveKitAudioSetup.roomOptions())) {
@@ -77,6 +80,13 @@ final class LiveKitVoiceTransport
   final lk.Room Function() _roomFactory;
   final NexaCallAudioPlatform _devicePlatform;
   final MicrophoneProcessingControl _processingControl;
+  final LocalCaptureRelease _captureRelease;
+
+  /// Bumped by every [disconnect] / [dispose]: a [connect] or microphone
+  /// publish that was in flight when the call was torn down notices it
+  /// after its next await and undoes itself instead of joining a room (or
+  /// opening the microphone) after the call ended.
+  int _epoch = 0;
 
   /// Which echo canceller / noise suppressor the microphone uses (see
   /// [NexaAudioProcessingPolicy]); resolved once per room join.
@@ -181,9 +191,11 @@ final class LiveKitVoiceTransport
     if (grant.isTokenExpired) {
       throw const SessionExpiredException('Voice join token expired.');
     }
+    final epoch = _epoch;
     await _teardownRoom();
     await _initWebRtc();
     await _resolveProcessing();
+    _checkEpoch(epoch);
     // A rejoin of the same session keeps the replay guard (resume cursor).
     if (_grant?.voiceSessionId != grant.voiceSessionId || _pipeline == null) {
       _pipeline = VoiceEventPipeline(
@@ -215,6 +227,11 @@ final class LiveKitVoiceTransport
       });
       await _teardownRoom();
       throw _mapConnectError(e);
+    }
+    if (epoch != _epoch) {
+      // Disconnected while joining: leave the room we just joined.
+      await _teardownRoom();
+      _checkEpoch(epoch);
     }
     // After the join: LiveKit's iOS audio device module exists only once a
     // room is connected; the microphone is enabled later (StartCapture).
@@ -261,8 +278,16 @@ final class LiveKitVoiceTransport
     if (local == null) {
       throw const TransportException('Not connected.', retryable: false);
     }
+    final epoch = _epoch;
     try {
       await _publishMicrophone(local, enabled);
+      if (epoch != _epoch || !identical(_room?.localParticipant, local)) {
+        // The call was torn down while the track was being published: the
+        // capture the engine started for it belongs to no call. Close it.
+        _diagnostics.record('voice.microphone_late', {'enabled': enabled});
+        if (enabled) await _captureRelease.release();
+        return;
+      }
       // A muted user stays silent when the track is republished.
       if (enabled) _applySilence();
       _diagnostics.record('voice.microphone', {'enabled': enabled});
@@ -363,6 +388,7 @@ final class LiveKitVoiceTransport
 
   @override
   Future<void> disconnect() async {
+    _epoch++;
     if (_room == null) return;
     await _teardownRoom();
     _emit(const RealtimeDisconnected(willReconnect: false, reason: 'client'));
@@ -372,6 +398,7 @@ final class LiveKitVoiceTransport
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _epoch++;
     NexaAudioProcessingPolicy.devOverride.removeListener(_onDevOverride);
     await _teardownRoom();
     _pipeline = null;
@@ -625,6 +652,17 @@ final class LiveKitVoiceTransport
         _logger.log(NexaLogLevel.debug, 'room.disconnect: $e');
       }
       await room.dispose();
+      // Android: LiveKit opens the microphone for each new track through
+      // the engine's "prewarm" path, which only an explicit stop closes
+      // when WebRTC itself never started (or already stopped) recording.
+      // After leaving the room nothing may record.
+      await _captureRelease.release();
+    }
+  }
+
+  void _checkEpoch(int epoch) {
+    if (epoch != _epoch || _disposed) {
+      throw const CancelledException('Voice connect cancelled by disconnect.');
     }
   }
 
