@@ -3,12 +3,16 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:nexa_example/ameer/ameer_api.dart';
+import 'package:nexa_example/ameer/ameer_config.dart';
+import 'package:nexa_example/ameer/ameer_session_controller.dart';
 import 'package:nexa_example/assistant/app_strings.dart';
 import 'package:nexa_example/assistant/device_assistant.dart';
 import 'package:nexa_example/assistant/device_assistant_strings.dart';
 import 'package:nexa_example/assistant/voice/voice_diagnostics_section.dart';
 import 'package:nexa_example/brand/ameer_logo.dart';
 import 'package:nexa_example/dev/dev_client_tools_section.dart';
+import 'package:nexa_example/dev/dev_google_check_section.dart';
 import 'package:nexa_example/dev/dev_token_section.dart';
 import 'package:nexa_example/dev/qa/dev_qa_section.dart';
 import 'package:nexa_example/dev/qa/qa_recorder.dart';
@@ -26,11 +30,15 @@ class AssistantSettingsPage extends StatelessWidget {
     required this.auth,
     this.qa,
     this.device,
+    this.account,
     super.key,
   });
 
   final StarSphereClient client;
   final StarSphereAuthProvider auth;
+
+  /// AMEER mode: the signed-in account and Sign out.
+  final AmeerSessionController? account;
 
   /// Android assistant integration (null where unsupported).
   final DeviceAssistant? device;
@@ -50,6 +58,10 @@ class AssistantSettingsPage extends StatelessWidget {
         builder: (context, settings, _) => ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
+            if (account case final account?) ...[
+              _SectionLabel(s.account),
+              _AccountCard(account: account),
+            ],
             _SectionLabel(s.language),
             SegmentedButton<String>(
               key: const Key('settings_language'),
@@ -274,7 +286,9 @@ class AssistantSettingsPage extends StatelessWidget {
       fontFamily: 'monospace',
       color: scheme.onSurfaceVariant,
     );
-    const mode = ExampleConfig.useMock
+    const mode = AmeerConfig.enabled
+        ? 'AMEER Backend'
+        : ExampleConfig.useMock
         ? 'mock transport'
         : ExampleConfig.realBackend
         ? 'real NEXA backend'
@@ -307,8 +321,10 @@ class AssistantSettingsPage extends StatelessWidget {
               Text(s.diagnostics, style: theme.textTheme.titleSmall),
               const SizedBox(height: 4),
               Text('mode: $mode', style: mono),
-              Text('gateway: ${ExampleConfig.gatewayUri}', style: mono),
-              Text('app: ${ExampleConfig.applicationId}', style: mono),
+              Text('gateway: ${client.config.gatewayBaseUri}', style: mono),
+              Text('app: ${client.config.applicationId}', style: mono),
+              if (AmeerConfig.enabled)
+                Text('ameer: ${AmeerConfig.baseUri}', style: mono),
               Text(
                 'session: ${client.currentSession?.sessionId.value ?? 'none'}',
                 style: mono,
@@ -323,6 +339,13 @@ class AssistantSettingsPage extends StatelessWidget {
           ),
         ),
       ),
+      if (DevGoogleCheckSection.available) ...[
+        const SizedBox(height: 8),
+        const _InfoCard(
+          icon: Icons.account_circle_outlined,
+          child: DevGoogleCheckSection(),
+        ),
+      ],
       const SizedBox(height: 8),
       _InfoCard(
         icon: Icons.build_circle_outlined,
@@ -366,6 +389,120 @@ class AssistantSettingsPage extends StatelessWidget {
         ),
       ),
     ];
+  }
+}
+
+/// AMEER account: name, email and picture (from `/v1/me` or the sign-in
+/// response) and Sign out (SDK, AMEER, Google, then secure storage).
+class _AccountCard extends StatelessWidget {
+  const _AccountCard({required this.account});
+
+  final AmeerSessionController account;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ListenableBuilder(
+      listenable: account,
+      builder: (context, _) {
+        final user = account.user;
+        final name = user?.displayName ?? user?.email ?? '';
+        return Card(
+          key: const Key('settings_account'),
+          child: Column(
+            children: [
+              ListTile(
+                leading: _Avatar(user: user),
+                title: Text(
+                  name,
+                  key: const Key('settings_account_name'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: user?.email == null || user?.email == name
+                    ? null
+                    : Text(
+                        user!.email!,
+                        key: const Key('settings_account_email'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+              ),
+              const Divider(height: 1),
+              if (ExampleConfig.devTools)
+                ListTile(
+                  key: const Key('settings_debug_discard_access'),
+                  leading: const Icon(Icons.key_off_outlined),
+                  title: const Text('DEV: discard access token'),
+                  subtitle: const Text(
+                    'Next AMEER call: 401 → refresh → retry',
+                  ),
+                  onTap: account.debugDiscardAccessToken,
+                ),
+              ListTile(
+                key: const Key('settings_sign_out'),
+                leading: Icon(Icons.logout_rounded, color: scheme.error),
+                title: Text(s.signOut, style: TextStyle(color: scheme.error)),
+                onTap: () => _confirmSignOut(context),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _confirmSignOut(BuildContext context) async {
+    final s = AppStrings.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(s.signOut),
+        content: Text(s.signOutConfirmBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            key: const Key('settings_sign_out_confirm'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(s.signOut),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await account.signOut();
+  }
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.user});
+  final AmeerUser? user;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final label = (user?.displayName ?? user?.email ?? '?').trim();
+    final initial = label.isEmpty ? '?' : label.characters.first.toUpperCase();
+    final fallback = CircleAvatar(
+      backgroundColor: scheme.primaryContainer,
+      foregroundColor: scheme.onPrimaryContainer,
+      child: Text(initial),
+    );
+    final picture = user?.picture;
+    if (picture == null || !picture.startsWith('https://')) return fallback;
+    return ClipOval(
+      child: Image.network(
+        picture,
+        width: 40,
+        height: 40,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback,
+      ),
+    );
   }
 }
 
