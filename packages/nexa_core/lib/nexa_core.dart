@@ -9,6 +9,7 @@ export 'src/auth/credential_manager.dart';
 export 'src/auth/session_credential.dart';
 export 'src/client_tools/client_tool.dart';
 export 'src/client_tools/client_tool_registry.dart';
+export 'src/config/contract_ids.dart';
 export 'src/config/nexa_capability.dart';
 export 'src/config/nexa_config.dart';
 export 'src/config/nexa_environment.dart';
