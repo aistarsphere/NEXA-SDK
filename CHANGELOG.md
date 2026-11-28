@@ -33,6 +33,14 @@ Branch `feature/star-sphere-sdk`, on top of `feature/effective-config` and `feat
   such a transient failure. `NexaOverrides.authRetryDelays` tunes it.
 - `X-Nexa-Sdk-Version: 0.2.0`.
 
+### Security (Phase 9 review)
+- `StarSphereConfig.validate` requires https for every gateway host. Plain http is allowed only for `localhost`,
+  `127.0.0.0/8`, `::1` and `10.0.2.2`, with `NexaEnvironment.development` (before, https was enforced only in
+  `production`). `StarSphereConfig.isLocalDevelopmentHost` exposes the rule.
+- Voice token refresh: a server-supplied `token_refresh_path` that is not a relative path under the gateway base
+  (scheme, authority, `//host`, `..`, backslash, fragment, control characters) is refused before any request,
+  with a non-retryable `ContractViolationException`, so the bearer token cannot be sent to another host.
+
 ### Fixed
 - A provider failure raised inside the HTTP interceptor was reported as a retryable `TransportException`, which made
   the chat reconnect, and call the provider, again and again. It now keeps its type.

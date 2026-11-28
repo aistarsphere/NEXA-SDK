@@ -69,10 +69,49 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
     }
   }
 
+  /// Whether [path] may be requested with the user's bearer token: it must be
+  /// relative to the configured gateway base (no scheme, no
+  /// authority, no `..` segment, no backslash, fragment or control
+  /// character). Anything else could send the token to another host.
+  static bool isSafeGatewayPath(String path) {
+    if (path.isEmpty || path.startsWith('//')) return false;
+    if (path.contains(r'\') || path.contains('#')) return false;
+    if (path.codeUnits.any((c) => c <= 0x20 || c == 0x7f)) return false;
+    final Uri uri;
+    try {
+      uri = Uri.parse(path);
+    } on FormatException {
+      return false;
+    }
+    if (uri.hasScheme || uri.hasAuthority) return false;
+    try {
+      // The raw text: Uri.parse already removed dot segments from uri.path.
+      final rawPath = path.split('?').first;
+      for (final s in rawPath.split('/')) {
+        final decoded = Uri.decodeComponent(s);
+        if (decoded == '..' ||
+            decoded.contains('/') ||
+            decoded.contains(r'\')) {
+          return false;
+        }
+      }
+    } on Object {
+      return false; // malformed percent-encoding
+    }
+    return true;
+  }
+
   @override
   Future<VoiceGrant> refreshToken(VoiceGrant grant) async {
     final path =
         grant.tokenRefreshPath ?? '$_base/${grant.voiceSessionId}/token';
+    if (!isSafeGatewayPath(path)) {
+      // Never send the bearer token to a server-supplied absolute URL.
+      throw const ContractViolationException(
+        'token_refresh_path refused: not a path under the gateway base.',
+        path: 'reconnect.token_refresh_path',
+      );
+    }
     try {
       final res = await _dio.post<Map<String, Object?>>(path);
       final body = res.data;

@@ -35,7 +35,8 @@ cd apps/nexa_example && flutter run        # talks to the gateway above over HTT
 make e2e              # on-device journey: tool/e2e.sh [device-id] [test-file]
 ```
 
-Example app switches: `--dart-define=NEXA_GATEWAY_URL=http://host:port`,
+Example app switches: `--dart-define=NEXA_GATEWAY_URL=http://127.0.0.1:port` (plain http only to `localhost`,
+`127.0.0.0/8`, `::1` or `10.0.2.2` in development; https everywhere else),
 `--dart-define=NEXA_USE_MOCK=true` (in-memory mock, no server).
 
 ## Depending on the SDK

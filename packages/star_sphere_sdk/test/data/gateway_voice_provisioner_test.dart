@@ -599,6 +599,60 @@ void main() {
       },
     );
   });
+
+  group('token_refresh_path never leaves the gateway (security review)', () {
+    VoiceGrant withPath(String path) {
+      final body =
+          concretize(fixture('rest/create_session.201.json')['body'])!
+              as Map<String, Object?>;
+      final reconnect = Map<String, Object?>.of(
+        body['reconnect']! as Map<String, Object?>,
+      )..['token_refresh_path'] = path;
+      return GatewayVoiceProvisioner.parseGrant({
+        ...body,
+        'reconnect': reconnect,
+      });
+    }
+
+    for (final path in [
+      'https://evil.example/v1/sdk/voice/sessions/vs_FIXTURE01/token',
+      'http://evil.example/x',
+      '//evil.example/x',
+      'https://evil/steal',
+      '../../x',
+      '/v1/sdk/../../x',
+      '/v1/sdk/%2e%2e/%2E%2E/x',
+      r'\\evil.example\x',
+      'javascript:alert(1)',
+      'evil.example:443/x',
+      '',
+    ]) {
+      test('refused with no request: "$path"', () async {
+        final adapter = serve('rest/refresh_token.200.json');
+        await expectLater(
+          make(adapter).refreshToken(withPath(path)),
+          throwsA(
+            isA<ContractViolationException>().having(
+              (e) => e.retryable,
+              'retryable',
+              isFalse,
+            ),
+          ),
+        );
+        expect(adapter.requests, isEmpty, reason: 'the token is never sent');
+      });
+    }
+
+    test('a normal relative path is requested under the gateway', () async {
+      final adapter = serve('rest/refresh_token.200.json');
+      await make(
+        adapter,
+      ).refreshToken(withPath('/v1/sdk/voice/sessions/vs_FIXTURE01/token'));
+      final r = adapter.requests.single;
+      expect(r.uri.host, 'gw.example');
+      expect(r.uri.path, '/v1/sdk/voice/sessions/vs_FIXTURE01/token');
+    });
+  });
 }
 
 /// The gateway cannot be reached (socket error).
