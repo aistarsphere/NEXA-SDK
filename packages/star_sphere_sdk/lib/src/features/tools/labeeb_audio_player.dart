@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_sdk/src/features/tools/sdk_temp_files.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// Plays one local audio file (a seam for tests).
@@ -102,9 +103,7 @@ class _LabeebAudioAssetTileState extends State<StarSphereAudioAssetTile> {
       'audio/mp4' || 'audio/aac' => '.m4a',
       _ => '.wav',
     };
-    final f = File(
-      '${Directory.systemTemp.path}/labeeb_audio_${widget.asset.id}$ext',
-    );
+    final f = await SdkTempFiles.file('labeeb_audio_${widget.asset.id}$ext');
     await f.writeAsBytes(data, flush: true);
     return f;
   }

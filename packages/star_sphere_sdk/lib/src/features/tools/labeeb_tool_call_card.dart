@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -9,6 +8,7 @@ import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_audio_player.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_device_tools.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
+import 'package:star_sphere_sdk/src/features/tools/sdk_temp_files.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// "Working on it… (tool title)" while a call-scoped tool runs or waits (same rule
@@ -548,14 +548,20 @@ class _LabeebAssetViewState extends State<StarSphereAssetView> {
         'audio/mpeg' => '.mp3',
         _ => '',
       };
-      final f = File(
-        '${Directory.systemTemp.path}/'
-        '${_asset.filename ?? 'labeeb_${_asset.id}$ext'}',
+      // The file name comes from the server: one safe name in the SDK's
+      // temp directory, deleted after the share sheet closes.
+      final f = await SdkTempFiles.file(
+        _asset.filename ?? 'labeeb_${_asset.id}$ext',
+        fallback: 'labeeb_asset$ext',
       );
       await f.writeAsBytes(bytes, flush: true);
-      await (widget.share ?? const PluginShareSheet()).share(
-        filePaths: [f.path],
-      );
+      try {
+        await (widget.share ?? const PluginShareSheet()).share(
+          filePaths: [f.path],
+        );
+      } finally {
+        if (f.existsSync()) await f.delete();
+      }
     } on Object {
       if (mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(

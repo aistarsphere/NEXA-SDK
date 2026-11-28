@@ -27,6 +27,7 @@ import 'package:star_sphere_sdk/src/features/media/nexa_device_actions.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_device_tools.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_pending_store.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
+import 'package:star_sphere_sdk/src/features/tools/sdk_temp_files.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_controller.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_lifecycle.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_state.dart';
@@ -517,7 +518,8 @@ final class StarSphereClient {
   /// 3. clears the cached conversation data on the device: the current
   ///    conversation (and its pending `client_ref`), media, tool calls and
   ///    surfaces in memory, the history cache store, the pending tool-call
-  ///    store and the captured/attached media files.
+  ///    store, the captured/attached media files and the SDK temporary
+  ///    files (shared or played assets).
   ///
   /// The SDK never stores the user's subject. The anonymous installation id
   /// is app-scoped (not user data) and is kept. Call it **before** the
@@ -557,6 +559,7 @@ final class StarSphereClient {
 
     await wipe('history', () async => history?.clearLocal());
     await wipe('pending', () async => toolCalls.pendingStore?.clear());
+    await wipe('temp_files', SdkTempFiles.deleteAll);
     if (deviceActions.anyEnabled) {
       await wipe('media', deviceActions.store.deleteAll);
     }

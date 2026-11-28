@@ -7,6 +7,7 @@ import 'package:star_sphere_device/star_sphere_device.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_host_capabilities.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_conversation_media.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_record_sample.dart';
+import 'package:star_sphere_sdk/src/features/tools/sdk_temp_files.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// What a device tool may use while it runs (all scoped to the current
@@ -522,22 +523,25 @@ final class StarSphereShareTool implements StarSphereDeviceTool {
     final files = <String>[];
     if (a['asset_id'] case final String assetId) {
       final bytes = await ctx.download(assetId);
-      final f = File('${Directory.systemTemp.path}/nexa_share_$assetId');
+      final f = await SdkTempFiles.file('nexa_share_$assetId');
       await f.writeAsBytes(bytes, flush: true);
       files.add(f.path);
     }
     if (text.isEmpty && files.isEmpty) {
       return _fail(NexaDeviceErrorCodes.invalidArguments);
     }
-    final status = await sheet.share(
-      text: text.isEmpty ? null : text,
-      filePaths: files,
-    );
-    for (final p in files) {
-      final f = File(p);
-      if (f.existsSync()) await f.delete();
+    try {
+      final status = await sheet.share(
+        text: text.isEmpty ? null : text,
+        filePaths: files,
+      );
+      return NexaToolCallAnswer.success({'shared': status == 'success'});
+    } finally {
+      for (final p in files) {
+        final f = File(p);
+        if (f.existsSync()) await f.delete();
+      }
     }
-    return NexaToolCallAnswer.success({'shared': status == 'success'});
   }
 }
 
