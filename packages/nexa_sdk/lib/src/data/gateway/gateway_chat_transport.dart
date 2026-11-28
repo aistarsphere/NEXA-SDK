@@ -22,6 +22,11 @@ import 'package:nexa_sdk/src/version.dart';
 /// * Server-Sent Events: one `GET /events/stream?after=` response per
 ///   subscription, decoded by [decodeSse].
 /// * Long-polling: repeated `GET /events?after&wait_ms` requests.
+/// * Automatic fallback: after [sseFallbackAfter] consecutive SSE
+///   subscriptions that fail or close within [sseFallbackWindow] without
+///   delivering an event (a proxy that breaks streaming responses), this
+///   transport uses long-polling for the rest of its life. Auth, quota,
+///   rate-limit, expiry and cancellation errors never count.
 ///
 /// Reconnect policy lives in `ChatBloc`, not here: a subscription makes a
 /// single attempt and ends with a `NexaException` on failure, or ends with an
@@ -34,6 +39,8 @@ final class GatewayChatTransport implements ChatTransport {
     required NexaConfig config,
     required NexaLogger logger,
     this.longPollWait = const Duration(seconds: 25),
+    this.sseFallbackAfter = 2,
+    this.sseFallbackWindow = const Duration(seconds: 5),
   }) : _api = api,
        _dio = dio,
        _config = config,
@@ -46,6 +53,52 @@ final class GatewayChatTransport implements ChatTransport {
 
   /// How long the server may hold a long-poll request.
   final Duration longPollWait;
+
+  /// Consecutive early SSE failures before falling back to long-polling
+  /// (0 disables the fallback).
+  final int sseFallbackAfter;
+
+  /// An SSE subscription that ends within this time without an event counts
+  /// as an early failure.
+  final Duration sseFallbackWindow;
+
+  int _sseEarlyFailures = 0;
+  bool _longPollFallback = false;
+
+  /// True once SSE was given up for long-polling on this transport.
+  bool get usingLongPollFallback => _longPollFallback;
+
+  void _noteSseEnd({
+    required bool delivered,
+    required Stopwatch watch,
+    required CancelToken cancel,
+    NexaException? error,
+  }) {
+    if (delivered) {
+      _sseEarlyFailures = 0;
+      return;
+    }
+    if (sseFallbackAfter <= 0 ||
+        _longPollFallback ||
+        cancel.isCancelled ||
+        watch.elapsed > sseFallbackWindow) {
+      return;
+    }
+    final counts = switch (error) {
+      null => true, // closed without a single event
+      TransportException() || NetworkException() || ServerException() => true,
+      _ => false,
+    };
+    if (!counts) return;
+    if (++_sseEarlyFailures >= sseFallbackAfter) {
+      _longPollFallback = true;
+      _logger.log(
+        NexaLogLevel.warning,
+        'SSE failed $_sseEarlyFailures times without delivering events; '
+        'using long-polling from now on.',
+      );
+    }
+  }
 
   final Map<StreamController<ConversationEvent>, CancelToken> _open = {};
   bool _disposed = false;
@@ -100,10 +153,12 @@ final class GatewayChatTransport implements ChatTransport {
     late final StreamController<ConversationEvent> controller;
     controller = StreamController<ConversationEvent>(
       onListen: () {
-        final run = switch (_config.eventDelivery) {
-          NexaEventDelivery.serverSentEvents => _sseLoop,
-          NexaEventDelivery.longPolling => _pollLoop,
-        };
+        final run = _longPollFallback
+            ? _pollLoop
+            : switch (_config.eventDelivery) {
+                NexaEventDelivery.serverSentEvents => _sseLoop,
+                NexaEventDelivery.longPolling => _pollLoop,
+              };
         unawaited(run(sessionId, afterSequence, controller, cancel));
       },
       onCancel: () {
@@ -122,6 +177,8 @@ final class GatewayChatTransport implements ChatTransport {
     CancelToken cancel,
   ) async {
     var sawEnd = false;
+    var delivered = false;
+    final watch = Stopwatch()..start();
     try {
       final response = await _dio.get<ResponseBody>(
         '/v1/sdk/sessions/${sessionId.value}/events/stream',
@@ -139,6 +196,10 @@ final class GatewayChatTransport implements ChatTransport {
         if (cancel.isCancelled) break;
         final event = _parse(message.data);
         if (event == null) continue;
+        if (!delivered) {
+          delivered = true;
+          _noteSseEnd(delivered: true, watch: watch, cancel: cancel);
+        }
         if (!out.isClosed) out.add(event);
         if (event is SessionEndedEvent) {
           sawEnd = true;
@@ -146,8 +207,18 @@ final class GatewayChatTransport implements ChatTransport {
         }
       }
     } on Object catch (e) {
-      await _fail(out, e, cancel);
+      final mapped = mapError(await _materialize(e));
+      _noteSseEnd(
+        delivered: delivered,
+        watch: watch,
+        cancel: cancel,
+        error: mapped,
+      );
+      await _fail(out, mapped, cancel);
       return;
+    }
+    if (!sawEnd && !delivered) {
+      _noteSseEnd(delivered: false, watch: watch, cancel: cancel);
     }
     if (!sawEnd && !cancel.isCancelled && !out.isClosed) {
       // The server closed the stream without ending the session: treat as a

@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -9,6 +12,34 @@ import 'package:nexa_sdk/src/data/gateway/nexa_gateway_api.dart';
 import '../helpers.dart';
 
 class _Api extends Mock implements NexaGatewayApi {}
+
+/// Answers every SSE request with [status] (a proxy that breaks streaming).
+final class _SseStatus implements HttpClientAdapter {
+  _SseStatus(this.status);
+  int status;
+  int requests = 0;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests++;
+    return ResponseBody.fromString(
+      jsonEncode({
+        'error': {'code': 'bad_gateway', 'message': 'proxy'},
+      }),
+      status,
+      headers: {
+        Headers.contentTypeHeader: ['application/json'],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
 
 Map<String, Object?> raw(int seq, {String type = 'assistant_text_delta'}) => {
   'type': type,
@@ -220,6 +251,69 @@ void main() {
         () => transport.events(const SessionId('s')),
         throwsA(isA<NotInitializedException>()),
       );
+    });
+  });
+
+  group('SSE → long-poll fallback', () {
+    Future<Object?> failureOf(Stream<ConversationEvent> events) async {
+      try {
+        await events.toList();
+      } on Object catch (e) {
+        return e;
+      }
+      return null;
+    }
+
+    GatewayChatTransport sse(_SseStatus adapter) => GatewayChatTransport(
+      api: api,
+      dio: Dio(BaseOptions(baseUrl: 'https://gw.example/nexa/api'))
+        ..httpClientAdapter = adapter,
+      config: testConfig(),
+      logger: const NoopNexaLogger(),
+      longPollWait: Duration.zero,
+    );
+
+    test('two early SSE failures switch the transport to long-poll', () async {
+      final adapter = _SseStatus(502);
+      final t = sse(adapter);
+      expect(await failureOf(t.events(const SessionId('s'))), isNotNull);
+      expect(t.usingLongPollFallback, isFalse);
+      expect(await failureOf(t.events(const SessionId('s'))), isNotNull);
+      expect(t.usingLongPollFallback, isTrue);
+      when(() => api.pollEvents(any(), any(), any())).thenAnswer(
+        (_) async => EventPageDto(
+          events: [
+            raw(1),
+            raw(2, type: 'session_ended'),
+          ],
+          cursor: 2,
+          done: true,
+        ),
+      );
+      final events = await t.events(const SessionId('s')).toList();
+      expect(events.map((e) => e.sequence), [1, 2]);
+      expect(adapter.requests, 2, reason: 'no further SSE request');
+      await t.dispose();
+    });
+
+    test('auth and rate-limit failures never trigger the fallback', () async {
+      final adapter = _SseStatus(401);
+      final t = sse(adapter);
+      for (var i = 0; i < 3; i++) {
+        expect(
+          await failureOf(t.events(const SessionId('s'))),
+          isA<AuthenticationException>(),
+        );
+      }
+      adapter.status = 429;
+      for (var i = 0; i < 3; i++) {
+        expect(
+          await failureOf(t.events(const SessionId('s'))),
+          isA<RateLimitedException>(),
+        );
+      }
+      expect(t.usingLongPollFallback, isFalse);
+      await t.dispose();
     });
   });
 }
