@@ -1,0 +1,11 @@
+// Copy to Google.xcconfig (git-ignored) and fill in the OAuth client ids of
+// AMEER's Google Cloud project. Client ids are not secrets, but keep the real
+// values out of the repository. No client secret is ever used by the app.
+//
+// iOS OAuth client (type iOS, bundle id com.starsphere.ameer):
+GOOGLE_IOS_CLIENT_ID = <IOS_CLIENT_ID>.apps.googleusercontent.com
+// Web OAuth client: the ID-token audience AMEER Backend verifies (same value
+// as --dart-define=GOOGLE_WEB_CLIENT_ID):
+GOOGLE_WEB_CLIENT_ID = <WEB_CLIENT_ID>.apps.googleusercontent.com
+// The iOS client id reversed (URL scheme for the sign-in callback):
+GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.<IOS_CLIENT_ID>
