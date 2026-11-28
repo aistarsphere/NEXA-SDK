@@ -17,6 +17,9 @@ Branch `feature/star-sphere-sdk`, on top of `feature/effective-config` and `feat
 - `StarSphereClient.signOut()`: closes sessions, drops credentials, clears cached conversation data on the device
   (history cache, pending tool calls, media files, current conversation). `resumeAuthentication()` re-arms the
   provider for the next sign-in.
+- A session ended by the platform with `server_ended` triggers one immediate credential re-check through the
+  host provider (single-flight). A `StarSphereSignedOutException` switches to the signed-out state at once; any other
+  outcome keeps the previous behaviour. `user_ended`, `expired` and `quota_exceeded` do not re-check.
 - `AuthenticationException.signedOut` and `.retryable` (additive named parameters).
 - Headless chat: `client.createChat()` returns a `StarSphereChat`. `ChatState` and `ChatConnection` are exported.
 - `client.listConversations()` and `client.conversationMessages()`.

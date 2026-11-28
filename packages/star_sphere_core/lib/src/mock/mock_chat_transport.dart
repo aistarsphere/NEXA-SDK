@@ -192,6 +192,11 @@ final class MockChatTransport implements ChatTransport {
     _sessions.clear();
   }
 
+  /// Ends [sessionId] from the server side with [reason] (e.g.
+  /// `serverEnded` after a subject revoke), as the gateway would.
+  void endFromServer(SessionId sessionId, SessionEndReason reason) =>
+      _session(sessionId).end(reason);
+
   _MockSession _session(SessionId id) {
     _checkDisposed();
     final session = _sessions[id];

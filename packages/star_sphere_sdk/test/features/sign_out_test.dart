@@ -365,4 +365,71 @@ void main() {
     expect(voice.state.value.transcript, isEmpty);
     expect(client.authState.value, StarSphereAuthState.signedOut);
   });
+
+  group('server_ended re-checks the credential once', () {
+    Future<(StarSphereClient, MockChatTransport, ChatBloc)> connected() async {
+      final mock = fastMock();
+      final client = await init(transport: mock);
+      final bloc = client.injector<ChatBloc>()..add(const ChatStarted());
+      await waitFor(() => bloc.state.connection == ChatConnection.connected);
+      expect(host.calls, 1);
+      return (client, mock, bloc);
+    }
+
+    Future<void> serverEnds(
+      StarSphereClient client,
+      MockChatTransport mock,
+      SessionEndReason reason,
+    ) async {
+      final ended = client.lifecycle.firstWhere(
+        (e) => e is NexaSessionEnded && e.reason == reason.name,
+      );
+      mock.endFromServer(client.currentSession!.sessionId, reason);
+      await ended;
+    }
+
+    test('provider says signed out: signedOut within one tick', () async {
+      final (client, mock, bloc) = await connected();
+      host.signedOut = true; // the platform revoked the subject
+      await serverEnds(client, mock, SessionEndReason.serverEnded);
+      await Future<void>.delayed(Duration.zero);
+      expect(client.authState.value, StarSphereAuthState.signedOut);
+      expect(host.calls, 2, reason: 'exactly one re-check');
+      await waitFor(
+        () => bloc.state.error is AuthenticationException,
+        reason: 'the chat shows the signed-out state',
+      );
+      expect(client.currentSession, isNull);
+      await bloc.close();
+    });
+
+    test('provider OK: nothing changes beyond today', () async {
+      final (client, mock, bloc) = await connected();
+      await serverEnds(client, mock, SessionEndReason.serverEnded);
+      await Future<void>.delayed(Duration.zero);
+      await waitFor(() => host.calls == 2, reason: 'one re-check');
+      expect(client.authState.value, StarSphereAuthState.authenticated);
+      await waitFor(() => bloc.state.connection == ChatConnection.disconnected);
+      expect(bloc.state.conversation.phase, ConversationPhase.ended);
+      expect(bloc.state.conversation.endReason, SessionEndReason.serverEnded);
+      expect(bloc.state.error, isNull);
+      await bloc.close();
+    });
+
+    for (final reason in [
+      SessionEndReason.userEnded,
+      SessionEndReason.expired,
+      SessionEndReason.quotaExceeded,
+    ]) {
+      test('no re-check for ${reason.name}', () async {
+        final (client, mock, bloc) = await connected();
+        host.signedOut = true; // would be noticed if the provider were asked
+        await serverEnds(client, mock, reason);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(host.calls, 1);
+        expect(client.authState.value, StarSphereAuthState.authenticated);
+        await bloc.close();
+      });
+    }
+  });
 }

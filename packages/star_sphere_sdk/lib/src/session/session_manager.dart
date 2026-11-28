@@ -283,6 +283,24 @@ final class SessionManager {
         'by': 'server',
       });
       emit(NexaSessionEnded(clock.now(), sessionId, reason: reason));
+      // The platform ends sessions with `server_ended` on a subject revoke
+      // or account disable: ask the host provider once right away (shared
+      // with any refresh in flight). A StarSphereSignedOutException latches
+      // the signed-out state (the client then closes chat and voice); any
+      // other outcome keeps today's behaviour.
+      if (reason == SessionEndReason.serverEnded.name) {
+        unawaited(_recheckCredential());
+      }
+    }
+  }
+
+  Future<void> _recheckCredential() async {
+    _diagnostics.record('auth.recheck', {'trigger': 'server_ended'});
+    try {
+      await _credentials.forceRefresh();
+    } on Object {
+      // Signed out: latched by CredentialManager. Transient: the next
+      // request renews as usual.
     }
   }
 
