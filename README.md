@@ -4,6 +4,8 @@ Embeddable chat and live-voice SDK for independent Flutter client apps of **Star
 the "NEXA Flutter SDK". Contracts: `labeeb.sdk/1` (REST/SSE), `nexa.ui/1` (dynamic UI) and `nexa.voice.v1` (LiveKit
 voice). Those wire ids keep their names (ADR 0009).
 
+> **Migrating the AMEER app?** Start with [docs/AMEER_MOBILE_HANDOFF.md](docs/AMEER_MOBILE_HANDOFF.md).
+
 > **Legacy names.** Until 0.2.0 the packages were `nexa_core`, `nexa_ui`, `nexa_realtime`, `nexa_device`,
 > `nexa_assistant` and `nexa_sdk`, and the entry types were `Nexa`, `NexaClient`, `NexaConfig` and `NexaAuthProvider`.
 > All of them still work as deprecated compatibility shims and aliases. See [MIGRATION.md](MIGRATION.md) and
@@ -106,6 +108,8 @@ final class HostAuthProvider implements StarSphereAuthProvider {
 - **Transient failure** (any exception except the one below). The SDK retries after 1 s and 3 s
   (`NexaOverrides.authRetryDelays`). If that fails it surfaces
   `AuthenticationException(retryable: true)`, and an open chat keeps reconnecting with back-off.
+- **Server-ended session.** When the platform ends a session with `server_ended` (subject revoke, account
+  disable), the SDK asks the provider once right away, so a signed-out user is noticed at once.
 - **Signed out** (`StarSphereSignedOutException`). No retry. The SDK stops renewing: no provider call until
   `resumeAuthentication()`. It closes the chat session and voice call and sets
   `client.authState.value == StarSphereAuthState.signedOut`. Requests fail with
