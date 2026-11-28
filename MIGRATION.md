@@ -80,3 +80,85 @@ Generated `copyWith` helper types follow the config rename (`$NexaConfigCopyWith
 (`nexa_media/`, history and pending file names, SharedPreferences `nexa_assistant` / `nexa_voice_setup`, the
 `nexa_call` notification channel). Upgrading keeps stored state. `packages/star_sphere_sdk/test/contract/frozen_identifiers_test.dart`
 pins them.
+
+## 6. Client-neutral names (`Labeeb*` → `StarSphere*`)
+
+The public API no longer carries the name of one client. Every exported `Labeeb*` type and `labeeb*` function has a
+Star Sphere name; the old names are `@Deprecated` aliases (same type, same function) until at least 1.0. Replace the
+prefix: `LabeebX` → `StarSphereX`, `labeebX` → `starSphereX`.
+
+| Deprecated | New |
+|---|---|
+| `LabeebAssetView` | `StarSphereAssetView` |
+| `LabeebAssistantProfile` | `StarSphereAssistantProfile` |
+| `LabeebAudioAssetTile` | `StarSphereAudioAssetTile` |
+| `LabeebCameraTool` | `StarSphereCameraTool` |
+| `LabeebConversation` | `StarSphereConversation` |
+| `LabeebConversationPage` | `StarSphereConversationPage` |
+| `LabeebConversationsApi` | `StarSphereConversationsApi` |
+| `LabeebDeviceReasons` | `StarSphereDeviceReasons` |
+| `LabeebDeviceTool` | `StarSphereDeviceTool` |
+| `LabeebDirectionsTool` | `StarSphereDirectionsTool` |
+| `LabeebFilePickTool` | `StarSphereFilePickTool` |
+| `LabeebLocalPhase` | `StarSphereLocalPhase` |
+| `LabeebLocationTool` | `StarSphereLocationTool` |
+| `LabeebMessage` | `StarSphereMessage` |
+| `LabeebMessagePage` | `StarSphereMessagePage` |
+| `LabeebNetworkTool` | `StarSphereNetworkTool` |
+| `LabeebOpenUrlTool` | `StarSphereOpenUrlTool` |
+| `LabeebPendingCall` | `StarSpherePendingCall` |
+| `LabeebPendingState` | `StarSpherePendingState` |
+| `LabeebPendingStore` | `StarSpherePendingStore` |
+| `LabeebPhotoPickTool` | `StarSpherePhotoPickTool` |
+| `LabeebRecordSampleSheet` | `StarSphereRecordSampleSheet` |
+| `LabeebRecordSampleTool` | `StarSphereRecordSampleTool` |
+| `LabeebRecoverableTool` | `StarSphereRecoverableTool` |
+| `LabeebRecovery` | `StarSphereRecovery` |
+| `LabeebResultList` | `StarSphereResultList` |
+| `LabeebSampleCancelled` | `StarSphereSampleCancelled` |
+| `LabeebSampleDenied` | `StarSphereSampleDenied` |
+| `LabeebSampleFailed` | `StarSphereSampleFailed` |
+| `LabeebSampleOutcome` | `StarSphereSampleOutcome` |
+| `LabeebSampleRecorded` | `StarSphereSampleRecorded` |
+| `LabeebSdkClient` | `StarSphereSdkClient` |
+| `LabeebSessionResolver` | `StarSphereSessionResolver` |
+| `LabeebSettingsTool` | `StarSphereSettingsTool` |
+| `LabeebShareTool` | `StarSphereShareTool` |
+| `LabeebThemeApplyTool` | `StarSphereThemeApplyTool` |
+| `LabeebThemeResetTool` | `StarSphereThemeResetTool` |
+| `LabeebToolActivity` | `StarSphereToolActivity` |
+| `LabeebToolCallCard` | `StarSphereToolCallCard` |
+| `LabeebToolCallController` | `StarSphereToolCallController` |
+| `LabeebToolCatalogue` | `StarSphereToolCatalogue` |
+| `LabeebToolEntry` | `StarSphereToolEntry` |
+| `LabeebToolRunContext` | `StarSphereToolRunContext` |
+| `LabeebTools` | `StarSphereTools` |
+| `LabeebVoiceCompanion` | `StarSphereVoiceCompanion` |
+| `LabeebVoiceTurn` | `StarSphereVoiceTurn` |
+| `labeebDeviceTools` | `starSphereDeviceTools` |
+| `labeebErrorText` | `starSphereErrorText` |
+| `labeebToolTitle` | `starSphereToolTitle` |
+| `labeebWorkingLabel` | `starSphereWorkingLabel` |
+| `labeebRecoveryOf` | `starSphereRecoveryOf` |
+| `labeebMaxUploadBytes` | `starSphereMaxUploadBytes` |
+
+Unchanged on purpose: the contract constants `labeebContractId` / `labeebSdkContractV1` (they name the wire contract
+`labeeb.sdk/1`), tool names (`device.location.get_current`, ...), widget keys (`labeeb_*`) and every storage key. The
+`src/` file names did not move.
+
+One command for a host codebase (it touches only the names above, not your own `Labeeb*` types; review the diff):
+
+```sh
+perl -pi -e 's/\bLabeeb(AssetView|AssistantProfile|AudioAssetTile|CameraTool|Conversation|ConversationPage|ConversationsApi|DeviceReasons|DeviceTool|DirectionsTool|FilePickTool|LocalPhase|LocationTool|Message|MessagePage|NetworkTool|OpenUrlTool|PendingCall|PendingState|PendingStore|PhotoPickTool|RecordSampleSheet|RecordSampleTool|RecoverableTool|Recovery|ResultList|SampleCancelled|SampleDenied|SampleFailed|SampleOutcome|SampleRecorded|SdkClient|SessionResolver|SettingsTool|ShareTool|ThemeApplyTool|ThemeResetTool|ToolActivity|ToolCallCard|ToolCallController|ToolCatalogue|ToolEntry|ToolRunContext|Tools|VoiceCompanion|VoiceTurn)\b/StarSphere$1/g; s/\blabeeb(DeviceTools|ErrorText|ToolTitle|WorkingLabel|RecoveryOf|MaxUploadBytes)\b/starSphere$1/g' $(git ls-files '*.dart')
+```
+
+## 7. Behaviour changes in the hardening release
+
+- **Token scope.** A request whose path is not a plain path under the gateway base (absolute URL, `..`, encoded
+  slash) fails with `ContractViolationException` and is never sent. Ids are sent as one percent-encoded path segment.
+  Hosts that call `client.api` with server ids need no change.
+- **Temporary files.** Shared and played assets are written under `<systemTemp>/nexa_tmp/` with sanitised names and
+  deleted after use and by `signOut()`.
+- **Voice end.** From "end" until the room is left (the `DELETE` runs first), the microphone track sends silence. A
+  voice join that was still starting when the call ended is abandoned instead of completing.
+- **Mocks.** `package:star_sphere_sdk/testing.dart` re-exports the core mocks.

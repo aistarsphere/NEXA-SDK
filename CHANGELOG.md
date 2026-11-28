@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased: SDK hardening (branch `integration/sdk-hardening`)
+
+Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier changed.
+
+### Deprecated (compatible)
+- Every public `Labeeb*` type and `labeeb*` function has a client-neutral `StarSphere*` / `starSphere*` name; the old
+  names are deprecated aliases. See [MIGRATION.md §6](MIGRATION.md).
+
+### Security
+- The bearer token is sent only to the configured gateway: same scheme, host and port, under the base path, by a
+  plain relative path. Absolute URLs, `.`/`..` segments (raw or percent-encoded) and encoded slashes are refused
+  before the credential is read (`ContractViolationException`). Ids from the server or the model are encoded as one
+  path segment (an asset id `../me/assistant-data` used to turn `DELETE /assets/{id}` into
+  `DELETE /me/assistant-data`). A cross-host redirect does not carry the `Authorization` header (tested).
+- Path traversal: the share tool, the asset card and the audio player wrote downloaded bytes to
+  `systemTemp/<asset id or server file name>`. Names are now one sanitised component in `systemTemp/nexa_tmp/`;
+  shared files are deleted after the share sheet, and `signOut()` deletes the directory.
+- Logging: an unparseable event was logged with the `FormatException` text, which quotes the payload (message
+  content). Only the reason and offset are logged now. The idle-timeout trace is debug-only.
+
+### Fixed
+- Voice: a join still starting when the call was ended (for example a recovery rejoin racing "end") completed and
+  left a room open; it is now abandoned. A microphone publish that finished after teardown releases its capture.
+  After leaving a room the SDK sends livekit_client's `stopLocalRecording` on Android (the WebRTC "prewarm"
+  capture that LiveKit starts for every track is otherwise closed only by WebRTC's own stop). Between "end" and
+  leaving the room the microphone sends silence. Context: Huawei "mic reopens after end" (device check pending).
+
+### Added
+- `package:star_sphere_sdk/testing.dart` (re-exports the core mocks).
+- `apps/star_sphere_example`: generic integration example; in the workspace and `tool/check.sh`.
+- Public API surface test, streaming benchmark (`star_sphere_core/test/perf`).
+
 ## 0.2.0: Star Sphere SDK
 
 Branch `feature/star-sphere-sdk`, on top of `feature/effective-config` and `feature/voice-stability`.
