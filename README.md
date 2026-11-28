@@ -131,6 +131,10 @@ current conversation. It clears media, tool calls and surfaces in memory, and on
 the pending tool-call store and captured or attached media files. It rethrows the first error if clearing on-device
 data failed. The anonymous installation id is app-scoped, not user data, and is kept.
 
+The stores passed to `initialize` are fixed for the client's lifetime. Use device-wide stores (as above), which
+`signOut()` empties. If you use per-account stores (`JsonFileHistoryStore.forAccount`), switch accounts with
+`dispose()` and a new `initialize` instead of `resumeAuthentication()`.
+
 ### Chat: managed or headless
 
 ```dart

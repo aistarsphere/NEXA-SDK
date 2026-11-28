@@ -20,7 +20,8 @@ Branch `feature/star-sphere-sdk`, on top of `feature/effective-config` and `feat
 - `AuthenticationException.signedOut` and `.retryable` (additive named parameters).
 - Headless chat: `client.createChat()` returns a `StarSphereChat`. `ChatState` and `ChatConnection` are exported.
 - `client.listConversations()` and `client.conversationMessages()`.
-- Automatic SSE → long-poll fallback after two early SSE failures without events.
+- Automatic SSE → long-poll fallback after two early SSE failures without events (an HTTP error answer, or a stream
+  that opened and then dropped with no event). Connection failures before any response do not count.
 - `labeebSdkContractV1` constant; frozen-identifier pin test.
 
 ### Changed

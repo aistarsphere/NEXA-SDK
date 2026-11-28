@@ -25,8 +25,12 @@ import 'package:star_sphere_sdk/src/version.dart';
 /// * Automatic fallback: after [sseFallbackAfter] consecutive SSE
 ///   subscriptions that fail or close within [sseFallbackWindow] without
 ///   delivering an event (a proxy that breaks streaming responses), this
-///   transport uses long-polling for the rest of its life. Auth, quota,
-///   rate-limit, expiry and cancellation errors never count.
+///   transport uses long-polling for the rest of its life. Only failures
+///   that say something about streaming count: an HTTP error answer, or a
+///   stream that was opened and then failed or closed with no event.
+///   Connection failures before any response (offline, refused, gateway
+///   restarting), auth, quota, rate-limit, expiry and cancellation never
+///   count.
 ///
 /// Reconnect policy lives in `ChatBloc`, not here: a subscription makes a
 /// single attempt and ends with a `NexaException` on failure, or ends with an
@@ -72,6 +76,7 @@ final class GatewayChatTransport implements ChatTransport {
     required bool delivered,
     required Stopwatch watch,
     required CancelToken cancel,
+    bool opened = true,
     NexaException? error,
   }) {
     if (delivered) {
@@ -85,8 +90,10 @@ final class GatewayChatTransport implements ChatTransport {
       return;
     }
     final counts = switch (error) {
-      null => true, // closed without a single event
-      TransportException() || NetworkException() || ServerException() => true,
+      // An HTTP error answer to the streaming request (e.g. a proxy's 502).
+      ServerException() => true,
+      // Opened, then closed or dropped without a single event.
+      null || TransportException() || NetworkException() => opened,
       _ => false,
     };
     if (!counts) return;
@@ -178,6 +185,7 @@ final class GatewayChatTransport implements ChatTransport {
   ) async {
     var sawEnd = false;
     var delivered = false;
+    var opened = false;
     final watch = Stopwatch()..start();
     try {
       final response = await _dio.get<ResponseBody>(
@@ -190,6 +198,7 @@ final class GatewayChatTransport implements ChatTransport {
           headers: const {'Accept': 'text/event-stream'},
         ),
       );
+      opened = true;
       final body = response.data;
       if (body == null) throw const TransportException('Empty event stream.');
       await for (final message in decodeSse(body.stream)) {
@@ -212,6 +221,7 @@ final class GatewayChatTransport implements ChatTransport {
         delivered: delivered,
         watch: watch,
         cancel: cancel,
+        opened: opened,
         error: mapped,
       );
       await _fail(out, mapped, cancel);

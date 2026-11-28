@@ -13,10 +13,12 @@ import 'reference_auth_provider.dart';
 
 void main() {
   late ReferenceGateway gw;
+  late Directory media;
 
   setUpAll(() => HttpOverrides.global = null);
 
   setUp(() async {
+    media = Directory.systemTemp.createTempSync('nexa_restore');
     gw = await ReferenceGateway.start(
       port: 0,
       options: const GatewayOptions(
@@ -30,11 +32,14 @@ void main() {
   tearDown(() async {
     if (StarSphere.isInitialized) await StarSphere.instance.dispose();
     await gw.close();
+    media.deleteSync(recursive: true);
   });
 
   Future<StarSphereClient> init() => StarSphere.initialize(
     config: testConfig(gateway: gw.uri),
     auth: ReferenceAuthProvider(gw.uri),
+    // signOut() clears the media store: keep it in a temp dir in tests.
+    clientTools: NexaClientToolOptions(mediaStore: NexaMediaStore(root: media)),
   );
 
   Future<void> replied(StarSphereChat chat, int messages) => waitFor(() {
@@ -100,6 +105,35 @@ void main() {
       'remember the blue door',
       'and the red one',
     ]);
+    await chat.close();
+  });
+
+  test('account switch on one client: B starts clean', () async {
+    final client = await init();
+    var chat = client.createChat();
+    await waitFor(() => chat.state.canSend, reason: 'connected');
+    chat.send('user A private');
+    await replied(chat, 2);
+    final sessionA = client.currentSession!.sessionId;
+    final conversationA = client.conversationId!;
+    await client.signOut();
+    expect(client.conversationId, isNull);
+    await waitFor(() => chat.state.conversation.messages.isEmpty);
+    expect(chat.state.connection, ChatConnection.disconnected);
+    await chat.close();
+
+    client.resumeAuthentication(); // user B signed in to the host
+    chat = client.createChat();
+    await waitFor(() => chat.state.canSend, reason: 'B connected');
+    expect(chat.state.conversation.messages, isEmpty);
+    chat.send('user B hello');
+    await replied(chat, 2);
+    expect(client.currentSession!.sessionId, isNot(sessionA));
+    expect(client.conversationId, isNot(conversationA));
+    expect(
+      chat.state.conversation.messages.map((m) => m.text),
+      isNot(contains('user A private')),
+    );
     await chat.close();
   });
 }

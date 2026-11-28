@@ -2,10 +2,14 @@
 // provider failures, signOut() (close sessions, clear credentials and every
 // cached conversation datum on the device), resumeAuthentication().
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:star_sphere_core/testing.dart';
 import 'package:star_sphere_sdk/src/features/chat/bloc/chat_bloc.dart';
 import 'package:star_sphere_sdk/src/features/chat/bloc/chat_event.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
@@ -38,6 +42,40 @@ final class _HostProvider implements StarSphereAuthProvider {
       expiresAt: clock.now().add(const Duration(minutes: 15)),
     );
   }
+}
+
+/// Answers every request 401 and calls [onRequest] first.
+final class _Always401 implements HttpClientAdapter {
+  _Always401(this.onRequest);
+  final void Function() onRequest;
+  int requests = 0;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests++;
+    onRequest();
+    return ResponseBody.fromString(
+      jsonEncode({
+        'error': {'code': 'invalid_token', 'message': 'revoked'},
+      }),
+      401,
+      headers: {
+        Headers.contentTypeHeader: ['application/json'],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+final class _Allow implements NexaPermissionHandler {
+  @override
+  Future<bool> request(NexaPermission permission) async => true;
 }
 
 Matcher _signedOutError() => isA<AuthenticationException>()
@@ -221,21 +259,17 @@ void main() {
       await bloc.close();
     });
 
-    test(
-      'account switch: A signs out, B signs in on the same client',
-      () async {
-        final client = await init();
-        await client.startSession();
-        final a = client.conversationId;
-        await client.signOut();
-        client.resumeAuthentication();
-        final b = await client.startSession();
-        expect(b.sessionId.value, isNotEmpty);
-        expect(client.authState.value, StarSphereAuthState.authenticated);
-        expect(host.issued, 2, reason: 'a fresh credential for user B');
-        if (a != null) expect(client.conversationId, isNot(a));
-      },
-    );
+    test('account switch: B gets a fresh credential and session', () async {
+      final client = await init();
+      final a = await client.startSession();
+      await client.signOut();
+      client.resumeAuthentication();
+      final b = await client.startSession();
+      expect(b.sessionId, isNot(a.sessionId));
+      expect(client.authState.value, StarSphereAuthState.authenticated);
+      expect(host.issued, 2, reason: 'a fresh credential for user B');
+      // Conversation ids: conversation_restore_integration_test.
+    });
 
     test('a session start in flight during signOut is discarded', () async {
       final client = await init();
@@ -256,5 +290,79 @@ void main() {
       await client.signOut();
       expect(client.authState.value, StarSphereAuthState.signedOut);
     });
+  });
+
+  group('changed auth paths', () {
+    test('gateway 401 → forced refresh → host says signed out', () async {
+      final client = await init();
+      final adapter = _Always401(() => host.signedOut = true);
+      client.injector<Dio>().httpClientAdapter = adapter;
+      await expectLater(client.api.conversations(), throwsA(_signedOutError()));
+      expect(adapter.requests, 1, reason: 'no retry without a credential');
+      expect(host.calls, 2, reason: 'first token, then the forced refresh');
+      expect(client.authState.value, StarSphereAuthState.signedOut);
+    });
+
+    test(
+      'chat reconnects after a transient auth failure, not after signed-out',
+      () async {
+        final client = await init();
+        final bloc = client.injector<ChatBloc>()..add(const ChatStarted());
+        await waitFor(() => bloc.state.connection == ChatConnection.connected);
+        bloc.add(
+          const ChatTransportFailed(
+            AuthenticationException('provider 503', retryable: true),
+          ),
+        );
+        await waitFor(
+          () =>
+              bloc.state.connection == ChatConnection.reconnecting ||
+              bloc.state.reconnectAttempt > 0,
+          reason: 'transient: automatic reconnect',
+        );
+        await waitFor(() => bloc.state.connection == ChatConnection.connected);
+        bloc.add(
+          const ChatTransportFailed(
+            AuthenticationException('signed out', signedOut: true),
+          ),
+        );
+        await waitFor(
+          () => bloc.state.connection == ChatConnection.disconnected,
+          reason: 'signed out: no automatic reconnect',
+        );
+        expect(bloc.state.reconnectAttempt, 0);
+        await bloc.close();
+      },
+    );
+  });
+
+  test('signOut ends a live voice call and forgets its transcript', () async {
+    final transport = MockRealtimeVoiceTransport();
+    final client = await StarSphere.initialize(
+      config: testConfig(),
+      auth: host,
+      overrides: NexaOverrides(
+        chatTransport: fastMock(),
+        voiceTransport: transport,
+        voiceProvisioner: MockVoiceProvisioner(),
+        permissionHandler: _Allow(),
+      ),
+      clientTools: NexaClientToolOptions(
+        mediaStore: NexaMediaStore(root: Directory('${dir.path}/m')),
+      ),
+    );
+    final voice = client.voice;
+    await voice.start();
+    await waitFor(
+      () => voice.state.value.phase == VoiceState.listening,
+      reason: 'listening',
+    );
+    await transport.scriptedTurn(userText: 'private words');
+    await waitFor(() => voice.state.value.transcript.isNotEmpty);
+    await client.signOut();
+    expect(voice.state.value.isActive, isFalse);
+    expect(voice.state.value.endReason, 'signed_out');
+    expect(voice.state.value.transcript, isEmpty);
+    expect(client.authState.value, StarSphereAuthState.signedOut);
   });
 }

@@ -1,8 +1,11 @@
 # Migrating to the Star Sphere SDK (0.2.0)
 
-The NEXA Flutter SDK is now the **Star Sphere SDK**. Nothing has to change on the day you upgrade: the old package
-paths, imports and type names still compile. They produce `deprecated_member_use` hints that point at the new
-names. Migrate at your own pace; the aliases stay until at least 1.0.
+The NEXA Flutter SDK is now the **Star Sphere SDK**. The old package paths, imports and type names still compile
+and run. They produce `deprecated_member_use` infos that point at the new names. Migrate at your own pace; the
+aliases stay until at least 1.0.
+
+**Caveat:** `flutter analyze` exits non-zero on infos by default. A CI that runs it needs the import and name
+changes below, or `--no-fatal-infos`, or `// ignore_for_file: deprecated_member_use` until it migrates.
 
 ## 1. Dependencies
 

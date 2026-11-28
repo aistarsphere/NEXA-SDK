@@ -296,6 +296,25 @@ void main() {
       await t.dispose();
     });
 
+    test('connection failures (offline, refused) never trigger it', () async {
+      final t = GatewayChatTransport(
+        api: api,
+        // Nothing listens on port 1: connection refused before any response.
+        dio: Dio(BaseOptions(baseUrl: 'http://127.0.0.1:1/nexa/api')),
+        config: testConfig(),
+        logger: const NoopNexaLogger(),
+        longPollWait: Duration.zero,
+      );
+      for (var i = 0; i < 3; i++) {
+        expect(
+          await failureOf(t.events(const SessionId('s'))),
+          isA<NetworkException>(),
+        );
+      }
+      expect(t.usingLongPollFallback, isFalse);
+      await t.dispose();
+    });
+
     test('auth and rate-limit failures never trigger the fallback', () async {
       final adapter = _SseStatus(401);
       final t = sse(adapter);
