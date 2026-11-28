@@ -133,7 +133,7 @@ class NexaVoiceIdleTimeout {
     if (_fired) return;
     final reason = busyReason;
     if (reason != null) {
-      debugPrint('[nexa idle] waiting: $reason');
+      if (kDebugMode) debugPrint('[nexa idle] waiting: $reason');
       touch();
       return;
     }

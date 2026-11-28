@@ -299,7 +299,12 @@ final class GatewayChatTransport implements ChatTransport {
     try {
       decoded = raw is String ? jsonDecode(raw) : raw;
     } on FormatException catch (e) {
-      _logger.log(NexaLogLevel.warning, 'Dropped unparseable event: $e');
+      // Not `$e`: a FormatException's text quotes the payload (message
+      // content). The reason and offset are enough.
+      _logger.log(
+        NexaLogLevel.warning,
+        'Dropped unparseable event: ${e.message} (offset ${e.offset})',
+      );
       return null;
     }
     if (decoded is! Map<String, Object?>) {
