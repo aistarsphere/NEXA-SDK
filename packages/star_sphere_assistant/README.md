@@ -1,6 +1,6 @@
-# nexa_assistant
+# star_sphere_assistant (formerly nexa_assistant)
 
-Android default-assistant integration for NEXA host apps:
+Android default-assistant integration for Star Sphere SDK host apps:
 
 * **System assistant role.** A `VoiceInteractionService` with its session
   service and the required recognition service. The user picks the app in

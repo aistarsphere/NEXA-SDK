@@ -1,15 +1,28 @@
-# NEXA Flutter SDK (Phase 5.3B — chat + LiveKit voice, contract nexa.voice.v1)
+# Star Sphere SDK (Flutter)
 
-Embeddable chat SDK for third-party Flutter apps. Monorepo (pub workspace):
+Embeddable chat and live-voice SDK for independent Flutter client apps of **Star Sphere Agent**. It was formerly
+the "NEXA Flutter SDK". Contracts: `labeeb.sdk/1` (REST/SSE), `nexa.ui/1` (dynamic UI) and `nexa.voice.v1` (LiveKit
+voice). Those wire ids keep their names (ADR 0009).
+
+> **Legacy names.** Until 0.2.0 the packages were `nexa_core`, `nexa_ui`, `nexa_realtime`, `nexa_device`,
+> `nexa_assistant` and `nexa_sdk`, and the entry types were `Nexa`, `NexaClient`, `NexaConfig` and `NexaAuthProvider`.
+> All of them still work as deprecated compatibility shims and aliases. See [MIGRATION.md](MIGRATION.md) and
+> [CHANGELOG.md](CHANGELOG.md).
+
+Monorepo (pub workspace):
 
 | Package | Purpose |
 |---|---|
-| `packages/nexa_core` | Pure-Dart contracts: config, auth, events + sequencer + reducer, tools, errors, transports, voice state machine, labelled mocks |
-| `packages/nexa_ui` | Coffee & Mocha Material 3 Expressive theme, Noto Sans / Tajawal, en+ar localisation, chat components |
-| `packages/nexa_realtime` | LiveKit (WebRTC) voice transport; the only package with native media dependencies |
-| `packages/nexa_sdk` | Public API (`Nexa`, `NexaClient`, `NexaClient.voice`), DI, session, `ChatBloc`, voice controller, HTTP transport (SSE + long-poll), chat + voice views |
-| `apps/nexa_example` | Host app: modal + embedded chat, runtime language/theme, host-side auth provider, on-device journey test |
-| `tools/nexa_reference_gateway` | **Development infrastructure, not a backend.** Local executable implementing the proposed gateway contract with scripted replies |
+| `packages/star_sphere_core` | Pure-Dart contracts: config, auth seam, events, sequencer and reducer, tools, errors, transports, voice state machine, labelled mocks |
+| `packages/star_sphere_ui` | Material 3 Expressive theme, Noto Sans / Tajawal, en+ar localisation, chat components |
+| `packages/star_sphere_realtime` | LiveKit (WebRTC) voice transport and call-audio plugin; the only package with native media dependencies |
+| `packages/star_sphere_device` | Client device tools (location, camera, photo library, files) and their capture UI |
+| `packages/star_sphere_assistant` | Android default-assistant integration (system role, on-device wake phrase) |
+| `packages/star_sphere_sdk` | Public API (`StarSphere`, `StarSphereClient`), session, chat engine (SSE and long-poll), headless chat, voice controller, conversations, chat and voice views |
+| `packages/nexa_*` | **Deprecated** re-export shims of the packages above (old import paths keep working) |
+| `apps/nexa_example` | Example host app |
+| `tools/nexa_reference_gateway` | **Development infrastructure, not a backend.** Local gateway with scripted replies |
+| `tools/legacy_consumer` | Test tooling: a host written against the pre-rename names, kept compiling by the shims |
 
 ```bash
 ./tool/bootstrap.sh   # flutter pub get (workspace)
@@ -18,40 +31,155 @@ Embeddable chat SDK for third-party Flutter apps. Monorepo (pub workspace):
 make gateway          # run the reference gateway on 127.0.0.1:8080
 cd apps/nexa_example && flutter run        # talks to the gateway above over HTTP/SSE
 make e2e              # on-device journey: tool/e2e.sh [device-id] [test-file]
-brew install livekit livekit-cli   # local LiveKit for the voice journey (tool/e2e.sh starts it)
 ```
 
 Example app switches: `--dart-define=NEXA_GATEWAY_URL=http://host:port`,
 `--dart-define=NEXA_USE_MOCK=true` (in-memory mock, no server).
 
-## Integrate in 5 lines
+## Depending on the SDK
 
-```dart
-final nexa = await Nexa.initialize(
-  config: NexaConfig(applicationId: 'app_…', gatewayBaseUri: Uri.parse('https://gw…'), languageTag: 'ar'),
-  auth: MyBackendAuthProvider(),           // returns a short-lived session token from YOUR backend
-);
-await nexa.openChat(context);              // or: nexa.chatView() inside your own layout
+The packages are not published. Depend on one package from git, pinned to a commit. Its sibling packages come
+with it, because the SDK packages refer to each other by relative path:
+
+```yaml
+dependencies:
+  star_sphere_sdk:
+    git:
+      url: <this repository>
+      ref: <commit>
+      path: packages/star_sphere_sdk
 ```
 
-## Status (read before quoting)
+A path dependency on a checkout works the same way (`path: ../star-sphere-sdk/packages/star_sphere_sdk`).
+Existing pubspecs that point at `packages/nexa_sdk` (and `dependency_overrides` for the other `nexa_*` paths) keep
+resolving through the shims.
 
-* **Implemented Flutter SDK behaviour:** session lifecycle, streaming replies,
-  stop, retry with idempotency, automatic reconnect with back-off, auth
-  renewal (proactive + once after 401), quota and expiry states, tool
-  confirmation round trip, en/ar + RTL, light/dark, reduced motion,
-  live-region announcements; **live voice** over LiveKit (room join, mic
-  publish, mute, remote audio, engine reconnects, signed agent events,
-  Mocha Live Voice Capsule). See `docs/voice/flutter-voice-sdk.md`.
-* **Validated against:** the local reference gateway only (`tools/`), over
-  real sockets, in `packages/nexa_sdk/test/integration` and
-  `apps/nexa_example/integration_test`.
-* **Voice contract:** backend-owned `nexa.voice.v1` (handoff 1.0.0 in `docs/contracts/voice-v1/`), fixture-verified; see `docs/voice/backend-compatibility-v1.md`.
-* **Proposed, unconfirmed by backend:** `docs/contracts/nexa-gateway-api.proposed.yaml` (chat, 0.2.0).
-* **Missing:** a real NEXA gateway / staging environment, tenant session-token
-  minting, GPU-backed inference, a real voice agent (the mock agent plays a
-  synthetic tone), CI.
+## Host integration
 
-Not production ready. Read `.ai/flutter-architecture.md` and
-`.ai/assumptions-and-blockers.md` before contributing; decisions are in
+The host app owns sign-in. Its **own backend** holds the Star Sphere client key and mints short-lived, user-scoped
+session tokens. The SDK never holds a secret and never knows the user's subject.
+
+### Initialise
+
+```dart
+// After the user signed in to the host, fetch the first token once: its
+// response carries application_id and base_url.
+final first = await hostApi.starSphereSessionToken(locale: 'ar');
+final client = await StarSphere.initialize(
+  config: StarSphereConfig(
+    applicationId: first.applicationId,
+    gatewayBaseUri: Uri.parse(first.baseUrl),       // https://<host>/nexa/api
+    languageTag: 'ar',
+    requestedCapabilities: {NexaCapability.textChat, NexaCapability.toolCalling, NexaCapability.liveVoice},
+  ),
+  auth: HostAuthProvider(hostApi, primed: first),
+  history: NexaHistoryOptions(cache: JsonFileHistoryStore(File('$appSupport/star_sphere_history.json'))),
+  pendingStore: JsonFilePendingStore(File('$appSupport/star_sphere_pending.json')),
+);
+```
+
+### Auth provider, renewal, signed-out vs transient
+
+```dart
+final class HostAuthProvider implements StarSphereAuthProvider {
+  HostAuthProvider(this.api, {SessionTokenResponse? primed}) : _primed = primed;
+  final HostApi api;
+  SessionTokenResponse? _primed;
+
+  @override
+  Future<SessionCredential> fetchSessionCredential() async {
+    final r = _primed ?? await api.starSphereSessionToken();  // POST /v1/me/star-sphere/session-token
+    _primed = null;
+    return SessionCredential(token: r.token, expiresAt: r.expiresAt, scopes: r.scopes.toSet());
+  }
+}
+// Inside api.starSphereSessionToken():
+//   401 not_authenticated / session_expired -> refresh the host session once, retry;
+//     still 401                         -> throw const StarSphereSignedOutException('session_expired');
+//   403 account_disabled / subject_blocked -> throw StarSphereSignedOutException(code);
+//   anything else (503, timeout, offline)  -> throw it as is: the SDK treats it as transient.
+```
+
+- **Renewal.** The SDK asks for a new credential before expiry: inside the last `min(30 s, lifetime/4)`, before any
+  request. After a gateway `401` it refreshes once and retries. Concurrent requests share one fetch. Tokens are
+  opaque: no prefix or length checks, and they are never logged.
+- **Transient failure** (any exception except the one below). The SDK retries after 1 s and 3 s
+  (`NexaOverrides.authRetryDelays`). If that fails it surfaces
+  `AuthenticationException(retryable: true)`, and an open chat keeps reconnecting with back-off.
+- **Signed out** (`StarSphereSignedOutException`). No retry. The SDK stops renewing: no provider call until
+  `resumeAuthentication()`. It closes the chat session and voice call and sets
+  `client.authState.value == StarSphereAuthState.signedOut`. Requests fail with
+  `AuthenticationException(signedOut: true)`.
+
+```dart
+client.authState.addListener(() {
+  if (client.authState.value == StarSphereAuthState.signedOut) router.go('/login');
+});
+```
+
+### Sign-out and account switch (shared devices)
+
+```dart
+await client.signOut();          // FIRST: closes chat and voice, drops credentials, clears cached conversation data
+await hostApi.logout();          // then the host's own logout (revokes the minted tokens)
+// account switch: after the next user signed in
+client.resumeAuthentication();   // or: await client.dispose(); then StarSphere.initialize(...) again
+```
+
+`signOut()` ends the voice call and chat session (best effort, bounded). It drops every credential and forgets the
+current conversation. It clears media, tool calls and surfaces in memory, and on the device the history cache store,
+the pending tool-call store and captured or attached media files. It rethrows the first error if clearing on-device
+data failed. The anonymous installation id is app-scoped, not user data, and is kept.
+
+### Chat: managed or headless
+
+```dart
+// Managed UI
+await client.openChat(context);                        // full screen
+final view = client.chatView(onVoice: openCall);       // embed in your layout
+final assistant = client.assistantView(brand: brand);  // header + chat + live voice
+
+// Headless (same engine: SSE with automatic long-poll fallback, reconnect, idempotent retry)
+final chat = client.createChat();
+chat.states.listen((s) => render(s.conversation.messages, s.connection, s.error));
+chat.send('Hello');
+chat.stop();                     // cancel the reply being generated
+chat.retry(failedClientMessageId);
+await chat.close();
+```
+
+### Conversations (server-owned, per user, across devices)
+
+```dart
+final page = await client.listConversations(limit: 20);              // newest activity first
+final older = await client.listConversations(cursor: page.nextCursor);
+final msgs = await client.conversationMessages(page.items.first.id); // chronological; msgs.nextBefore pages back
+await client.resumeConversation(page.items.first.id); // next session attaches (conversation_id on create)
+final chat = client.createChat();                      // shows earlier messages, continues the conversation
+await client.newConversation();                        // next session starts a new one
+```
+
+### Voice (LiveKit, `nexa.voice.v1`)
+
+```dart
+final voice = client.voice;                 // needs NexaCapability.liveVoice, scope voice:session, mic permission handler
+voice.state.addListener(() => render(voice.state.value.phase, voice.state.value.transcript));
+await voice.start();                        // joins the current conversation
+await voice.setMuted(muted: true);
+await voice.end();
+final capsule = client.voiceView();         // managed Live Voice Capsule
+```
+
+## Status
+
+- Implemented: session lifecycle, streaming replies (SSE, long-poll, automatic fallback), stop, retry with
+  idempotency, reconnect with back-off, auth renewal, signed-out and transient auth failures, `signOut()`,
+  conversations (list, history, resume), headless chat, tool calls, dynamic UI, en/ar and RTL, live voice over
+  LiveKit.
+- Validated against: the local reference gateway (`packages/star_sphere_sdk/test/integration`). The Star Sphere
+  Agent integration harness (platform repository `integration/flutter-sdk`) is run by the platform team.
+- Readiness audit: [docs/star-sphere-sdk-readiness.md](docs/star-sphere-sdk-readiness.md).
+- Not verified here: iOS builds (podspec/SwiftPM renamed), release signing, real-device acceptance.
+
+Read `.ai/flutter-architecture.md` and `.ai/assumptions-and-blockers.md` before contributing; decisions are in
 `docs/adr/`.
