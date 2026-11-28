@@ -10,7 +10,7 @@ in the app or in this file.
 |---|---|
 | Repository | `https://github.com/aistarsphere/NEXA-SDK.git` |
 | Branch | `feature/star-sphere-sdk` |
-| Commit | `<SHA>` (pin this exact commit) |
+| Commit | `d86db4d` (full SHA in the YAML below; pin this exact commit). Verified there on 2026-11-28 against the Star Sphere Agent platform: `integration/flutter-sdk` 19/19 and the AMEER end-to-end acceptance (real SDK → AMEER Backend → platform, Python and Go) all steps passed. Later commits on the branch only edit this file. |
 | Packages the app depends on directly | `star_sphere_sdk` (re-exports `star_sphere_core` and the public parts of `star_sphere_ui`, `star_sphere_device` and `star_sphere_realtime`). Add `star_sphere_assistant` only if the app uses the Android default-assistant/wake-phrase plugin. Add `star_sphere_core` only if the app imports `package:star_sphere_core/...` itself (for example `testing.dart` in tests). |
 | Tested with | Flutter 3.47.7 (Dart 3.12), `tool/check.sh` green; SDK constraint `sdk: ^3.12.0`, `flutter: ">=3.44.0"` |
 
@@ -19,12 +19,12 @@ dependencies:
   star_sphere_sdk:
     git:
       url: https://github.com/aistarsphere/NEXA-SDK.git
-      ref: <SHA>
+      ref: d86db4d6ca9ee23393ff94c93a92f6e9b4d7e957
       path: packages/star_sphere_sdk
   star_sphere_assistant:            # only if the app uses it
     git:
       url: https://github.com/aistarsphere/NEXA-SDK.git
-      ref: <SHA>
+      ref: d86db4d6ca9ee23393ff94c93a92f6e9b4d7e957
       path: packages/star_sphere_assistant
 ```
 
@@ -32,6 +32,9 @@ dependencies:
 other by relative path, which pub resolves inside the same git repository and commit. This was verified with one
 git dependency outside the workspace. Remove any old overrides for `nexa_core`, `nexa_ui`, `nexa_realtime` and
 `nexa_device`. Use the same `ref` for every SDK package.
+
+> The repository is still named `NEXA-SDK` on GitHub and the internal, unpublished workspace root is still called
+> `nexa_workspace`; both are repository housekeeping, not the SDK's identity. The packages are `star_sphere_*`.
 
 ## 2. Migrating from the legacy NEXA SDK
 
