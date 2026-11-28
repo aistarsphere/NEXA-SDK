@@ -56,7 +56,8 @@ by the "Thin Binary" build phase. Only Debug builds keep it.
 - AMEER Backend's `AMEER_GOOGLE_CLIENT_IDS` lists all three.
 - While the consent screen is in testing, every tester must be a listed test user.
 - No Firebase, no client secret, no JSON key files.
-- Huawei phones without Google Play services cannot use Google sign-in.
+- Google sign-in needs Google Play services or microG (Credential Manager). The test Huawei (microG) signed
+  in successfully on 2026-11-28; Huawei phones with neither cannot.
 
 ## Running
 
@@ -73,6 +74,14 @@ $F build ios --profile --dart-define-from-file=$HOME/.nexa/ameer.json --dart-def
 ```
 
 Do not pass both files to one build. In AMEER mode the dev token is ignored, and a release build refuses it.
+
+Internal QA builds (`NEXA_DEV_TOOLS=true`, AMEER mode) write evidence to `ameer_qa.log` in the app support
+directory: the `[ameer]`/`[google]` lines and the SDK diagnostics (method, path, status, error code), with UTC
+times. Token-shaped strings are masked. Read it with
+`xcrun devicectl device copy from --domain-type appDataContainer --domain-identifier com.starsphere.ameer
+--source "Library/Application Support/ameer_qa.log" ...` or `adb shell run-as com.starsphere.ameer cat
+files/ameer_qa.log`. Debug and QA builds also log the ID token's `aud`/`azp`/`iss`, never the token.
+Device results for 2026-11-28: `docs/qa/evidence/2026-11-28/ameer-auth/README.md`.
 
 Debug builds with `GOOGLE_WEB_CLIENT_ID` set also show **Settings → Developer → Google sign-in check**. It runs
 Google `authenticate()` only and shows the ID token's `aud`, `azp` and `iss`. The token itself is discarded:
