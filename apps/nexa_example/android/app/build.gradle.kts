@@ -29,7 +29,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.nexa.nexa_example"
+        applicationId = "com.starsphere.ameer"
         // QA only: NEXA_APP_ID_SUFFIX=.qa installs a second, separate app
         // (own data) next to the real one, for destructive tests.
         System.getenv("NEXA_APP_ID_SUFFIX")?.takeIf { it.isNotBlank() }?.let {

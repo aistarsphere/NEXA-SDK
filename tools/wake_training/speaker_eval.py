@@ -1,6 +1,6 @@
 """Speaker-verification evaluation on the clips pulled from the phone.
 
-    adb pull /sdcard/Android/data/com.nexa.nexa_example/files/voice_setup DIR
+    adb pull /sdcard/Android/data/com.starsphere.ameer/files/voice_setup DIR
     python speaker_eval.py DIR [--models campplus=PATH wespeaker=PATH ...]
 
 Protocol (no tuning on the test clips):

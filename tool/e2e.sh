@@ -28,7 +28,7 @@ trap 'kill $GW 2>/dev/null || true; [ -n "$LK_PID" ] && kill $LK_PID 2>/dev/null
 for i in $(seq 1 30); do curl -sf "http://127.0.0.1:$PORT/healthz" >/dev/null && break; sleep 1; done
 # iOS simulator: pre-grant the microphone so the OS prompt does not block.
 if [ -n "$DEVICE" ] && xcrun simctl list devices booted 2>/dev/null | grep -q "$DEVICE"; then
-  xcrun simctl privacy "$DEVICE" grant microphone com.nexa.nexaExample || true
+  xcrun simctl privacy "$DEVICE" grant microphone com.starsphere.ameer || true
 fi
 # Android emulators: `flutter test` reinstalls the app (resetting runtime
 # permissions), so keep granting the microphone in the background until the
@@ -37,7 +37,7 @@ fi
 GRANT_PID=""
 case "$DEVICE" in emulator-*)
   ( for i in $(seq 1 300); do
-      adb -s "$DEVICE" shell pm grant com.nexa.nexa_example android.permission.RECORD_AUDIO >/dev/null 2>&1 || true
+      adb -s "$DEVICE" shell pm grant com.starsphere.ameer android.permission.RECORD_AUDIO >/dev/null 2>&1 || true
       sleep 2
     done ) &
   GRANT_PID=$!;;

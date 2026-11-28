@@ -19,9 +19,9 @@ import 'dart:io';
 
 import 'package:nexa_example/dev/qa/qa_analysis.dart';
 
-const _package = 'com.nexa.nexa_example';
+const _package = 'com.starsphere.ameer';
 const _deviceDir = 'app_flutter/nexa_qa';
-const _iosBundle = 'com.nexa.nexaExample';
+const _iosBundle = 'com.starsphere.ameer';
 
 Future<void> main(List<String> args) async {
   if (args.isEmpty) return _usage();
