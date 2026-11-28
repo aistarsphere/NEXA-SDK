@@ -349,15 +349,28 @@ Create three OAuth clients in AMEER's Google Cloud project:
 |---|---|---|
 | AMEER base URL | `http://10.0.2.2:<port>` (Android emulator to host loopback), `http://127.0.0.1:<port>` (iOS simulator) | `https://<ameer host>` |
 | Star Sphere base URL | from the token response (`base_url`) | from the token response (`https://<host>/nexa/api`) |
-| `StarSphereConfig.environment` | `NexaEnvironment.development` (allows `http`) | `NexaEnvironment.production` (requires `https`) |
+| `StarSphereConfig.environment` | `NexaEnvironment.development` | `NexaEnvironment.production` |
 | Android cleartext | `android:usesCleartextTraffic="true"` in the **debug/profile** manifests only | `false` (main manifest) |
 | iOS ATS | an `NSAppTransportSecurity` exception for the development host, Debug only | no exception |
 
 Pass the AMEER base URL per build, for example `--dart-define=AMEER_BASE_URL=...`.
 
+**The SDK enforces https for the Star Sphere `base_url`, in every environment.** Plain `http` is accepted only for
+`localhost`, `127.0.0.0/8`, `::1` and `10.0.2.2` (the Android emulator's alias of the host machine), and only with
+`NexaEnvironment.development`. Anything else makes `StarSphere.initialize` throw `ConfigurationException`, including
+a LAN address such as `http://192.168.x.y` or `http` with `staging`. So in development:
+- AMEER's `STARSPHERE_SDK_BASE_URL` must be reachable as one of those hosts from the device. Use `10.0.2.2` for the
+  Android emulator and `127.0.0.1` for the iOS simulator.
+- On a physical Android phone, use `adb reverse tcp:<port> tcp:<port>` and `http://127.0.0.1:<port>`, or an https
+  development host.
+
+The SDK also refuses a server-supplied voice `token_refresh_path` that is not a relative path under the gateway (no
+scheme, host or `..`). It sends no request and fails with a non-retryable `ContractViolationException`.
+
 ## 8. Limitations and requirements found in verification
 
 - One SDK client per process: `StarSphere.initialize` throws on a second call until `dispose()`.
+- https is required for every non-loopback Star Sphere host, whatever the environment flag (section 7).
 - The AMEER Backend repository is local to the backend host (no remote). The app integrates against its deployed
   URL; deployment is owner-gated.
 - AMEER's password login `POST /auth/login` is **development only**: not routed with `AMEER_ENV=production`. Do not
