@@ -1667,6 +1667,12 @@ final class NexaVoiceController {
       _afterConnect();
       outcome = 'rejoined';
     } on NexaException catch (e) {
+      // Ended while rejoining: the transport abandoned the join; that is
+      // not a failure of the (already ended) call.
+      if (_callOver) {
+        outcome = 'aborted_by_end';
+        return;
+      }
       outcome = 'failed:${e.code.name}';
       _fail(e);
     } finally {
@@ -1928,8 +1934,16 @@ final class NexaVoiceController {
       _voiceSessionId = null;
       _grant = null;
       final watch = Stopwatch()..start();
-      // No explicit mute: disconnect() unpublishes the microphone (see
-      // StopCapture).
+      // No LiveKit mute: disconnect() unpublishes the microphone (see
+      // StopCapture). Until then (the DELETE can take seconds) the track
+      // sends silence: after "end" nothing the user says leaves the device.
+      if (_transport.isMicrophoneEnabled && !_transport.isMicrophoneSilenced) {
+        try {
+          await _transport.setMicrophoneSilenced(silenced: true);
+        } on Object {
+          // best effort; the room is left right after the DELETE
+        }
+      }
       if (id != null) await _provisioner.end(id);
       try {
         await _transport.disconnect();
