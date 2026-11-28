@@ -3,11 +3,11 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nexa_core/testing.dart';
 import 'package:nexa_example/dev/qa/qa_analysis.dart';
 import 'package:nexa_example/dev/qa/qa_recorder.dart';
 import 'package:nexa_example/main.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_core/testing.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// Focused acceptance check for the QA diagnostics: one chat and one voice
 /// session through the real SDK code paths (labelled mock transports) must
@@ -29,8 +29,8 @@ void main() {
       );
     }))!;
     qa.label.value = 'acceptance';
-    final client = await Nexa.initialize(
-      config: NexaConfig(
+    final client = await StarSphere.initialize(
+      config: StarSphereConfig(
         applicationId: 'app_test',
         gatewayBaseUri: Uri.parse('http://localhost'),
         environment: NexaEnvironment.development,

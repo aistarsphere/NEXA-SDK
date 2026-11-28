@@ -14,7 +14,7 @@ set -euo pipefail
 export LC_ALL=C
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../../../.." && pwd)"
-ASSETS="$REPO/packages/nexa_assistant/android/src/main/assets/nexa_assistant/wake"
+ASSETS="$REPO/packages/star_sphere_assistant/android/src/main/assets/nexa_assistant/wake"
 EMBED=""
 IDENTITY="${EXPANDED_CODE_SIGN_IDENTITY:-}"
 [[ -z "$IDENTITY" ]] && IDENTITY="-"

@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show Size;
 
-import 'package:nexa_sdk/nexa_sdk.dart' show VoiceState;
+import 'package:star_sphere_sdk/star_sphere_sdk.dart' show VoiceState;
 
 /// What AMEER's desktop island shows. Driven only by the real voice
 /// session (the client's `NexaVoiceController` phase and levels); nothing

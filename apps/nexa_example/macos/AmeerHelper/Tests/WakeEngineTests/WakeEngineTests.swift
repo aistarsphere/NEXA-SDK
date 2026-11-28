@@ -8,7 +8,7 @@ let wakeAssets = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()  // WakeEngineTests
     .deletingLastPathComponent()  // Tests
     .deletingLastPathComponent()  // AmeerHelper
-    .appendingPathComponent("../../../../packages/nexa_assistant/android/src/main/assets/nexa_assistant/wake")
+    .appendingPathComponent("../../../../packages/star_sphere_assistant/android/src/main/assets/nexa_assistant/wake")
     .standardized
 
 struct Parity: Decodable {

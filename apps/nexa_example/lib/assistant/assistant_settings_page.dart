@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:nexa_example/assistant/app_strings.dart';
 import 'package:nexa_example/assistant/device_assistant.dart';
 import 'package:nexa_example/assistant/device_assistant_strings.dart';
-import 'package:nexa_example/assistant/voice_config_section.dart';
+import 'package:nexa_example/assistant/voice/voice_diagnostics_section.dart';
 import 'package:nexa_example/brand/ameer_logo.dart';
 import 'package:nexa_example/dev/dev_client_tools_section.dart';
 import 'package:nexa_example/dev/dev_token_section.dart';
@@ -15,8 +15,8 @@ import 'package:nexa_example/dev/qa/qa_recorder.dart';
 import 'package:nexa_example/dev/wake_benchmark_page.dart';
 import 'package:nexa_example/dev_token_auth_provider.dart';
 import 'package:nexa_example/example_config.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// User settings: language and appearance, what the app does and does not
 /// keep, and (development builds only) the developer section.
@@ -29,8 +29,8 @@ class AssistantSettingsPage extends StatelessWidget {
     super.key,
   });
 
-  final NexaClient client;
-  final NexaAuthProvider auth;
+  final StarSphereClient client;
+  final StarSphereAuthProvider auth;
 
   /// Android assistant integration (null where unsupported).
   final DeviceAssistant? device;
@@ -123,6 +123,20 @@ class AssistantSettingsPage extends StatelessWidget {
                 ),
               ),
             ],
+            // Only when this client can call: `client.voice` would create
+            // the voice stack otherwise.
+            if (client.config.requestedCapabilities.contains(
+              NexaCapability.liveVoice,
+            )) ...[
+              _SectionLabel(s.voiceCall),
+              _InfoCard(
+                icon: Icons.settings_voice_outlined,
+                child: VoiceDiagnosticsSection(
+                  state: client.voice.effectiveConfig,
+                  onRefresh: client.voice.refreshEffectiveConfig,
+                ),
+              ),
+            ],
             _SectionLabel(s.privacy),
             Card(
               child: ListTile(
@@ -135,8 +149,6 @@ class AssistantSettingsPage extends StatelessWidget {
                 onTap: () => _deleteData(context),
               ),
             ),
-            _SectionLabel(s.voiceConfig),
-            VoiceConfigSection(voice: client.voice),
             _SectionLabel(s.about),
             _InfoCard(
               key: const Key('settings_about'),
@@ -362,7 +374,7 @@ class AssistantSettingsPage extends StatelessWidget {
 class _AppearanceSelector extends StatelessWidget {
   const _AppearanceSelector({required this.client, required this.settings});
 
-  final NexaClient client;
+  final StarSphereClient client;
   final NexaUiSettings settings;
 
   @override
@@ -418,7 +430,7 @@ class _AppearanceSelector extends StatelessWidget {
 class _ColorThemeTile extends StatelessWidget {
   const _ColorThemeTile({required this.client});
 
-  final NexaClient client;
+  final StarSphereClient client;
 
   @override
   Widget build(BuildContext context) {

@@ -4,13 +4,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-// MOCK ONLY: used when the app is built with --dart-define=NEXA_USE_MOCK=true.
-import 'package:nexa_core/testing.dart'
-    show
-        MockAuthProvider,
-        MockChatTransport,
-        MockRealtimeVoiceTransport,
-        MockVoiceProvisioner;
 import 'package:nexa_example/assistant/assistant_page.dart';
 import 'package:nexa_example/assistant/assistant_settings_page.dart';
 import 'package:nexa_example/assistant/device_assistant.dart';
@@ -32,8 +25,15 @@ import 'package:nexa_example/playground/embedded_chat_page.dart';
 import 'package:nexa_example/playground/home_page.dart';
 import 'package:nexa_example/playground/settings_page.dart';
 import 'package:nexa_example/playground/voice_page.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
 import 'package:path_provider/path_provider.dart';
+// MOCK ONLY: used when the app is built with --dart-define=NEXA_USE_MOCK=true.
+import 'package:star_sphere_core/testing.dart'
+    show
+        MockAuthProvider,
+        MockChatTransport,
+        MockRealtimeVoiceTransport,
+        MockVoiceProvisioner;
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// The account whose local cache is used. No sign-in exists yet (backend
 /// B2): one account per install until a host auth provider supplies it.
@@ -45,7 +45,7 @@ const _accountKey = 'default';
 /// `client.chatView()`, live voice through `client.voiceView()`, settings.
 /// Development builds add the SDK playground (`lib/playground/`), which
 /// demonstrates the three integration styles:
-/// 1. `Nexa.openChat(context)` - full-screen modal chat.
+/// 1. `StarSphere.openChat(context)` - full-screen modal chat.
 /// 2. `client.chatView()` - chat embedded in a host page.
 /// 3. Runtime language / theme switching through the client.
 ///
@@ -72,7 +72,7 @@ Future<void> main() async {
   ExampleConfig.validate();
   await Labeeb.loadAssets();
 
-  final NexaAuthProvider auth = ExampleConfig.useMock
+  final StarSphereAuthProvider auth = ExampleConfig.useMock
       // MOCK ONLY: no server, so no token issuer either.
       ? MockAuthProvider()
       : ExampleConfig.realBackend
@@ -95,8 +95,8 @@ Future<void> main() async {
   final theme = await LabeebThemeController.load(
     File('${support.path}/labeeb_theme.json'),
   );
-  final client = await Nexa.initialize(
-    config: NexaConfig(
+  final client = await StarSphere.initialize(
+    config: StarSphereConfig(
       applicationId: ExampleConfig.applicationId,
       gatewayBaseUri: ExampleConfig.gatewayUri,
       // Real backend: production-like policies (wss only, no ws:// LiveKit).
@@ -235,7 +235,7 @@ class ExampleApp extends StatelessWidget {
     super.key,
   });
 
-  final NexaClient client;
+  final StarSphereClient client;
 
   /// Android assistant integration; null in tests and on other platforms.
   final DeviceAssistant? device;
@@ -246,7 +246,7 @@ class ExampleApp extends StatelessWidget {
   /// LABEEB's theme controller; null keeps the fixed Mocha palette and the
   /// SDK's light/dark/system setting (tests).
   final LabeebThemeController? theme;
-  final NexaAuthProvider auth;
+  final StarSphereAuthProvider auth;
 
   /// Development builds only (see [QaRecorder]).
   final QaRecorder? qa;

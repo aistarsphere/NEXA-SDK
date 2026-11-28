@@ -16,9 +16,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:nexa_core/testing.dart';
 import 'package:nexa_example/brand/labeeb_theme_controller.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_core/testing.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 typedef _Req = ({String method, String path, Object? body});
 
@@ -181,8 +181,8 @@ void main() {
     tester,
   ) async {
     routes('tc_qa2');
-    final client = await Nexa.initialize(
-      config: NexaConfig(
+    final client = await StarSphere.initialize(
+      config: StarSphereConfig(
         applicationId: 'app_qa',
         gatewayBaseUri: Uri.parse('http://localhost'),
         environment: NexaEnvironment.development,

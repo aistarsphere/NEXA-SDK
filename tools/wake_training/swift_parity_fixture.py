@@ -23,7 +23,7 @@ import numpy as np
 import wakefeat
 
 ROOT = Path(__file__).resolve().parents[2]
-ASSETS = ROOT / "packages/nexa_assistant/android/src/main/assets/nexa_assistant/wake"
+ASSETS = ROOT / "packages/star_sphere_assistant/android/src/main/assets/nexa_assistant/wake"
 FIX = ROOT / "apps/nexa_example/macos/AmeerHelper/Tests/WakeEngineTests/Fixtures"
 
 

@@ -42,6 +42,41 @@ Changes from the Phase 5.2 branch API (never merged to `main`):
 * Voice no longer requires or starts a chat session; `chat_session_id` is sent only when one is
   active.
 
+### Effective configuration (read-only diagnostics, added 2026-11-25)
+
+What the current (or last) call actually runs with, as the gateway froze it for the session:
+profile, STT, LLM, TTS (+ voice), voice isolation (configured mode and the agent's runtime state).
+
+```dart
+voice.effectiveConfig;                    // ValueListenable<NexaVoiceEffectiveConfigState>
+await voice.refreshEffectiveConfig();     // read again now (never throws)
+await voice.getEffectiveConfig(id);       // raw GET → VoiceEffectiveConfig, throws NexaException
+```
+
+* **Wire (proposed gateway contract, not yet validated against a deployed gateway):**
+  `GET /v1/sdk/voice/sessions/{voice_session_id}/config` (same SDK token as the other voice routes;
+  `404` when the session is not the caller's) and, additively, `effective_config` in the
+  `POST /v1/sdk/voice/sessions` response (older gateways omit it → `VoiceGrant.effectiveConfig == null`).
+* **When it is read:** the create response's `effective_config` when present; a `GET` when the call
+  first connects; one more `GET` `NexaVoiceOptions.effectiveConfigFollowUp` (default 5 s) later,
+  when the isolation runtime state is usually known; and on demand. A rejoin does not read again.
+  Automatic reads stop when the call ends. The last value stays after the call (for a settings
+  screen) and is **cleared when the next call starts**; an answer for another session, or from an
+  older read, is dropped.
+* **State:** `status` `none | loading | available | unavailable`; `voiceSessionId`; `config`
+  (`VoiceEffectiveConfig`, only ever for `voiceSessionId`); `fetchedAt` (device time of receipt);
+  `reason` when unavailable: `notFound` (404, incl. a gateway without the route), `unauthorized`
+  (401/403), `network`, `invalidResponse` (not a JSON object, another session's id, unreadable
+  body), `other`; `refreshing`. A failed read keeps the same session's last value and sets
+  `unavailable`. **No failure ever affects the call.**
+* **Parsing (`VoiceEffectiveConfig.tryParse`):** every value nullable; a wrong JSON type reads as
+  null; unknown keys ignored; an unknown `isolation.runtime.state` is
+  `VoiceIsolationRuntimeState.unknown`; a non-object payload is null (create) or a
+  `ContractViolationException` (GET). Nothing is ever filled in from local settings or cached model
+  choices.
+* Example app: Settings → Voice call → Diagnostics (en/ar, copy to clipboard, refresh).
+* Host action: see `docs/voice/HOST_NOTES_2026-11-25.md` (new `VoiceProvisioner` method).
+
 `NexaVoiceState.endReason`: `user`, `quota_exceeded`, `expired`, `microphone_denied`, `failed`,
 `agent_lost` / `agent_unavailable`, or `server:<end_reason>` (e.g. `server:revoked`).
 `NexaVoiceState.error` for "voice unavailable" is a `ServerException` with `serverCode`

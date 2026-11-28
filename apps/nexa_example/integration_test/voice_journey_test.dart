@@ -13,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:nexa_example/example_config.dart';
 import 'package:nexa_example/host_auth_provider.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 Future<void> _until(
   bool Function() condition, {
@@ -47,8 +47,8 @@ void main() {
         hostBackendUri: ExampleConfig.gatewayUri,
         applicationId: ExampleConfig.applicationId,
       );
-      final client = await Nexa.initialize(
-        config: NexaConfig(
+      final client = await StarSphere.initialize(
+        config: StarSphereConfig(
           applicationId: ExampleConfig.applicationId,
           gatewayBaseUri: ExampleConfig.gatewayUri,
           environment: NexaEnvironment.development,

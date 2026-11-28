@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nexa_core/testing.dart';
 import 'package:nexa_example/dev_token_auth_provider.dart';
 import 'package:nexa_example/main.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_core/testing.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 void main() {
   // Widget tests use the labelled SDK mocks (no sockets under fake async).
-  Future<NexaClient> mockClient() async {
-    final client = await Nexa.initialize(
-      config: NexaConfig(
+  Future<StarSphereClient> mockClient() async {
+    final client = await StarSphere.initialize(
+      config: StarSphereConfig(
         applicationId: 'app_test',
         gatewayBaseUri: Uri.parse('http://localhost'),
         environment: NexaEnvironment.development,

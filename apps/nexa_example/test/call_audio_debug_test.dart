@@ -1,9 +1,9 @@
 // The debug-build call audio panel (manual test sheet T1–T6).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nexa_core/testing.dart';
 import 'package:nexa_example/dev/call_audio_debug.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_core/testing.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 final class _Allow implements NexaPermissionHandler {
   const _Allow();
@@ -42,8 +42,8 @@ void main() {
   testWidgets('hidden outside a call; during a call shows mode, route, '
       'mute and the server counters', (tester) async {
     final transport = MockRealtimeVoiceTransport();
-    final client = await Nexa.initialize(
-      config: NexaConfig(
+    final client = await StarSphere.initialize(
+      config: StarSphereConfig(
         applicationId: 'app_test',
         gatewayBaseUri: Uri.parse('http://localhost'),
         environment: NexaEnvironment.development,

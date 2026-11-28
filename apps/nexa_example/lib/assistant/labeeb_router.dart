@@ -6,13 +6,13 @@ import 'package:nexa_example/assistant/app_strings.dart';
 import 'package:nexa_example/brand/labeeb_brand.dart';
 import 'package:nexa_example/example_config.dart';
 import 'package:nexa_example/host_permission_handler.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// The LABEEB assistant view: the SDK's pages, with the call route owned by
 /// the app router (`/c/:id/call`) instead of an SDK push.
 NexaAssistantView labeebAssistantView(
   BuildContext context,
-  NexaClient client, {
+  StarSphereClient client, {
   Stream<void>? voiceRequests,
 }) => client.assistantView(
   brand: Labeeb.brand,
@@ -31,7 +31,7 @@ NexaAssistantView labeebAssistantView(
 /// `/c/:id`, Call opens the call over a chat over the list.
 Widget labeebListPage(
   BuildContext context,
-  NexaClient client, {
+  StarSphereClient client, {
   Stream<void>? voiceRequests,
 }) =>
     labeebAssistantView(context, client, voiceRequests: voiceRequests).listPage(
@@ -41,7 +41,7 @@ Widget labeebListPage(
       onCall: (ctx) => unawaited(openLabeebCall(ctx, client, fromList: true)),
     );
 
-Future<void> _startNew(BuildContext context, NexaClient client) async {
+Future<void> _startNew(BuildContext context, StarSphereClient client) async {
   final router = GoRouter.of(context);
   await client.newConversation();
   unawaited(router.push<void>('/c/new'));
@@ -59,7 +59,7 @@ bool _inCall(GoRouter router) => router.state.uri.path.endsWith('/call');
 /// own. Closing the call pops to the conversation.
 Future<void> openLabeebCall(
   BuildContext context,
-  NexaClient client, {
+  StarSphereClient client, {
   bool fromHome = false,
   bool fromList = false,
 }) async {
@@ -103,7 +103,7 @@ class RouteConversation extends StatefulWidget {
     super.key,
   });
 
-  final NexaClient client;
+  final StarSphereClient client;
   final String conversationId;
   final WidgetBuilder builder;
 

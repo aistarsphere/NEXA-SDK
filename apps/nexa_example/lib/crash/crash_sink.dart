@@ -1,7 +1,7 @@
 import 'dart:ui' show ErrorCallback, PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// What an uncaught error looks like to a crash reporter. Deliberately has
 /// no message: exception messages can carry user text, ids or tokens, which

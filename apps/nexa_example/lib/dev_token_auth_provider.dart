@@ -1,11 +1,11 @@
 import 'package:flutter/foundation.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// DEVELOPMENT ONLY: forwards a short-lived SDK session token that a tester
 /// supplied, for testing against the real NEXA backend before the customer's
 /// host backend exists.
 ///
-/// A real host implements [NexaAuthProvider] by calling its **own** backend,
+/// A real host implements [StarSphereAuthProvider] by calling its **own** backend,
 /// which holds the tenant API key and mints the token
 /// (`POST /v1/server/session-tokens` on the server side). That endpoint is
 /// never called from the device, and the tenant API key never ships in an app.
@@ -17,7 +17,7 @@ import 'package:nexa_sdk/nexa_sdk.dart';
 /// return the same token, so the UI shows an authentication error until the
 /// app is rebuilt with a fresh token.
 final class DevTokenAuthProvider extends ChangeNotifier
-    implements NexaAuthProvider {
+    implements StarSphereAuthProvider {
   DevTokenAuthProvider({String token = '', DateTime? expiresAt})
     : _token = token.trim(),
       _expiresAt = expiresAt;

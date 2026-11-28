@@ -43,9 +43,9 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
-import 'package:nexa_core/nexa_core.dart';
 import 'package:nexa_example/host_permission_handler.dart';
-import 'package:nexa_realtime/nexa_realtime.dart';
+import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_realtime/star_sphere_realtime.dart';
 
 abstract final class AecLabConfig {
   static const url = String.fromEnvironment('NEXA_AEC_LAB_URL');

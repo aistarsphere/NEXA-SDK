@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// How a real host obtains a session credential.
 ///
@@ -14,7 +14,7 @@ import 'package:nexa_sdk/nexa_sdk.dart';
 /// ([hostBackendUri]). The SDK never calls that endpoint; this provider does,
 /// exactly as a real host would call `POST /me/nexa-session-token` on its
 /// own API.
-final class HostAuthProvider implements NexaAuthProvider {
+final class HostAuthProvider implements StarSphereAuthProvider {
   HostAuthProvider({required this.hostBackendUri, required this.applicationId});
 
   final Uri hostBackendUri;

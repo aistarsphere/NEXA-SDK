@@ -4,12 +4,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nexa_core/testing.dart';
 import 'package:nexa_example/brand/labeeb_brand.dart';
 import 'package:nexa_example/desktop/desktop_assistant.dart';
 import 'package:nexa_example/desktop/desktop_shell.dart';
 import 'package:nexa_example/desktop/island/island_model.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_core/testing.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 final class _AllowAll implements NexaPermissionHandler {
   const _AllowAll();
@@ -143,15 +143,15 @@ void main() {
   });
 
   group('desktop island flow', () {
-    late NexaClient client;
+    late StarSphereClient client;
     late FakeShell shell;
     late DesktopAssistant desktop;
     late MockRealtimeVoiceTransport transport;
     late MockVoiceProvisioner provisioner;
 
     Future<void> init({IslandNotch? notch}) async {
-      client = await Nexa.initialize(
-        config: NexaConfig(
+      client = await StarSphere.initialize(
+        config: StarSphereConfig(
           applicationId: 'app_test',
           gatewayBaseUri: Uri.parse('http://localhost'),
           environment: NexaEnvironment.development,

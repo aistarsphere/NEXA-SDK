@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:nexa_example/dev/demo_surfaces.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// DEVELOPMENT ONLY: every Dynamic UI category and state rendered from demo
 /// surfaces (labelled DEMO), plus the presentations and the theme picker.
@@ -8,7 +8,7 @@ import 'package:nexa_sdk/nexa_sdk.dart';
 class DynamicUiGalleryPage extends StatefulWidget {
   const DynamicUiGalleryPage({required this.client, super.key});
 
-  final NexaClient client;
+  final StarSphereClient client;
 
   @override
   State<DynamicUiGalleryPage> createState() => _DynamicUiGalleryPageState();

@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// DEVELOPMENT ONLY: exercises the real device tools without AI
 /// orchestration (the backend sends no client tool calls yet), and shows a
@@ -10,7 +10,7 @@ import 'package:nexa_sdk/nexa_sdk.dart';
 class DevClientToolsSection extends StatelessWidget {
   const DevClientToolsSection({required this.client, super.key});
 
-  final NexaClient client;
+  final StarSphereClient client;
 
   static const sampleAttribution =
       'Sample data (development) — not a live place search';

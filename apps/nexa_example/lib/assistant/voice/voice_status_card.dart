@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:nexa_assistant/nexa_assistant.dart';
 import 'package:nexa_example/assistant/voice/voice_wizard_page.dart';
 import 'package:nexa_example/assistant/voice/voice_wizard_strings.dart';
+import 'package:star_sphere_assistant/star_sphere_assistant.dart';
 
 /// The one voice entry of the assistant settings: "Set up my voice", or its
 /// status with test, set up again and delete. No counts, scores or thresholds.

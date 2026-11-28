@@ -20,6 +20,6 @@ echo "== android: debug APK"
 (cd apps/nexa_example && flutter build apk --debug)
 
 echo "== android: Kotlin unit tests"
-(cd apps/nexa_example/android && ./gradlew :nexa_assistant:testDebugUnitTest)
+(cd apps/nexa_example/android && ./gradlew :star_sphere_assistant:testDebugUnitTest)
 
 echo "CI PASSED"

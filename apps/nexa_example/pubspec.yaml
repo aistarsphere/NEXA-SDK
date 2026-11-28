@@ -20,12 +20,16 @@ dependencies:
   # Dev-only AEC lab (lib/dev/aec_lab.dart) and the diagnostics in
   # integration_test/real_backend_voice_test.dart talk to the room directly.
   livekit_client: ^2.13.1
-  nexa_assistant: ^0.1.0
-  nexa_core: ^0.1.0
-  nexa_realtime: ^0.1.0
-  nexa_sdk: ^0.1.0
   path_provider: ^2.1.5
   permission_handler: ^12.0.1
+  star_sphere_assistant:
+    path: ../../packages/star_sphere_assistant
+  star_sphere_core:
+    path: ../../packages/star_sphere_core
+  star_sphere_realtime:
+    path: ../../packages/star_sphere_realtime
+  star_sphere_sdk:
+    path: ../../packages/star_sphere_sdk
 
 dev_dependencies:
   # Fake gateway (HTTP layer only) for on-device tool fixtures.

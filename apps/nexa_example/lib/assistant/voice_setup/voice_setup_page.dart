@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:nexa_assistant/nexa_assistant.dart';
 import 'package:nexa_example/assistant/voice_setup/voice_setup_protocol.dart';
 import 'package:nexa_example/assistant/voice_setup/voice_setup_strings.dart';
+import 'package:star_sphere_assistant/star_sphere_assistant.dart';
 
 /// Guided voice setup: explicit consent first, then the recording protocol,
 /// then the calibrated profile. Recording never starts before the owner taps

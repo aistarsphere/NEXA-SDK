@@ -6,7 +6,7 @@ import 'package:nexa_example/brand/labeeb_brand.dart';
 import 'package:nexa_example/desktop/island/island_model.dart';
 import 'package:nexa_example/desktop/island/island_session.dart';
 import 'package:nexa_example/desktop/island/island_strings.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// AMEER's desktop island: the mobile voice panel's identity (voice orb,
 /// brand colours, state labels, tool cards) folded into a dark pill that

@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:nexa_assistant/nexa_assistant.dart';
 import 'package:nexa_example/assistant/setup/assistant_setup_strings.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
+import 'package:star_sphere_assistant/star_sphere_assistant.dart';
 
 /// Capability-driven assistant setup. Every state shown comes from Android
 /// (or from evidence that something really happened), and the screen asks

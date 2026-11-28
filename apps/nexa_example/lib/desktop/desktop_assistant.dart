@@ -6,7 +6,7 @@ import 'package:nexa_example/desktop/desktop_shell.dart';
 import 'package:nexa_example/desktop/island/ameer_island.dart';
 import 'package:nexa_example/desktop/island/island_model.dart';
 import 'package:nexa_example/desktop/island/island_session.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// AMEER on the desktop: a wake from the native helper opens the island
 /// (a non-activating window at the notch) and starts a call on the
@@ -21,7 +21,7 @@ class DesktopAssistant extends ChangeNotifier {
     this.idleTimeout = const Duration(seconds: 60),
   }) : shell = shell ?? MethodChannelDesktopShell();
 
-  final NexaClient client;
+  final StarSphereClient client;
   final DesktopShell shell;
   final Duration? idleTimeout;
 

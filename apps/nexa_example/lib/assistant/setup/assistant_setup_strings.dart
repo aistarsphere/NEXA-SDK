@@ -1,5 +1,5 @@
 import 'package:flutter/widgets.dart';
-import 'package:nexa_assistant/nexa_assistant.dart';
+import 'package:star_sphere_assistant/star_sphere_assistant.dart';
 
 /// Texts of the assistant setup wizard (Arabic and English).
 final class AssistantSetupStrings {

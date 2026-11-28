@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:nexa_assistant/nexa_assistant.dart';
 import 'package:nexa_example/assistant/device_assistant.dart';
 import 'package:nexa_example/assistant/device_assistant_strings.dart';
 import 'package:nexa_example/assistant/setup/assistant_setup_page.dart';
@@ -13,6 +12,7 @@ import 'package:nexa_example/assistant/wake/wake_phrase_page.dart';
 import 'package:nexa_example/assistant/wake/wake_phrase_strings.dart';
 import 'package:nexa_example/example_config.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
+import 'package:star_sphere_assistant/star_sphere_assistant.dart';
 
 /// "AMEER as assistant": default-assistant role, «أمير», the owner's
 /// voice, sensitivity, a live test, background limits and privacy. Each

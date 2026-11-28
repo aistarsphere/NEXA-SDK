@@ -173,7 +173,7 @@ def main():
     ap.add_argument("--models", nargs="*", default=[])
     ap.add_argument("--thresholds", nargs="*", type=float, default=[0.4, 0.5, 0.6])
     a = ap.parse_args()
-    models = {"campplus": str(Path(__file__).parents[2] / "packages/nexa_assistant/android/src/main/assets/nexa_assistant/speaker_campplus_voxceleb_16k.onnx")}
+    models = {"campplus": str(Path(__file__).parents[2] / "packages/star_sphere_assistant/android/src/main/assets/nexa_assistant/speaker_campplus_voxceleb_16k.onnx")}
     for m in a.models:
         k, v = m.split("=", 1)
         models[k] = v

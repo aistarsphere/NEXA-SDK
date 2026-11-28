@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:nexa_example/brand/ameer_logo.dart';
 import 'package:nexa_example/brand/labeeb_palette.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// AMEER | أمير: the customer-facing brand of this app (the class keeps its
 /// historical name `Labeeb`; identifiers, packages and API paths are not
@@ -37,7 +37,7 @@ abstract final class Labeeb {
   static final profile = ValueNotifier<LabeebAssistantProfile?>(null);
 
   /// Reads the company profile in the background (never delays start).
-  static Future<void> loadProfile(NexaClient client) async {
+  static Future<void> loadProfile(StarSphereClient client) async {
     try {
       profile.value = await client.api.assistantProfile().timeout(
         const Duration(seconds: 8),
@@ -95,7 +95,7 @@ abstract final class LabeebTheme {
   /// declare them in pubspec.yaml and set [fontPackage] to ''.
   static const latinFont = 'NotoSans';
   static const arabicFont = 'Tajawal';
-  static const fontPackage = 'nexa_ui';
+  static const fontPackage = 'star_sphere_ui';
 
   static ThemeData light(Locale locale) =>
       fromColors(LabeebPalette.light, LabeebPalette.lightRoles, locale);

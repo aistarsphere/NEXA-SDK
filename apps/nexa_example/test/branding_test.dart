@@ -9,12 +9,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nexa_core/testing.dart';
 import 'package:nexa_example/brand/ameer_logo.dart';
 import 'package:nexa_example/brand/labeeb_brand.dart';
 import 'package:nexa_example/dev_token_auth_provider.dart';
 import 'package:nexa_example/main.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_core/testing.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 const res = 'android/app/src/main/res';
 
@@ -270,7 +270,7 @@ void main() {
 
     test('the plugin prefers it and the shrinker keeps it', () {
       final kt = File(
-        '../../packages/nexa_assistant/android/src/main/kotlin/com/nexa/assistant/Activation.kt',
+        '../../packages/star_sphere_assistant/android/src/main/kotlin/com/nexa/assistant/Activation.kt',
       ).readAsStringSync();
       expect(kt, contains('"nexa_notification_icon"'));
       expect(kt, contains('R.drawable.nexa_assistant_mic'), reason: 'fallback');
@@ -282,7 +282,7 @@ void main() {
 
     test('channels and ids are unchanged', () {
       final svc = File(
-        '../../packages/nexa_assistant/android/src/main/kotlin/com/nexa/assistant/CallForegroundService.kt',
+        '../../packages/star_sphere_assistant/android/src/main/kotlin/com/nexa/assistant/CallForegroundService.kt',
       ).readAsStringSync();
       expect(svc, contains('CHANNEL = "nexa_call"'));
       expect(svc, contains('NOTIFICATION_ID = 0x4E41'));
@@ -337,9 +337,9 @@ void main() {
   });
 
   group('where the app shows its brand', () {
-    Future<NexaClient> client() async {
-      final c = await Nexa.initialize(
-        config: NexaConfig(
+    Future<StarSphereClient> client() async {
+      final c = await StarSphere.initialize(
+        config: StarSphereConfig(
           applicationId: 'app_test',
           gatewayBaseUri: Uri.parse('http://localhost'),
           environment: NexaEnvironment.development,

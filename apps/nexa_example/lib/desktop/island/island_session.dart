@@ -3,7 +3,7 @@ import 'dart:ui' show Size;
 
 import 'package:flutter/foundation.dart';
 import 'package:nexa_example/desktop/island/island_model.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// Why an island session finished.
 enum IslandEndReason { callEnded, userEnded, idleTimeout, dismissed }

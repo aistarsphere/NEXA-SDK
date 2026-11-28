@@ -69,7 +69,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--models", nargs="*", default=[])
     a = ap.parse_args()
-    models = {"campplus(current)": str(ROOT.parents[1] / "packages/nexa_assistant/android/src/main/assets/nexa_assistant/speaker_campplus_voxceleb_16k.onnx")}
+    models = {"campplus(current)": str(ROOT.parents[1] / "packages/star_sphere_assistant/android/src/main/assets/nexa_assistant/speaker_campplus_voxceleb_16k.onnx")}
     defaults = {
         "eres2net": "models/spk/3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx",
         "wespeaker_resnet34": "models/spk/wespeaker_en_voxceleb_resnet34_LM.onnx",

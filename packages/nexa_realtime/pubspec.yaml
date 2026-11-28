@@ -1,6 +1,6 @@
 name: nexa_realtime
-description: NEXA realtime voice transport over the official LiveKit Flutter SDK (WebRTC). Separate from nexa_core so text-only consumers do not pay for native WebRTC dependencies.
-version: 0.1.0
+description: DEPRECATED compatibility shim - re-exports star_sphere_realtime (Star Sphere SDK). Depend on star_sphere_realtime instead; see MIGRATION.md.
+version: 0.1.1
 publish_to: none
 resolution: workspace
 
@@ -11,21 +11,5 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  flutter_webrtc: ^1.6.2
-  livekit_client: ^2.13.1
-  nexa_core: ^0.1.0
-
-dev_dependencies:
-  flutter_lints: ^6.0.0
-  flutter_test:
-    sdk: flutter
-
-# Read-only audio session facts for calls (mode, route, phone call).
-flutter:
-  plugin:
-    platforms:
-      android:
-        package: com.nexa.realtime
-        pluginClass: NexaRealtimePlugin
-      ios:
-        pluginClass: NexaRealtimePlugin
+  star_sphere_realtime:
+    path: ../star_sphere_realtime

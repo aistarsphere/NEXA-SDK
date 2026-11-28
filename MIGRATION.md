@@ -1,0 +1,82 @@
+# Migrating to the Star Sphere SDK (0.2.0)
+
+The NEXA Flutter SDK is now the **Star Sphere SDK**. The old package paths, imports and type names still compile
+and run. They produce `deprecated_member_use` infos that point at the new names. Migrate at your own pace; the
+aliases stay until at least 1.0.
+
+**Caveat:** `flutter analyze` exits non-zero on infos by default. A CI that runs it needs the import and name
+changes below, or `--no-fatal-infos`, or `// ignore_for_file: deprecated_member_use` until it migrates.
+
+## 1. Dependencies
+
+| Before | After |
+|---|---|
+| `packages/nexa_core` (`nexa_core`) | `packages/star_sphere_core` (`star_sphere_core`) |
+| `packages/nexa_ui` | `packages/star_sphere_ui` |
+| `packages/nexa_realtime` | `packages/star_sphere_realtime` |
+| `packages/nexa_device` | `packages/star_sphere_device` |
+| `packages/nexa_assistant` | `packages/star_sphere_assistant` |
+| `packages/nexa_sdk` | `packages/star_sphere_sdk` |
+
+The `star_sphere_*` packages depend on each other by relative path. One git or path dependency on
+`packages/star_sphere_sdk` (plus `star_sphere_assistant` if you use it) is enough; remove the
+`dependency_overrides` you needed for the other packages.
+
+The old `packages/nexa_*` directories are thin re-export packages. Existing pubspecs keep resolving, including
+`dependency_overrides` that point at them.
+
+## 2. Imports
+
+```
+package:nexa_core/nexa_core.dart       -> package:star_sphere_core/star_sphere_core.dart
+package:nexa_core/testing.dart         -> package:star_sphere_core/testing.dart
+package:nexa_ui/nexa_ui.dart           -> package:star_sphere_ui/star_sphere_ui.dart
+package:nexa_ui/l10n/generated/...     -> package:star_sphere_ui/l10n/generated/...
+package:nexa_realtime/nexa_realtime.dart -> package:star_sphere_realtime/star_sphere_realtime.dart
+package:nexa_device/nexa_device.dart   -> package:star_sphere_device/star_sphere_device.dart
+package:nexa_assistant/nexa_assistant.dart -> package:star_sphere_assistant/star_sphere_assistant.dart
+package:nexa_sdk/nexa_sdk.dart         -> package:star_sphere_sdk/star_sphere_sdk.dart
+```
+
+`src/` imports were never public. They are **not** shimmed: `package:nexa_sdk/src/...` becomes
+`package:star_sphere_sdk/src/...`.
+
+## 3. Type names
+
+| Deprecated alias | New name |
+|---|---|
+| `Nexa` (`Nexa.initialize`, `Nexa.instance`, `Nexa.isInitialized`) | `StarSphere` |
+| `NexaClient` | `StarSphereClient` |
+| `NexaConfig` | `StarSphereConfig` |
+| `NexaAuthProvider` | `StarSphereAuthProvider` |
+
+Other `Nexa*` types (`NexaCapability`, `NexaException`, `NexaVoiceController`, …), top-level functions and
+constants keep their names.
+
+Generated `copyWith` helper types follow the config rename (`$NexaConfigCopyWith` is now
+`$StarSphereConfigCopyWith`); no alias exists for them.
+
+## 4. Things that are a real change
+
+- **Fonts package.** The bundled fonts are now declared by `star_sphere_ui`. If your code passes
+  `package: 'nexa_ui'` to a `TextStyle`, change it to `'star_sphere_ui'`, or use `NexaTypography.package`. Otherwise
+  Flutter silently falls back to the default font.
+- **Native plugin names.** The plugins register as `star_sphere_assistant` and `star_sphere_realtime`. That is the
+  Gradle project name, the CocoaPods pod and the SwiftPM package. Plugin classes (`NexaAssistantPlugin`,
+  `NexaRealtimePlugin`), Android namespaces (`com.nexa.*`) and channel names did not change. Update any reference to
+  the Gradle project `:nexa_assistant` (for example `./gradlew :star_sphere_assistant:testDebugUnitTest`). Run
+  `pod install` once after upgrading on iOS.
+- **Auth provider failures** (see CHANGELOG): a provider exception is now retried (1 s, 3 s) before it reaches you,
+  and the resulting `AuthenticationException` has `retryable: true`. Throw `StarSphereSignedOutException` for a
+  signed-out user. Pass `NexaOverrides(authRetryDelays: [])` to keep the old timing.
+- **`X-Nexa-Sdk-Version`** now sends `0.2.0`.
+
+## 5. Unchanged (frozen; ADR 0009)
+
+`X-Nexa-*` headers, `nxs_`/`nxk_`/`ssak_` token prefixes (tokens are opaque to the SDK), `labeeb.sdk/1`,
+`nexa.ui/1`, `nexa.voice.v1`, `nexa.voice.events`, `nexa.voice.resume`, `nexa.client_tool.v1`, `nexa.places.v1`, the
+`/nexa/api/` base path and the `/v1/sdk/*` routes, native channels (`nexa_assistant/methods`, `nexa_assistant/events`,
+`nexa_realtime/call_audio`), Android namespaces `com.nexa.*`, plugin class names, and every on-device storage key
+(`nexa_media/`, history and pending file names, SharedPreferences `nexa_assistant` / `nexa_voice_setup`, the
+`nexa_call` notification channel). Upgrading keeps stored state. `packages/star_sphere_sdk/test/contract/frozen_identifiers_test.dart`
+pins them.

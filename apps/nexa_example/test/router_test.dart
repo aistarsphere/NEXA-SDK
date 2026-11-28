@@ -3,20 +3,20 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nexa_core/testing.dart';
 import 'package:nexa_example/main.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_core/testing.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 void main() {
-  Future<NexaClient> mockClient({bool withHistory = false}) async {
-    final client = await Nexa.initialize(
+  Future<StarSphereClient> mockClient({bool withHistory = false}) async {
+    final client = await StarSphere.initialize(
       history: withHistory
           ? NexaHistoryOptions(
               cache: InMemoryHistoryStore(),
               server: _ListApi(),
             )
           : null,
-      config: NexaConfig(
+      config: StarSphereConfig(
         applicationId: 'app_test',
         gatewayBaseUri: Uri.parse('http://localhost'),
         environment: NexaEnvironment.development,

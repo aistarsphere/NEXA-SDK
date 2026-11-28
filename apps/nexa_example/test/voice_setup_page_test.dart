@@ -5,9 +5,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nexa_assistant/nexa_assistant.dart';
 import 'package:nexa_example/assistant/voice_setup/voice_setup_page.dart';
 import 'package:nexa_example/assistant/voice_setup/voice_setup_protocol.dart';
+import 'package:star_sphere_assistant/star_sphere_assistant.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

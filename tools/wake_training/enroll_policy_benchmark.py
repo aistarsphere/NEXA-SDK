@@ -24,7 +24,7 @@ def main():
     spk = sb.load_speakers(min_utts=14)
     ids = sorted(spk)
     pool = [sb.read(f)[: 6 * SR] for k in ids for f in spk[k][:2]]
-    emb = se.Embedder(str(ROOT.parents[1] / "packages/nexa_assistant/android/src/main/assets/nexa_assistant/speaker_campplus_voxceleb_16k.onnx"))
+    emb = se.Embedder(str(ROOT.parents[1] / "packages/star_sphere_assistant/android/src/main/assets/nexa_assistant/speaker_campplus_voxceleb_16k.onnx"))
     conds = ["clean", "quiet", "babble10dB", "far_reverb"]
     enroll = {k: [] for k in ids}
     ver = {k: {c: [] for c in conds} for k in ids}

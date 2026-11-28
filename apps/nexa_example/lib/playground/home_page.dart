@@ -6,13 +6,13 @@ import 'package:go_router/go_router.dart';
 import 'package:nexa_example/dev_token_auth_provider.dart';
 import 'package:nexa_example/example_config.dart';
 import 'package:nexa_example/host_auth_provider.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({required this.client, required this.auth, super.key});
 
-  final NexaClient client;
-  final NexaAuthProvider auth;
+  final StarSphereClient client;
+  final StarSphereAuthProvider auth;
 
   @override
   State<HomePage> createState() => _HomePageState();
