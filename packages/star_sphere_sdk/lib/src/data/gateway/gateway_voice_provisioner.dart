@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
+import 'package:star_sphere_sdk/src/data/network/gateway_scope.dart';
 
 /// [VoiceProvisioner] over the NEXA voice REST API, contract
 /// `nexa.voice.v1` (backend handoff 1.0.0, `voice-contract-v1.md` §3).
@@ -70,41 +71,14 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
   }
 
   /// Whether [path] may be requested with the user's bearer token: it must be
-  /// relative to the configured gateway base (no scheme, no
-  /// authority, no `..` segment, no backslash, fragment or control
-  /// character). Anything else could send the token to another host.
-  static bool isSafeGatewayPath(String path) {
-    if (path.isEmpty || path.startsWith('//')) return false;
-    if (path.contains(r'\') || path.contains('#')) return false;
-    if (path.codeUnits.any((c) => c <= 0x20 || c == 0x7f)) return false;
-    final Uri uri;
-    try {
-      uri = Uri.parse(path);
-    } on FormatException {
-      return false;
-    }
-    if (uri.hasScheme || uri.hasAuthority) return false;
-    try {
-      // The raw text: Uri.parse already removed dot segments from uri.path.
-      final rawPath = path.split('?').first;
-      for (final s in rawPath.split('/')) {
-        final decoded = Uri.decodeComponent(s);
-        if (decoded == '..' ||
-            decoded.contains('/') ||
-            decoded.contains(r'\')) {
-          return false;
-        }
-      }
-    } on Object {
-      return false; // malformed percent-encoding
-    }
-    return true;
-  }
+  /// relative to the configured gateway base (see [GatewayScope.isSafePath]).
+  static bool isSafeGatewayPath(String path) => GatewayScope.isSafePath(path);
 
   @override
   Future<VoiceGrant> refreshToken(VoiceGrant grant) async {
     final path =
-        grant.tokenRefreshPath ?? '$_base/${grant.voiceSessionId}/token';
+        grant.tokenRefreshPath ??
+        '$_base/${GatewayScope.segment(grant.voiceSessionId)}/token';
     if (!isSafeGatewayPath(path)) {
       // Never send the bearer token to a server-supplied absolute URL.
       throw const ContractViolationException(
@@ -150,7 +124,7 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
   Future<VoiceSessionStatus> status(String voiceSessionId) async {
     try {
       final res = await _dio.get<Map<String, Object?>>(
-        '$_base/$voiceSessionId',
+        '$_base/${GatewayScope.segment(voiceSessionId)}',
       );
       return parseStatus(res.data ?? const {});
     } on Object catch (e) {
@@ -161,7 +135,9 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
   @override
   Future<VoiceEffectiveConfig> effectiveConfig(String voiceSessionId) async {
     try {
-      final res = await _dio.get<Object?>('$_base/$voiceSessionId/config');
+      final res = await _dio.get<Object?>(
+        '$_base/${GatewayScope.segment(voiceSessionId)}/config',
+      );
       return parseEffectiveConfig(res.data, voiceSessionId: voiceSessionId);
     } on Object catch (e) {
       throw mapError(e);
@@ -172,7 +148,7 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
   Future<VoiceSessionStatus?> end(String voiceSessionId) async {
     try {
       final res = await _dio.delete<Map<String, Object?>>(
-        '$_base/$voiceSessionId',
+        '$_base/${GatewayScope.segment(voiceSessionId)}',
       );
       return parseStatus(res.data ?? const {});
     } on Object catch (e) {

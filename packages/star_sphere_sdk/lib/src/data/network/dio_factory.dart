@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_sdk/src/data/network/gateway_scope.dart';
 import 'package:star_sphere_sdk/src/version.dart';
 import 'package:uuid/uuid.dart';
 
@@ -28,7 +29,7 @@ abstract final class DioFactory {
       _RequestIdInterceptor(),
       // Before auth, so a 401 is recorded before the one refresh-and-retry.
       if (diagnostics.enabled) _DiagnosticsInterceptor(diagnostics),
-      _AuthInterceptor(credentials, dio, logger),
+      _AuthInterceptor(credentials, dio, logger, config.gatewayBaseUri),
       if (config.environment.allowsVerboseLogging) _LogInterceptor(logger),
     ]);
     return dio;
@@ -47,12 +48,17 @@ final class _RequestIdInterceptor extends Interceptor {
 
 /// Attaches the session credential and retries exactly once after a 401 with
 /// a force-refreshed credential.
+///
+/// The token goes to the configured gateway only: a request whose path is
+/// not a plain path under the gateway base (an absolute URL, `..`, an
+/// encoded slash) is refused before the credential is read.
 final class _AuthInterceptor extends Interceptor {
-  _AuthInterceptor(this._credentials, this._dio, this._logger);
+  _AuthInterceptor(this._credentials, this._dio, this._logger, this._gateway);
 
   final CredentialManager _credentials;
   final Dio _dio;
   final NexaLogger _logger;
+  final Uri _gateway;
   static const _retriedKey = 'nexa.auth.retried';
 
   @override
@@ -60,6 +66,19 @@ final class _AuthInterceptor extends Interceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
+    if (!GatewayScope.isSafePath(options.path) ||
+        !GatewayScope.isOnGateway(options.uri, _gateway)) {
+      handler.reject(
+        DioException(
+          requestOptions: options,
+          error: const ContractViolationException(
+            'Request refused: not a path under the gateway base.',
+            path: 'request.path',
+          ),
+        ),
+      );
+      return;
+    }
     try {
       final credential = await _credentials.getValid();
       options.headers['Authorization'] = 'Bearer ${credential.token}';

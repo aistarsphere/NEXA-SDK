@@ -8,6 +8,7 @@ import 'package:star_sphere_sdk/src/data/gateway/gateway_dtos.dart';
 import 'package:star_sphere_sdk/src/data/gateway/nexa_gateway_api.dart';
 import 'package:star_sphere_sdk/src/data/gateway/sse_decoder.dart';
 import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
+import 'package:star_sphere_sdk/src/data/network/gateway_scope.dart';
 import 'package:star_sphere_sdk/src/version.dart';
 
 /// [ChatTransport] over the NEXA gateway HTTP contract
@@ -189,7 +190,7 @@ final class GatewayChatTransport implements ChatTransport {
     final watch = Stopwatch()..start();
     try {
       final response = await _dio.get<ResponseBody>(
-        '/v1/sdk/sessions/${sessionId.value}/events/stream',
+        '/v1/sdk/sessions/${GatewayScope.segment(sessionId.value)}/events/stream',
         queryParameters: {'after': after},
         cancelToken: cancel,
         options: Options(

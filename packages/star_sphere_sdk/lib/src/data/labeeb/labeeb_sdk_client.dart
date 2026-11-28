@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:meta/meta.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
+import 'package:star_sphere_sdk/src/data/network/gateway_scope.dart';
 
 /// REST surface of contract `labeeb.sdk/1` beyond the chat event stream:
 /// conversations and history, attachments, the tool catalogue and the
@@ -24,6 +25,9 @@ final class StarSphereSdkClient {
       throw mapError(e);
     }
   }
+
+  /// An id as one path segment (ids come from the server and the model).
+  static String _s(String id) => GatewayScope.segment(id);
 
   Map<String, Object?> _map(Object? v) =>
       v is Map ? v.cast<String, Object?>() : const {};
@@ -53,7 +57,7 @@ final class StarSphereSdkClient {
   });
 
   String _tc(String sessionId, String toolCallId) =>
-      '/v1/sdk/sessions/$sessionId/tool-calls/$toolCallId';
+      '/v1/sdk/sessions/${_s(sessionId)}/tool-calls/${_s(toolCallId)}';
 
   NexaToolCall _toolCall(Object? data, String id) =>
       NexaToolCall.fromJson({'tool_call_id': id, ..._map(data)}) ??
@@ -136,14 +140,14 @@ final class StarSphereSdkClient {
   });
 
   Future<StarSphereConversation> conversation(String id) => _call(() async {
-    final r = await _dio.get<Object?>('/v1/sdk/conversations/$id');
+    final r = await _dio.get<Object?>('/v1/sdk/conversations/${_s(id)}');
     return StarSphereConversation.fromJson(_map(r.data));
   });
 
   Future<StarSphereConversation> renameConversation(String id, String title) =>
       _call(() async {
         final r = await _dio.patch<Object?>(
-          '/v1/sdk/conversations/$id',
+          '/v1/sdk/conversations/${_s(id)}',
           data: {'title': title},
         );
         return StarSphereConversation.fromJson(_map(r.data));
@@ -151,7 +155,7 @@ final class StarSphereSdkClient {
 
   /// Returns the server's `deleted` counts.
   Future<Map<String, int>> deleteConversation(String id) => _call(() async {
-    final r = await _dio.delete<Object?>('/v1/sdk/conversations/$id');
+    final r = await _dio.delete<Object?>('/v1/sdk/conversations/${_s(id)}');
     return _counts(r.data);
   });
 
@@ -180,7 +184,7 @@ final class StarSphereSdkClient {
     int? beforeSeq,
   }) => _call(() async {
     final r = await _dio.get<Object?>(
-      '/v1/sdk/conversations/$conversationId/messages',
+      '/v1/sdk/conversations/${_s(conversationId)}/messages',
       queryParameters: {'limit': limit, 'before_seq': ?beforeSeq},
     );
     final j = _map(r.data);
@@ -198,7 +202,7 @@ final class StarSphereSdkClient {
     required List<StarSphereVoiceTurn> turns,
   }) => _call(() async {
     final r = await _dio.post<Object?>(
-      '/v1/sdk/conversations/$conversationId/voice-turns',
+      '/v1/sdk/conversations/${_s(conversationId)}/voice-turns',
       data: {
         'voice_session_id': voiceSessionId,
         'turns': [for (final t in turns) t.toJson()],
@@ -218,7 +222,7 @@ final class StarSphereSdkClient {
     String? filename,
   }) => _call(() async {
     final r = await _dio.post<Object?>(
-      '/v1/sdk/conversations/$conversationId/assets',
+      '/v1/sdk/conversations/${_s(conversationId)}/assets',
       data: Stream.fromIterable([bytes]),
       options: Options(
         contentType: mime,
@@ -233,7 +237,7 @@ final class StarSphereSdkClient {
   });
 
   Future<NexaAssetRef> asset(String id) => _call(() async {
-    final r = await _dio.get<Object?>('/v1/sdk/assets/$id');
+    final r = await _dio.get<Object?>('/v1/sdk/assets/${_s(id)}');
     return NexaAssetRef.fromJson(_map(r.data)) ??
         (throw const ContractViolationException('asset missing'));
   });
@@ -241,14 +245,14 @@ final class StarSphereSdkClient {
   /// Asset bytes (never cached by the SDK beyond memory).
   Future<Uint8List> assetContent(String id) => _call(() async {
     final r = await _dio.get<List<int>>(
-      '/v1/sdk/assets/$id/content',
+      '/v1/sdk/assets/${_s(id)}/content',
       options: Options(responseType: ResponseType.bytes),
     );
     return Uint8List.fromList(r.data ?? const []);
   });
 
   Future<void> deleteAsset(String id) =>
-      _call(() => _dio.delete<Object?>('/v1/sdk/assets/$id'));
+      _call(() => _dio.delete<Object?>('/v1/sdk/assets/${_s(id)}'));
 
   // ---------------------------------------------------------- preferences
 
