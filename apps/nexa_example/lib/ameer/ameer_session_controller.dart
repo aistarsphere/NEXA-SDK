@@ -275,12 +275,17 @@ final class AmeerSessionController extends ChangeNotifier {
       );
       return;
     }
+    debugPrint(
+      '[ameer] grant: application_id=${grant.applicationId} '
+      'base_url=${grant.baseUrl} scopes=${(grant.scopes.toList()..sort()).join(',')} '
+      'expires_in=${grant.expiresAt.difference(DateTime.now().toUtc()).inSeconds}s',
+    );
     final StarSphereClient client;
     try {
       client = await createClient(auth, grant);
     } on Object catch (e) {
       // e.g. ConfigurationException (an http gateway in production).
-      debugPrint('[ameer] SDK initialisation failed: ${e.runtimeType}');
+      debugPrint('[ameer] SDK initialisation failed: $e');
       _set(AmeerPhase.unavailable, AmeerIssue.assistantUnavailable);
       return;
     }

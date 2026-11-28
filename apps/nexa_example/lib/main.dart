@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -163,12 +164,20 @@ void _mirrorAmeerLog(Directory support) {
   debugPrint = (String? message, {int? wrapWidth}) {
     original(message, wrapWidth: wrapWidth);
     if (message == null) return;
-    if (!message.startsWith('[ameer]') && !message.startsWith('[google]')) {
+    if (!message.startsWith('[ameer]') &&
+        !message.startsWith('[google]') &&
+        !message.startsWith('[nexa')) {
       return;
     }
+    // Defence in depth: SDK lines carry paths and statuses, never tokens;
+    // anything token-shaped is masked anyway.
+    final safe = message.replaceAll(
+      RegExp(r'(nxs_|amr_|eyJ)[A-Za-z0-9._\-]+|Bearer\s+\S+|token=[^&\s]+'),
+      '<redacted>',
+    );
     try {
       file.writeAsStringSync(
-        '${DateTime.now().toUtc().toIso8601String()} $message\n',
+        '${DateTime.now().toUtc().toIso8601String()} $safe\n',
         mode: FileMode.append,
         flush: true,
       );
@@ -331,7 +340,10 @@ Future<StarSphereClient> _initialize({
       voiceProvisioner: ExampleConfig.useMock ? MockVoiceProvisioner() : null,
       permissionHandler: const HostPermissionHandler(),
       logger: const _PrintLogger(),
-      diagnostics: qa,
+      // AMEER QA builds: SDK diagnostics are mirrored to ameer_qa.log too.
+      diagnostics: AmeerConfig.enabled && qa != null
+          ? _MirroredDiagnostics(qa)
+          : qa,
     ),
     // Device tools: each run asks the user; nothing is uploaded while the
     // backend has no client-tool / attachment API.
@@ -610,6 +622,34 @@ class ExampleApp extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// DEVELOPMENT/QA BUILDS ONLY (AMEER mode): forwards SDK diagnostics to the
+/// QA recorder and prints them as `[nexa diag]` lines, which
+/// `_mirrorAmeerLog` appends to `ameer_qa.log`. SDK diagnostics carry
+/// method, path, status, request ids and error codes, never headers, bodies
+/// or tokens; network addresses are not requested.
+final class _MirroredDiagnostics implements NexaDiagnostics {
+  const _MirroredDiagnostics(this.inner);
+  final NexaDiagnostics inner;
+
+  @override
+  bool get enabled => true;
+
+  @override
+  bool get captureContent => false;
+
+  @override
+  void record(String event, [Map<String, Object?> data = const {}]) {
+    inner.record(event, data);
+    String? encoded;
+    try {
+      encoded = jsonEncode(data, toEncodable: (o) => o.toString());
+    } on Object {
+      encoded = data.keys.join(',');
+    }
+    debugPrint('[nexa diag] $event $encoded');
   }
 }
 
