@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:nexa_assistant/nexa_assistant.dart';
 import 'package:nexa_example/assistant/device_assistant_strings.dart';
 import 'package:nexa_example/brand/labeeb_brand.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_assistant/star_sphere_assistant.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// LABEEB as the Android assistant: turns device activations (assist
 /// gesture/button, «يا أمير») into a live-voice conversation, either in the

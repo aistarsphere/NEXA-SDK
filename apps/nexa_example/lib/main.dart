@@ -4,13 +4,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-// MOCK ONLY: used when the app is built with --dart-define=NEXA_USE_MOCK=true.
-import 'package:nexa_core/testing.dart'
-    show
-        MockAuthProvider,
-        MockChatTransport,
-        MockRealtimeVoiceTransport,
-        MockVoiceProvisioner;
 import 'package:nexa_example/assistant/assistant_page.dart';
 import 'package:nexa_example/assistant/assistant_settings_page.dart';
 import 'package:nexa_example/assistant/device_assistant.dart';
@@ -30,8 +23,15 @@ import 'package:nexa_example/playground/embedded_chat_page.dart';
 import 'package:nexa_example/playground/home_page.dart';
 import 'package:nexa_example/playground/settings_page.dart';
 import 'package:nexa_example/playground/voice_page.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
 import 'package:path_provider/path_provider.dart';
+// MOCK ONLY: used when the app is built with --dart-define=NEXA_USE_MOCK=true.
+import 'package:star_sphere_core/testing.dart'
+    show
+        MockAuthProvider,
+        MockChatTransport,
+        MockRealtimeVoiceTransport,
+        MockVoiceProvisioner;
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// The account whose local cache is used. No sign-in exists yet (backend
 /// B2): one account per install until a host auth provider supplies it.

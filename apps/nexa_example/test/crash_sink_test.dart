@@ -5,7 +5,7 @@ import 'dart:ui' show ErrorCallback, PlatformDispatcher;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa_example/crash/crash_sink.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 final class _Memory implements CrashSink {
   final List<CrashReport> reports = [];

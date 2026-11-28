@@ -6,7 +6,7 @@ import 'package:nexa_example/assistant/app_strings.dart';
 import 'package:nexa_example/brand/labeeb_brand.dart';
 import 'package:nexa_example/example_config.dart';
 import 'package:nexa_example/host_permission_handler.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// The LABEEB assistant view: the SDK's pages, with the call route owned by
 /// the app router (`/c/:id/call`) instead of an SDK push.

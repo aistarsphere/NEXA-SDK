@@ -1,7 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
-import 'package:nexa_sdk/nexa_sdk.dart'
+import 'package:star_sphere_sdk/star_sphere_sdk.dart'
     show NexaAssistantFeatures, NexaLaunchMode;
 
 /// Build-time switches for the example host app.

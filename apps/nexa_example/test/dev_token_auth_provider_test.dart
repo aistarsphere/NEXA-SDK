@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa_example/dev_token_auth_provider.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 void main() {
   test('no token: the SDK gets an authentication error, not a crash', () {

@@ -1,5 +1,5 @@
 import 'package:flutter/widgets.dart';
-import 'package:nexa_sdk/nexa_sdk.dart'
+import 'package:star_sphere_sdk/star_sphere_sdk.dart'
     show NexaEffectiveConfigUnavailableReason, VoiceIsolationRuntimeState;
 
 /// Host-app chrome strings (the SDK localises its own widgets). English and

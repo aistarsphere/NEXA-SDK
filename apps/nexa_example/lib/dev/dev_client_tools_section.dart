@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// DEVELOPMENT ONLY: exercises the real device tools without AI
 /// orchestration (the backend sends no client tool calls yet), and shows a

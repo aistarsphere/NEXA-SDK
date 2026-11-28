@@ -4,10 +4,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nexa_core/testing.dart';
 import 'package:nexa_example/assistant/voice/voice_diagnostics_section.dart';
 import 'package:nexa_example/main.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_core/testing.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 const _rows = 19;
 

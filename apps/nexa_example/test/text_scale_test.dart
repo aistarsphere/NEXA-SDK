@@ -3,9 +3,9 @@
 // TalkBack and a real device pass are separate (docs/qa/a11y-<date>.md).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nexa_core/testing.dart';
 import 'package:nexa_example/main.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_core/testing.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 final class _Api implements NexaConversationsApi {
   @override

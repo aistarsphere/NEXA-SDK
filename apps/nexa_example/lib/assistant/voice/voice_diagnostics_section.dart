@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:nexa_example/assistant/app_strings.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// Settings → Voice call → Diagnostics: the configuration the current (or
 /// last) call runs with, exactly as the gateway reports it

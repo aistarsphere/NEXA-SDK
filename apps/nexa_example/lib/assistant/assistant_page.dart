@@ -6,7 +6,7 @@ import 'package:nexa_example/brand/ameer_logo.dart';
 import 'package:nexa_example/brand/labeeb_brand.dart';
 import 'package:nexa_example/dev_token_auth_provider.dart';
 import 'package:nexa_example/example_config.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// The LABEEB assistant. Chat, live voice, navigation between them and the
 /// assistant header are the SDK's `assistantView`; the app supplies the

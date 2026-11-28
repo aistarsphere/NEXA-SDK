@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:nexa_assistant/nexa_assistant.dart';
+import 'package:star_sphere_assistant/star_sphere_assistant.dart';
 
 /// DEVELOPMENT ONLY: records labelled clips for the offline wake-word
 /// benchmark (docs/qa/wake-word-technology-benchmark.md). Nothing is

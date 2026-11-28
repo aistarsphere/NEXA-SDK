@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:nexa_sdk/nexa_sdk.dart' show NexaColors;
+import 'package:star_sphere_sdk/star_sphere_sdk.dart' show NexaColors;
 
 /// LABEEB | لبيب brand palette, owned by this app (not the SDK). The values
 /// are the current LABEEB design tokens (Claude Design "nexa-tokens" v2.2,

@@ -6,7 +6,7 @@ import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 import 'package:nexa_example/dev/qa/qa_analysis.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// Local QA diagnostics store for real-device testing.
 ///

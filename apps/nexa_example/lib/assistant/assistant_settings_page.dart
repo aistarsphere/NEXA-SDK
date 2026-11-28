@@ -15,8 +15,8 @@ import 'package:nexa_example/dev/qa/qa_recorder.dart';
 import 'package:nexa_example/dev/wake_benchmark_page.dart';
 import 'package:nexa_example/dev_token_auth_provider.dart';
 import 'package:nexa_example/example_config.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// User settings: language and appearance, what the app does and does not
 /// keep, and (development builds only) the developer section.

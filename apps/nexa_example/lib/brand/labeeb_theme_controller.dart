@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:nexa_example/brand/labeeb_palette.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// One LABEEB palette: 12 role colors per brightness, in the order of the
 /// design prototype (`LABEEB Dynamic UI.dc.html`, `PAL`): background,

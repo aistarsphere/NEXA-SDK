@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// How a host obtains OS permissions for the SDK.
 ///

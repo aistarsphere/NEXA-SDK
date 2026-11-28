@@ -1,9 +1,9 @@
-/// NEXA realtime voice transport over the official LiveKit Flutter SDK.
+/// Deprecated: use `package:star_sphere_realtime/star_sphere_realtime.dart`.
 ///
-/// Kept separate from `nexa_core` because it brings native WebRTC
-/// dependencies; `nexa_sdk` depends on it to offer `NexaClient.voice`.
+/// Compatibility shim of the Star Sphere SDK rename (see MIGRATION.md).
+@Deprecated(
+  'Use package:star_sphere_realtime/star_sphere_realtime.dart (Star Sphere SDK)',
+)
 library;
 
-export 'src/call_audio.dart';
-export 'src/livekit_audio_setup.dart';
-export 'src/livekit_voice_transport.dart';
+export 'package:star_sphere_realtime/star_sphere_realtime.dart';

@@ -3,12 +3,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nexa_assistant/nexa_assistant.dart';
-import 'package:nexa_core/testing.dart';
 import 'package:nexa_example/assistant/device_assistant.dart';
 import 'package:nexa_example/host_auth_provider.dart';
 import 'package:nexa_example/main.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_assistant/star_sphere_assistant.dart';
+import 'package:star_sphere_core/testing.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 void main() {
   const methods = MethodChannel('nexa_assistant/methods');

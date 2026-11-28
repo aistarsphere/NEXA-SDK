@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:nexa_assistant/nexa_assistant.dart';
 import 'package:nexa_example/assistant/setup/assistant_setup_page.dart';
 import 'package:nexa_example/assistant/voice/voice_wizard_strings.dart';
+import 'package:star_sphere_assistant/star_sphere_assistant.dart';
 
 /// "Set up my voice": consent, one natural sentence, a different sentence to
 /// check it, then a wake-phrase try-out. More sentences are asked for only

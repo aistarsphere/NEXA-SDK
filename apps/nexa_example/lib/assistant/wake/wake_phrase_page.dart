@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:nexa_assistant/nexa_assistant.dart';
 import 'package:nexa_example/assistant/wake/wake_phrase_strings.dart';
+import 'package:star_sphere_assistant/star_sphere_assistant.dart';
 
 /// Chooses which acoustic wake model is active, lets the person try it, and
 /// validates a custom phrase without pretending that text alone is a model.

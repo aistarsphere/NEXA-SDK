@@ -1,9 +1,9 @@
 // Deleting conversations while a call is running (mock voice transport).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nexa_core/testing.dart';
 import 'package:nexa_example/main.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_core/testing.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 final class _Server implements NexaConversationsApi {
   final ids = ['conv_1', 'conv_2'];

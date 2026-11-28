@@ -15,11 +15,14 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   go_router: ^18.1.0
-  nexa_assistant: ^0.1.0
-  nexa_core: ^0.1.0
-  nexa_sdk: ^0.1.0
   path_provider: ^2.1.5
   permission_handler: ^12.0.1
+  star_sphere_assistant:
+    path: ../../packages/star_sphere_assistant
+  star_sphere_core:
+    path: ../../packages/star_sphere_core
+  star_sphere_sdk:
+    path: ../../packages/star_sphere_sdk
 
 dev_dependencies:
   # Fake gateway (HTTP layer only) for on-device tool fixtures.
@@ -31,7 +34,8 @@ dev_dependencies:
     sdk: flutter
   # Diagnostics in integration_test/real_backend_voice_test.dart (ICE stats).
   livekit_client: ^2.13.1
-  nexa_realtime: ^0.1.0
+  star_sphere_realtime:
+    path: ../../packages/star_sphere_realtime
 
 flutter:
   uses-material-design: true

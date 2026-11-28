@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:nexa_example/dev/dev_token_section.dart';
 import 'package:nexa_example/dev_token_auth_provider.dart';
 import 'package:nexa_example/host_auth_provider.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({required this.client, required this.auth, super.key});

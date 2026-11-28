@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// Debug builds only (`kDebugMode`): a small panel over the app during a
 /// call with the audio facts the manual test sheet asks for (T1–T6): the

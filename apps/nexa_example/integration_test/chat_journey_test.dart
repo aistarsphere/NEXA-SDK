@@ -8,7 +8,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:nexa_example/example_config.dart';
 import 'package:nexa_example/host_auth_provider.dart';
 import 'package:nexa_example/main.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 Future<void> _send(WidgetTester tester, String text) async {
   final field = find.byKey(const Key('nexa_composer_field'));

@@ -17,8 +17,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:livekit_client/livekit_client.dart' show Room;
-import 'package:nexa_realtime/nexa_realtime.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_realtime/star_sphere_realtime.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 const _gateway = String.fromEnvironment('NEXA_GATEWAY_URL');
 const _appId = String.fromEnvironment('NEXA_APP_ID');

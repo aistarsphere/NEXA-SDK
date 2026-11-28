@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// DEVELOPMENT ONLY: forwards a short-lived SDK session token that a tester
 /// supplied, for testing against the real NEXA backend before the customer's

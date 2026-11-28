@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:nexa_example/example_config.dart';
 import 'package:nexa_example/host_permission_handler.dart';
-import 'package:nexa_sdk/nexa_sdk.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// Host page embedding the Live Voice Capsule.
 ///
