@@ -28,6 +28,11 @@ NexaException mapError(Object error) {
 }
 
 NexaException _mapDio(DioException e) {
+  // A NexaException raised inside an interceptor (e.g. the host's auth
+  // provider reported the user signed out) keeps its type: never a
+  // retryable transport error.
+  final inner = e.error;
+  if (inner is NexaException) return inner;
   switch (e.type) {
     case DioExceptionType.connectionTimeout:
     case DioExceptionType.sendTimeout:
@@ -55,7 +60,6 @@ NexaException _mapDio(DioException e) {
     case DioExceptionType.badResponse:
       return _mapResponse(e);
     case DioExceptionType.unknown:
-      final inner = e.error;
       if (inner is SocketException || inner is HttpException) {
         return mapError(inner!);
       }

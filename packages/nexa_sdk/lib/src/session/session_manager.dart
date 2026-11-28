@@ -121,6 +121,23 @@ final class SessionManager {
   /// Lifecycle events for the host.
   Stream<NexaLifecycleEvent> get lifecycle => _lifecycle.stream;
 
+  /// Bumped by [beginSignOut]: a start that completes under an older
+  /// generation belongs to the previous user and is discarded.
+  int _generation = 0;
+  final StreamController<void> _signOuts = StreamController<void>.broadcast();
+
+  /// Fires when the user was signed out (host `signOut()` or the host's auth
+  /// provider). Open chats stop reconnecting and drop their state.
+  Stream<void> get signOuts => _signOuts.stream;
+
+  /// Starts a sign-out: abandons any session start in flight and tells open
+  /// chats. Call [end] afterwards to close the active session.
+  void beginSignOut() {
+    _generation++;
+    _starting = null;
+    if (!_signOuts.isClosed) _signOuts.add(null);
+  }
+
   /// Transport in use (for the chat bloc).
   ChatTransport get transport => _transport;
 
@@ -135,10 +152,13 @@ final class SessionManager {
     if (inFlight != null) return inFlight;
     final future = _start();
     _starting = future;
-    return future.whenComplete(() => _starting = null);
+    return future.whenComplete(() {
+      if (identical(_starting, future)) _starting = null;
+    });
   }
 
   Future<SessionHandle> _start() async {
+    final generation = _generation;
     final watch = Stopwatch()..start();
     _diagnostics.record('session.start_requested', {
       'language': _config.languageTag,
@@ -154,6 +174,9 @@ final class SessionManager {
           ? const <String>[]
           : await clientToolsProvider!();
       final conversation = conversationId ?? await _ensureConversation();
+      if (generation != _generation) {
+        throw const CancelledException('Signed out while starting a session.');
+      }
       // Keep it even if opening the session fails below (e.g. 429): a
       // retry or a voice call then joins it instead of creating another.
       _setConversation(conversation);
@@ -185,6 +208,14 @@ final class SessionManager {
         });
         declaredToolsRefused = true;
         handle = await open(const []);
+      }
+      if (generation != _generation) {
+        // Signed out while starting: never adopt the previous user's
+        // session or conversation.
+        unawaited(
+          _transport.endSession(handle.sessionId).catchError((Object _) {}),
+        );
+        throw const CancelledException('Signed out while starting a session.');
       }
       _setConversation(handle.conversationId ?? conversation);
       _current = handle;
@@ -264,6 +295,7 @@ final class SessionManager {
   Future<void> dispose() async {
     await end(reason: 'dispose');
     _credentials.clear();
+    await _signOuts.close();
     await _lifecycle.close();
   }
 }

@@ -157,6 +157,9 @@ abstract final class Nexa {
             .listen((_) => unawaited(voice.restartForNewVoice()));
       }
     }
+    final credentials = injector<CredentialManager>();
+    client._authState.value = credentials.state;
+    client._authSub = credentials.states.listen(client._onAuthState);
     client._sessions.emit(NexaInitialized(clock.now()));
     return client;
   }
@@ -384,6 +387,134 @@ final class NexaClient {
     ],
   );
 
+  // ------------------------------------------------- authentication seam
+
+  final ValueNotifier<StarSphereAuthState> _authState = ValueNotifier(
+    StarSphereAuthState.unknown,
+  );
+  StreamSubscription<StarSphereAuthState>? _authSub;
+  Future<void>? _signingOut;
+
+  /// What the SDK knows about the user's authentication. Becomes
+  /// [StarSphereAuthState.signedOut] when the host's auth provider throws
+  /// `StarSphereSignedOutException` (the SDK then stops renewing and closes
+  /// the chat session and voice call) or after [signOut].
+  ValueListenable<StarSphereAuthState> get authState => _authState;
+
+  CredentialManager get _credentials => _injector<CredentialManager>();
+
+  void _onAuthState(StarSphereAuthState state) {
+    _authState.value = state;
+    if (state == StarSphereAuthState.signedOut &&
+        _signingOut == null &&
+        !_disposed) {
+      // Reported by the host's provider: close, but keep device data (the
+      // host calls signOut() to wipe it).
+      unawaited(_closeSessions());
+    }
+  }
+
+  /// Ends the voice call and the chat session, each bounded by a timeout.
+  /// Never throws: the server ends abandoned sessions on its own.
+  Future<void> _closeSessions() async {
+    _sessions.beginSignOut();
+    final diagnostics = _injector<NexaDiagnostics>();
+    try {
+      if (_injector.isRegistered<NexaVoiceController>()) {
+        await _injector<NexaVoiceController>().resetForSignOut(
+          timeout: _signOutStepTimeout,
+        );
+      }
+    } on Object catch (e) {
+      diagnostics.record('auth.sign_out_step_failed', {
+        'step': 'voice',
+        'error': e.runtimeType.toString(),
+      });
+    }
+    try {
+      await _sessions
+          .end(reason: 'signed_out')
+          .timeout(_signOutStepTimeout, onTimeout: () {});
+    } on Object catch (e) {
+      diagnostics.record('auth.sign_out_step_failed', {
+        'step': 'session',
+        'error': e.runtimeType.toString(),
+      });
+    }
+  }
+
+  static const _signOutStepTimeout = Duration(seconds: 5);
+
+  /// Signs the user out of the SDK on this device (host logout or account
+  /// switch; shared-device isolation). In order:
+  ///
+  /// 1. ends the voice call and the chat session (best effort, bounded);
+  ///    open chat views stop streaming and reconnecting;
+  /// 2. drops every credential and stops renewing: no provider call until
+  ///    [resumeAuthentication];
+  /// 3. clears the cached conversation data on the device: the current
+  ///    conversation (and its pending `client_ref`), media, tool calls and
+  ///    surfaces in memory, the history cache store, the pending tool-call
+  ///    store and the captured/attached media files.
+  ///
+  /// The SDK never stores the user's subject. The anonymous installation id
+  /// is app-scoped (not user data) and is kept. Call it **before** the
+  /// host's own backend logout (which revokes the session tokens) so the
+  /// sessions can still be closed on the server.
+  ///
+  /// Every step runs even when an earlier one fails. If clearing on-device
+  /// data failed, the first such error is rethrown at the end. Safe to call
+  /// repeatedly; concurrent calls share one run.
+  Future<void> signOut() {
+    _checkAlive();
+    return _signingOut ??= _signOut().whenComplete(() => _signingOut = null);
+  }
+
+  Future<void> _signOut() async {
+    await _closeSessions();
+    _credentials.signOut();
+    _authState.value = StarSphereAuthState.signedOut;
+    conversations.startNew();
+    media.clear();
+    toolCalls.reset();
+    surfaces.clear();
+    Object? failure;
+    StackTrace? failureStack;
+    Future<void> wipe(String step, Future<Object?> Function() run) async {
+      try {
+        await run();
+      } on Object catch (e, st) {
+        _injector<NexaDiagnostics>().record('auth.sign_out_step_failed', {
+          'step': step,
+          'error': e.runtimeType.toString(),
+        });
+        failure ??= e;
+        failureStack ??= st;
+      }
+    }
+
+    await wipe('history', () async => history?.clearLocal());
+    await wipe('pending', () async => toolCalls.pendingStore?.clear());
+    if (deviceActions.anyEnabled) {
+      await wipe('media', deviceActions.store.deleteAll);
+    }
+    _injector<NexaDiagnostics>().record('auth.signed_out', {
+      'local_data_cleared': failure == null,
+    });
+    if (failure case final Object error) {
+      Error.throwWithStackTrace(error, failureStack ?? StackTrace.current);
+    }
+  }
+
+  /// The host signed a user in again (after [signOut], or after its auth
+  /// provider reported the user signed out): the next request asks the auth
+  /// provider for a credential. Same or different account; for a different
+  /// account call [signOut] first.
+  void resumeAuthentication() {
+    _checkAlive();
+    _credentials.resume();
+  }
+
   /// Immutable configuration supplied at initialisation.
   final NexaConfig config;
   final GetIt _injector;
@@ -568,7 +699,9 @@ final class NexaClient {
     _disposed = true;
     final sessions = _sessions;
     final transport = _injector<ChatTransport>();
+    final credentials = _credentials;
     sessions.emit(NexaDisposed(clock.now()));
+    unawaited(_authSub?.cancel());
     _voiceLifecycle?.detach();
     unawaited(_voiceEnded?.cancel());
     unawaited(_voiceTools?.cancel());
@@ -580,8 +713,10 @@ final class NexaClient {
     await sessions.dispose();
     conversations.dispose();
     await transport.dispose();
+    await credentials.dispose();
     await _injector.reset();
     _settings.dispose();
+    _authState.dispose();
     media.dispose();
     surfaces.dispose();
     toolCalls.dispose();

@@ -32,8 +32,15 @@ abstract class SdkModule {
       overrides.permissionHandler ?? const DenyAllPermissionHandler();
 
   @lazySingleton
-  CredentialManager credentialManager(NexaAuthProvider provider) =>
-      CredentialManager(provider);
+  CredentialManager credentialManager(
+    NexaAuthProvider provider,
+    NexaOverrides overrides,
+  ) => CredentialManager(
+    provider,
+    transientRetryDelays:
+        overrides.authRetryDelays ??
+        CredentialManager.defaultTransientRetryDelays,
+  );
 
   @lazySingleton
   Dio dio(

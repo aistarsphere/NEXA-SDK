@@ -24,6 +24,7 @@ final class NexaOverrides {
     this.logger,
     this.diagnostics,
     this.callAudio,
+    this.authRetryDelays,
   });
 
   final ChatTransport? chatTransport;
@@ -33,4 +34,9 @@ final class NexaOverrides {
   final NexaLogger? logger;
   final NexaDiagnostics? diagnostics;
   final NexaCallAudio? callAudio;
+
+  /// Back-off before each retry of a host auth provider that failed
+  /// transiently (default `CredentialManager.defaultTransientRetryDelays`;
+  /// empty: no retry).
+  final List<Duration>? authRetryDelays;
 }

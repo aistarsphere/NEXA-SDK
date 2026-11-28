@@ -286,16 +286,42 @@ void main() {
       client = await Nexa.initialize(
         config: testConfig(gateway: gw.uri),
         auth: auth,
-        overrides: NexaOverrides(logger: logger),
+        // No transient retry, so the single failure reaches the chat.
+        overrides: NexaOverrides(logger: logger, authRetryDelays: const []),
       );
       final bloc = client!.injector<ChatBloc>()..add(const ChatStarted());
       await waitFor(() => bloc.state.connection == ChatConnection.disconnected);
-      expect(bloc.state.error, isA<AuthenticationException>());
+      expect(
+        bloc.state.error,
+        isA<AuthenticationException>().having(
+          (e) => e.retryable,
+          'transient',
+          isTrue,
+        ),
+      );
       // Retry succeeds once the host backend is back.
       bloc.add(const ChatStarted());
       await waitFor(
         () => bloc.state.conversation.phase == ConversationPhase.active,
       );
+      await bloc.close();
+    });
+
+    test('a transient provider failure is retried by the SDK', () async {
+      auth.failNextWith = StateError('host backend down');
+      client = await Nexa.initialize(
+        config: testConfig(gateway: gw.uri),
+        auth: auth,
+        overrides: NexaOverrides(
+          logger: logger,
+          authRetryDelays: const [Duration(milliseconds: 10)],
+        ),
+      );
+      final bloc = client!.injector<ChatBloc>()..add(const ChatStarted());
+      await waitFor(
+        () => bloc.state.conversation.phase == ConversationPhase.active,
+      );
+      expect(bloc.state.error, isNull);
       await bloc.close();
     });
 

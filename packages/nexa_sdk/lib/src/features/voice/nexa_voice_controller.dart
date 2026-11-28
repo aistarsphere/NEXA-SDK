@@ -324,6 +324,25 @@ final class NexaVoiceController {
     }
   }
 
+  /// Sign-out: ends any call (bounded by [timeout]) and forgets the last
+  /// call's transcript, error and effective configuration.
+  Future<void> resetForSignOut({
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    if (_disposed) return;
+    await end(reason: 'signed_out');
+    await _settled().timeout(timeout, onTimeout: () {});
+    if (_disposed) return;
+    _set(
+      _state.value.copyWith(
+        transcript: const [],
+        clearError: true,
+        clearNotice: true,
+      ),
+    );
+    _clearEffectiveConfig();
+  }
+
   /// Completes once the call is fully over (DELETE sent, room left).
   Future<void> _settled() {
     bool over(NexaVoiceState s) => !s.isActive;

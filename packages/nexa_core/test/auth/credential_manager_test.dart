@@ -78,8 +78,16 @@ void main() {
     test('wraps provider failures as AuthenticationException', () async {
       final m = CredentialManager(
         MockAuthProvider(failWith: StateError('nope')),
+        transientRetryDelays: const [],
       );
-      expect(m.getValid(), throwsA(isA<AuthenticationException>()));
+      expect(
+        m.getValid(),
+        throwsA(
+          isA<AuthenticationException>()
+              .having((e) => e.retryable, 'retryable', isTrue)
+              .having((e) => e.signedOut, 'signedOut', isFalse),
+        ),
+      );
     });
 
     test('rejects already-expired credentials', () async {
@@ -109,4 +117,139 @@ void main() {
       );
     });
   });
+
+  group('signed-out vs transient (host seam)', () {
+    test(
+      'signed-out: no retry, latched, state reported, resume re-arms',
+      () async {
+        final p = _Scripted([
+          const StarSphereSignedOutException('session_expired'),
+        ]);
+        final m = CredentialManager(
+          p,
+          transientRetryDelays: const [Duration.zero],
+        );
+        final states = <StarSphereAuthState>[];
+        m.states.listen(states.add);
+        await expectLater(
+          m.getValid(),
+          throwsA(
+            isA<AuthenticationException>()
+                .having((e) => e.signedOut, 'signedOut', isTrue)
+                .having((e) => e.retryable, 'retryable', isFalse),
+          ),
+        );
+        expect(p.calls, 1, reason: 'never retried');
+        expect(m.isSignedOut, isTrue);
+        // Latched: renewals and forced refreshes do not reach the provider.
+        await expectLater(
+          m.getValid(),
+          throwsA(isA<AuthenticationException>()),
+        );
+        await expectLater(
+          m.forceRefresh(),
+          throwsA(isA<AuthenticationException>()),
+        );
+        expect(p.calls, 1);
+        m.resume();
+        expect(m.state, StarSphereAuthState.unknown);
+        final c = await m.getValid();
+        expect(c.token, 'ok2');
+        expect(m.state, StarSphereAuthState.authenticated);
+        await Future<void>.delayed(Duration.zero);
+        expect(states, [
+          StarSphereAuthState.signedOut,
+          StarSphereAuthState.unknown,
+          StarSphereAuthState.authenticated,
+        ]);
+      },
+    );
+
+    test('transient: retried with back-off, then succeeds', () async {
+      final p = _Scripted([StateError('503'), const SocketLike()]);
+      final m = CredentialManager(
+        p,
+        transientRetryDelays: const [Duration.zero, Duration.zero],
+      );
+      final c = await m.getValid();
+      expect(p.calls, 3);
+      expect(c.token, 'ok3');
+      expect(m.isSignedOut, isFalse);
+    });
+
+    test('transient: exhausted retries surface a retryable error', () async {
+      final p = _Scripted([StateError('a'), StateError('b'), StateError('c')]);
+      final m = CredentialManager(
+        p,
+        transientRetryDelays: const [Duration.zero, Duration.zero],
+      );
+      await expectLater(
+        m.getValid(),
+        throwsA(
+          isA<AuthenticationException>().having(
+            (e) => e.retryable,
+            'retryable',
+            isTrue,
+          ),
+        ),
+      );
+      expect(p.calls, 3);
+      expect(m.state, StarSphereAuthState.unknown, reason: 'not signed out');
+    });
+
+    test('NexaException from the provider passes through', () async {
+      final p = _Scripted([const QuotaExceededException(quotaKind: 'x')]);
+      final m = CredentialManager(p, transientRetryDelays: const []);
+      await expectLater(m.getValid(), throwsA(isA<QuotaExceededException>()));
+    });
+
+    test(
+      'a fetch in flight during signOut never repopulates the cache',
+      () async {
+        final p = _Counting(const Duration(minutes: 5));
+        final m = CredentialManager(p);
+        final pending = m.getValid();
+        m.signOut();
+        p.release();
+        await expectLater(
+          pending,
+          throwsA(
+            isA<AuthenticationException>().having(
+              (e) => e.signedOut,
+              'signedOut',
+              isTrue,
+            ),
+          ),
+        );
+        expect(m.current, isNull);
+        // Signed in again: a new fetch, not the abandoned one.
+        m.resume();
+        final next = m.getValid();
+        p.release();
+        expect((await next).token, 't2');
+        expect(p.calls, 2);
+      },
+    );
+  });
+}
+
+/// Fails with each scripted error in turn, then issues `ok<n>`.
+final class _Scripted implements NexaAuthProvider {
+  _Scripted(this.failures);
+  final List<Object> failures;
+  int calls = 0;
+
+  @override
+  Future<SessionCredential> fetchSessionCredential() async {
+    calls++;
+    if (calls <= failures.length) throw failures[calls - 1];
+    return SessionCredential(
+      token: 'ok$calls',
+      expiresAt: clock.now().add(const Duration(minutes: 15)),
+    );
+  }
+}
+
+final class SocketLike implements Exception {
+  const SocketLike();
 }

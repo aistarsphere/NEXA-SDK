@@ -5,6 +5,7 @@
 /// on the VM and reused by a future portal/web client.
 library;
 
+export 'src/auth/auth_state.dart';
 export 'src/auth/credential_manager.dart';
 export 'src/auth/session_credential.dart';
 export 'src/client_tools/client_tool.dart';

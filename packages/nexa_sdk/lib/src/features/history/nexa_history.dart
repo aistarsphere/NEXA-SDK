@@ -398,6 +398,23 @@ final class NexaHistoryController extends ChangeNotifier {
     }
   }
 
+  /// Sign-out: forgets every local trace of the history (the device cache
+  /// in memory and in [NexaHistoryOptions.cache], and the server pages
+  /// loaded). The server keeps the history. Returns the cached entries
+  /// removed.
+  Future<int> clearLocal() async {
+    final removed = _cache.length;
+    _cache.clear();
+    _serverItems.clear();
+    _cursor = null;
+    _hasMore = false;
+    _error = null;
+    _cacheLoaded = true;
+    notifyListeners();
+    await options.cache.save(const []);
+    return removed;
+  }
+
   /// First page (server) or the cache.
   Future<void> refresh() async {
     await _loadCache();

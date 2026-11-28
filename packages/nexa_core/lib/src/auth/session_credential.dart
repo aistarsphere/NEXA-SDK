@@ -42,7 +42,10 @@ final class SessionCredential {
 /// device.
 abstract interface class NexaAuthProvider {
   /// Returns a fresh credential. Called on first use and again before expiry.
-  /// Throw any exception to signal failure; the SDK maps it to
-  /// `AuthenticationException`.
+  ///
+  /// Throw `StarSphereSignedOutException` when the user is signed out (the
+  /// SDK stops renewing and reports the signed-out state). Any other
+  /// exception is transient: the SDK retries with back-off, then surfaces a
+  /// retryable `AuthenticationException`.
   Future<SessionCredential> fetchSessionCredential();
 }

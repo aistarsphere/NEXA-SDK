@@ -24,8 +24,10 @@ import 'package:uuid/uuid.dart';
 /// [ChatConnection.reconnecting] and resubscribes from the sequencer's last
 /// applied sequence after an exponential back-off
 /// (`eventPollInterval × 2^attempt`, capped at 15 s), up to
-/// [NexaConfig.maxReconnectAttempts]. Auth, session-expiry and quota errors
-/// are never retried automatically: they end in
+/// [NexaConfig.maxReconnectAttempts]. A transient failure of the host's auth
+/// provider (a retryable `AuthenticationException`) is retried the same way.
+/// Signed-out, rejected-credential, session-expiry and quota errors are never
+/// retried automatically: they end in
 /// [ChatConnection.disconnected] with an error the UI surfaces, and a user
 /// retry starts a fresh session when the old one is gone.
 @injectable
@@ -61,6 +63,29 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatReconnectRequested>(
       _onReconnectRequested,
       transformer: _sequential(),
+    );
+    on<ChatSignedOut>(_onSignedOut, transformer: _sequential());
+    _signOutSub = _sessions.signOuts.listen((_) {
+      if (!isClosed) add(const ChatSignedOut());
+    });
+  }
+
+  StreamSubscription<void>? _signOutSub;
+
+  void _onSignedOut(ChatSignedOut event, Emitter<ChatState> emit) {
+    _cancelReconnect();
+    _subscriptionGeneration++;
+    unawaited(_subscription?.cancel());
+    _subscription = null;
+    _sessionId = null;
+    _deltas.clear();
+    _attachments.clear();
+    _diagnostics.record('chat.signed_out');
+    emit(
+      const ChatState(
+        connection: ChatConnection.disconnected,
+        error: AuthenticationException('Signed out.', signedOut: true),
+      ),
     );
   }
 
@@ -668,10 +693,12 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (id != null) _sessions.markEnded(id, 'expired');
       if (_restartAfterExpiry(emit)) return;
     }
+    // A retryable AuthenticationException is a transient failure of the
+    // host's auth provider: reconnect with back-off like a network error.
+    // Signed-out and rejected credentials are not retryable.
     final automatic =
         error.retryable &&
         error is! SessionExpiredException &&
-        error is! AuthenticationException &&
         error is! QuotaExceededException;
     if (automatic && _scheduleReconnect(emit)) return;
     emit(
@@ -780,6 +807,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     unawaited(_subscription?.cancel());
     _subscription = null;
     unawaited(_persistedSub?.cancel());
+    unawaited(_signOutSub?.cancel());
     unawaited(_toolEvents.close());
     return super.close();
   }

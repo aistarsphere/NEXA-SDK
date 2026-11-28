@@ -59,10 +59,24 @@ final class NotInitializedException extends NexaException {
   ]) : super(NexaErrorCode.notInitialized, message);
 }
 
-/// The gateway rejected the session credential.
+/// No usable session credential: the gateway rejected it, or the host's auth
+/// provider could not issue one.
+///
+/// * [signedOut]: the host reported the user signed out
+///   (`StarSphereSignedOutException`); the SDK stopped renewing.
+/// * [retryable]: the provider failed transiently (after the SDK's own
+///   retries); trying again later is reasonable.
 final class AuthenticationException extends NexaException {
-  const AuthenticationException(String message, {super.cause})
-    : super(NexaErrorCode.authenticationFailed, message);
+  const AuthenticationException(
+    String message, {
+    super.cause,
+    super.retryable,
+    this.signedOut = false,
+  }) : super(NexaErrorCode.authenticationFailed, message);
+
+  /// The user is signed out (reported by the host's auth provider, or
+  /// `signOut()` ran). Never retried automatically.
+  final bool signedOut;
 }
 
 /// The session credential or server session is no longer valid.

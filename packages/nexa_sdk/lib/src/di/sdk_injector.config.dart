@@ -34,7 +34,10 @@ extension GetItInjectableX on _i174.GetIt {
     final sdkModule = _$SdkModule();
     gh.lazySingleton<_i829.ConversationReducer>(() => sdkModule.reducer());
     gh.lazySingleton<_i829.CredentialManager>(
-      () => sdkModule.credentialManager(gh<_i829.NexaAuthProvider>()),
+      () => sdkModule.credentialManager(
+        gh<_i829.NexaAuthProvider>(),
+        gh<_i480.NexaOverrides>(),
+      ),
     );
     gh.lazySingleton<_i829.NexaLogger>(
       () => sdkModule.logger(gh<_i480.NexaOverrides>()),

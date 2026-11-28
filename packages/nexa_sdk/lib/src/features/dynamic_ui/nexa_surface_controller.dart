@@ -63,6 +63,13 @@ final class NexaSurfaceController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Forgets every surface and entered value (sign-out).
+  void clear() {
+    _surfaces.clear();
+    _values.clear();
+    notifyListeners();
+  }
+
   void remove(String surfaceId) {
     _surfaces.remove(surfaceId);
     _values.remove(surfaceId);

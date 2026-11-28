@@ -88,3 +88,9 @@ final class ChatTransportClosed extends ChatEvent {
 final class ChatReconnectRequested extends ChatEvent {
   const ChatReconnectRequested();
 }
+
+/// The user was signed out: stop streaming and reconnecting, drop the
+/// conversation shown.
+final class ChatSignedOut extends ChatEvent {
+  const ChatSignedOut();
+}
