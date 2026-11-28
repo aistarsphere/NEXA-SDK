@@ -2,14 +2,14 @@ import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:test/test.dart';
 
 void main() {
-  group('NexaConfig.validate', () {
-    NexaConfig base({
+  group('StarSphereConfig.validate', () {
+    StarSphereConfig base({
       String appId = 'app_1',
       String uri = 'https://gw.example.com',
       NexaEnvironment env = NexaEnvironment.production,
       String lang = 'en',
       Map<String, String> meta = const {},
-    }) => NexaConfig(
+    }) => StarSphereConfig(
       applicationId: appId,
       gatewayBaseUri: Uri.parse(uri),
       environment: env,

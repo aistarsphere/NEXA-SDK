@@ -13,7 +13,7 @@ import 'package:star_sphere_ui/star_sphere_ui.dart';
 import '../helpers.dart';
 
 void main() {
-  late NexaClient client;
+  late StarSphereClient client;
 
   tearDown(() => client.dispose());
 

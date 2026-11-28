@@ -15,8 +15,8 @@ void main() {
       hostBackendUri: Uri.parse('http://localhost:1'),
       applicationId: 'app_test',
     );
-    final client = await Nexa.initialize(
-      config: NexaConfig(
+    final client = await StarSphere.initialize(
+      config: StarSphereConfig(
         applicationId: 'app_test',
         gatewayBaseUri: Uri.parse('http://localhost'),
         environment: NexaEnvironment.development,

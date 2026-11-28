@@ -67,7 +67,7 @@ void main() {
   late MockRealtimeVoiceTransport transport;
   late MockVoiceProvisioner provisioner;
   late _Permissions permissions;
-  late NexaClient client;
+  late StarSphereClient client;
 
   setUp(() {
     transport = MockRealtimeVoiceTransport();
@@ -82,7 +82,7 @@ void main() {
     String lang = 'en',
     NexaCallAudio? callAudio,
   }) async {
-    client = await Nexa.initialize(
+    client = await StarSphere.initialize(
       config: testConfig(lang: lang),
       auth: MockAuthProvider(),
       overrides: NexaOverrides(
@@ -1251,7 +1251,7 @@ void main() {
           expect(provisioner.refreshed, 0);
           await client.dispose();
         }
-        client = await Nexa.initialize(
+        client = await StarSphere.initialize(
           config: testConfig(),
           auth: MockAuthProvider(),
         );
@@ -1376,7 +1376,7 @@ void main() {
       expect(provisioner.ended, ['vs_mock_1']);
       expect(transport.isConnected, isFalse);
       expect(() => v.start(), throwsA(isA<NotInitializedException>()));
-      client = await Nexa.initialize(
+      client = await StarSphere.initialize(
         config: testConfig(),
         auth: MockAuthProvider(),
       );

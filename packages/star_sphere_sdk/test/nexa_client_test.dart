@@ -6,14 +6,14 @@ import 'helpers.dart';
 
 void main() {
   tearDown(() async {
-    if (Nexa.isInitialized) await Nexa.instance.dispose();
+    if (StarSphere.isInitialized) await StarSphere.instance.dispose();
   });
 
-  group('Nexa.initialize / dispose', () {
+  group('StarSphere.initialize / dispose', () {
     test('validates config before building the container', () async {
       expect(
-        () => Nexa.initialize(
-          config: NexaConfig(
+        () => StarSphere.initialize(
+          config: StarSphereConfig(
             applicationId: '',
             gatewayBaseUri: Uri.parse('https://x'),
           ),
@@ -21,18 +21,21 @@ void main() {
         ),
         throwsA(isA<ConfigurationException>()),
       );
-      expect(Nexa.isInitialized, isFalse);
+      expect(StarSphere.isInitialized, isFalse);
     });
 
     test('initialises once, exposes instance, refuses double init', () async {
       final client = await initMockClient();
-      expect(Nexa.isInitialized, isTrue);
-      expect(identical(Nexa.instance, client), isTrue);
+      expect(StarSphere.isInitialized, isTrue);
+      expect(identical(StarSphere.instance, client), isTrue);
       expect(() => initMockClient(), throwsA(isA<ConfigurationException>()));
     });
 
     test('instance before init throws NotInitializedException', () {
-      expect(() => Nexa.instance, throwsA(isA<NotInitializedException>()));
+      expect(
+        () => StarSphere.instance,
+        throwsA(isA<NotInitializedException>()),
+      );
     });
 
     test('lifecycle: start, end, dispose', () async {
@@ -51,7 +54,7 @@ void main() {
       expect(events.whereType<NexaSessionStarted>().length, 1);
       expect(events.whereType<NexaSessionEnded>().length, 1);
       expect(events.whereType<NexaDisposed>().length, 1);
-      expect(Nexa.isInitialized, isFalse);
+      expect(StarSphere.isInitialized, isFalse);
       expect(
         () => client.startSession(),
         throwsA(isA<NotInitializedException>()),

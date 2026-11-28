@@ -41,8 +41,8 @@ import 'package:uuid/uuid.dart';
 /// Entry point of the NEXA SDK.
 ///
 /// ```dart
-/// final nexa = await Nexa.initialize(
-///   config: NexaConfig(
+/// final nexa = await StarSphere.initialize(
+///   config: StarSphereConfig(
 ///     applicationId: 'app_123',
 ///     gatewayBaseUri: Uri.parse('https://gw.staging.nexa.example'),
 ///     environment: NexaEnvironment.staging,
@@ -54,14 +54,14 @@ import 'package:uuid/uuid.dart';
 /// nexa.lifecycle.listen(print);
 /// await nexa.openChat(context);
 /// ```
-abstract final class Nexa {
-  static NexaClient? _client;
+abstract final class StarSphere {
+  static StarSphereClient? _client;
 
-  /// Initialises the SDK. Call once; call [NexaClient.dispose] before
+  /// Initialises the SDK. Call once; call [StarSphereClient.dispose] before
   /// initialising again (e.g. on logout).
-  static Future<NexaClient> initialize({
-    required NexaConfig config,
-    required NexaAuthProvider auth,
+  static Future<StarSphereClient> initialize({
+    required StarSphereConfig config,
+    required StarSphereAuthProvider auth,
     NexaOverrides overrides = const NexaOverrides(),
     NexaVoiceOptions voiceOptions = const NexaVoiceOptions(),
     NexaClientToolOptions clientTools = const NexaClientToolOptions(),
@@ -72,7 +72,7 @@ abstract final class Nexa {
   }) async {
     if (_client != null) {
       throw const ConfigurationException(
-        'Nexa.initialize called twice. Dispose the existing client first.',
+        'StarSphere.initialize called twice. Dispose the existing client first.',
       );
     }
     config.validate();
@@ -104,7 +104,7 @@ abstract final class Nexa {
             onClearHostData: history.onClearHostData,
           )
         : history;
-    final client = NexaClient._(
+    final client = StarSphereClient._(
       config,
       injector,
       clientTools,
@@ -166,19 +166,19 @@ abstract final class Nexa {
   }
 
   /// The initialised client. Throws [NotInitializedException] otherwise.
-  static NexaClient get instance {
+  static StarSphereClient get instance {
     final c = _client;
     if (c == null) throw const NotInitializedException();
     return c;
   }
 
-  /// Whether [initialize] has completed and [NexaClient.dispose] has not run.
+  /// Whether [initialize] has completed and [StarSphereClient.dispose] has not run.
   static bool get isInitialized => _client != null;
 }
 
 /// Handle to the initialised SDK.
-final class NexaClient {
-  NexaClient._(
+final class StarSphereClient {
+  StarSphereClient._(
     this.config,
     this._injector,
     NexaClientToolOptions tools,
@@ -553,7 +553,7 @@ final class NexaClient {
   }
 
   /// Immutable configuration supplied at initialisation.
-  final NexaConfig config;
+  final StarSphereConfig config;
   final GetIt _injector;
   final ValueNotifier<NexaUiSettings> _settings;
   bool _disposed = false;
@@ -588,7 +588,7 @@ final class NexaClient {
   /// Changes the UI language at runtime (`en` or `ar`).
   void setLanguage(String languageTag) {
     _checkAlive();
-    if (!NexaConfig.supportedLanguageTags.contains(languageTag)) {
+    if (!StarSphereConfig.supportedLanguageTags.contains(languageTag)) {
       throw ConfigurationException('Unsupported languageTag "$languageTag".');
     }
     _settings.value = _settings.value.copyWith(languageTag: languageTag);
@@ -730,7 +730,7 @@ final class NexaClient {
   }
 
   /// Ends the session, closes transports and releases the container. The
-  /// client is unusable afterwards; call `Nexa.initialize` again if needed.
+  /// client is unusable afterwards; call `StarSphere.initialize` again if needed.
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
@@ -758,7 +758,7 @@ final class NexaClient {
     surfaces.dispose();
     toolCalls.dispose();
     history?.dispose();
-    Nexa._client = null;
+    StarSphere._client = null;
   }
 
   /// Internal container, exposed for SDK tests only.
@@ -767,7 +767,7 @@ final class NexaClient {
 
   void _checkAlive() {
     if (_disposed) {
-      throw const NotInitializedException('NexaClient was disposed.');
+      throw const NotInitializedException('StarSphereClient was disposed.');
     }
   }
 }

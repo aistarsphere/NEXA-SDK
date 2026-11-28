@@ -20,7 +20,7 @@ void main() {
   late ReferenceGateway gw;
   late ReferenceAuthProvider auth;
   late MemoryNexaLogger logger;
-  NexaClient? client;
+  StarSphereClient? client;
 
   setUpAll(() {
     // flutter_test installs an HttpOverrides that returns 400 for every
@@ -53,7 +53,7 @@ void main() {
     NexaEventDelivery delivery = NexaEventDelivery.serverSentEvents,
     int maxReconnectAttempts = 5,
   }) async {
-    client = await Nexa.initialize(
+    client = await StarSphere.initialize(
       config: testConfig(
         gateway: gw.uri,
         delivery: delivery,
@@ -136,7 +136,7 @@ void main() {
         await bloc.close();
         await client!.dispose();
         client = null;
-        expect(Nexa.isInitialized, isFalse);
+        expect(StarSphere.isInitialized, isFalse);
       });
     });
   }
@@ -282,7 +282,7 @@ void main() {
 
     test('auth provider failure surfaces as AuthenticationException', () async {
       auth.failNextWith = StateError('host backend down');
-      client = await Nexa.initialize(
+      client = await StarSphere.initialize(
         config: testConfig(gateway: gw.uri),
         auth: auth,
         // No transient retry, so the single failure reaches the chat.
@@ -308,7 +308,7 @@ void main() {
 
     test('a transient provider failure is retried by the SDK', () async {
       auth.failNextWith = StateError('host backend down');
-      client = await Nexa.initialize(
+      client = await StarSphere.initialize(
         config: testConfig(gateway: gw.uri),
         auth: auth,
         overrides: NexaOverrides(
@@ -326,7 +326,7 @@ void main() {
 
     test('a token for another application is rejected server-side', () async {
       auth = ReferenceAuthProvider(gw.uri, applicationId: 'app_other');
-      client = await Nexa.initialize(
+      client = await StarSphere.initialize(
         config: testConfig(gateway: gw.uri),
         auth: auth,
         overrides: NexaOverrides(logger: logger),

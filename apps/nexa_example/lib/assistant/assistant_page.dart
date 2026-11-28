@@ -22,8 +22,8 @@ class AssistantPage extends StatelessWidget {
     super.key,
   });
 
-  final NexaClient client;
-  final NexaAuthProvider auth;
+  final StarSphereClient client;
+  final StarSphereAuthProvider auth;
 
   /// Opens live voice (Android assistant gesture or «يا أمير»).
   final Stream<void>? voiceRequests;
@@ -94,7 +94,7 @@ class AssistantPage extends StatelessWidget {
 /// how to supply a short-lived SDK token from the secrets file.
 class _NotConnected extends StatelessWidget {
   const _NotConnected({required this.auth});
-  final NexaAuthProvider auth;
+  final StarSphereAuthProvider auth;
 
   @override
   Widget build(BuildContext context) {

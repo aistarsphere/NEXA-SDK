@@ -18,7 +18,9 @@ void main() {
   late void Function(Map<String, Object?>) push;
   final closeReasons = <String>[];
 
-  Future<(NexaClient, DeviceAssistant)> setUpApp(WidgetTester tester) async {
+  Future<(StarSphereClient, DeviceAssistant)> setUpApp(
+    WidgetTester tester,
+  ) async {
     calls = [];
     closeReasons.clear();
     replies = {'requestUnlock': 'unlocked'};
@@ -42,8 +44,8 @@ void main() {
       messenger.setMockMethodCallHandler(methods, null);
       messenger.setMockStreamHandler(events, null);
     });
-    final client = await Nexa.initialize(
-      config: NexaConfig(
+    final client = await StarSphere.initialize(
+      config: StarSphereConfig(
         applicationId: 'app_test',
         gatewayBaseUri: Uri.parse('http://localhost'),
         environment: NexaEnvironment.development,
@@ -75,7 +77,7 @@ void main() {
     return (client, device);
   }
 
-  Widget app(NexaClient client, DeviceAssistant device) => ExampleApp(
+  Widget app(StarSphereClient client, DeviceAssistant device) => ExampleApp(
     client: client,
     auth: HostAuthProvider(
       hostBackendUri: Uri.parse('http://localhost:1'),

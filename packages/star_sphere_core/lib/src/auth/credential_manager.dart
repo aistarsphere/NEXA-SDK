@@ -32,7 +32,7 @@ final class CredentialManager {
     Duration(seconds: 3),
   ];
 
-  final NexaAuthProvider _provider;
+  final StarSphereAuthProvider _provider;
 
   /// Credentials expiring within this window are refreshed proactively. For
   /// short-lived credentials the effective window shrinks to a quarter of

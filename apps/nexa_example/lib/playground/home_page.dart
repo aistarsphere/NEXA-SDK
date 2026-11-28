@@ -11,8 +11,8 @@ import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 class HomePage extends StatefulWidget {
   const HomePage({required this.client, required this.auth, super.key});
 
-  final NexaClient client;
-  final NexaAuthProvider auth;
+  final StarSphereClient client;
+  final StarSphereAuthProvider auth;
 
   @override
   State<HomePage> createState() => _HomePageState();

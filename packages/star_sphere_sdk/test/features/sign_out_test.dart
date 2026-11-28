@@ -13,7 +13,7 @@ import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 import '../helpers.dart';
 
 /// Scriptable host provider: `signedOut` / `failures` / a gate.
-final class _HostProvider implements NexaAuthProvider {
+final class _HostProvider implements StarSphereAuthProvider {
   bool signedOut = false;
   int transientFailures = 0;
   Completer<void>? gate;
@@ -53,16 +53,16 @@ void main() {
     host = _HostProvider();
   });
   tearDown(() async {
-    if (Nexa.isInitialized) await Nexa.instance.dispose();
+    if (StarSphere.isInitialized) await StarSphere.instance.dispose();
     dir.deleteSync(recursive: true);
   });
 
-  Future<NexaClient> init({
+  Future<StarSphereClient> init({
     NexaHistoryOptions? history,
     LabeebPendingStore? pending,
     NexaMediaStore? media,
     ChatTransport? transport,
-  }) => Nexa.initialize(
+  }) => StarSphere.initialize(
     config: testConfig(),
     auth: host,
     overrides: NexaOverrides(

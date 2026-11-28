@@ -12,7 +12,7 @@ part of 'nexa_config.dart';
 // dart format off
 T _$identity<T>(T value) => value;
 /// @nodoc
-mixin _$NexaConfig {
+mixin _$StarSphereConfig {
 
 /// Public SDK application identifier (e.g. `app_8f3e...`).
  String get applicationId;/// Base URI of the NEXA gateway, e.g. `https://gw.staging.nexa.example`.
@@ -33,17 +33,17 @@ mixin _$NexaConfig {
 /// and `ui_event` are always spoken now). Kept for source
 /// compatibility; it has no effect.
  bool get clientToolProtocol;
-/// Create a copy of NexaConfig
+/// Create a copy of StarSphereConfig
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
 @pragma('vm:prefer-inline')
-$NexaConfigCopyWith<NexaConfig> get copyWith => _$NexaConfigCopyWithImpl<NexaConfig>(this as NexaConfig, _$identity);
+$StarSphereConfigCopyWith<StarSphereConfig> get copyWith => _$StarSphereConfigCopyWithImpl<StarSphereConfig>(this as StarSphereConfig, _$identity);
 
 
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is NexaConfig&&(identical(other.applicationId, applicationId) || other.applicationId == applicationId)&&(identical(other.gatewayBaseUri, gatewayBaseUri) || other.gatewayBaseUri == gatewayBaseUri)&&(identical(other.environment, environment) || other.environment == environment)&&(identical(other.languageTag, languageTag) || other.languageTag == languageTag)&&const DeepCollectionEquality().equals(other.requestedCapabilities, requestedCapabilities)&&(identical(other.connectTimeout, connectTimeout) || other.connectTimeout == connectTimeout)&&(identical(other.receiveTimeout, receiveTimeout) || other.receiveTimeout == receiveTimeout)&&(identical(other.eventDelivery, eventDelivery) || other.eventDelivery == eventDelivery)&&(identical(other.eventPollInterval, eventPollInterval) || other.eventPollInterval == eventPollInterval)&&(identical(other.maxReconnectAttempts, maxReconnectAttempts) || other.maxReconnectAttempts == maxReconnectAttempts)&&const DeepCollectionEquality().equals(other.clientMetadata, clientMetadata)&&(identical(other.clientToolProtocol, clientToolProtocol) || other.clientToolProtocol == clientToolProtocol));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is StarSphereConfig&&(identical(other.applicationId, applicationId) || other.applicationId == applicationId)&&(identical(other.gatewayBaseUri, gatewayBaseUri) || other.gatewayBaseUri == gatewayBaseUri)&&(identical(other.environment, environment) || other.environment == environment)&&(identical(other.languageTag, languageTag) || other.languageTag == languageTag)&&const DeepCollectionEquality().equals(other.requestedCapabilities, requestedCapabilities)&&(identical(other.connectTimeout, connectTimeout) || other.connectTimeout == connectTimeout)&&(identical(other.receiveTimeout, receiveTimeout) || other.receiveTimeout == receiveTimeout)&&(identical(other.eventDelivery, eventDelivery) || other.eventDelivery == eventDelivery)&&(identical(other.eventPollInterval, eventPollInterval) || other.eventPollInterval == eventPollInterval)&&(identical(other.maxReconnectAttempts, maxReconnectAttempts) || other.maxReconnectAttempts == maxReconnectAttempts)&&const DeepCollectionEquality().equals(other.clientMetadata, clientMetadata)&&(identical(other.clientToolProtocol, clientToolProtocol) || other.clientToolProtocol == clientToolProtocol));
 }
 
 
@@ -52,15 +52,15 @@ int get hashCode => Object.hash(runtimeType,applicationId,gatewayBaseUri,environ
 
 @override
 String toString() {
-  return 'NexaConfig(applicationId: $applicationId, gatewayBaseUri: $gatewayBaseUri, environment: $environment, languageTag: $languageTag, requestedCapabilities: $requestedCapabilities, connectTimeout: $connectTimeout, receiveTimeout: $receiveTimeout, eventDelivery: $eventDelivery, eventPollInterval: $eventPollInterval, maxReconnectAttempts: $maxReconnectAttempts, clientMetadata: $clientMetadata, clientToolProtocol: $clientToolProtocol)';
+  return 'StarSphereConfig(applicationId: $applicationId, gatewayBaseUri: $gatewayBaseUri, environment: $environment, languageTag: $languageTag, requestedCapabilities: $requestedCapabilities, connectTimeout: $connectTimeout, receiveTimeout: $receiveTimeout, eventDelivery: $eventDelivery, eventPollInterval: $eventPollInterval, maxReconnectAttempts: $maxReconnectAttempts, clientMetadata: $clientMetadata, clientToolProtocol: $clientToolProtocol)';
 }
 
 
 }
 
 /// @nodoc
-abstract mixin class $NexaConfigCopyWith<$Res>  {
-  factory $NexaConfigCopyWith(NexaConfig value, $Res Function(NexaConfig) _then) = _$NexaConfigCopyWithImpl;
+abstract mixin class $StarSphereConfigCopyWith<$Res>  {
+  factory $StarSphereConfigCopyWith(StarSphereConfig value, $Res Function(StarSphereConfig) _then) = _$StarSphereConfigCopyWithImpl;
 @useResult
 $Res call({
  String applicationId, Uri gatewayBaseUri, NexaEnvironment environment, String languageTag, Set<NexaCapability> requestedCapabilities, Duration connectTimeout, Duration receiveTimeout, NexaEventDelivery eventDelivery, Duration eventPollInterval, int maxReconnectAttempts, Map<String, String> clientMetadata, bool clientToolProtocol
@@ -71,14 +71,14 @@ $Res call({
 
 }
 /// @nodoc
-class _$NexaConfigCopyWithImpl<$Res>
-    implements $NexaConfigCopyWith<$Res> {
-  _$NexaConfigCopyWithImpl(this._self, this._then);
+class _$StarSphereConfigCopyWithImpl<$Res>
+    implements $StarSphereConfigCopyWith<$Res> {
+  _$StarSphereConfigCopyWithImpl(this._self, this._then);
 
-  final NexaConfig _self;
-  final $Res Function(NexaConfig) _then;
+  final StarSphereConfig _self;
+  final $Res Function(StarSphereConfig) _then;
 
-/// Create a copy of NexaConfig
+/// Create a copy of StarSphereConfig
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? applicationId = null,Object? gatewayBaseUri = null,Object? environment = null,Object? languageTag = null,Object? requestedCapabilities = null,Object? connectTimeout = null,Object? receiveTimeout = null,Object? eventDelivery = null,Object? eventPollInterval = null,Object? maxReconnectAttempts = null,Object? clientMetadata = null,Object? clientToolProtocol = null,}) {
   return _then(_self.copyWith(
@@ -101,8 +101,8 @@ as bool,
 }
 
 
-/// Adds pattern-matching-related methods to [NexaConfig].
-extension NexaConfigPatterns on NexaConfig {
+/// Adds pattern-matching-related methods to [StarSphereConfig].
+extension StarSphereConfigPatterns on StarSphereConfig {
 /// A variant of `map` that fallback to returning `orElse`.
 ///
 /// It is equivalent to doing:
@@ -115,10 +115,10 @@ extension NexaConfigPatterns on NexaConfig {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _NexaConfig value)?  $default,{required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _StarSphereConfig value)?  $default,{required TResult orElse(),}){
 final _that = this;
 switch (_that) {
-case _NexaConfig() when $default != null:
+case _StarSphereConfig() when $default != null:
 return $default(_that);case _:
   return orElse();
 
@@ -137,10 +137,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _NexaConfig value)  $default,){
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _StarSphereConfig value)  $default,){
 final _that = this;
 switch (_that) {
-case _NexaConfig():
+case _StarSphereConfig():
 return $default(_that);case _:
   throw StateError('Unexpected subclass');
 
@@ -158,10 +158,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _NexaConfig value)?  $default,){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _StarSphereConfig value)?  $default,){
 final _that = this;
 switch (_that) {
-case _NexaConfig() when $default != null:
+case _StarSphereConfig() when $default != null:
 return $default(_that);case _:
   return null;
 
@@ -181,7 +181,7 @@ return $default(_that);case _:
 
 @optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String applicationId,  Uri gatewayBaseUri,  NexaEnvironment environment,  String languageTag,  Set<NexaCapability> requestedCapabilities,  Duration connectTimeout,  Duration receiveTimeout,  NexaEventDelivery eventDelivery,  Duration eventPollInterval,  int maxReconnectAttempts,  Map<String, String> clientMetadata,  bool clientToolProtocol)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
-case _NexaConfig() when $default != null:
+case _StarSphereConfig() when $default != null:
 return $default(_that.applicationId,_that.gatewayBaseUri,_that.environment,_that.languageTag,_that.requestedCapabilities,_that.connectTimeout,_that.receiveTimeout,_that.eventDelivery,_that.eventPollInterval,_that.maxReconnectAttempts,_that.clientMetadata,_that.clientToolProtocol);case _:
   return orElse();
 
@@ -202,7 +202,7 @@ return $default(_that.applicationId,_that.gatewayBaseUri,_that.environment,_that
 
 @optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String applicationId,  Uri gatewayBaseUri,  NexaEnvironment environment,  String languageTag,  Set<NexaCapability> requestedCapabilities,  Duration connectTimeout,  Duration receiveTimeout,  NexaEventDelivery eventDelivery,  Duration eventPollInterval,  int maxReconnectAttempts,  Map<String, String> clientMetadata,  bool clientToolProtocol)  $default,) {final _that = this;
 switch (_that) {
-case _NexaConfig():
+case _StarSphereConfig():
 return $default(_that.applicationId,_that.gatewayBaseUri,_that.environment,_that.languageTag,_that.requestedCapabilities,_that.connectTimeout,_that.receiveTimeout,_that.eventDelivery,_that.eventPollInterval,_that.maxReconnectAttempts,_that.clientMetadata,_that.clientToolProtocol);case _:
   throw StateError('Unexpected subclass');
 
@@ -222,7 +222,7 @@ return $default(_that.applicationId,_that.gatewayBaseUri,_that.environment,_that
 
 @optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String applicationId,  Uri gatewayBaseUri,  NexaEnvironment environment,  String languageTag,  Set<NexaCapability> requestedCapabilities,  Duration connectTimeout,  Duration receiveTimeout,  NexaEventDelivery eventDelivery,  Duration eventPollInterval,  int maxReconnectAttempts,  Map<String, String> clientMetadata,  bool clientToolProtocol)?  $default,) {final _that = this;
 switch (_that) {
-case _NexaConfig() when $default != null:
+case _StarSphereConfig() when $default != null:
 return $default(_that.applicationId,_that.gatewayBaseUri,_that.environment,_that.languageTag,_that.requestedCapabilities,_that.connectTimeout,_that.receiveTimeout,_that.eventDelivery,_that.eventPollInterval,_that.maxReconnectAttempts,_that.clientMetadata,_that.clientToolProtocol);case _:
   return null;
 
@@ -234,8 +234,8 @@ return $default(_that.applicationId,_that.gatewayBaseUri,_that.environment,_that
 /// @nodoc
 
 
-class _NexaConfig extends NexaConfig {
-  const _NexaConfig({required this.applicationId, required this.gatewayBaseUri, this.environment = NexaEnvironment.production, this.languageTag = 'en', final  Set<NexaCapability> requestedCapabilities = const {NexaCapability.textChat}, this.connectTimeout = const Duration(seconds: 10), this.receiveTimeout = const Duration(seconds: 30), this.eventDelivery = NexaEventDelivery.serverSentEvents, this.eventPollInterval = const Duration(milliseconds: 750), this.maxReconnectAttempts = 5, final  Map<String, String> clientMetadata = const <String, String>{}, this.clientToolProtocol = false}): _requestedCapabilities = requestedCapabilities,_clientMetadata = clientMetadata,super._();
+class _StarSphereConfig extends StarSphereConfig {
+  const _StarSphereConfig({required this.applicationId, required this.gatewayBaseUri, this.environment = NexaEnvironment.production, this.languageTag = 'en', final  Set<NexaCapability> requestedCapabilities = const {NexaCapability.textChat}, this.connectTimeout = const Duration(seconds: 10), this.receiveTimeout = const Duration(seconds: 30), this.eventDelivery = NexaEventDelivery.serverSentEvents, this.eventPollInterval = const Duration(milliseconds: 750), this.maxReconnectAttempts = 5, final  Map<String, String> clientMetadata = const <String, String>{}, this.clientToolProtocol = false}): _requestedCapabilities = requestedCapabilities,_clientMetadata = clientMetadata,super._();
   
 
 /// Public SDK application identifier (e.g. `app_8f3e...`).
@@ -284,17 +284,17 @@ class _NexaConfig extends NexaConfig {
 /// compatibility; it has no effect.
 @override@JsonKey() final  bool clientToolProtocol;
 
-/// Create a copy of NexaConfig
+/// Create a copy of StarSphereConfig
 /// with the given fields replaced by the non-null parameter values.
 @override @JsonKey(includeFromJson: false, includeToJson: false)
 @pragma('vm:prefer-inline')
-_$NexaConfigCopyWith<_NexaConfig> get copyWith => __$NexaConfigCopyWithImpl<_NexaConfig>(this, _$identity);
+_$StarSphereConfigCopyWith<_StarSphereConfig> get copyWith => __$StarSphereConfigCopyWithImpl<_StarSphereConfig>(this, _$identity);
 
 
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _NexaConfig&&(identical(other.applicationId, applicationId) || other.applicationId == applicationId)&&(identical(other.gatewayBaseUri, gatewayBaseUri) || other.gatewayBaseUri == gatewayBaseUri)&&(identical(other.environment, environment) || other.environment == environment)&&(identical(other.languageTag, languageTag) || other.languageTag == languageTag)&&const DeepCollectionEquality().equals(other._requestedCapabilities, _requestedCapabilities)&&(identical(other.connectTimeout, connectTimeout) || other.connectTimeout == connectTimeout)&&(identical(other.receiveTimeout, receiveTimeout) || other.receiveTimeout == receiveTimeout)&&(identical(other.eventDelivery, eventDelivery) || other.eventDelivery == eventDelivery)&&(identical(other.eventPollInterval, eventPollInterval) || other.eventPollInterval == eventPollInterval)&&(identical(other.maxReconnectAttempts, maxReconnectAttempts) || other.maxReconnectAttempts == maxReconnectAttempts)&&const DeepCollectionEquality().equals(other._clientMetadata, _clientMetadata)&&(identical(other.clientToolProtocol, clientToolProtocol) || other.clientToolProtocol == clientToolProtocol));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _StarSphereConfig&&(identical(other.applicationId, applicationId) || other.applicationId == applicationId)&&(identical(other.gatewayBaseUri, gatewayBaseUri) || other.gatewayBaseUri == gatewayBaseUri)&&(identical(other.environment, environment) || other.environment == environment)&&(identical(other.languageTag, languageTag) || other.languageTag == languageTag)&&const DeepCollectionEquality().equals(other._requestedCapabilities, _requestedCapabilities)&&(identical(other.connectTimeout, connectTimeout) || other.connectTimeout == connectTimeout)&&(identical(other.receiveTimeout, receiveTimeout) || other.receiveTimeout == receiveTimeout)&&(identical(other.eventDelivery, eventDelivery) || other.eventDelivery == eventDelivery)&&(identical(other.eventPollInterval, eventPollInterval) || other.eventPollInterval == eventPollInterval)&&(identical(other.maxReconnectAttempts, maxReconnectAttempts) || other.maxReconnectAttempts == maxReconnectAttempts)&&const DeepCollectionEquality().equals(other._clientMetadata, _clientMetadata)&&(identical(other.clientToolProtocol, clientToolProtocol) || other.clientToolProtocol == clientToolProtocol));
 }
 
 
@@ -303,15 +303,15 @@ int get hashCode => Object.hash(runtimeType,applicationId,gatewayBaseUri,environ
 
 @override
 String toString() {
-  return 'NexaConfig(applicationId: $applicationId, gatewayBaseUri: $gatewayBaseUri, environment: $environment, languageTag: $languageTag, requestedCapabilities: $requestedCapabilities, connectTimeout: $connectTimeout, receiveTimeout: $receiveTimeout, eventDelivery: $eventDelivery, eventPollInterval: $eventPollInterval, maxReconnectAttempts: $maxReconnectAttempts, clientMetadata: $clientMetadata, clientToolProtocol: $clientToolProtocol)';
+  return 'StarSphereConfig(applicationId: $applicationId, gatewayBaseUri: $gatewayBaseUri, environment: $environment, languageTag: $languageTag, requestedCapabilities: $requestedCapabilities, connectTimeout: $connectTimeout, receiveTimeout: $receiveTimeout, eventDelivery: $eventDelivery, eventPollInterval: $eventPollInterval, maxReconnectAttempts: $maxReconnectAttempts, clientMetadata: $clientMetadata, clientToolProtocol: $clientToolProtocol)';
 }
 
 
 }
 
 /// @nodoc
-abstract mixin class _$NexaConfigCopyWith<$Res> implements $NexaConfigCopyWith<$Res> {
-  factory _$NexaConfigCopyWith(_NexaConfig value, $Res Function(_NexaConfig) _then) = __$NexaConfigCopyWithImpl;
+abstract mixin class _$StarSphereConfigCopyWith<$Res> implements $StarSphereConfigCopyWith<$Res> {
+  factory _$StarSphereConfigCopyWith(_StarSphereConfig value, $Res Function(_StarSphereConfig) _then) = __$StarSphereConfigCopyWithImpl;
 @override @useResult
 $Res call({
  String applicationId, Uri gatewayBaseUri, NexaEnvironment environment, String languageTag, Set<NexaCapability> requestedCapabilities, Duration connectTimeout, Duration receiveTimeout, NexaEventDelivery eventDelivery, Duration eventPollInterval, int maxReconnectAttempts, Map<String, String> clientMetadata, bool clientToolProtocol
@@ -322,17 +322,17 @@ $Res call({
 
 }
 /// @nodoc
-class __$NexaConfigCopyWithImpl<$Res>
-    implements _$NexaConfigCopyWith<$Res> {
-  __$NexaConfigCopyWithImpl(this._self, this._then);
+class __$StarSphereConfigCopyWithImpl<$Res>
+    implements _$StarSphereConfigCopyWith<$Res> {
+  __$StarSphereConfigCopyWithImpl(this._self, this._then);
 
-  final _NexaConfig _self;
-  final $Res Function(_NexaConfig) _then;
+  final _StarSphereConfig _self;
+  final $Res Function(_StarSphereConfig) _then;
 
-/// Create a copy of NexaConfig
+/// Create a copy of StarSphereConfig
 /// with the given fields replaced by the non-null parameter values.
 @override @pragma('vm:prefer-inline') $Res call({Object? applicationId = null,Object? gatewayBaseUri = null,Object? environment = null,Object? languageTag = null,Object? requestedCapabilities = null,Object? connectTimeout = null,Object? receiveTimeout = null,Object? eventDelivery = null,Object? eventPollInterval = null,Object? maxReconnectAttempts = null,Object? clientMetadata = null,Object? clientToolProtocol = null,}) {
-  return _then(_NexaConfig(
+  return _then(_StarSphereConfig(
 applicationId: null == applicationId ? _self.applicationId : applicationId // ignore: cast_nullable_to_non_nullable
 as String,gatewayBaseUri: null == gatewayBaseUri ? _self.gatewayBaseUri : gatewayBaseUri // ignore: cast_nullable_to_non_nullable
 as Uri,environment: null == environment ? _self.environment : environment // ignore: cast_nullable_to_non_nullable

@@ -5,7 +5,7 @@ import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 class EmbeddedChatPage extends StatelessWidget {
   const EmbeddedChatPage({required this.client, super.key});
 
-  final NexaClient client;
+  final StarSphereClient client;
 
   @override
   Widget build(BuildContext context) {

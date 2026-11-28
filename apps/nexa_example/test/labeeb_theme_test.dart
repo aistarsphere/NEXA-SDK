@@ -60,9 +60,9 @@ void main() {
     });
   });
 
-  Future<NexaClient> client(NexaHostCapabilities host) async {
-    final c = await Nexa.initialize(
-      config: NexaConfig(
+  Future<StarSphereClient> client(NexaHostCapabilities host) async {
+    final c = await StarSphere.initialize(
+      config: StarSphereConfig(
         applicationId: 'app_test',
         gatewayBaseUri: Uri.parse('http://localhost'),
         environment: NexaEnvironment.development,

@@ -43,7 +43,7 @@ const _accountKey = 'default';
 /// `client.chatView()`, live voice through `client.voiceView()`, settings.
 /// Development builds add the SDK playground (`lib/playground/`), which
 /// demonstrates the three integration styles:
-/// 1. `Nexa.openChat(context)` - full-screen modal chat.
+/// 1. `StarSphere.openChat(context)` - full-screen modal chat.
 /// 2. `client.chatView()` - chat embedded in a host page.
 /// 3. Runtime language / theme switching through the client.
 ///
@@ -63,7 +63,7 @@ Future<void> main() async {
   ExampleConfig.validate();
   await Labeeb.loadAssets();
 
-  final NexaAuthProvider auth = ExampleConfig.useMock
+  final StarSphereAuthProvider auth = ExampleConfig.useMock
       // MOCK ONLY: no server, so no token issuer either.
       ? MockAuthProvider()
       : ExampleConfig.realBackend
@@ -86,8 +86,8 @@ Future<void> main() async {
   final theme = await LabeebThemeController.load(
     File('${support.path}/labeeb_theme.json'),
   );
-  final client = await Nexa.initialize(
-    config: NexaConfig(
+  final client = await StarSphere.initialize(
+    config: StarSphereConfig(
       applicationId: ExampleConfig.applicationId,
       gatewayBaseUri: ExampleConfig.gatewayUri,
       // Real backend: production-like policies (wss only, no ws:// LiveKit).
@@ -216,7 +216,7 @@ class ExampleApp extends StatelessWidget {
     super.key,
   });
 
-  final NexaClient client;
+  final StarSphereClient client;
 
   /// Android assistant integration; null in tests and on other platforms.
   final DeviceAssistant? device;
@@ -224,7 +224,7 @@ class ExampleApp extends StatelessWidget {
   /// LABEEB's theme controller; null keeps the fixed Mocha palette and the
   /// SDK's light/dark/system setting (tests).
   final LabeebThemeController? theme;
-  final NexaAuthProvider auth;
+  final StarSphereAuthProvider auth;
 
   /// Development builds only (see [QaRecorder]).
   final QaRecorder? qa;

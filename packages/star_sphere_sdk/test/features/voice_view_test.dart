@@ -12,12 +12,12 @@ final class _Grant implements NexaPermissionHandler {
 }
 
 void main() {
-  late NexaClient client;
+  late StarSphereClient client;
   late MockRealtimeVoiceTransport transport;
 
   setUp(() async {
     transport = MockRealtimeVoiceTransport();
-    client = await Nexa.initialize(
+    client = await StarSphere.initialize(
       config: testConfig().copyWith(
         requestedCapabilities: const {
           NexaCapability.textChat,

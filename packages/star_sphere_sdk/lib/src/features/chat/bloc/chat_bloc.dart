@@ -24,7 +24,7 @@ import 'package:uuid/uuid.dart';
 /// [ChatConnection.reconnecting] and resubscribes from the sequencer's last
 /// applied sequence after an exponential back-off
 /// (`eventPollInterval × 2^attempt`, capped at 15 s), up to
-/// [NexaConfig.maxReconnectAttempts]. A transient failure of the host's auth
+/// [StarSphereConfig.maxReconnectAttempts]. A transient failure of the host's auth
 /// provider (a retryable `AuthenticationException`) is retried the same way.
 /// Signed-out, rejected-credential, session-expiry and quota errors are never
 /// retried automatically: they end in
@@ -37,7 +37,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     this._reducer,
     this._permissions,
     this._logger,
-    NexaConfig config,
+    StarSphereConfig config,
     this._diagnostics,
   ) : _config = config,
       _languageTag = config.languageTag,
@@ -103,7 +103,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
   final NexaPermissionHandler _permissions;
   final NexaLogger _logger;
   final NexaDiagnostics _diagnostics;
-  final NexaConfig _config;
+  final StarSphereConfig _config;
   final EventSequencer _sequencer = EventSequencer();
   static const _uuid = Uuid();
 

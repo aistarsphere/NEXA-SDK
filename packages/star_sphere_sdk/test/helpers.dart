@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:star_sphere_core/testing.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
-NexaConfig testConfig({
+StarSphereConfig testConfig({
   String lang = 'en',
   Uri? gateway,
   NexaEventDelivery delivery = NexaEventDelivery.serverSentEvents,
   int maxReconnectAttempts = 5,
   Duration eventPollInterval = const Duration(milliseconds: 1),
-}) => NexaConfig(
+}) => StarSphereConfig(
   applicationId: 'app_test',
   gatewayBaseUri: gateway ?? Uri.parse('http://localhost:1'),
   environment: NexaEnvironment.development,
@@ -27,14 +27,14 @@ NexaConfig testConfig({
 MockChatTransport fastMock() =>
     MockChatTransport(tokenDelay: Duration.zero, thinkDelay: Duration.zero);
 
-Future<NexaClient> initMockClient({
+Future<StarSphereClient> initMockClient({
   ChatTransport? transport,
-  NexaAuthProvider? auth,
+  StarSphereAuthProvider? auth,
   NexaPermissionHandler? permissions,
   NexaLogger? logger,
   String lang = 'en',
-  NexaConfig? config,
-}) => Nexa.initialize(
+  StarSphereConfig? config,
+}) => StarSphere.initialize(
   config: config ?? testConfig(lang: lang),
   auth: auth ?? MockAuthProvider(),
   overrides: NexaOverrides(

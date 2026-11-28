@@ -194,8 +194,8 @@ void main() {
   });
 
   Future<void> settings(WidgetTester tester, Set<NexaCapability> caps) async {
-    final c = await Nexa.initialize(
-      config: NexaConfig(
+    final c = await StarSphere.initialize(
+      config: StarSphereConfig(
         applicationId: 'app_test',
         gatewayBaseUri: Uri.parse('http://localhost'),
         environment: NexaEnvironment.development,

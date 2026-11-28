@@ -16,7 +16,7 @@ final class _AllowAll implements NexaPermissionHandler {
 void main() {
   late MockRealtimeVoiceTransport transport;
   late MockVoiceProvisioner provisioner;
-  late NexaClient client;
+  late StarSphereClient client;
   late List<NexaPanelCloseReason> closed;
   var expanded = 0;
 
@@ -25,7 +25,7 @@ void main() {
     provisioner = MockVoiceProvisioner();
     closed = [];
     expanded = 0;
-    client = await Nexa.initialize(
+    client = await StarSphere.initialize(
       config: testConfig(),
       auth: MockAuthProvider(),
       overrides: NexaOverrides(

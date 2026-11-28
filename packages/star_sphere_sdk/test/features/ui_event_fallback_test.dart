@@ -18,7 +18,7 @@ const event = NexaUiEvent(
 
 void main() {
   late MockChatTransport transport;
-  late NexaClient client;
+  late StarSphereClient client;
 
   setUp(() => transport = fastMock());
   tearDown(() => client.dispose());

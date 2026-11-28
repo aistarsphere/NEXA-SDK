@@ -10,7 +10,7 @@ import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 class DevClientToolsSection extends StatelessWidget {
   const DevClientToolsSection({required this.client, super.key});
 
-  final NexaClient client;
+  final StarSphereClient client;
 
   static const sampleAttribution =
       'Sample data (development) — not a live place search';

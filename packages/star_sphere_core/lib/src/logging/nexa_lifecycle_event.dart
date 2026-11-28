@@ -2,7 +2,7 @@ import 'package:star_sphere_core/src/errors/nexa_exception.dart';
 import 'package:star_sphere_core/src/ids/ids.dart';
 
 /// Lifecycle and error events published to the host application through
-/// `NexaClient.lifecycle`.
+/// `StarSphereClient.lifecycle`.
 sealed class NexaLifecycleEvent {
   const NexaLifecycleEvent(this.at);
 

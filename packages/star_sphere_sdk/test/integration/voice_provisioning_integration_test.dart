@@ -38,7 +38,7 @@ void main() {
   late ReferenceGateway gw;
   late ReferenceAuthProvider auth;
   late MockRealtimeVoiceTransport transport;
-  NexaClient? client;
+  StarSphereClient? client;
   late bool lk;
 
   setUpAll(() async {
@@ -71,7 +71,7 @@ void main() {
   });
 
   Future<NexaVoiceController> voice() async {
-    client = await Nexa.initialize(
+    client = await StarSphere.initialize(
       config: testConfig(gateway: gw.uri, lang: 'ar'),
       auth: auth,
       overrides: NexaOverrides(

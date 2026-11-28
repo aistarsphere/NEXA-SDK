@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// Runtime-adjustable presentation settings (language, theme overrides,
-/// brightness). Held by `NexaClient` and observed by the chat UI, so a host
+/// brightness). Held by `StarSphereClient` and observed by the chat UI, so a host
 /// can switch language or branding without re-initialising the SDK.
 @immutable
 final class NexaUiSettings {

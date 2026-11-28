@@ -31,7 +31,7 @@ class DeviceAssistant extends ChangeNotifier {
   DeviceAssistant({required this.client, NexaAssistant? plugin})
     : plugin = plugin ?? NexaAssistant();
 
-  final NexaClient client;
+  final StarSphereClient client;
   final NexaAssistant plugin;
 
   /// The Arabic wake phrase (shown in settings and the notification).

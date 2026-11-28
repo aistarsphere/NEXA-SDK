@@ -56,8 +56,8 @@ void main() {
       return;
     }
     final transport = LiveKitVoiceTransport(logger: const _Logger());
-    final client = await Nexa.initialize(
-      config: NexaConfig(
+    final client = await StarSphere.initialize(
+      config: StarSphereConfig(
         applicationId: _appId,
         gatewayBaseUri: Uri.parse(_gateway),
         environment: NexaEnvironment.staging,
@@ -287,7 +287,7 @@ Future<void> _logIce(Room room, {bool compact = false}) async {
 
 /// Development-only: forwards the token supplied at build time. A real host
 /// fetches a fresh token from its own backend instead.
-final class _SuppliedTokenAuthProvider implements NexaAuthProvider {
+final class _SuppliedTokenAuthProvider implements StarSphereAuthProvider {
   @override
   Future<SessionCredential> fetchSessionCredential() async => SessionCredential(
     token: _token,

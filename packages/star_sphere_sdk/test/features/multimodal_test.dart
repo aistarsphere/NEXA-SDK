@@ -76,7 +76,7 @@ void main() {
   late Directory tmp;
   late _Location location;
   late _Opener opener;
-  late NexaClient client;
+  late StarSphereClient client;
   late InMemoryHistoryStore historyStore;
 
   Future<void> init(WidgetTester tester, {_Location? loc}) async {
@@ -84,8 +84,8 @@ void main() {
     location = loc ?? _Location();
     opener = _Opener();
     historyStore = InMemoryHistoryStore();
-    client = await Nexa.initialize(
-      config: NexaConfig(
+    client = await StarSphere.initialize(
+      config: StarSphereConfig(
         applicationId: 'app_test',
         gatewayBaseUri: Uri.parse('http://localhost:1'),
         environment: NexaEnvironment.development,

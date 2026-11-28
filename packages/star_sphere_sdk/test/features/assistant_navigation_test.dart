@@ -7,11 +7,11 @@ import 'package:star_sphere_core/testing.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 void main() {
-  late NexaClient client;
+  late StarSphereClient client;
 
   Future<void> init() async {
-    client = await Nexa.initialize(
-      config: NexaConfig(
+    client = await StarSphere.initialize(
+      config: StarSphereConfig(
         applicationId: 'app_test',
         gatewayBaseUri: Uri.parse('http://localhost'),
         environment: NexaEnvironment.development,

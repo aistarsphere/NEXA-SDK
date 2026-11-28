@@ -181,8 +181,8 @@ void main() {
     tester,
   ) async {
     routes('tc_qa2');
-    final client = await Nexa.initialize(
-      config: NexaConfig(
+    final client = await StarSphere.initialize(
+      config: StarSphereConfig(
         applicationId: 'app_qa',
         gatewayBaseUri: Uri.parse('http://localhost'),
         environment: NexaEnvironment.development,

@@ -20,7 +20,7 @@ const _gateway = String.fromEnvironment('NEXA_GATEWAY_URL');
 const _appId = String.fromEnvironment('NEXA_APP_ID');
 const _token = String.fromEnvironment('NEXA_DEV_SDK_TOKEN');
 
-final class _TokenAuth implements NexaAuthProvider {
+final class _TokenAuth implements StarSphereAuthProvider {
   @override
   Future<SessionCredential> fetchSessionCredential() async => SessionCredential(
     token: _token,
@@ -31,27 +31,28 @@ final class _TokenAuth implements NexaAuthProvider {
 void main() {
   setUpAll(() => HttpOverrides.global = null);
 
-  NexaClient? client;
+  StarSphereClient? client;
   tearDown(() async {
     await client?.dispose();
     client = null;
   });
 
-  Future<NexaClient> start() async => client = await Nexa.initialize(
-    config: NexaConfig(
-      applicationId: _appId,
-      gatewayBaseUri: Uri.parse(_gateway),
-      environment: NexaEnvironment.staging,
-      languageTag: 'en',
-      requestedCapabilities: const {
-        NexaCapability.textChat,
-        NexaCapability.toolCalling,
-        NexaCapability.liveVoice,
-      },
-    ),
-    auth: _TokenAuth(),
-    overrides: const NexaOverrides(logger: _PrintLogger()),
-  );
+  Future<StarSphereClient> start() async =>
+      client = await StarSphere.initialize(
+        config: StarSphereConfig(
+          applicationId: _appId,
+          gatewayBaseUri: Uri.parse(_gateway),
+          environment: NexaEnvironment.staging,
+          languageTag: 'en',
+          requestedCapabilities: const {
+            NexaCapability.textChat,
+            NexaCapability.toolCalling,
+            NexaCapability.liveVoice,
+          },
+        ),
+        auth: _TokenAuth(),
+        overrides: const NexaOverrides(logger: _PrintLogger()),
+      );
 
   test('contract document is labeeb.sdk/1', () async {
     final c = await start();

@@ -14,7 +14,7 @@ import 'package:star_sphere_ui/star_sphere_ui.dart';
 /// Embeddable Live Voice Capsule bound to the SDK's voice controller. Like
 /// `NexaChatView` it installs its own theme, localisations and direction.
 ///
-/// Obtain through `NexaClient.voiceView()`.
+/// Obtain through `StarSphereClient.voiceView()`.
 class NexaVoiceView extends StatelessWidget {
   const NexaVoiceView({
     required this.controller,

@@ -48,9 +48,9 @@ final class _Server implements NexaConversationsApi {
 }
 
 void main() {
-  Future<NexaClient> client({NexaHistoryOptions? history}) async {
-    final c = await Nexa.initialize(
-      config: NexaConfig(
+  Future<StarSphereClient> client({NexaHistoryOptions? history}) async {
+    final c = await StarSphere.initialize(
+      config: StarSphereConfig(
         applicationId: 'app_test',
         gatewayBaseUri: Uri.parse('http://localhost'),
         environment: NexaEnvironment.development,
@@ -66,7 +66,7 @@ void main() {
 
   Future<void> open(
     WidgetTester tester,
-    NexaClient c, {
+    StarSphereClient c, {
     String location = '/settings',
   }) async {
     tester.view.physicalSize = const Size(1080, 2400);

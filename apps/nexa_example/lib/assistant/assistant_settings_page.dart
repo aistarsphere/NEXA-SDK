@@ -29,8 +29,8 @@ class AssistantSettingsPage extends StatelessWidget {
     super.key,
   });
 
-  final NexaClient client;
-  final NexaAuthProvider auth;
+  final StarSphereClient client;
+  final StarSphereAuthProvider auth;
 
   /// Android assistant integration (null where unsupported).
   final DeviceAssistant? device;
@@ -374,7 +374,7 @@ class AssistantSettingsPage extends StatelessWidget {
 class _AppearanceSelector extends StatelessWidget {
   const _AppearanceSelector({required this.client, required this.settings});
 
-  final NexaClient client;
+  final StarSphereClient client;
   final NexaUiSettings settings;
 
   @override
@@ -430,7 +430,7 @@ class _AppearanceSelector extends StatelessWidget {
 class _ColorThemeTile extends StatelessWidget {
   const _ColorThemeTile({required this.client});
 
-  final NexaClient client;
+  final StarSphereClient client;
 
   @override
   Widget build(BuildContext context) {

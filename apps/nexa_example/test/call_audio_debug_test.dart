@@ -33,8 +33,8 @@ void main() {
   testWidgets('hidden outside a call; during a call shows mode, route, '
       'mute and the server counters', (tester) async {
     final transport = MockRealtimeVoiceTransport();
-    final client = await Nexa.initialize(
-      config: NexaConfig(
+    final client = await StarSphere.initialize(
+      config: StarSphereConfig(
         applicationId: 'app_test',
         gatewayBaseUri: Uri.parse('http://localhost'),
         environment: NexaEnvironment.development,

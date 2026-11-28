@@ -3,7 +3,7 @@ import 'package:star_sphere_core/src/auth/session_credential.dart';
 
 /// **MOCK - never ship.** Issues fake credentials locally. Real host apps
 /// fetch credentials from their own backend.
-final class MockAuthProvider implements NexaAuthProvider {
+final class MockAuthProvider implements StarSphereAuthProvider {
   MockAuthProvider({
     this.lifetime = const Duration(minutes: 15),
     this.failWith,

@@ -87,7 +87,7 @@ final class _FlakyTransport implements ChatTransport {
 
 void main() {
   late _FlakyTransport transport;
-  late NexaClient client;
+  late StarSphereClient client;
 
   setUp(() async {
     transport = _FlakyTransport(fastMock());

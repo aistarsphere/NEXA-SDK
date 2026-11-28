@@ -20,7 +20,7 @@ final class SessionManager {
   SessionManager({
     required ChatTransport transport,
     required CredentialManager credentials,
-    required NexaConfig config,
+    required StarSphereConfig config,
     required NexaLogger logger,
     NexaDiagnostics diagnostics = const NoopNexaDiagnostics(),
   }) : _transport = transport,
@@ -31,7 +31,7 @@ final class SessionManager {
 
   final ChatTransport _transport;
   final CredentialManager _credentials;
-  final NexaConfig _config;
+  final StarSphereConfig _config;
   final NexaLogger _logger;
   final NexaDiagnostics _diagnostics;
   final StreamController<NexaLifecycleEvent> _lifecycle =
@@ -40,10 +40,10 @@ final class SessionManager {
   SessionHandle? _current;
 
   /// Supplies the device tool names to declare in `client_tools`
-  /// (labeeb.sdk/1; set by `NexaClient`).
+  /// (labeeb.sdk/1; set by `StarSphereClient`).
   Future<List<String>> Function()? clientToolsProvider;
 
-  /// Owner of the conversation id (set by `NexaClient`). When it can create
+  /// Owner of the conversation id (set by `StarSphereClient`). When it can create
   /// conversations (real gateway) it does so with a stable `client_ref` and
   /// takes precedence over [conversationProvider].
   ConversationCoordinator? coordinator;
@@ -64,7 +64,7 @@ final class SessionManager {
   String? get conversationId =>
       coordinator?.conversationId ?? _localConversationId;
 
-  @Deprecated('Use ConversationCoordinator (NexaClient.conversations).')
+  @Deprecated('Use ConversationCoordinator (StarSphereClient.conversations).')
   set conversationId(String? id) => _setConversation(id, force: true);
 
   void _setConversation(String? id, {bool force = false}) {
@@ -96,7 +96,7 @@ final class SessionManager {
     }
   }
 
-  /// Loads earlier messages of a resumed conversation (set by NexaClient).
+  /// Loads earlier messages of a resumed conversation (set by StarSphereClient).
   Future<ChatHistoryPage> Function(String conversationId, {int? beforeSeq})?
   historyLoader;
 

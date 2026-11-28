@@ -99,7 +99,7 @@ void main() {
   late ReferenceGateway gw;
   late _Opener opener;
   late _Theme theme;
-  NexaClient? client;
+  StarSphereClient? client;
 
   setUpAll(() => HttpOverrides.global = null);
 
@@ -123,8 +123,8 @@ void main() {
     await gw.close();
   });
 
-  Future<(NexaClient, ChatBloc)> start() async {
-    final c = await Nexa.initialize(
+  Future<(StarSphereClient, ChatBloc)> start() async {
+    final c = await StarSphere.initialize(
       config: testConfig(gateway: gw.uri),
       auth: ReferenceAuthProvider(gw.uri),
       host: NexaHostCapabilities(theme: theme),
@@ -146,11 +146,11 @@ void main() {
     return (c, bloc);
   }
 
-  LabeebToolActivity? call(NexaClient c, String tool) =>
+  LabeebToolActivity? call(StarSphereClient c, String tool) =>
       c.toolCalls.activities.where((a) => a.call.tool == tool).lastOrNull;
 
   Future<LabeebToolActivity> waitCall(
-    NexaClient c,
+    StarSphereClient c,
     String tool,
     bool Function(LabeebToolActivity) ok,
   ) async {

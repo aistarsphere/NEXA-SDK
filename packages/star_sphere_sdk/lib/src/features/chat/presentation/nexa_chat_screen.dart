@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:star_sphere_sdk/src/features/chat/presentation/nexa_chat_view.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
-/// Full-screen chat with its own app bar. Pushed by `NexaClient.openChat`.
+/// Full-screen chat with its own app bar. Pushed by `StarSphereClient.openChat`.
 /// Hosts that want the chat inside their own scaffold use `chatView()`
 /// instead.
 class NexaChatScreen extends StatelessWidget {

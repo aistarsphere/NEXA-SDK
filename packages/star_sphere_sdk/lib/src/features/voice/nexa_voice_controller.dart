@@ -34,7 +34,7 @@ import 'package:star_sphere_ui/star_sphere_ui.dart' show NexaVoiceHold;
 ///   `limits.max_seconds` server-side, with a client backstop.
 /// * There is no interrupt command: barge-in is detected by the agent.
 ///
-/// Obtain through `NexaClient.voice`; hosts never construct it.
+/// Obtain through `StarSphereClient.voice`; hosts never construct it.
 final class NexaVoiceController {
   NexaVoiceController({
     required SessionManager sessions,
@@ -120,11 +120,11 @@ final class NexaVoiceController {
   final StreamController<NexaVoiceToolEvent> _toolEvents =
       StreamController<NexaVoiceToolEvent>.broadcast();
 
-  /// Device tool names to request tools with (set by `NexaClient`).
+  /// Device tool names to request tools with (set by `StarSphereClient`).
   Future<List<String>> Function()? clientToolsProvider;
 
   /// Reports a final spoken turn into the shared conversation
-  /// (`POST /conversations/{id}/voice-turns`; set by `NexaClient`).
+  /// (`POST /conversations/{id}/voice-turns`; set by `StarSphereClient`).
   Future<void> Function(
     String conversationId,
     String voiceSessionId,

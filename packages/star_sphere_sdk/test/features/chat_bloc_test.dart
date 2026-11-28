@@ -18,7 +18,7 @@ final class _GrantAll implements NexaPermissionHandler {
 
 void main() {
   late MockChatTransport transport;
-  late NexaClient client;
+  late StarSphereClient client;
   late _GrantAll permissions;
 
   setUp(() async {

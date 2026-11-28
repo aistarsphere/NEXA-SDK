@@ -28,11 +28,11 @@ void main() {
   });
 
   tearDown(() async {
-    if (Nexa.isInitialized) await Nexa.instance.dispose();
+    if (StarSphere.isInitialized) await StarSphere.instance.dispose();
     await gw.close();
   });
 
-  Future<NexaClient> init() => Nexa.initialize(
+  Future<StarSphereClient> init() => StarSphere.initialize(
     config: testConfig(gateway: gw.uri),
     auth: ReferenceAuthProvider(gw.uri),
   );

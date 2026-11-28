@@ -29,9 +29,9 @@ final class _Api implements NexaConversationsApi {
 }
 
 void main() {
-  Future<NexaClient> client(String lang) async {
-    final c = await Nexa.initialize(
-      config: NexaConfig(
+  Future<StarSphereClient> client(String lang) async {
+    final c = await StarSphere.initialize(
+      config: StarSphereConfig(
         applicationId: 'app_test',
         gatewayBaseUri: Uri.parse('http://localhost'),
         environment: NexaEnvironment.development,

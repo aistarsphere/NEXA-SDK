@@ -1,7 +1,7 @@
 /// NEXA realtime voice transport over the official LiveKit Flutter SDK.
 ///
 /// Kept separate from `nexa_core` because it brings native WebRTC
-/// dependencies; `nexa_sdk` depends on it to offer `NexaClient.voice`.
+/// dependencies; `nexa_sdk` depends on it to offer `StarSphereClient.voice`.
 library;
 
 export 'src/call_audio.dart';

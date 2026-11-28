@@ -16,7 +16,7 @@ final class _Allow implements NexaPermissionHandler {
 void main() {
   late MockRealtimeVoiceTransport transport;
   late MockVoiceProvisioner provisioner;
-  late NexaClient client;
+  late StarSphereClient client;
 
   setUp(() {
     transport = MockRealtimeVoiceTransport();
@@ -28,7 +28,7 @@ void main() {
   Future<NexaVoiceController> voice({
     Duration grace = const Duration(milliseconds: 60),
   }) async {
-    client = await Nexa.initialize(
+    client = await StarSphere.initialize(
       config: testConfig(),
       auth: MockAuthProvider(),
       overrides: NexaOverrides(

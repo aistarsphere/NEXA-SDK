@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// The host's brand as shown by `NexaClient.assistantView`. The SDK itself
+/// The host's brand as shown by `StarSphereClient.assistantView`. The SDK itself
 /// is brand-neutral: name, subtitle and logo always come from the host.
 @immutable
 final class NexaBrand {
@@ -53,7 +53,7 @@ enum NexaLaunchMode {
 }
 
 /// Host-controlled visibility of assistant features. These can only **hide**
-/// features: a feature also needs its capability requested in `NexaConfig`,
+/// features: a feature also needs its capability requested in `StarSphereConfig`,
 /// and the backend still enforces what the session is allowed to do.
 @immutable
 final class NexaAssistantFeatures {

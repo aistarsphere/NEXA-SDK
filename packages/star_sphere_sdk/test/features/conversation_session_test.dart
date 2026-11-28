@@ -45,7 +45,7 @@ final class _FlakyTransport implements ChatTransport {
 }
 
 void main() {
-  late NexaClient client;
+  late StarSphereClient client;
   late List<String> refs;
 
   ConversationCoordinator coordinator() => ConversationCoordinator(
@@ -119,7 +119,7 @@ void main() {
       'the coordinator (panel cold start, no legacy provider)', () async {
     final transport = MockRealtimeVoiceTransport();
     final provisioner = MockVoiceProvisioner();
-    client = await Nexa.initialize(
+    client = await StarSphere.initialize(
       config: testConfig(),
       auth: MockAuthProvider(),
       overrides: NexaOverrides(

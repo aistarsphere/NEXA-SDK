@@ -17,7 +17,7 @@ ChatMessage msg(int n) => ChatMessage(
 );
 
 void main() {
-  late NexaClient client;
+  late StarSphereClient client;
   late List<int?> loads;
   late bool failNext;
 

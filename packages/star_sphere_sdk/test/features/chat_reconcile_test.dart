@@ -25,14 +25,14 @@ final class _Allow implements NexaPermissionHandler {
 }
 
 void main() {
-  late NexaClient client;
+  late StarSphereClient client;
   late List<int?> fetches;
 
   setUp(() => fetches = []);
   tearDown(() => client.dispose());
 
   Future<ChatBloc> chatOpen() async {
-    client = await Nexa.initialize(
+    client = await StarSphere.initialize(
       config: testConfig(),
       auth: MockAuthProvider(),
       overrides: NexaOverrides(

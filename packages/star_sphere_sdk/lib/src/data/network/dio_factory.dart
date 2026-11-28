@@ -3,11 +3,11 @@ import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/version.dart';
 import 'package:uuid/uuid.dart';
 
-/// Builds the SDK's [Dio] instance. One per `NexaClient`; never shared with
+/// Builds the SDK's [Dio] instance. One per `StarSphereClient`; never shared with
 /// the host's own HTTP stack.
 abstract final class DioFactory {
   static Dio create({
-    required NexaConfig config,
+    required StarSphereConfig config,
     required CredentialManager credentials,
     required NexaLogger logger,
     NexaDiagnostics diagnostics = const NoopNexaDiagnostics(),

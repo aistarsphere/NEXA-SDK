@@ -66,8 +66,8 @@ void main() {
       hostBackendUri: ExampleConfig.gatewayUri,
       applicationId: ExampleConfig.applicationId,
     );
-    final client = await Nexa.initialize(
-      config: NexaConfig(
+    final client = await StarSphere.initialize(
+      config: StarSphereConfig(
         applicationId: ExampleConfig.applicationId,
         gatewayBaseUri: ExampleConfig.gatewayUri,
         environment: NexaEnvironment.development,

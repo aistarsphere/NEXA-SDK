@@ -29,7 +29,7 @@ import 'package:star_sphere_ui/star_sphere_ui.dart';
 /// localisations and text direction so it renders correctly inside any host
 /// widget tree, with or without the host's own localisation setup.
 ///
-/// Obtain it via `NexaClient.chatView()`; do not construct directly.
+/// Obtain it via `StarSphereClient.chatView()`; do not construct directly.
 class NexaChatView extends StatefulWidget {
   const NexaChatView({
     required this.createBloc,

@@ -7,9 +7,9 @@ import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 void main() {
   // Widget tests use the labelled SDK mocks (no sockets under fake async).
-  Future<NexaClient> mockClient() async {
-    final client = await Nexa.initialize(
-      config: NexaConfig(
+  Future<StarSphereClient> mockClient() async {
+    final client = await StarSphere.initialize(
+      config: StarSphereConfig(
         applicationId: 'app_test',
         gatewayBaseUri: Uri.parse('http://localhost'),
         environment: NexaEnvironment.development,

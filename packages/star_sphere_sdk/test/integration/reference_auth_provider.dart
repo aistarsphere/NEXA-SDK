@@ -5,9 +5,9 @@ import 'package:star_sphere_core/star_sphere_core.dart';
 
 /// Test stand-in for the **host backend**: mints a session token from the
 /// reference gateway's dev endpoint. The SDK never calls this endpoint; the
-/// host's `NexaAuthProvider` does, exactly as a real host would call its own
+/// host's `StarSphereAuthProvider` does, exactly as a real host would call its own
 /// backend.
-final class ReferenceAuthProvider implements NexaAuthProvider {
+final class ReferenceAuthProvider implements StarSphereAuthProvider {
   ReferenceAuthProvider(this.gateway, {this.applicationId = 'app_test'});
 
   final Uri gateway;

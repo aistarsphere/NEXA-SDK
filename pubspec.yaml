@@ -18,4 +18,5 @@ workspace:
   - packages/nexa_assistant
   - packages/nexa_sdk
   - apps/nexa_example
+  - tools/legacy_consumer
   - tools/nexa_reference_gateway

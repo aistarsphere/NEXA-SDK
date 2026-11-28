@@ -40,7 +40,7 @@ VoiceEffectiveConfig cfg(
 void main() {
   late MockRealtimeVoiceTransport transport;
   late MockVoiceProvisioner provisioner;
-  late NexaClient client;
+  late StarSphereClient client;
 
   setUp(() {
     transport = MockRealtimeVoiceTransport();
@@ -52,7 +52,7 @@ void main() {
   Future<NexaVoiceController> voice({
     Duration followUp = const Duration(milliseconds: 120),
   }) async {
-    client = await Nexa.initialize(
+    client = await StarSphere.initialize(
       config: testConfig(),
       auth: MockAuthProvider(),
       overrides: NexaOverrides(

@@ -46,13 +46,13 @@ sealed class NexaException implements Exception {
   String toString() => '$runtimeType(${code.name}): $message';
 }
 
-/// Invalid [NexaConfig] or misuse of the public API.
+/// Invalid [StarSphereConfig] or misuse of the public API.
 final class ConfigurationException extends NexaException {
   const ConfigurationException(String message, {super.cause})
     : super(NexaErrorCode.configuration, message);
 }
 
-/// SDK used before `Nexa.initialize` or after `dispose`.
+/// SDK used before `StarSphere.initialize` or after `dispose`.
 final class NotInitializedException extends NexaException {
   const NotInitializedException([
     String message = 'NEXA SDK is not initialised.',

@@ -40,7 +40,7 @@ final class SessionCredential {
 /// from **its own backend**, which holds the tenant's NEXA API key and calls
 /// the gateway's token endpoint. Long-lived secrets therefore never reach the
 /// device.
-abstract interface class NexaAuthProvider {
+abstract interface class StarSphereAuthProvider {
   /// Returns a fresh credential. Called on first use and again before expiry.
   ///
   /// Throw `StarSphereSignedOutException` when the user is signed out (the

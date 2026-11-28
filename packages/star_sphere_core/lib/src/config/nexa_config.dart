@@ -11,16 +11,16 @@ part 'nexa_config.freezed.dart';
 /// Security notes:
 /// * [applicationId] is a **public** identifier of the SDK integration. It is
 ///   never treated as proof of authorisation. Authorisation comes exclusively
-///   from the server-issued session credential (see `NexaAuthProvider`).
+///   from the server-issued session credential (see `StarSphereAuthProvider`).
 /// * There is deliberately no field for an API key, tenant secret or provider
 ///   credential. Those must stay on the host's backend.
 @freezed
-abstract class NexaConfig with _$NexaConfig {
-  const NexaConfig._();
+abstract class StarSphereConfig with _$StarSphereConfig {
+  const StarSphereConfig._();
 
   /// Creates a configuration. Call [validate] (done automatically by the SDK
   /// on initialisation) to surface mistakes early.
-  const factory NexaConfig({
+  const factory StarSphereConfig({
     /// Public SDK application identifier (e.g. `app_8f3e...`).
     required String applicationId,
 
@@ -64,7 +64,7 @@ abstract class NexaConfig with _$NexaConfig {
     /// and `ui_event` are always spoken now). Kept for source
     /// compatibility; it has no effect.
     @Default(false) bool clientToolProtocol,
-  }) = _NexaConfig;
+  }) = _StarSphereConfig;
 
   /// Languages the SDK UI ships localisations for.
   static const supportedLanguageTags = {'en', 'ar'};

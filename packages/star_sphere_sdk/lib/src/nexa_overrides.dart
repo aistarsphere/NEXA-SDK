@@ -2,7 +2,7 @@ import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_realtime/star_sphere_realtime.dart';
 import 'package:star_sphere_sdk/src/permissions/nexa_permission_handler.dart';
 
-/// Optional injection points for `Nexa.initialize`.
+/// Optional injection points for `StarSphere.initialize`.
 ///
 /// * [chatTransport] / [voiceTransport] / [voiceProvisioner] replace the
 ///   gateway transports. Intended for tests and demos (`MockChatTransport`,

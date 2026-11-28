@@ -53,12 +53,12 @@ void main() {
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     final server = _Server();
-    final client = await Nexa.initialize(
+    final client = await StarSphere.initialize(
       history: NexaHistoryOptions(
         cache: InMemoryHistoryStore(),
         server: server,
       ),
-      config: NexaConfig(
+      config: StarSphereConfig(
         applicationId: 'app_test',
         gatewayBaseUri: Uri.parse('http://localhost'),
         environment: NexaEnvironment.development,

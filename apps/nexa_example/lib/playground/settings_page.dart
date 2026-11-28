@@ -7,8 +7,8 @@ import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 class SettingsPage extends StatefulWidget {
   const SettingsPage({required this.client, required this.auth, super.key});
 
-  final NexaClient client;
-  final NexaAuthProvider auth;
+  final StarSphereClient client;
+  final StarSphereAuthProvider auth;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -80,7 +80,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   const Text(
                     'Host backend: session token lifetime (demonstrates '
                     'renewal after a 401; the SDK refreshes through '
-                    'NexaAuthProvider)',
+                    'StarSphereAuthProvider)',
                   ),
                   SegmentedButton<int>(
                     segments: const [

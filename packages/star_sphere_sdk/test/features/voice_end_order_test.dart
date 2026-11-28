@@ -59,7 +59,7 @@ void main() {
     () async {
       final transport = MockRealtimeVoiceTransport();
       final provisioner = _SlowEnd();
-      final client = await Nexa.initialize(
+      final client = await StarSphere.initialize(
         config: testConfig(),
         auth: MockAuthProvider(),
         overrides: NexaOverrides(

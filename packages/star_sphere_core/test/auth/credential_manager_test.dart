@@ -5,7 +5,7 @@ import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_core/testing.dart';
 import 'package:test/test.dart';
 
-final class _Counting implements NexaAuthProvider {
+final class _Counting implements StarSphereAuthProvider {
   _Counting(this.lifetime);
   final Duration lifetime;
   int calls = 0;
@@ -234,7 +234,7 @@ void main() {
 }
 
 /// Fails with each scripted error in turn, then issues `ok<n>`.
-final class _Scripted implements NexaAuthProvider {
+final class _Scripted implements StarSphereAuthProvider {
   _Scripted(this.failures);
   final List<Object> failures;
   int calls = 0;

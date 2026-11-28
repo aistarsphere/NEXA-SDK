@@ -14,7 +14,7 @@ import 'package:star_sphere_sdk/src/session/session_manager.dart';
 
 /// Injectable module for the SDK's internal object graph.
 ///
-/// `NexaConfig`, `NexaAuthProvider` and `NexaOverrides` are registered by
+/// `StarSphereConfig`, `StarSphereAuthProvider` and `NexaOverrides` are registered by
 /// `SdkInjector` before `initSdkScope` runs, because they are runtime values
 /// supplied by the host.
 @module
@@ -33,7 +33,7 @@ abstract class SdkModule {
 
   @lazySingleton
   CredentialManager credentialManager(
-    NexaAuthProvider provider,
+    StarSphereAuthProvider provider,
     NexaOverrides overrides,
   ) => CredentialManager(
     provider,
@@ -44,7 +44,7 @@ abstract class SdkModule {
 
   @lazySingleton
   Dio dio(
-    NexaConfig config,
+    StarSphereConfig config,
     CredentialManager credentials,
     NexaLogger logger,
     NexaDiagnostics diagnostics,
@@ -62,7 +62,7 @@ abstract class SdkModule {
   @lazySingleton
   ChatTransport chatTransport(
     NexaOverrides overrides,
-    NexaConfig config,
+    StarSphereConfig config,
     NexaLogger logger,
     NexaGatewayApi api,
     Dio dio,
@@ -90,7 +90,7 @@ abstract class SdkModule {
   SessionManager sessionManager(
     ChatTransport transport,
     CredentialManager credentials,
-    NexaConfig config,
+    StarSphereConfig config,
     NexaLogger logger,
     NexaDiagnostics diagnostics,
   ) => SessionManager(
@@ -108,7 +108,7 @@ abstract class SdkModule {
   @lazySingleton
   RealtimeVoiceTransport voiceTransport(
     NexaOverrides overrides,
-    NexaConfig config,
+    StarSphereConfig config,
     NexaLogger logger,
     NexaDiagnostics diagnostics,
   ) {
@@ -123,7 +123,7 @@ abstract class SdkModule {
   @lazySingleton
   VoiceProvisioner voiceProvisioner(
     NexaOverrides overrides,
-    NexaConfig config,
+    StarSphereConfig config,
     NexaLogger logger,
     Dio dio,
     NexaVoiceOptions options,
@@ -151,7 +151,7 @@ abstract class SdkModule {
     NexaPermissionHandler permissions,
     NexaLogger logger,
     NexaVoiceOptions options,
-    NexaConfig config,
+    StarSphereConfig config,
     NexaDiagnostics diagnostics,
   ) => NexaVoiceController(
     sessions: sessions,
@@ -171,7 +171,11 @@ abstract class SdkModule {
             : null),
   );
 
-  static void _warnOverride(NexaConfig config, NexaLogger logger, String what) {
+  static void _warnOverride(
+    StarSphereConfig config,
+    NexaLogger logger,
+    String what,
+  ) {
     if (config.environment != NexaEnvironment.development) {
       logger.log(
         NexaLogLevel.warning,

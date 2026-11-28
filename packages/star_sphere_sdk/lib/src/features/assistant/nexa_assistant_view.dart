@@ -19,7 +19,7 @@ import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// The complete, brand-neutral assistant experience: header with the host's
 /// [NexaBrand], text chat, live voice and (optionally) a home screen, in one
-/// widget. Obtain through `NexaClient.assistantView`.
+/// widget. Obtain through `StarSphereClient.assistantView`.
 ///
 /// Navigation inside the assistant (home → chat, chat → live voice) is
 /// pushed on the host's navigator; everything else (settings screens, sign
@@ -39,7 +39,7 @@ class NexaAssistantView extends StatelessWidget {
     super.key,
   });
 
-  final NexaClient client;
+  final StarSphereClient client;
   final NexaBrand brand;
   final NexaLaunchMode launchMode;
   final NexaAssistantFeatures features;
@@ -182,7 +182,7 @@ final Expando<bool> _callRouteOpen = Expando<bool>('nexa call route open');
 class _AssistantScope extends StatelessWidget {
   const _AssistantScope({required this.client, required this.child});
 
-  final NexaClient client;
+  final StarSphereClient client;
   final Widget child;
 
   @override

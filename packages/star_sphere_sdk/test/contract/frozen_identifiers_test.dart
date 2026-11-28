@@ -38,7 +38,7 @@ final class _Capture implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-final class _OpaqueToken implements NexaAuthProvider {
+final class _OpaqueToken implements StarSphereAuthProvider {
   _OpaqueToken(this.token);
   final String token;
 
@@ -91,14 +91,14 @@ void _expectSomewhere(String literal, String sub, List<String> extensions) {
 void main() {
   group('frozen wire identifiers', () {
     tearDown(() async {
-      if (Nexa.isInitialized) await Nexa.instance.dispose();
+      if (StarSphere.isInitialized) await StarSphere.instance.dispose();
     });
 
     test('headers, /v1/sdk paths under /nexa/api, opaque token', () async {
       // Not an nxs_ token: the SDK must treat tokens as opaque (ADR 0015).
       const token = 'eyJhbGciOiJFZERTQSJ9.opaque-signed-token.sig';
-      final client = await Nexa.initialize(
-        config: NexaConfig(
+      final client = await StarSphere.initialize(
+        config: StarSphereConfig(
           applicationId: 'app_pin',
           gatewayBaseUri: Uri.parse('https://gw.example/nexa/api'),
         ),

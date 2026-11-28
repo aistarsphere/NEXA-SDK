@@ -18,7 +18,7 @@ import 'package:star_sphere_sdk/src/version.dart';
 /// HTTP sockets for both delivery modes. No production gateway exists yet, so
 /// this must not be described as integrated with a live backend.
 ///
-/// Event delivery ([NexaConfig.eventDelivery]):
+/// Event delivery ([StarSphereConfig.eventDelivery]):
 /// * Server-Sent Events: one `GET /events/stream?after=` response per
 ///   subscription, decoded by [decodeSse].
 /// * Long-polling: repeated `GET /events?after&wait_ms` requests.
@@ -36,7 +36,7 @@ final class GatewayChatTransport implements ChatTransport {
   GatewayChatTransport({
     required NexaGatewayApi api,
     required Dio dio,
-    required NexaConfig config,
+    required StarSphereConfig config,
     required NexaLogger logger,
     this.longPollWait = const Duration(seconds: 25),
     this.sseFallbackAfter = 2,
@@ -48,7 +48,7 @@ final class GatewayChatTransport implements ChatTransport {
 
   final NexaGatewayApi _api;
   final Dio _dio;
-  final NexaConfig _config;
+  final StarSphereConfig _config;
   final NexaLogger _logger;
 
   /// How long the server may hold a long-poll request.

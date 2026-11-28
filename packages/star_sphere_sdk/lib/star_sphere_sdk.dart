@@ -1,7 +1,7 @@
 /// NEXA embeddable chat SDK.
 ///
 /// Public surface:
-/// * [Nexa] / [NexaClient] - initialise, sessions, open or embed chat, dispose.
+/// * [Nexa] / [StarSphereClient] - initialise, sessions, open or embed chat, dispose.
 /// * Configuration and auth contracts from `nexa_core` (re-exported).
 /// * [NexaOverrides] - test/demo injection points.
 /// * [NexaPermissionHandler] - host-side permission bridge.
@@ -29,6 +29,7 @@ export 'package:star_sphere_ui/star_sphere_ui.dart'
         NexaVoiceHold,
         NexaVoiceOutput;
 
+export 'src/compat/legacy_names.dart';
 export 'src/data/labeeb/labeeb_sdk_client.dart';
 export 'src/data/network/error_mapper.dart'
     show gatewayErrorCode, gatewayStatus;

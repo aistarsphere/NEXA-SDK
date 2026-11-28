@@ -37,7 +37,7 @@ abstract final class Labeeb {
   static final profile = ValueNotifier<LabeebAssistantProfile?>(null);
 
   /// Reads the company profile in the background (never delays start).
-  static Future<void> loadProfile(NexaClient client) async {
+  static Future<void> loadProfile(StarSphereClient client) async {
     try {
       profile.value = await client.api.assistantProfile().timeout(
         const Duration(seconds: 8),

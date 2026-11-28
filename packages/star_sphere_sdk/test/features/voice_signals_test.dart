@@ -31,13 +31,13 @@ final class _AudioPlatform implements NexaCallAudioPlatform {
 
 void main() {
   late MockRealtimeVoiceTransport transport;
-  late NexaClient client;
+  late StarSphereClient client;
 
   setUp(() => transport = MockRealtimeVoiceTransport());
   tearDown(() => client.dispose());
 
   Future<NexaVoiceController> inCall() async {
-    client = await Nexa.initialize(
+    client = await StarSphere.initialize(
       config: testConfig(),
       auth: MockAuthProvider(),
       overrides: NexaOverrides(
@@ -299,7 +299,7 @@ void main() {
       },
     }) async {
       platform = _AudioPlatform();
-      client = await Nexa.initialize(
+      client = await StarSphere.initialize(
         config: testConfig(),
         auth: MockAuthProvider(),
         overrides: NexaOverrides(
