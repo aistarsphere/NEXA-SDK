@@ -1,0 +1,26 @@
+name: star_sphere_example
+description: Minimal, generic Star Sphere SDK integration (any company, any auth). Not published.
+version: 1.0.0+1
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Only the microphone runtime prompt for live voice; any permission
+  # library works (the SDK asks the host through NexaPermissionHandler).
+  permission_handler: ^12.0.1
+  star_sphere_sdk:
+    path: ../../packages/star_sphere_sdk
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
