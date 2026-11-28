@@ -369,10 +369,21 @@ scheme, host or `..`). It sends no request and fails with a non-retryable `Contr
 
 ## 8. Limitations and requirements found in verification
 
+- **First native build happens on macOS.** The renamed packages were verified with `flutter analyze`, every package's
+  Dart/Flutter tests, the platform integration test and the AMEER end-to-end test, but NOT built natively: the
+  backend host has no Android toolchain and cannot build iOS. On the first `flutter build apk` / `flutter build ios`
+  check the renamed native packaging: Android Gradle project names (`:star_sphere_assistant`, `:star_sphere_realtime`;
+  plugin namespaces stay `com.nexa.*`), the iOS pod / SwiftPM package `star_sphere_realtime`, and that plugin
+  registration still finds the frozen channel names (`nexa_assistant/methods`, `nexa_realtime/call_audio`).
+  Report any native build error against this commit.
+- Verified against BOTH the migrated Star Sphere Agent and the current production platform code (`31b2c06`):
+  `integration/flutter-sdk` 19/19 on each, so the app works against the production gateway the live AMEER backend
+  uses today.
 - One SDK client per process: `StarSphere.initialize` throws on a second call until `dispose()`.
 - https is required for every non-loopback Star Sphere host, whatever the environment flag (section 7).
 - The AMEER Backend repository is local to the backend host (no remote). The app integrates against its deployed
-  URL; deployment is owner-gated.
+  URL (see the AMEER backend's own `docs/mobile-google-sign-in-handoff.md` for the live base URL and Google client
+  IDs; that document still names SDK commit `d86db4d` — use the commit pinned HERE).
 - AMEER's password login `POST /auth/login` is **development only**: not routed with `AMEER_ENV=production`. Do not
   ship UI for it.
 - AMEER rate limits on `/v1/auth/google` and `/v1/auth/refresh`: 60/min per client IP, 10/min per account (defaults).
@@ -382,5 +393,3 @@ scheme, host or `..`). It sends no request and fails with a non-retryable `Contr
 - Not supported yet: the `hostActions` capability (`host_action` event) and BCP-47 `locale` in the SDK (it sends
   `language_tag` `ar`/`en`; AMEER passes `locale`/`tz` in the token).
 - Voice needs a deployed LiveKit; it was not exercised end to end in this verification.
-- The iOS build of the renamed packages (pod/SwiftPM `star_sphere_realtime`) is untested; the Android release build
-  is not verified either.
