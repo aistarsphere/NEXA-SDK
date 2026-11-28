@@ -95,6 +95,7 @@ Future<void> main() async {
   );
 
   if (AmeerConfig.enabled) {
+    if (ExampleConfig.devTools) _mirrorAmeerLog(support);
     _runAmeer(support: support, qa: qa, theme: theme);
     return;
   }
@@ -150,6 +151,31 @@ Future<void> main() async {
   );
   // After runApp: a launch by the wake opens the island in the first frames.
   await desktop.start();
+}
+
+/// DEVELOPMENT/QA BUILDS ONLY: also appends the `[ameer]` / `[google]` log
+/// lines (status codes and steps; never tokens, ids or user data) with a UTC
+/// time to `ameer_qa.log` in the app support directory, so a profile build
+/// on a phone without an attached debugger leaves evidence.
+void _mirrorAmeerLog(Directory support) {
+  final file = File('${support.path}/ameer_qa.log');
+  final original = debugPrint;
+  debugPrint = (String? message, {int? wrapWidth}) {
+    original(message, wrapWidth: wrapWidth);
+    if (message == null) return;
+    if (!message.startsWith('[ameer]') && !message.startsWith('[google]')) {
+      return;
+    }
+    try {
+      file.writeAsStringSync(
+        '${DateTime.now().toUtc().toIso8601String()} $message\n',
+        mode: FileMode.append,
+        flush: true,
+      );
+    } on Object {
+      // Evidence only.
+    }
+  };
 }
 
 /// AMEER mode: Google sign-in, AMEER Backend session, the SDK client per

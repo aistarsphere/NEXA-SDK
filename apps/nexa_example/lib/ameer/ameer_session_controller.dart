@@ -168,6 +168,9 @@ final class AmeerSessionController extends ChangeNotifier {
       _set(AmeerPhase.unavailable, AmeerIssue.temporarilyUnavailable);
       return;
     }
+    debugPrint(
+      '[ameer] startup: stored session ${stored == null ? 'none' : 'found'}',
+    );
     if (stored == null) {
       _set(AmeerPhase.signedOut);
       return;
@@ -198,6 +201,7 @@ final class AmeerSessionController extends ChangeNotifier {
   Future<void> signIn() async {
     if (_phase == AmeerPhase.signingIn || _phase == AmeerPhase.ready) return;
     _set(AmeerPhase.signingIn);
+    debugPrint('[ameer] google sign-in started');
     final String idToken;
     try {
       idToken = await google.signIn();
@@ -284,6 +288,7 @@ final class AmeerSessionController extends ChangeNotifier {
     _client = client;
     client.authState.addListener(_onAuthState);
     _set(AmeerPhase.ready);
+    debugPrint('[ameer] SDK initialised');
   }
 
   static bool _blocked(String? code) =>
@@ -348,6 +353,10 @@ final class AmeerSessionController extends ChangeNotifier {
     _client = null;
     _user = null;
     _set(AmeerPhase.signedOut, issue);
+    debugPrint(
+      '[ameer] signed out everywhere (sdk: ${client != null}, '
+      'logout, google, storage)',
+    );
     if (client != null) {
       // The signed-in tree is unmounted first: it listens to the client.
       await _quietly('unmount', _beforeDispose);

@@ -107,10 +107,11 @@ final class GoogleSignInIdTokens implements GoogleIdTokens {
   }
 }
 
-/// Debug builds only: prints the ID token's `aud`, `azp` and `iss` to check
+/// Debug builds (and internal `NEXA_DEV_TOOLS` QA builds, never
+/// distributed) only: prints the ID token's `aud`, `azp` and `iss` to check
 /// the Google console setup. Never the token, never the user.
 void debugLogIdTokenClaims(String idToken) {
-  if (!kDebugMode) return;
+  if (!kDebugMode && !const bool.fromEnvironment('NEXA_DEV_TOOLS')) return;
   final c = idTokenAudienceClaims(idToken);
   debugPrint(
     '[google] id token aud=${c['aud']} azp=${c['azp']} '
