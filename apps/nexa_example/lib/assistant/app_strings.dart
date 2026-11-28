@@ -96,6 +96,48 @@ final class AppStrings {
         '(NEXA_DEV_SDK_TOKEN) ثم أعد البناء باستخدام:',
   );
 
+  // AMEER sign-in (AMEER mode only).
+  String get signInTitle => _t('Welcome to AMEER', 'مرحبًا بك في أمير');
+  String get signInBody => _t(
+    'Sign in to continue your conversations on every device.',
+    'سجّل الدخول لمتابعة محادثاتك على كل أجهزتك.',
+  );
+  String get signInWithGoogle =>
+      _t('Sign in with Google', 'تسجيل الدخول باستخدام Google');
+  String get signInCancelled =>
+      _t('Sign-in was cancelled.', 'تم إلغاء تسجيل الدخول.');
+  String get signInFailed => _t(
+    "Couldn't sign you in. Try again.",
+    'تعذّر تسجيل دخولك. حاول مرة أخرى.',
+  );
+  String get signInUnavailable => _t(
+    'Sign-in is temporarily unavailable. Try again in a moment.',
+    'تسجيل الدخول غير متاح مؤقتًا. حاول بعد قليل.',
+  );
+  String get accountDisabled => _t(
+    'This account is disabled. Contact your administrator.',
+    'هذا الحساب معطّل. تواصل مع المسؤول.',
+  );
+  String get assistantUnavailableTitle =>
+      _t('Assistant unavailable', 'المساعد غير متاح');
+  String get assistantUnavailableBody => _t(
+    "You're signed in, but the assistant isn't available right now. Try "
+        'again in a moment.',
+    'أنت مسجّل الدخول، لكن المساعد غير متاح حاليًا. حاول بعد قليل.',
+  );
+  String get connectionProblemTitle => _t("Can't connect", 'تعذّر الاتصال');
+  String get connectionProblemBody => _t(
+    "You're still signed in. Check your connection and try again.",
+    'ما زلت مسجّل الدخول. تحقّق من اتصالك وحاول مرة أخرى.',
+  );
+  String get tryAgain => _t('Try again', 'حاول مرة أخرى');
+  String get account => _t('Account', 'الحساب');
+  String get signOut => _t('Sign out', 'تسجيل الخروج');
+  String get signOutConfirmBody => _t(
+    'You will need to sign in again to use the assistant on this device.',
+    'ستحتاج إلى تسجيل الدخول مرة أخرى لاستخدام المساعد على هذا الجهاز.',
+  );
+
   String get developer => _t('Developer', 'المطوّر');
   String get developerOnly =>
       _t('Visible in development builds only.', 'يظهر في نسخ التطوير فقط.');

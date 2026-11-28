@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
+import 'package:nexa_example/ameer/ameer_config.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart'
     show NexaAssistantFeatures, NexaLaunchMode;
 
@@ -67,12 +68,13 @@ abstract final class ExampleConfig {
 
   static const String initialLanguage = String.fromEnvironment(
     'NEXA_LANGUAGE',
-    defaultValue: realBackend ? 'ar' : 'en',
+    defaultValue: realBackend || AmeerConfig.enabled ? 'ar' : 'en',
   );
 
-  /// Build-time development token; ignored unless [devTools] is on, so a
-  /// production binary never carries one.
-  static const String devSdkToken = devTools
+  /// Build-time development token; ignored unless [devTools] is on and the
+  /// build is not in AMEER mode, so neither a production binary nor an
+  /// AMEER build carries one.
+  static const String devSdkToken = devTools && !AmeerConfig.enabled
       ? String.fromEnvironment('NEXA_DEV_SDK_TOKEN')
       : '';
 
@@ -93,6 +95,19 @@ abstract final class ExampleConfig {
   /// Fails fast on a real-backend build that would send credentials in clear
   /// text or has no application id.
   static void validate() {
+    // AMEER mode / production rules (release: https, no dev token; a store
+    // build must be in AMEER mode). Fails startup in every build mode.
+    final ameer = AmeerConfig.problem(
+      baseUrl: AmeerConfig.baseUrl,
+      webClientId: AmeerConfig.googleWebClientId,
+      releaseBuild: kReleaseMode,
+      devToolsBuild: devTools,
+      devTokenDefined: AmeerConfig.devTokenDefined,
+      useMock: const bool.fromEnvironment('NEXA_USE_MOCK'),
+      realBackend: const bool.fromEnvironment('NEXA_REAL_BACKEND'),
+    );
+    if (ameer != null) throw StateError(ameer);
+    if (AmeerConfig.enabled) return;
     final problem = signInProblem(
       realBackend: realBackend,
       useMock: useMock,

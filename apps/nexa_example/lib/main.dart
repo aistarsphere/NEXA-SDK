@@ -4,6 +4,12 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:nexa_example/ameer/ameer_api.dart';
+import 'package:nexa_example/ameer/ameer_config.dart';
+import 'package:nexa_example/ameer/ameer_gate.dart';
+import 'package:nexa_example/ameer/ameer_session_controller.dart';
+import 'package:nexa_example/ameer/ameer_session_store.dart';
+import 'package:nexa_example/ameer/google_id_tokens.dart';
 import 'package:nexa_example/assistant/assistant_page.dart';
 import 'package:nexa_example/assistant/assistant_settings_page.dart';
 import 'package:nexa_example/assistant/device_assistant.dart';
@@ -35,8 +41,8 @@ import 'package:star_sphere_core/testing.dart'
         MockVoiceProvisioner;
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
-/// The account whose local cache is used. No sign-in exists yet (backend
-/// B2): one account per install until a host auth provider supplies it.
+/// The account whose local cache is used in the development path (no
+/// sign-in there). AMEER mode uses device-wide files that signOut() empties.
 const _accountKey = 'default';
 
 /// LABEEB | لبيب: the assistant app, built on the NEXA SDK (its example host).
@@ -55,6 +61,10 @@ const _accountKey = 'default';
 /// [DevTokenAuthProvider] until the customer's host backend exists. The
 /// host-side pieces (`HostAuthProvider`, `HostPermissionHandler`) are exactly
 /// what a real host would write.
+///
+/// With `AMEER_BASE_URL` set (AMEER mode, `lib/ameer/`) the app requires
+/// Google sign-in: AMEER Backend holds the session and mints the Star Sphere
+/// token, and the development token path is not compiled in.
 Future<void> main() async {
   // Uncaught errors go to a CrashSink (type and stack, never message text).
   // No vendor yet: debug builds print the type, release builds report nothing.
@@ -72,6 +82,23 @@ Future<void> main() async {
   ExampleConfig.validate();
   await Labeeb.loadAssets();
 
+  // DEVELOPMENT ONLY: per-session QA diagnostics on the device. Compiled
+  // out of production builds (devTools is a compile-time constant).
+  final qa = ExampleConfig.devTools ? await _openQaRecorder() : null;
+  final support = await getApplicationSupportDirectory();
+  final legacyHistory = File('${support.path}/history.json');
+  if (legacyHistory.existsSync()) await legacyHistory.delete();
+  // LABEEB's palette + light/dark/system; the assistant may preview and
+  // (with the user's approval) apply it through the SDK host capability.
+  final theme = await LabeebThemeController.load(
+    File('${support.path}/labeeb_theme.json'),
+  );
+
+  if (AmeerConfig.enabled) {
+    _runAmeer(support: support, qa: qa, theme: theme);
+    return;
+  }
+
   final StarSphereAuthProvider auth = ExampleConfig.useMock
       // MOCK ONLY: no server, so no token issuer either.
       ? MockAuthProvider()
@@ -84,25 +111,179 @@ Future<void> main() async {
           hostBackendUri: ExampleConfig.gatewayUri,
           applicationId: ExampleConfig.applicationId,
         );
-  // DEVELOPMENT ONLY: per-session QA diagnostics on the device. Compiled
-  // out of production builds (devTools is a compile-time constant).
-  final qa = ExampleConfig.devTools ? await _openQaRecorder() : null;
-  final support = await getApplicationSupportDirectory();
-  final legacyHistory = File('${support.path}/history.json');
-  if (legacyHistory.existsSync()) await legacyHistory.delete();
-  // LABEEB's palette + light/dark/system; the assistant may preview and
-  // (with the user's approval) apply it through the SDK host capability.
-  final theme = await LabeebThemeController.load(
-    File('${support.path}/labeeb_theme.json'),
+  final client = await _initialize(
+    applicationId: ExampleConfig.applicationId,
+    gatewayBaseUri: ExampleConfig.gatewayUri,
+    // Real backend: production-like policies (wss only, no ws:// LiveKit).
+    environment: ExampleConfig.realBackend
+        ? NexaEnvironment.staging
+        : NexaEnvironment.development,
+    auth: auth,
+    qa: qa,
+    theme: theme,
+    // Unfinished tool calls survive a restart (per account).
+    pendingStore: JsonFilePendingStore.forAccount(support, _accountKey),
+    // Anonymous app-scoped installation id (correlation only, not auth).
+    installationStore: FileInstallationIdStore(
+      File('${support.path}/installation_id'),
+    ),
+    // One file per account (`history_<hash>.json`). Without AMEER sign-in
+    // the single account key is `default`.
+    historyCache: JsonFileHistoryStore.forAccount(support, _accountKey),
   );
+
+  // Android: default assistant + «أمير» (on-device). No-op elsewhere.
+  final device = DeviceAssistant(client: client);
+  await device.start();
+  // macOS: the wake helper's «أمير» opens the island at the notch.
+  final desktop = DesktopAssistant(client: client);
+
+  runApp(
+    ExampleApp(
+      client: client,
+      auth: auth,
+      qa: qa,
+      theme: theme,
+      device: device,
+      desktop: desktop.supported ? desktop : null,
+    ),
+  );
+  // After runApp: a launch by the wake opens the island in the first frames.
+  await desktop.start();
+}
+
+/// AMEER mode: Google sign-in, AMEER Backend session, the SDK client per
+/// signed-in user (docs/AMEER_MOBILE_HANDOFF.md).
+void _runAmeer({
+  required Directory support,
+  required QaRecorder? qa,
+  required LabeebThemeController theme,
+}) {
+  // Device-wide file names (handoff §5): signOut() empties them.
+  final historyFile = File('${support.path}/star_sphere_history.json');
+  final pendingFile = File('${support.path}/star_sphere_pending.json');
+  final controller = AmeerSessionController(
+    api: AmeerApi(baseUri: AmeerConfig.baseUri),
+    store: SecureAmeerSessionStore(),
+    google: GoogleSignInIdTokens(serverClientId: AmeerConfig.googleWebClientId),
+    locale: () => StarSphere.isInitialized
+        ? StarSphere.instance.uiSettings.value.languageTag
+        : ExampleConfig.initialLanguage,
+    createClient: (auth, grant) => _initialize(
+      // AMEER says which application and gateway this user's SDK uses.
+      applicationId: grant.applicationId,
+      gatewayBaseUri: grant.baseUrl,
+      environment: AmeerConfig.environmentFor(AmeerConfig.baseUri),
+      auth: auth,
+      qa: qa,
+      theme: theme,
+      pendingStore: JsonFilePendingStore(pendingFile),
+      installationStore: FileInstallationIdStore(
+        File('${support.path}/star_sphere_installation_id'),
+      ),
+      historyCache: JsonFileHistoryStore(historyFile),
+    ),
+    // Signed out without a client (from the retry screen): the SDK's
+    // cached conversation data is removed directly.
+    wipeLocalData: () async {
+      for (final f in [historyFile, pendingFile]) {
+        if (f.existsSync()) await f.delete();
+      }
+      final media = Directory('${support.path}/nexa_media');
+      if (media.existsSync()) await media.delete(recursive: true);
+    },
+  );
+  runApp(
+    AmeerGate(
+      controller: controller,
+      theme: theme,
+      languageTag: ExampleConfig.initialLanguage,
+      signedIn: (client, auth) => AmeerSignedInApp(
+        client: client,
+        auth: auth,
+        account: controller,
+        qa: qa,
+        theme: theme,
+      ),
+    ),
+  );
+  unawaited(controller.start());
+}
+
+/// The signed-in app for one SDK client (AMEER mode): the existing routes,
+/// plus the per-client Android assistant and macOS island.
+class AmeerSignedInApp extends StatefulWidget {
+  const AmeerSignedInApp({
+    required this.client,
+    required this.auth,
+    required this.account,
+    this.qa,
+    this.theme,
+    super.key,
+  });
+
+  final StarSphereClient client;
+  final StarSphereAuthProvider auth;
+  final AmeerSessionController account;
+  final QaRecorder? qa;
+  final LabeebThemeController? theme;
+
+  @override
+  State<AmeerSignedInApp> createState() => _AmeerSignedInAppState();
+}
+
+class _AmeerSignedInAppState extends State<AmeerSignedInApp> {
+  late final DeviceAssistant _device = DeviceAssistant(client: widget.client);
+  late final DesktopAssistant _desktop = DesktopAssistant(
+    client: widget.client,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(Labeeb.loadProfile(widget.client));
+    unawaited(_device.start());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _desktop.supported) unawaited(_desktop.start());
+    });
+  }
+
+  @override
+  void dispose() {
+    _device.dispose();
+    if (_desktop.supported) _desktop.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ExampleApp(
+    client: widget.client,
+    auth: widget.auth,
+    account: widget.account,
+    qa: widget.qa,
+    theme: widget.theme,
+    device: _device,
+    desktop: _desktop.supported ? _desktop : null,
+  );
+}
+
+/// `StarSphere.initialize` with this app's host pieces (both modes).
+Future<StarSphereClient> _initialize({
+  required String applicationId,
+  required Uri gatewayBaseUri,
+  required NexaEnvironment environment,
+  required StarSphereAuthProvider auth,
+  required QaRecorder? qa,
+  required LabeebThemeController theme,
+  required LabeebPendingStore pendingStore,
+  required NexaInstallationIdStore installationStore,
+  required NexaHistoryStore historyCache,
+}) async {
   final client = await StarSphere.initialize(
     config: StarSphereConfig(
-      applicationId: ExampleConfig.applicationId,
-      gatewayBaseUri: ExampleConfig.gatewayUri,
-      // Real backend: production-like policies (wss only, no ws:// LiveKit).
-      environment: ExampleConfig.realBackend
-          ? NexaEnvironment.staging
-          : NexaEnvironment.development,
+      applicationId: applicationId,
+      gatewayBaseUri: gatewayBaseUri,
+      environment: environment,
       languageTag: ExampleConfig.initialLanguage,
       requestedCapabilities: const {
         NexaCapability.textChat,
@@ -133,21 +314,14 @@ Future<void> main() async {
       // Apps the assistant may open (LABEEB's allowlist).
       apps: LabeebApps.allowlist,
     ),
-    // Unfinished tool calls survive a restart (per account).
-    pendingStore: JsonFilePendingStore.forAccount(support, _accountKey),
-    // Anonymous app-scoped installation id (correlation only, not auth).
-    installationStore: FileInstallationIdStore(
-      File('${support.path}/installation_id'),
-    ),
-    // Local conversation history in the app's private support directory.
+    pendingStore: pendingStore,
+    installationStore: installationStore,
+    // Server-owned conversations (labeeb.sdk/1, wired by the SDK for a real
+    // gateway); the file is a bounded UI cache only, emptied by signOut().
     // The unscoped `history.json` of older builds held ses_/vs_ rows that
-    // can never match the server; it is cache only and is removed so that
-    // "Clear all" leaves no conversation text behind.
+    // can never match the server and is removed at startup.
     history: NexaHistoryOptions(
-      // Bounded UI cache only: the service owns conversation history.
-      // One file per account (`history_<hash>.json`). There is no sign-in
-      // yet (backend B2), so the single account key is `default`.
-      cache: JsonFileHistoryStore.forAccount(support, _accountKey),
+      cache: historyCache,
       onClearHostData: qa == null
           ? null
           : () async {
@@ -163,26 +337,10 @@ Future<void> main() async {
     debugPrint('[nexa lifecycle] $event');
   });
 
-  if (!ExampleConfig.useMock) unawaited(Labeeb.loadProfile(client));
-
-  // Android: default assistant + «أمير» (on-device). No-op elsewhere.
-  final device = DeviceAssistant(client: client);
-  await device.start();
-  // macOS: the wake helper's «أمير» opens the island at the notch.
-  final desktop = DesktopAssistant(client: client);
-
-  runApp(
-    ExampleApp(
-      client: client,
-      auth: auth,
-      qa: qa,
-      theme: theme,
-      device: device,
-      desktop: desktop.supported ? desktop : null,
-    ),
-  );
-  // After runApp: a launch by the wake opens the island in the first frames.
-  await desktop.start();
+  if (!ExampleConfig.useMock && !AmeerConfig.enabled) {
+    unawaited(Labeeb.loadProfile(client));
+  }
+  return client;
 }
 
 Future<QaRecorder> _openQaRecorder() async {
@@ -204,7 +362,9 @@ Future<QaRecorder> _openQaRecorder() async {
           : kProfileMode
           ? 'profile'
           : 'debug',
-      'backend': ExampleConfig.useMock
+      'backend': AmeerConfig.enabled
+          ? 'ameer'
+          : ExampleConfig.useMock
           ? 'mock'
           : ExampleConfig.realBackend
           ? 'real'
@@ -232,10 +392,14 @@ class ExampleApp extends StatelessWidget {
     this.theme,
     this.device,
     this.desktop,
+    this.account,
     super.key,
   });
 
   final StarSphereClient client;
+
+  /// AMEER mode: the signed-in account (Settings shows it and Sign out).
+  final AmeerSessionController? account;
 
   /// Android assistant integration; null in tests and on other platforms.
   final DeviceAssistant? device;
@@ -314,6 +478,7 @@ class ExampleApp extends StatelessWidget {
               auth: auth,
               qa: qa,
               device: device,
+              account: account,
             ),
             routes: [
               if (device case final DeviceAssistant d when d.supported)
