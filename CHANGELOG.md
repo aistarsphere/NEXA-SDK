@@ -20,12 +20,13 @@ Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier chang
 - Logging: an unparseable event was logged with the `FormatException` text, which quotes the payload (message
   content). Only the reason and offset are logged now. The idle-timeout trace is debug-only.
 
-### Fixed
+### Changed (voice end path; defensive, device check pending)
 - Voice: a join still starting when the call was ended (for example a recovery rejoin racing "end") completed and
   left a room open; it is now abandoned. A microphone publish that finished after teardown releases its capture.
   After leaving a room the SDK sends livekit_client's `stopLocalRecording` on Android (the WebRTC "prewarm"
   capture that LiveKit starts for every track is otherwise closed only by WebRTC's own stop). Between "end" and
-  leaving the room the microphone sends silence. Context: Huawei "mic reopens after end" (device check pending).
+  leaving the room the microphone sends silence. Context: Huawei "mic reopens after end"; its root cause is not
+  found and these changes are not proven to fix it. The late-publish release is not covered by a test.
 
 ### Added
 - `package:star_sphere_sdk/testing.dart` (re-exports the core mocks).

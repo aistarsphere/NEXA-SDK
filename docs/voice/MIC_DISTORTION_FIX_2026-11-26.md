@@ -410,17 +410,21 @@ Branch `integration/sdk-hardening`. No device was used; the device check is stil
   its own start, so a prewarmed capture with no sending stream is closed only by `requestStopRecording`
   (`stopLocalRecording`). livekit_client calls that only from its pre-connect buffer.
 - `LiveKitVoiceTransport.connect` awaited platform reads before it created the room. A `disconnect()` in that window
-  was a no-op, so a join (for example a recovery rejoin) could finish after the call ended and keep a room open. The
-  call page's `dispose` calls `end()`, which is consistent with "closed when the call screen was left".
+  was a no-op, so a join (for example a recovery rejoin) could finish after the call ended and keep a room open.
+  Such a late join does **not** publish the microphone (`_startEarlyMic` runs only while connecting or reconnecting),
+  so this path alone cannot open a `VOICE_COMMUNICATION` recording.
+- Leaving the call page calls `end()`, but on an already-ended call `VoiceEndRequested` emits no command (no
+  `DisconnectTransport`). What closed the recording when the page was left is therefore NOT explained by the code.
 
-**Mechanism: HYPOTHESIS.** One of the two paths above runs after "end" on the Huawei. Which one, and why only there,
-is NOT MEASURED.
+**Root cause: NOT FOUND.** Two leak paths are closed defensively; neither is proven to be the Huawei trigger. Not
+examined: `call_audio.dart` beyond the hold path and the realtime Kotlin plugin (`NexaRealtimePlugin`).
 
-**Fix (commit "Voice: no microphone or room after the call ends").** The join is abandoned when the call is torn
+**Defensive changes (commit "Voice: no microphone or room after the call ends").** The join is abandoned when the call is torn
 down while it starts. A publish that finishes after teardown releases its capture. After every room teardown the SDK
 sends `stopLocalRecording` on Android only (in the engine the stop is conditional, so it never stops a capture that
 WebRTC itself started). Between "end" and leaving the room, the track sends silence.
 
 **Device check to run.** Huawei CTR-L81, three calls: end each and stay on the "call ended" screen for 2 minutes.
 In `dumpsys audio`, no `VOICE_COMMUNICATION` recording may be active 5 s after end, and `MODE_NORMAL` must be set.
-Include the `voice.microphone_late` and `voice.recover_done` (`aborted_by_end`) diagnostics if they appear.
+Include the `voice.microphone_late` and `voice.recover_done` (`aborted_by_end`) diagnostics if they appear. Also
+re-check the changed end path: mute then end, and a second call (iOS included) starts unmuted with audio.
