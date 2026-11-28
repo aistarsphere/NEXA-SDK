@@ -176,6 +176,11 @@ void _mirrorAmeerLog(Directory support) {
       '<redacted>',
     );
     try {
+      // Bounded: past 1 MB the log rotates to ameer_qa.log.1 (one
+      // generation kept), so a long QA session cannot fill the device.
+      if (file.existsSync() && file.lengthSync() > 1024 * 1024) {
+        file.renameSync('${file.path}.1');
+      }
       file.writeAsStringSync(
         '${DateTime.now().toUtc().toIso8601String()} $safe\n',
         mode: FileMode.append,
