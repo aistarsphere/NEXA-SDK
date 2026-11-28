@@ -272,7 +272,7 @@ class _Detailed extends StatelessWidget {
             const SizedBox(height: 8),
             Expanded(
               child: SingleChildScrollView(
-                child: LabeebToolCallCard(
+                child: StarSphereToolCallCard(
                   key: ValueKey('ameer_island_preview_$preview'),
                   toolCallId: preview,
                   controller: session.tools!,

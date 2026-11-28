@@ -49,13 +49,13 @@ class DevClientToolsSection extends StatelessWidget {
   /// The real `device.microphone.record_sample` sheet and recorder, but
   /// nothing is uploaded: reports what was captured, then deletes it.
   Future<void> _recordSample(BuildContext context) async {
-    final outcome = await showModalBottomSheet<LabeebSampleOutcome>(
+    final outcome = await showModalBottomSheet<StarSphereSampleOutcome>(
       context: context,
       isDismissible: false,
       enableDrag: false,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => const LabeebRecordSampleSheet(
+      builder: (_) => const StarSphereRecordSampleSheet(
         purpose: 'Development check only: nothing is uploaded.',
         minSeconds: 5,
         maxSeconds: 30,
@@ -63,14 +63,14 @@ class DevClientToolsSection extends StatelessWidget {
       ),
     );
     final text = switch (outcome) {
-      LabeebSampleRecorded(:final file, :final duration) => () {
+      StarSphereSampleRecorded(:final file, :final duration) => () {
         final bytes = file.lengthSync();
         file.deleteSync();
         return 'recorded ${(duration.inMilliseconds / 1000).toStringAsFixed(1)} s, '
             '$bytes bytes WAV (deleted, not uploaded)';
       }(),
-      LabeebSampleDenied() => 'microphone permission denied',
-      LabeebSampleFailed() => 'recorder failed',
+      StarSphereSampleDenied() => 'microphone permission denied',
+      StarSphereSampleFailed() => 'recorder failed',
       _ => 'cancelled',
     };
     if (context.mounted) {

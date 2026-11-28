@@ -8,19 +8,20 @@ import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
-LabeebPendingState state({int calls = 1, DateTime? seen}) => LabeebPendingState(
-  calls: {
-    for (var i = 0; i < calls; i++)
-      'tc_$i': LabeebPendingCall(
-        sessionId: 'ses_$i',
-        status: 'awaiting_approval',
-        seenAt: seen ?? DateTime.utc(2026, 11, 3),
-      ),
-  },
-  uiValues: const {
-    'ui_1': {'opt': 'a', 'on': true},
-  },
-);
+StarSpherePendingState state({int calls = 1, DateTime? seen}) =>
+    StarSpherePendingState(
+      calls: {
+        for (var i = 0; i < calls; i++)
+          'tc_$i': StarSpherePendingCall(
+            sessionId: 'ses_$i',
+            status: 'awaiting_approval',
+            seenAt: seen ?? DateTime.utc(2026, 11, 3),
+          ),
+      },
+      uiValues: const {
+        'ui_1': {'opt': 'a', 'on': true},
+      },
+    );
 
 void main() {
   late Directory dir;
@@ -52,10 +53,10 @@ void main() {
 
     test('keeps at most 50 calls per conversation, newest first', () async {
       await withClock(Clock.fixed(DateTime.utc(2026, 11, 3, 12)), () async {
-        final many = LabeebPendingState(
+        final many = StarSpherePendingState(
           calls: {
             for (var i = 0; i < 60; i++)
-              'tc_$i': LabeebPendingCall(
+              'tc_$i': StarSpherePendingCall(
                 sessionId: 's',
                 status: 'running',
                 seenAt: DateTime.utc(2026, 11, 3, 0, i),
@@ -85,7 +86,7 @@ void main() {
         await withClock(Clock.fixed(DateTime.utc(2026, 11, 3, 12)), () async {
           final s = store();
           await s.save('conv_1', state());
-          await s.save('conv_1', const LabeebPendingState());
+          await s.save('conv_1', const StarSpherePendingState());
           expect((await s.load('conv_1')).isEmpty, isTrue);
           store().file.writeAsStringSync('{ not json');
           expect((await store().load('conv_1')).isEmpty, isTrue);

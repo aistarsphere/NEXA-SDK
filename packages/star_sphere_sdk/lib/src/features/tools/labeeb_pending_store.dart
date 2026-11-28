@@ -11,8 +11,8 @@ import 'package:meta/meta.dart';
 /// nowhere else) and what the gateway last said. Never its arguments or
 /// result (those come from the server again).
 @immutable
-final class LabeebPendingCall {
-  const LabeebPendingCall({
+final class StarSpherePendingCall {
+  const StarSpherePendingCall({
     required this.sessionId,
     required this.status,
     required this.seenAt,
@@ -27,11 +27,14 @@ final class LabeebPendingCall {
 
 /// Pending calls and half-filled `nexa.ui/1` forms of one conversation.
 @immutable
-final class LabeebPendingState {
-  const LabeebPendingState({this.calls = const {}, this.uiValues = const {}});
+final class StarSpherePendingState {
+  const StarSpherePendingState({
+    this.calls = const {},
+    this.uiValues = const {},
+  });
 
   /// `tool_call_id` → pending call.
-  final Map<String, LabeebPendingCall> calls;
+  final Map<String, StarSpherePendingCall> calls;
 
   /// `ui_id` → `component_id` → JSON-safe value.
   final Map<String, Map<String, Object?>> uiValues;
@@ -40,26 +43,26 @@ final class LabeebPendingState {
 }
 
 /// Where pending tool-workflow state is kept between runs (per account).
-abstract interface class LabeebPendingStore {
-  Future<LabeebPendingState> load(String conversationId);
+abstract interface class StarSpherePendingStore {
+  Future<StarSpherePendingState> load(String conversationId);
 
   /// Replaces the state of [conversationId]; an empty state removes it.
-  Future<void> save(String conversationId, LabeebPendingState state);
+  Future<void> save(String conversationId, StarSpherePendingState state);
 
   /// Removes the state of every conversation (all history was deleted).
   Future<void> clear();
 }
 
 /// Keeps state for the life of the process only (tests, and the default).
-final class InMemoryPendingStore implements LabeebPendingStore {
-  final Map<String, LabeebPendingState> _byConversation = {};
+final class InMemoryPendingStore implements StarSpherePendingStore {
+  final Map<String, StarSpherePendingState> _byConversation = {};
 
   @override
-  Future<LabeebPendingState> load(String conversationId) async =>
-      _byConversation[conversationId] ?? const LabeebPendingState();
+  Future<StarSpherePendingState> load(String conversationId) async =>
+      _byConversation[conversationId] ?? const StarSpherePendingState();
 
   @override
-  Future<void> save(String conversationId, LabeebPendingState state) async {
+  Future<void> save(String conversationId, StarSpherePendingState state) async {
     if (state.isEmpty) {
       _byConversation.remove(conversationId);
     } else {
@@ -73,7 +76,7 @@ final class InMemoryPendingStore implements LabeebPendingStore {
 
 /// One small JSON file per account, bounded: 50 calls per conversation,
 /// 20 conversations, 7 days.
-final class JsonFilePendingStore implements LabeebPendingStore {
+final class JsonFilePendingStore implements StarSpherePendingStore {
   JsonFilePendingStore(this.file);
 
   /// `pending_<first 8 hex of sha256(accountKey)>.json` in [directory]: the
@@ -115,15 +118,16 @@ final class JsonFilePendingStore implements LabeebPendingStore {
   }
 
   @override
-  Future<LabeebPendingState> load(String conversationId) => _serial(() async {
-    final entry = (await _read())[conversationId];
-    return entry is Map
-        ? _decode(entry.cast<String, Object?>())
-        : const LabeebPendingState();
-  });
+  Future<StarSpherePendingState> load(String conversationId) =>
+      _serial(() async {
+        final entry = (await _read())[conversationId];
+        return entry is Map
+            ? _decode(entry.cast<String, Object?>())
+            : const StarSpherePendingState();
+      });
 
   @override
-  Future<void> save(String conversationId, LabeebPendingState state) =>
+  Future<void> save(String conversationId, StarSpherePendingState state) =>
       _serial(() async {
         final all = await _read();
         final fresh = _prune(state);
@@ -153,18 +157,18 @@ final class JsonFilePendingStore implements LabeebPendingStore {
     if (file.existsSync()) await file.delete();
   });
 
-  LabeebPendingState _prune(LabeebPendingState s) {
+  StarSpherePendingState _prune(StarSpherePendingState s) {
     final limit = clock.now().toUtc().subtract(maxAge);
     final calls =
         s.calls.entries.where((e) => !e.value.seenAt.isBefore(limit)).toList()
           ..sort((a, b) => b.value.seenAt.compareTo(a.value.seenAt));
-    return LabeebPendingState(
+    return StarSpherePendingState(
       calls: Map.fromEntries(calls.take(maxCallsPerConversation)),
       uiValues: s.uiValues,
     );
   }
 
-  Map<String, Object?> _encode(LabeebPendingState s) => {
+  Map<String, Object?> _encode(StarSpherePendingState s) => {
     'updated_at': clock.now().toUtc().toIso8601String(),
     'calls': {
       for (final e in s.calls.entries)
@@ -177,20 +181,20 @@ final class JsonFilePendingStore implements LabeebPendingStore {
     'ui': s.uiValues,
   };
 
-  LabeebPendingState _decode(Map<String, Object?> j) {
+  StarSpherePendingState _decode(Map<String, Object?> j) {
     final updated = DateTime.tryParse('${j['updated_at']}');
     final limit = clock.now().toUtc().subtract(maxAge);
     if (updated == null || updated.isBefore(limit)) {
-      return const LabeebPendingState();
+      return const StarSpherePendingState();
     }
-    final calls = <String, LabeebPendingCall>{};
+    final calls = <String, StarSpherePendingCall>{};
     if (j['calls'] case final Map<Object?, Object?> raw) {
       for (final MapEntry(:key, :value) in raw.entries) {
         if (key is! String || value is! Map) continue;
         final seen = DateTime.tryParse('${value['seen_at']}');
         final sid = value['session_id'];
         if (seen == null || sid is! String || seen.isBefore(limit)) continue;
-        calls[key] = LabeebPendingCall(
+        calls[key] = StarSpherePendingCall(
           sessionId: sid,
           status: '${value['status']}',
           seenAt: seen,
@@ -205,6 +209,6 @@ final class JsonFilePendingStore implements LabeebPendingStore {
         }
       }
     }
-    return LabeebPendingState(calls: calls, uiValues: ui);
+    return StarSpherePendingState(calls: calls, uiValues: ui);
   }
 }

@@ -174,7 +174,7 @@ final class _FakeTheme extends ChangeNotifier
 
 void main() {
   late _FakeGateway gw;
-  late LabeebToolCallController c;
+  late StarSphereToolCallController c;
   late NexaConversationMedia media;
   late _FakeOpener opener;
   late _FakeTheme theme;
@@ -188,15 +188,15 @@ void main() {
     opener = _FakeOpener();
     theme = _FakeTheme();
     c =
-        LabeebToolCallController(
-            api: LabeebSdkClient(dio),
+        StarSphereToolCallController(
+            api: StarSphereSdkClient(dio),
             media: media,
             host: NexaHostCapabilities(theme: theme),
             tools: [
-              LabeebLocationTool(_FakeLocation()),
-              LabeebOpenUrlTool(opener),
-              LabeebDirectionsTool(opener),
-              const LabeebThemeApplyTool(),
+              StarSphereLocationTool(_FakeLocation()),
+              StarSphereOpenUrlTool(opener),
+              StarSphereDirectionsTool(opener),
+              const StarSphereThemeApplyTool(),
             ],
           )
           ..chatSession = (() => 'ses_1')
@@ -204,13 +204,13 @@ void main() {
           ..presenter = (() => ctx);
   });
 
-  LabeebToolCallController restarted(LabeebPendingStore store) {
+  StarSphereToolCallController restarted(StarSpherePendingStore store) {
     final dio = Dio(BaseOptions(baseUrl: 'https://gw.test/nexa/api'))
       ..httpClientAdapter = gw;
-    return LabeebToolCallController(
-        api: LabeebSdkClient(dio),
+    return StarSphereToolCallController(
+        api: StarSphereSdkClient(dio),
         media: NexaConversationMedia(),
-        tools: [LabeebLocationTool(_FakeLocation())],
+        tools: [StarSphereLocationTool(_FakeLocation())],
       )
       ..chatSession = (() => 'ses_chat')
       ..conversation = (() => 'conv_1')
@@ -251,10 +251,10 @@ void main() {
   });
 
   test('declares at most 8 tools (production limit), by priority', () async {
-    final all = LabeebToolCallController(
+    final all = StarSphereToolCallController(
       api: c.api,
       media: media,
-      tools: labeebDeviceTools(const NexaClientToolOptions(), theme: theme),
+      tools: starSphereDeviceTools(const NexaClientToolOptions(), theme: theme),
     );
     final declared = await all.declaredTools();
     expect(declared, hasLength(8));
@@ -267,10 +267,10 @@ void main() {
   });
 
   test('the host chooses the declaration order', () async {
-    final all = LabeebToolCallController(
+    final all = StarSphereToolCallController(
       api: c.api,
       media: media,
-      tools: labeebDeviceTools(const NexaClientToolOptions(), theme: theme),
+      tools: starSphereDeviceTools(const NexaClientToolOptions(), theme: theme),
       priority: const [
         'device.network.get_status',
         'device.microphone.record_sample',
@@ -304,10 +304,10 @@ void main() {
         ],
       },
     );
-    final all = LabeebToolCallController(
+    final all = StarSphereToolCallController(
       api: c.api,
       media: media,
-      tools: labeebDeviceTools(const NexaClientToolOptions(), theme: theme),
+      tools: starSphereDeviceTools(const NexaClientToolOptions(), theme: theme),
     );
     await all.refreshCatalogue();
     expect(await all.declaredTools(), [
@@ -331,7 +331,10 @@ void main() {
         result: (r.body! as Map)['result'] as Map<String, Object?>,
       ),
     );
-    await host(tester, LabeebToolCallCard(toolCallId: 'tc_1', controller: c));
+    await host(
+      tester,
+      StarSphereToolCallCard(toolCallId: 'tc_1', controller: c),
+    );
     c.ingest(
       _event(
         'tool_call_requested',
@@ -379,7 +382,10 @@ void main() {
     const path = '/v1/sdk/sessions/ses_1/tool-calls/tc_2';
     gw.routes['POST $path/approval'] = (r) =>
         (200, _call('tc_2', 'device.location.get_current', 'denied'));
-    await host(tester, LabeebToolCallCard(toolCallId: 'tc_2', controller: c));
+    await host(
+      tester,
+      StarSphereToolCallCard(toolCallId: 'tc_2', controller: c),
+    );
     c.ingest(
       _event(
         'tool_call_requested',
@@ -405,7 +411,10 @@ void main() {
         'error': {'code': 'tool_call_closed', 'retryable': false},
       },
     );
-    await host(tester, LabeebToolCallCard(toolCallId: 'tc_3', controller: c));
+    await host(
+      tester,
+      StarSphereToolCallCard(toolCallId: 'tc_3', controller: c),
+    );
     c.ingest(
       _event(
         'tool_call_requested',
@@ -417,7 +426,7 @@ void main() {
     await tester.tap(find.byKey(const Key('labeeb_tc_allow_tc_3')));
     await settle(tester);
     await tester.pump();
-    expect(c.activity('tc_3')!.phase, LabeebLocalPhase.failed);
+    expect(c.activity('tc_3')!.phase, StarSphereLocalPhase.failed);
     expect(c.activity('tc_3')!.localError, 'tool_call_closed');
     expect(find.text('This request is no longer open.'), findsOneWidget);
     expect(find.byKey(const Key('labeeb_tc_allow_tc_3')), findsNothing);
@@ -443,7 +452,10 @@ void main() {
     const path = '/v1/sdk/sessions/ses_1/tool-calls/tc_5';
     gw.routes['POST $path/result'] = (r) =>
         (200, _call('tc_5', 'browser.open_url', 'succeeded'));
-    await host(tester, LabeebToolCallCard(toolCallId: 'tc_5', controller: c));
+    await host(
+      tester,
+      StarSphereToolCallCard(toolCallId: 'tc_5', controller: c),
+    );
     c.ingest(
       _event(
         'tool_call_updated',
@@ -524,7 +536,10 @@ void main() {
     );
     gw.routes['PUT /v1/sdk/me/preferences'] = (r) =>
         (200, r.body! as Map<String, Object?>);
-    await host(tester, LabeebToolCallCard(toolCallId: 'tc_7', controller: c));
+    await host(
+      tester,
+      StarSphereToolCallCard(toolCallId: 'tc_7', controller: c),
+    );
     c.ingest(
       _event(
         'tool_call_requested',
@@ -586,7 +601,10 @@ void main() {
     gw.routes['POST /v1/sdk/sessions/ses_1/tool-calls/tc_9/cancel'] = (r) =>
         (200, _call('tc_9', 'image.generate', 'cancelled', side: 'server'));
     gw.routes['GET /v1/sdk/assets/ast_1/content'] = (r) => (200, <int>[]);
-    await host(tester, LabeebToolCallCard(toolCallId: 'tc_9', controller: c));
+    await host(
+      tester,
+      StarSphereToolCallCard(toolCallId: 'tc_9', controller: c),
+    );
     c.ingest(
       _event(
         'tool_call_requested',
@@ -655,7 +673,10 @@ void main() {
   });
 
   testWidgets('provider blocked is said plainly', (tester) async {
-    await host(tester, LabeebToolCallCard(toolCallId: 'tc_10', controller: c));
+    await host(
+      tester,
+      StarSphereToolCallCard(toolCallId: 'tc_10', controller: c),
+    );
     c.ingest(
       _event(
         'tool_call_failed',
@@ -674,7 +695,10 @@ void main() {
   });
 
   testWidgets('web results in encyclopedia mode are labelled', (tester) async {
-    await host(tester, LabeebToolCallCard(toolCallId: 'tc_11', controller: c));
+    await host(
+      tester,
+      StarSphereToolCallCard(toolCallId: 'tc_11', controller: c),
+    );
     c.ingest(
       _event(
         'tool_call_completed',
@@ -826,7 +850,7 @@ void main() {
         ),
       ),
     );
-    final tools = LabeebToolCallController(
+    final tools = StarSphereToolCallController(
       api: c.api,
       media: media,
       tools: const [],
@@ -871,7 +895,7 @@ void main() {
     expect(c.document('ui_plain')!.node('board'), isNull);
 
     final hosted =
-        LabeebToolCallController(
+        StarSphereToolCallController(
             api: c.api,
             media: media,
             tools: const [],
@@ -967,12 +991,12 @@ void main() {
   });
 
   group('history resume', () {
-    LabeebMessage msg(
+    StarSphereMessage msg(
       String id,
       String role,
       List<Map<String, Object?>> parts, {
       int minute = 0,
-    }) => LabeebMessage.fromJson({
+    }) => StarSphereMessage.fromJson({
       'id': id,
       'role': role,
       'text': '',
@@ -1039,7 +1063,7 @@ void main() {
       final loc = c.activity('tc_loc')!;
       expect(loc.call.status, NexaToolCallStatus.succeeded);
       expect(loc.call.arguments['purpose'], 'nearby');
-      expect(loc.phase, LabeebLocalPhase.idle);
+      expect(loc.phase, StarSphereLocalPhase.idle);
       expect(c.activity('tc_news')!.call.error!.code, 'provider_rate_limited');
       expect(c.document('ui_pal'), isNotNull);
       // Nothing was sent to the gateway: history is display only.
@@ -1159,7 +1183,7 @@ void main() {
           builder: (context, _) => Column(
             children: [
               for (final a in media.items.whereType<NexaAssetItem>())
-                LabeebAssetView(
+                StarSphereAssetView(
                   key: ValueKey(a.asset.deleted),
                   asset: a.asset,
                   bytes: c.assetBytes,
@@ -1197,23 +1221,23 @@ void main() {
           },
         ),
       );
-      expect(labeebErrorText(l10n, 'gpu_capacity'), l10n.tcGpuBusy);
-      expect(labeebErrorText(l10n, 'gpu_not_permitted'), l10n.tcNotEnabled);
-      expect(labeebErrorText(l10n, 'job_not_found'), l10n.tcJobNotFound);
-      expect(labeebErrorText(l10n, 'deadline_exceeded'), l10n.tcTryAgain);
+      expect(starSphereErrorText(l10n, 'gpu_capacity'), l10n.tcGpuBusy);
+      expect(starSphereErrorText(l10n, 'gpu_not_permitted'), l10n.tcNotEnabled);
+      expect(starSphereErrorText(l10n, 'job_not_found'), l10n.tcJobNotFound);
+      expect(starSphereErrorText(l10n, 'deadline_exceeded'), l10n.tcTryAgain);
       expect(
-        labeebErrorText(l10n, 'jira_not_connected'),
+        starSphereErrorText(l10n, 'jira_not_connected'),
         l10n.tcJiraNotConnected,
       );
       expect(
-        labeebErrorText(l10n, 'jira_reconnect_required'),
+        starSphereErrorText(l10n, 'jira_reconnect_required'),
         l10n.tcJiraReconnect,
       );
-      expect(labeebErrorText(l10n, 'jira_forbidden'), l10n.tcJiraForbidden);
-      expect(labeebErrorText(l10n, 'jira_not_found'), l10n.tcJiraNotFound);
-      expect(labeebErrorText(l10n, 'jira_bad_request'), l10n.tcCouldNotRun);
+      expect(starSphereErrorText(l10n, 'jira_forbidden'), l10n.tcJiraForbidden);
+      expect(starSphereErrorText(l10n, 'jira_not_found'), l10n.tcJiraNotFound);
+      expect(starSphereErrorText(l10n, 'jira_bad_request'), l10n.tcCouldNotRun);
       expect(
-        labeebErrorText(l10n, 'unsupported_media_type'),
+        starSphereErrorText(l10n, 'unsupported_media_type'),
         l10n.tcUnsupportedMedia,
       );
     });
@@ -1239,7 +1263,10 @@ void main() {
         side: 'server',
         result: {'asset_id': 'ast_p'},
       );
-      await host(tester, LabeebToolCallCard(toolCallId: 'tc_p', controller: c));
+      await host(
+        tester,
+        StarSphereToolCallCard(toolCallId: 'tc_p', controller: c),
+      );
       c.ingest(_event('tool_call_completed', call, 9));
       // A repeated terminal event must not adopt or announce twice.
       c.ingest(_event('tool_call_completed', call, 10));
@@ -1289,7 +1316,7 @@ void main() {
       final player = _FakePlayback();
       await host(
         tester,
-        LabeebAudioAssetTile(
+        StarSphereAudioAssetTile(
           asset: const NexaAssetRef(
             id: 'ast_a',
             kind: 'file',
@@ -1466,7 +1493,7 @@ void main() {
       final first = c.sendUiEvent(ev('list'));
       expect(c.isUiEventInFlight('ui_1', 'list'), isTrue);
       final second = await c.sendUiEvent(ev('list'));
-      expect(second, LabeebToolCallController.uiEventInFlight);
+      expect(second, StarSphereToolCallController.uiEventInFlight);
       expect(sent, 1);
 
       gate.complete(null);
@@ -1564,7 +1591,7 @@ void main() {
       gw.routes['POST $base/approval'] = (r) =>
           (200, _call('tc_9', tool, 'awaiting_client'));
       c2.restore([
-        LabeebMessage(
+        StarSphereMessage(
           id: 'm1',
           role: 'assistant',
           text: '',
@@ -1577,7 +1604,7 @@ void main() {
       await settle(tester);
       expect(
         c2.activities.single.phase,
-        LabeebLocalPhase.awaitingUser,
+        StarSphereLocalPhase.awaitingUser,
         reason: 'the user can approve or deny again; nothing runs by itself',
       );
 

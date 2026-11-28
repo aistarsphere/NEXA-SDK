@@ -97,7 +97,7 @@ void main() {
 
   Future<StarSphereClient> init({
     NexaHistoryOptions? history,
-    LabeebPendingStore? pending,
+    StarSpherePendingStore? pending,
     NexaMediaStore? media,
     ChatTransport? transport,
   }) => StarSphere.initialize(
@@ -210,9 +210,9 @@ void main() {
       final pending = JsonFilePendingStore.forAccount(dir, 'acct');
       await pending.save(
         'cnv_A',
-        LabeebPendingState(
+        StarSpherePendingState(
           calls: {
-            'tc_1': LabeebPendingCall(
+            'tc_1': StarSpherePendingCall(
               sessionId: 'ses_A',
               status: 'awaiting_approval',
               seenAt: DateTime.now().toUtc(),

@@ -13,7 +13,7 @@ import 'package:star_sphere_sdk/src/features/tools/labeeb_pending_store.dart';
 
 /// What the device is doing with a call (the gateway's status is
 /// authoritative; this only covers the local part).
-enum LabeebLocalPhase {
+enum StarSphereLocalPhase {
   /// Nothing to do on the device (server tool, or not our turn yet).
   idle,
 
@@ -32,19 +32,19 @@ enum LabeebLocalPhase {
   /// The gateway accepted the answer.
   answered,
 
-  /// The answer could not be delivered ([LabeebToolActivity.localError]).
+  /// The answer could not be delivered ([StarSphereToolActivity.localError]).
   failed,
 }
 
 /// The live state of one tool call.
 @immutable
-final class LabeebToolActivity {
-  const LabeebToolActivity({
+final class StarSphereToolActivity {
+  const StarSphereToolActivity({
     required this.call,
     required this.firstSeen,
     this.progress,
     this.assets = const [],
-    this.phase = LabeebLocalPhase.idle,
+    this.phase = StarSphereLocalPhase.idle,
     this.localError,
     this.surface = NexaItemSurface.chat,
     this.recovery,
@@ -54,7 +54,7 @@ final class LabeebToolActivity {
   final DateTime firstSeen;
   final NexaToolCallProgress? progress;
   final List<NexaAssetRef> assets;
-  final LabeebLocalPhase phase;
+  final StarSphereLocalPhase phase;
 
   /// Gateway or device error code of the local step (e.g.
   /// `tool_call_closed`, `permission_denied`).
@@ -63,17 +63,17 @@ final class LabeebToolActivity {
 
   /// What the user can fix on the device after this call failed locally
   /// (location services off, permission refused for good).
-  final LabeebRecovery? recovery;
+  final StarSphereRecovery? recovery;
 
-  LabeebToolActivity copyWith({
+  StarSphereToolActivity copyWith({
     NexaToolCall? call,
     NexaToolCallProgress? progress,
     List<NexaAssetRef>? assets,
-    LabeebLocalPhase? phase,
+    StarSphereLocalPhase? phase,
     String? localError,
     bool clearError = false,
-    LabeebRecovery? recovery,
-  }) => LabeebToolActivity(
+    StarSphereRecovery? recovery,
+  }) => StarSphereToolActivity(
     call: call ?? this.call,
     firstSeen: firstSeen,
     progress: progress ?? this.progress,
@@ -87,7 +87,7 @@ final class LabeebToolActivity {
 
 /// Where tool calls are answered. The chat session in chat; the voice
 /// call's `tools.session_id` in voice.
-typedef LabeebSessionResolver = String? Function();
+typedef StarSphereSessionResolver = String? Function();
 
 /// Runs the `labeeb.sdk/1` tool-call lifecycle on the device and keeps the
 /// state of every call, long job, produced asset and `nexa.ui/1` document
@@ -101,10 +101,10 @@ typedef LabeebSessionResolver = String? Function();
 ///   never shown as finished before `tool_call_completed`/`asset_created`.
 /// * Nothing runs that the gateway did not request, and only tools this
 ///   device declared in `client_tools`.
-final class LabeebToolCallController extends ChangeNotifier {
-  LabeebToolCallController({
+final class StarSphereToolCallController extends ChangeNotifier {
+  StarSphereToolCallController({
     required this.api,
-    required List<LabeebDeviceTool> tools,
+    required List<StarSphereDeviceTool> tools,
     required this.media,
     this.host = const NexaHostCapabilities(),
     List<String>? priority,
@@ -113,27 +113,27 @@ final class LabeebToolCallController extends ChangeNotifier {
        _priority = priority ?? declarationPriority,
        _diagnostics = diagnostics;
 
-  final LabeebSdkClient api;
+  final StarSphereSdkClient api;
   final NexaConversationMedia media;
   final NexaHostCapabilities host;
-  final Map<String, LabeebDeviceTool> _tools;
+  final Map<String, StarSphereDeviceTool> _tools;
   final List<String> _priority;
   final NexaDiagnostics _diagnostics;
 
   /// Session used to answer chat tool calls (set by the chat view).
-  LabeebSessionResolver chatSession = () => null;
+  StarSphereSessionResolver chatSession = () => null;
 
   /// Conversation used for uploads (set by the chat view).
-  LabeebSessionResolver conversation = () => null;
+  StarSphereSessionResolver conversation = () => null;
 
   /// Conversation whose pending state is persisted (defaults to
   /// [conversation]; the client points it at the coordinator so a
   /// voice-only call is covered too).
-  LabeebSessionResolver? pendingConversation;
+  StarSphereSessionResolver? pendingConversation;
 
   /// Where unfinished calls and half-filled forms survive a restart. Null:
   /// nothing is persisted.
-  LabeebPendingStore? pendingStore;
+  StarSpherePendingStore? pendingStore;
 
   /// The view that can present device UI (camera, pickers, sheets).
   BuildContext? Function() _presenter = () => null;
@@ -164,13 +164,13 @@ final class LabeebToolCallController extends ChangeNotifier {
   /// Returns the gateway error code, null when accepted.
   Future<String?> Function(NexaUiEvent event)? uiEventSink;
 
-  final LinkedHashMap<String, LabeebToolActivity> _calls = LinkedHashMap();
+  final LinkedHashMap<String, StarSphereToolActivity> _calls = LinkedHashMap();
   final Map<String, NexaUiDocument> _documents = {};
   final Map<String, String> _sessionOf = {};
   final Set<String> _answered = {};
   final Map<String, Map<String, Object?>> _uiValues = {};
   final Map<String, Future<Uint8List>> _bytes = {};
-  LabeebToolCatalogue? _catalogue;
+  StarSphereToolCatalogue? _catalogue;
   Object? _catalogueError;
   bool _disposed = false;
 
@@ -181,18 +181,18 @@ final class LabeebToolCallController extends ChangeNotifier {
   /// Declaration order when more tools exist than may be declared:
   /// E2E-verified flows first, then the host features.
   static const declarationPriority = [
-    LabeebTools.location,
-    LabeebTools.directions,
-    LabeebTools.camera,
-    LabeebTools.photoPick,
-    LabeebTools.filePick,
-    LabeebTools.openUrl,
-    LabeebTools.themeApply,
-    LabeebTools.recordSample,
-    LabeebTools.themeReset,
-    LabeebTools.share,
-    LabeebTools.openSettings,
-    LabeebTools.network,
+    StarSphereTools.location,
+    StarSphereTools.directions,
+    StarSphereTools.camera,
+    StarSphereTools.photoPick,
+    StarSphereTools.filePick,
+    StarSphereTools.openUrl,
+    StarSphereTools.themeApply,
+    StarSphereTools.recordSample,
+    StarSphereTools.themeReset,
+    StarSphereTools.share,
+    StarSphereTools.openSettings,
+    StarSphereTools.network,
   ];
 
   /// Device tools this client can run (what `client_tools` declares),
@@ -222,22 +222,22 @@ final class LabeebToolCallController extends ChangeNotifier {
   }
 
   // `client_does_not_support` only means this device has not declared it.
-  static bool _declarable(LabeebToolEntry? e) =>
+  static bool _declarable(StarSphereToolEntry? e) =>
       e != null &&
       (e.available || e.unavailableReason == 'client_does_not_support');
 
-  LabeebToolActivity? activity(String toolCallId) => _calls[toolCallId];
-  Iterable<LabeebToolActivity> get activities => _calls.values;
+  StarSphereToolActivity? activity(String toolCallId) => _calls[toolCallId];
+  Iterable<StarSphereToolActivity> get activities => _calls.values;
   NexaUiDocument? document(String uiId) => _documents[uiId];
 
   /// Jobs still running (for "ask about my jobs" and the voice companion).
-  Iterable<LabeebToolActivity> get runningJobs => _calls.values.where(
+  Iterable<StarSphereToolActivity> get runningJobs => _calls.values.where(
     (a) => a.call.asynchronous && !a.call.status.terminal,
   );
 
   // ----------------------------------------------------------- catalogue
 
-  LabeebToolCatalogue? get catalogue => _catalogue;
+  StarSphereToolCatalogue? get catalogue => _catalogue;
 
   /// Why the catalogue is unavailable (e.g. `forbidden`: the token has no
   /// `tools:use` scope; `tools_disabled`).
@@ -360,7 +360,7 @@ final class LabeebToolCallController extends ChangeNotifier {
     final existing = _calls[c.id];
     var a =
         existing?.copyWith(call: c) ??
-        LabeebToolActivity(
+        StarSphereToolActivity(
           call: c,
           firstSeen: DateTime.now().toUtc(),
           surface: surface,
@@ -387,23 +387,23 @@ final class LabeebToolCallController extends ChangeNotifier {
         // Not declared by this device: refuse cleanly, never run.
         unawaited(_refuseUnknown(c));
       } else if (c.status == NexaToolCallStatus.awaitingApproval &&
-          a.phase == LabeebLocalPhase.idle) {
-        a = a.copyWith(phase: LabeebLocalPhase.awaitingUser);
-        if (c.tool == LabeebTools.themeApply) {
+          a.phase == StarSphereLocalPhase.idle) {
+        a = a.copyWith(phase: StarSphereLocalPhase.awaitingUser);
+        if (c.tool == StarSphereTools.themeApply) {
           // The preview is what the user approves.
           final spec = themeSpecOf(c);
           if (spec != null) unawaited(host.theme?.previewSpec(spec));
         }
       } else if (c.status == NexaToolCallStatus.awaitingClient &&
-          (a.phase == LabeebLocalPhase.idle ||
-              a.phase == LabeebLocalPhase.awaitingUser ||
-              a.phase == LabeebLocalPhase.approving)) {
-        a = a.copyWith(phase: LabeebLocalPhase.running);
+          (a.phase == StarSphereLocalPhase.idle ||
+              a.phase == StarSphereLocalPhase.awaitingUser ||
+              a.phase == StarSphereLocalPhase.approving)) {
+        a = a.copyWith(phase: StarSphereLocalPhase.running);
         _calls[c.id] = a;
         unawaited(_run(c, tool));
       }
     }
-    if (c.status.terminal && c.tool == LabeebTools.themeApply) {
+    if (c.status.terminal && c.tool == StarSphereTools.themeApply) {
       // Denied/expired/cancelled: drop a preview that was never applied.
       if (c.status != NexaToolCallStatus.succeeded) {
         unawaited(host.theme?.cancelPreview());
@@ -481,12 +481,12 @@ final class LabeebToolCallController extends ChangeNotifier {
     final sid = _session(toolCallId);
     if (a == null ||
         sid == null ||
-        a.phase != LabeebLocalPhase.awaitingUser ||
+        a.phase != StarSphereLocalPhase.awaitingUser ||
         a.call.status != NexaToolCallStatus.awaitingApproval) {
       return;
     }
-    _set(toolCallId, a.copyWith(phase: LabeebLocalPhase.approving));
-    if (!allow && a.call.tool == LabeebTools.themeApply) {
+    _set(toolCallId, a.copyWith(phase: StarSphereLocalPhase.approving));
+    if (!allow && a.call.tool == StarSphereTools.themeApply) {
       await host.theme?.cancelPreview();
     }
     try {
@@ -502,8 +502,8 @@ final class LabeebToolCallController extends ChangeNotifier {
       _onCall(updated, surface: a.surface, sessionId: sid);
       final now = _calls[toolCallId]!;
       if (!allow || updated.status != NexaToolCallStatus.awaitingClient) {
-        if (now.phase == LabeebLocalPhase.approving) {
-          _set(toolCallId, now.copyWith(phase: LabeebLocalPhase.idle));
+        if (now.phase == StarSphereLocalPhase.approving) {
+          _set(toolCallId, now.copyWith(phase: StarSphereLocalPhase.idle));
         }
       }
     } on Object catch (e) {
@@ -513,15 +513,15 @@ final class LabeebToolCallController extends ChangeNotifier {
         _calls[toolCallId]!.copyWith(
           // A closed call stays closed; otherwise the user may try again.
           phase: code == 'tool_call_closed' || code == 'not_awaiting_approval'
-              ? LabeebLocalPhase.failed
-              : LabeebLocalPhase.awaitingUser,
+              ? StarSphereLocalPhase.failed
+              : StarSphereLocalPhase.awaitingUser,
           localError: code,
         ),
       );
     }
   }
 
-  Future<void> _run(NexaToolCall c, LabeebDeviceTool tool) async {
+  Future<void> _run(NexaToolCall c, StarSphereDeviceTool tool) async {
     final shown = presenter();
     final context = shown != null && shown.mounted ? shown : null;
     final sid = _session(c.id);
@@ -529,12 +529,15 @@ final class LabeebToolCallController extends ChangeNotifier {
     NexaToolCallAnswer answer;
     if (tool.needsUi && context == null) {
       // No screen to show the camera/picker on: the deadline decides.
-      _set(c.id, _calls[c.id]!.copyWith(phase: LabeebLocalPhase.awaitingUser));
+      _set(
+        c.id,
+        _calls[c.id]!.copyWith(phase: StarSphereLocalPhase.awaitingUser),
+      );
       return;
     }
     try {
       answer = await tool.run(
-        LabeebToolRunContext(
+        StarSphereToolRunContext(
           context: context,
           upload: _upload,
           download: assetBytes,
@@ -563,8 +566,8 @@ final class LabeebToolCallController extends ChangeNotifier {
     _set(
       c.id,
       _calls[c.id]!.copyWith(
-        phase: LabeebLocalPhase.answering,
-        recovery: labeebRecoveryOf(answer),
+        phase: StarSphereLocalPhase.answering,
+        recovery: starSphereRecoveryOf(answer),
       ),
     );
     try {
@@ -580,7 +583,7 @@ final class LabeebToolCallController extends ChangeNotifier {
         c.id,
         _calls[c.id]!.copyWith(
           call: updated,
-          phase: LabeebLocalPhase.answered,
+          phase: StarSphereLocalPhase.answered,
           localError: answer.ok ? null : answer.error!.code,
         ),
       );
@@ -593,7 +596,7 @@ final class LabeebToolCallController extends ChangeNotifier {
       _set(
         c.id,
         _calls[c.id]!.copyWith(
-          phase: LabeebLocalPhase.failed,
+          phase: StarSphereLocalPhase.failed,
           localError: code,
         ),
       );
@@ -607,7 +610,7 @@ final class LabeebToolCallController extends ChangeNotifier {
     final a = _calls[toolCallId];
     final recovery = a?.recovery;
     if (a == null || recovery == null) return false;
-    if (_tools[a.call.tool] case final LabeebRecoverableTool tool) {
+    if (_tools[a.call.tool] case final StarSphereRecoverableTool tool) {
       _diagnostics.record('tool.recover', {
         'tool_call_id': toolCallId,
         'recovery': recovery.name,
@@ -633,7 +636,7 @@ final class LabeebToolCallController extends ChangeNotifier {
     }
   }
 
-  void _set(String id, LabeebToolActivity a) {
+  void _set(String id, StarSphereToolActivity a) {
     _calls[id] = a;
     notifyListeners();
   }
@@ -848,11 +851,11 @@ final class LabeebToolCallController extends ChangeNotifier {
 
   /// Unfinished calls (with the session that can answer them) and the
   /// form values the user typed. No arguments, results or message text.
-  LabeebPendingState _pendingSnapshot() => LabeebPendingState(
+  StarSpherePendingState _pendingSnapshot() => StarSpherePendingState(
     calls: {
       for (final a in _calls.values)
         if (!a.call.status.terminal && _sessionOf[a.call.id] != null)
-          a.call.id: LabeebPendingCall(
+          a.call.id: StarSpherePendingCall(
             sessionId: _sessionOf[a.call.id]!,
             status: a.call.status.wire,
             seenAt: a.firstSeen,
@@ -884,7 +887,7 @@ final class LabeebToolCallController extends ChangeNotifier {
   Future<void> importPending(String conversationId) async {
     final store = pendingStore;
     if (store == null) return;
-    final LabeebPendingState saved;
+    final StarSpherePendingState saved;
     try {
       saved = await store.load(conversationId);
     } on Object {
@@ -913,8 +916,8 @@ final class LabeebToolCallController extends ChangeNotifier {
   /// files, tool results and errors, and presented documents. Restored
   /// calls never run or ask again; a job still `running` is followed with
   /// `GET .../tool-calls/{id}` in its original session until it ends.
-  void restore(List<LabeebMessage> messages) {
-    final requests = <String, (NexaToolCall, LabeebMessage)>{};
+  void restore(List<StarSphereMessage> messages) {
+    final requests = <String, (NexaToolCall, StarSphereMessage)>{};
     final done = <String>{};
     for (final m in messages) {
       final at = m.createdAt ?? DateTime.now().toUtc();
@@ -987,7 +990,7 @@ final class LabeebToolCallController extends ChangeNotifier {
     final existing = _calls[c.id];
     _calls[c.id] =
         existing?.copyWith(call: c) ??
-        LabeebToolActivity(call: c, firstSeen: at);
+        StarSphereToolActivity(call: c, firstSeen: at);
     if (existing == null) {
       media.add(
         NexaToolCallItem(id: 'tc:${c.id}', createdAt: at, toolCallId: c.id),
@@ -998,8 +1001,10 @@ final class LabeebToolCallController extends ChangeNotifier {
     final restored = _calls[c.id]!;
     if (c.status == NexaToolCallStatus.awaitingApproval &&
         _sessionOf[c.id] != null &&
-        restored.phase == LabeebLocalPhase.idle) {
-      _calls[c.id] = restored.copyWith(phase: LabeebLocalPhase.awaitingUser);
+        restored.phase == StarSphereLocalPhase.idle) {
+      _calls[c.id] = restored.copyWith(
+        phase: StarSphereLocalPhase.awaitingUser,
+      );
     }
     notifyListeners();
     _schedulePersist();

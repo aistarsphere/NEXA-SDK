@@ -28,7 +28,7 @@ class NexaVoiceView extends StatelessWidget {
   });
 
   /// Call-scoped tools: a running one shows "Working on it…" in the capsule.
-  final LabeebToolCallController? tools;
+  final StarSphereToolCallController? tools;
 
   final NexaVoiceController controller;
   final ValueListenable<sdk.NexaUiSettings> settings;
@@ -82,7 +82,7 @@ class _VoiceBody extends StatefulWidget {
     this.onOpenSettings,
     this.tools,
   });
-  final LabeebToolCallController? tools;
+  final StarSphereToolCallController? tools;
   final NexaVoiceController controller;
   final bool showTranscript;
   final bool autoStart;
@@ -171,7 +171,7 @@ class _VoiceBodyState extends State<_VoiceBody> {
                 eventsVerified: s.eventsVerified,
                 error: s.error,
                 interruptConfirmed: s.interruptConfirmed,
-                toolLabel: labeebWorkingLabel(
+                toolLabel: starSphereWorkingLabel(
                   NexaLocalizations.of(context),
                   widget.tools,
                 ),

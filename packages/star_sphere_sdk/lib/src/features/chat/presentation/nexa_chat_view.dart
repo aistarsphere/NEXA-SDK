@@ -50,7 +50,7 @@ class NexaChatView extends StatefulWidget {
   final NexaSurfaceController? surfaces;
 
   /// labeeb.sdk/1 tool calls, jobs, assets and `nexa.ui/1` documents.
-  final LabeebToolCallController? toolCalls;
+  final StarSphereToolCallController? toolCalls;
 
   /// Records the conversation in the local history (null: off).
   final NexaHistoryController? history;
@@ -144,7 +144,7 @@ class _ChatBody extends StatefulWidget {
     this.toolCalls,
   });
   final NexaSurfaceController? surfaces;
-  final LabeebToolCallController? toolCalls;
+  final StarSphereToolCallController? toolCalls;
   final NexaHistoryController? history;
   final NexaConversationMedia? media;
   final NexaDeviceActions? actions;
@@ -237,7 +237,7 @@ class _ChatBodyState extends State<_ChatBody> {
             content: Text(
               code == 'forbidden' || code == null
                   ? l10n.tcUploadUnavailable
-                  : labeebErrorText(l10n, code),
+                  : starSphereErrorText(l10n, code),
             ),
           ),
         );
@@ -333,7 +333,7 @@ class _ChatBodyState extends State<_ChatBody> {
       NexaSurfaceItem(:final surfaceId) => _surfaceRow(context, surfaceId),
       NexaTranscriptRefItem() => const SizedBox.shrink(),
       NexaToolCallItem(:final toolCallId) => switch (widget.toolCalls) {
-        final tc? => LabeebToolCallCard(
+        final tc? => StarSphereToolCallCard(
           toolCallId: toolCallId,
           controller: tc,
           openExternal: _openExternal,
@@ -354,7 +354,7 @@ class _ChatBodyState extends State<_ChatBody> {
                 (toolCallId != null &&
                     widget.toolCalls!.activity(toolCallId) != null)
             ? const SizedBox.shrink()
-            : LabeebAssetView(
+            : StarSphereAssetView(
                 asset: asset,
                 bytes: widget.toolCalls!.assetBytes,
                 onDelete: widget.toolCalls!.deleteAsset,

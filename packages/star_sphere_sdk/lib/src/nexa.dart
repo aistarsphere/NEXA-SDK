@@ -68,7 +68,7 @@ abstract final class StarSphere {
     NexaHistoryOptions? history,
     NexaInstallationIdStore? installationStore,
     NexaHostCapabilities host = const NexaHostCapabilities(),
-    LabeebPendingStore? pendingStore,
+    StarSpherePendingStore? pendingStore,
   }) async {
     if (_client != null) {
       throw const ConfigurationException(
@@ -87,7 +87,7 @@ abstract final class StarSphere {
     );
     // Correlation only; authentication stays the SDK session token.
     injector<Dio>().options.headers['X-Nexa-Installation-Id'] = installation.id;
-    final api = LabeebSdkClient(injector<Dio>());
+    final api = StarSphereSdkClient(injector<Dio>());
     // A real gateway (no mock transport): labeeb.sdk/1 server history.
     final contract = overrides.chatTransport == null;
     final serverHistory =
@@ -96,7 +96,7 @@ abstract final class StarSphere {
             history.server is UnavailableConversationsApi
         ? NexaHistoryOptions(
             cache: history.cache,
-            server: LabeebConversationsApi(api),
+            server: StarSphereConversationsApi(api),
             maxCachedConversations: history.maxCachedConversations,
             maxCachedMessages: history.maxCachedMessages,
             pageSize: history.pageSize,
@@ -154,7 +154,11 @@ abstract final class StarSphere {
               cid,
               voiceSessionId: vsid,
               turns: [
-                LabeebVoiceTurn(role: role, text: text, clientTurnId: turnId),
+                StarSphereVoiceTurn(
+                  role: role,
+                  text: text,
+                  clientTurnId: turnId,
+                ),
               ],
             );
       }
@@ -171,7 +175,7 @@ abstract final class StarSphere {
       );
       if (voice.restartsOnVoiceActivation) {
         client._voiceActivation = client.toolCalls.completed
-            .where((c) => c.tool == LabeebTools.voiceProfileActivate)
+            .where((c) => c.tool == StarSphereTools.voiceProfileActivate)
             .listen((_) => unawaited(voice.restartForNewVoice()));
       }
     }
@@ -214,18 +218,19 @@ final class StarSphereClient {
 
   /// REST surface of contract `labeeb.sdk/1` (conversations, assets,
   /// tools, tool calls, preferences, deletion).
-  final LabeebSdkClient api;
+  final StarSphereSdkClient api;
 
   /// labeeb.sdk/1 tool calls, long jobs, produced assets and `nexa.ui/1`
   /// documents of the conversation (chat and voice).
-  late final LabeebToolCallController toolCalls = LabeebToolCallController(
-    api: api,
-    tools: labeebDeviceTools(_toolOptions, theme: host.theme),
-    media: media,
-    host: host,
-    priority: _toolOptions.declarationPriority,
-    diagnostics: _injector<NexaDiagnostics>(),
-  );
+  late final StarSphereToolCallController toolCalls =
+      StarSphereToolCallController(
+        api: api,
+        tools: starSphereDeviceTools(_toolOptions, theme: host.theme),
+        media: media,
+        host: host,
+        priority: _toolOptions.declarationPriority,
+        diagnostics: _injector<NexaDiagnostics>(),
+      );
 
   /// The server conversation of the current chat (null before the first
   /// session, or without server conversations).
@@ -351,7 +356,7 @@ final class StarSphereClient {
   /// The user's conversations, most recently active first
   /// (`GET /v1/sdk/conversations`). Same user on another device: same
   /// list. Pass `nextCursor` of a page as [cursor] for the next one.
-  Future<LabeebConversationPage> listConversations({
+  Future<StarSphereConversationPage> listConversations({
     String? cursor,
     int limit = 20,
     String? kind,
@@ -363,7 +368,7 @@ final class StarSphereClient {
   /// One page of a conversation's messages, chronological
   /// (`GET /v1/sdk/conversations/{id}/messages`). Pass `nextBefore` of a
   /// page as [beforeSeq] for the next older page.
-  Future<LabeebMessagePage> conversationMessages(
+  Future<StarSphereMessagePage> conversationMessages(
     String conversationId, {
     int? beforeSeq,
     int limit = 50,

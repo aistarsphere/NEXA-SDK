@@ -18,7 +18,7 @@ import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
 final class StarSphereChat {
   /// Internal: use `StarSphereClient.createChat()`.
   @internal
-  StarSphereChat.attach(this._bloc, {LabeebToolCallController? toolCalls}) {
+  StarSphereChat.attach(this._bloc, {StarSphereToolCallController? toolCalls}) {
     if (toolCalls != null) {
       // Tool calls are answered in this chat's session. No presenter: device
       // tools that need UI report that no screen is available.
@@ -33,7 +33,7 @@ final class StarSphereChat {
   }
 
   final ChatBloc _bloc;
-  LabeebToolCallController? _toolCalls;
+  StarSphereToolCallController? _toolCalls;
   StreamSubscription<ConversationEvent>? _toolSub;
 
   /// Current state: messages (`state.conversation.messages`), connection,

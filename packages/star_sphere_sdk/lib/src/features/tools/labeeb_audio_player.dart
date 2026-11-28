@@ -41,8 +41,8 @@ final class PluginAudioPlayback implements NexaAudioPlayback {
 /// An audio asset (e.g. a `voice.profile.preview` sample): downloaded on
 /// the first Play into a private temporary file, deleted again on
 /// dispose. The bytes are never logged.
-class LabeebAudioAssetTile extends StatefulWidget {
-  const LabeebAudioAssetTile({
+class StarSphereAudioAssetTile extends StatefulWidget {
+  const StarSphereAudioAssetTile({
     required this.asset,
     required this.bytes,
     this.trailing,
@@ -56,12 +56,12 @@ class LabeebAudioAssetTile extends StatefulWidget {
   final NexaAudioPlayback Function()? playback;
 
   @override
-  State<LabeebAudioAssetTile> createState() => _LabeebAudioAssetTileState();
+  State<StarSphereAudioAssetTile> createState() => _LabeebAudioAssetTileState();
 }
 
 enum _Audio { idle, loading, playing, paused, failed }
 
-class _LabeebAudioAssetTileState extends State<LabeebAudioAssetTile> {
+class _LabeebAudioAssetTileState extends State<StarSphereAudioAssetTile> {
   NexaAudioPlayback? _player;
   StreamSubscription<void>? _done;
   File? _file;

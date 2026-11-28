@@ -10,8 +10,8 @@ import 'package:star_sphere_ui/star_sphere_ui.dart';
 /// document of the call and any tool call that needs the user or is still
 /// running. Minimize / dismiss never touch the call; mic and audio
 /// controls stay below.
-class LabeebVoiceCompanion extends StatefulWidget {
-  const LabeebVoiceCompanion({
+class StarSphereVoiceCompanion extends StatefulWidget {
+  const StarSphereVoiceCompanion({
     required this.media,
     required this.controller,
     this.openExternal,
@@ -19,14 +19,14 @@ class LabeebVoiceCompanion extends StatefulWidget {
   });
 
   final NexaConversationMedia media;
-  final LabeebToolCallController controller;
+  final StarSphereToolCallController controller;
   final NexaExternalOpener? openExternal;
 
   @override
-  State<LabeebVoiceCompanion> createState() => _LabeebVoiceCompanionState();
+  State<StarSphereVoiceCompanion> createState() => _LabeebVoiceCompanionState();
 }
 
-class _LabeebVoiceCompanionState extends State<LabeebVoiceCompanion> {
+class _LabeebVoiceCompanionState extends State<StarSphereVoiceCompanion> {
   final Set<String> _dismissed = {};
   bool _minimized = false;
 
@@ -53,7 +53,7 @@ class _LabeebVoiceCompanionState extends State<LabeebVoiceCompanion> {
         final l10n = NexaLocalizations.of(context);
         final theme = Theme.of(context);
         final title = doc == null
-            ? labeebToolTitle(
+            ? starSphereToolTitle(
                 l10n,
                 widget.controller.activity(calls.last.toolCallId)!.call.tool,
               )
@@ -140,7 +140,7 @@ class _LabeebVoiceCompanionState extends State<LabeebVoiceCompanion> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           for (final c in calls) ...[
-                            LabeebToolCallCard(
+                            StarSphereToolCallCard(
                               toolCallId: c.toolCallId,
                               controller: widget.controller,
                               openExternal: widget.openExternal,

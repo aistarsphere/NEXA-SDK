@@ -146,13 +146,13 @@ void main() {
     return (c, bloc);
   }
 
-  LabeebToolActivity? call(StarSphereClient c, String tool) =>
+  StarSphereToolActivity? call(StarSphereClient c, String tool) =>
       c.toolCalls.activities.where((a) => a.call.tool == tool).lastOrNull;
 
-  Future<LabeebToolActivity> waitCall(
+  Future<StarSphereToolActivity> waitCall(
     StarSphereClient c,
     String tool,
-    bool Function(LabeebToolActivity) ok,
+    bool Function(StarSphereToolActivity) ok,
   ) async {
     await waitFor(
       () => call(c, tool) != null && ok(call(c, tool)!),
@@ -195,19 +195,19 @@ void main() {
       bloc.add(const ChatMessageSent('restaurants near me'));
       var loc = await waitCall(
         c,
-        LabeebTools.location,
-        (a) => a.phase == LabeebLocalPhase.awaitingUser,
+        StarSphereTools.location,
+        (a) => a.phase == StarSphereLocalPhase.awaitingUser,
       );
       expect(loc.call.status, NexaToolCallStatus.awaitingApproval);
       await c.toolCalls.decide(loc.call.id, allow: true);
       loc = await waitCall(
         c,
-        LabeebTools.location,
+        StarSphereTools.location,
         (a) => a.call.status == NexaToolCallStatus.succeeded,
       );
       final places = await waitCall(
         c,
-        LabeebTools.placesNearby,
+        StarSphereTools.placesNearby,
         (a) => a.call.status == NexaToolCallStatus.succeeded,
       );
       expect((places.call.result!['places']! as List), hasLength(3));
@@ -234,8 +234,8 @@ void main() {
       expect(refused, isNull);
       final maps = await waitCall(
         c,
-        LabeebTools.directions,
-        (a) => a.phase == LabeebLocalPhase.awaitingUser,
+        StarSphereTools.directions,
+        (a) => a.phase == StarSphereLocalPhase.awaitingUser,
       );
       expect(
         (maps.call.arguments['destination']! as Map)['place_id'],
@@ -244,7 +244,7 @@ void main() {
       await c.toolCalls.decide(maps.call.id, allow: true);
       await waitCall(
         c,
-        LabeebTools.directions,
+        StarSphereTools.directions,
         (a) => a.call.status == NexaToolCallStatus.succeeded,
       );
       expect(opener.opened.single.queryParameters['destination'], isNotNull);
@@ -264,13 +264,13 @@ void main() {
     bloc.add(const ChatMessageSent('where am i'));
     final loc = await waitCall(
       c,
-      LabeebTools.location,
-      (a) => a.phase == LabeebLocalPhase.awaitingUser,
+      StarSphereTools.location,
+      (a) => a.phase == StarSphereLocalPhase.awaitingUser,
     );
     await c.toolCalls.decide(loc.call.id, allow: false);
     await waitCall(
       c,
-      LabeebTools.location,
+      StarSphereTools.location,
       (a) => a.call.status == NexaToolCallStatus.denied,
     );
     await waitFor(
@@ -302,15 +302,15 @@ void main() {
     );
     final apply = await waitCall(
       c,
-      LabeebTools.themeApply,
-      (a) => a.phase == LabeebLocalPhase.awaitingUser,
+      StarSphereTools.themeApply,
+      (a) => a.phase == StarSphereLocalPhase.awaitingUser,
     );
     expect(theme.previewed?.paletteId, 'blue', reason: 'preview first');
     expect(theme.applied, isNull);
     await c.toolCalls.decide(apply.call.id, allow: true);
     final done = await waitCall(
       c,
-      LabeebTools.themeApply,
+      StarSphereTools.themeApply,
       (a) => a.call.status == NexaToolCallStatus.succeeded,
     );
     expect(done.call.result!['status'], 'applied');
@@ -326,14 +326,18 @@ void main() {
       bloc.add(const ChatMessageSent('generate an image of a cat'));
       final job = await waitCall(
         c,
-        LabeebTools.imageGenerate,
+        StarSphereTools.imageGenerate,
         (a) => a.call.status == NexaToolCallStatus.running,
       );
       expect(job.call.asynchronous, isTrue);
-      await waitCall(c, LabeebTools.imageGenerate, (a) => a.progress != null);
+      await waitCall(
+        c,
+        StarSphereTools.imageGenerate,
+        (a) => a.progress != null,
+      );
       final done = await waitCall(
         c,
-        LabeebTools.imageGenerate,
+        StarSphereTools.imageGenerate,
         (a) => a.call.status == NexaToolCallStatus.succeeded,
       );
       expect(done.assets.single.generated, isTrue);
@@ -347,13 +351,13 @@ void main() {
     bloc.add(const ChatMessageSent('generate an image of a dog'));
     final job = await waitCall(
       c,
-      LabeebTools.imageGenerate,
+      StarSphereTools.imageGenerate,
       (a) => a.call.status == NexaToolCallStatus.running,
     );
     expect(await c.toolCalls.cancel(job.call.id), isNull);
     await waitCall(
       c,
-      LabeebTools.imageGenerate,
+      StarSphereTools.imageGenerate,
       (a) => a.call.status == NexaToolCallStatus.cancelled,
     );
   });
@@ -363,7 +367,7 @@ void main() {
     bloc.add(const ChatMessageSent('latest news'));
     final news = await waitCall(
       c,
-      LabeebTools.news,
+      StarSphereTools.news,
       (a) => a.call.status.terminal,
     );
     expect(news.call.status, NexaToolCallStatus.failed);
@@ -377,7 +381,7 @@ void main() {
       final m = bloc.state.conversation.messages;
       return m.length >= 2 && !m.last.isInProgress;
     });
-    final api = LabeebConversationsApi(c.api);
+    final api = StarSphereConversationsApi(c.api);
     final page = await api.list();
     final entry = page.items.singleWhere((e) => e.id == bloc.conversationId);
     expect(entry.title, 'hello history');

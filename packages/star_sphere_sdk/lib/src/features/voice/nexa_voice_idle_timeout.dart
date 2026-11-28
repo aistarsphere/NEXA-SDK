@@ -22,7 +22,7 @@ class NexaVoiceIdleTimeout {
   });
 
   final NexaVoiceController voice;
-  final LabeebToolCallController? tools;
+  final StarSphereToolCallController? tools;
   final Duration timeout;
   final VoidCallback onTimeout;
 
