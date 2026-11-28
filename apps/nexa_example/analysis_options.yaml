@@ -4,3 +4,5 @@ analyzer:
   exclude:
     # iOS SwiftPM checkouts (livekit_client example app) land here.
     - build/**
+    - android/**
+    - ios/**

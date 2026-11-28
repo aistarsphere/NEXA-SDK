@@ -48,8 +48,8 @@ sealed class NexaException implements Exception {
 
 /// Invalid [NexaConfig] or misuse of the public API.
 final class ConfigurationException extends NexaException {
-  const ConfigurationException(String message, {Object? cause})
-    : super(NexaErrorCode.configuration, message, cause: cause);
+  const ConfigurationException(String message, {super.cause})
+    : super(NexaErrorCode.configuration, message);
 }
 
 /// SDK used before `Nexa.initialize` or after `dispose`.
@@ -61,8 +61,8 @@ final class NotInitializedException extends NexaException {
 
 /// The gateway rejected the session credential.
 final class AuthenticationException extends NexaException {
-  const AuthenticationException(String message, {Object? cause})
-    : super(NexaErrorCode.authenticationFailed, message, cause: cause);
+  const AuthenticationException(String message, {super.cause})
+    : super(NexaErrorCode.authenticationFailed, message);
 }
 
 /// The session credential or server session is no longer valid.
@@ -85,13 +85,8 @@ final class NetworkException extends NexaException {
 
 /// Too many requests; honour [retryAfter] when present.
 final class RateLimitedException extends NexaException {
-  const RateLimitedException({this.retryAfter, Object? cause})
-    : super(
-        NexaErrorCode.rateLimited,
-        'Rate limit exceeded.',
-        retryable: true,
-        cause: cause,
-      );
+  const RateLimitedException({this.retryAfter, super.cause})
+    : super(NexaErrorCode.rateLimited, 'Rate limit exceeded.', retryable: true);
 
   final Duration? retryAfter;
 }
@@ -113,9 +108,9 @@ final class ServerException extends NexaException {
     required String message,
     this.serverCode,
     this.retryAfter,
-    bool retryable = false,
-    Object? cause,
-  }) : super(NexaErrorCode.server, message, retryable: retryable, cause: cause);
+    super.retryable,
+    super.cause,
+  }) : super(NexaErrorCode.server, message);
 
   final int statusCode;
 
@@ -128,8 +123,8 @@ final class ServerException extends NexaException {
 
 /// A payload did not match the typed contract. Never rendered blindly.
 final class ContractViolationException extends NexaException {
-  const ContractViolationException(String message, {this.path, Object? cause})
-    : super(NexaErrorCode.contractViolation, message, cause: cause);
+  const ContractViolationException(String message, {this.path, super.cause})
+    : super(NexaErrorCode.contractViolation, message);
 
   /// JSON path of the offending field when known.
   final String? path;
@@ -164,18 +159,13 @@ final class CapabilityNotGrantedException extends NexaException {
 final class TransportException extends NexaException {
   const TransportException(
     String message, {
-    Object? cause,
-    bool retryable = true,
-  }) : super(
-         NexaErrorCode.transport,
-         message,
-         retryable: retryable,
-         cause: cause,
-       );
+    super.cause,
+    super.retryable = true,
+  }) : super(NexaErrorCode.transport, message);
 }
 
 /// Anything else. Should be rare; file a bug when it appears.
 final class UnknownNexaException extends NexaException {
-  const UnknownNexaException(String message, {Object? cause})
-    : super(NexaErrorCode.unknown, message, cause: cause);
+  const UnknownNexaException(String message, {super.cause})
+    : super(NexaErrorCode.unknown, message);
 }
