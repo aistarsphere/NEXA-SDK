@@ -428,6 +428,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
           if (e.state.isOpen) unawaited(_fetchUnknown(interactionId));
           return;
         }
+        final was = entry.view.state;
         if (_upsert(entry.view.applyUpdate(payload), sequence: e.sequence)) {
           _diagnostics.record('chat.interaction_updated', {
             'interaction_id': interactionId,
@@ -436,6 +437,14 @@ final class StarSphereInteractionController extends ChangeNotifier {
             'seq': e.sequence,
           });
           _notify();
+          // Presented while still `pending` (answerable: []), now
+          // `presented`: the update names no answerable set, so read the
+          // view once to learn what the user may answer.
+          if (was == InteractionState.pending &&
+              e.state == InteractionState.presented &&
+              payload['answerable'] is! List) {
+            unawaited(refresh(interactionId));
+          }
         }
       case ToolCallProgressEvent(:final toolCallId, :final tool):
         final text = e.messageText;

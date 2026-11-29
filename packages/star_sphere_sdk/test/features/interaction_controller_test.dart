@@ -293,6 +293,47 @@ void main() {
       );
     });
 
+    test('a card presented while pending becomes selectable when the '
+        'update moves it to presented (the view is read again)', () async {
+      // The platform emits `interaction_presented` before the row moves to
+      // `presented` (answerable: []), then `interaction_updated` without
+      // `answerable`: the client reads the view once to learn it.
+      await attach();
+      api.views['itx_C0000001'] = _view('itx_C0000001', kind: 'cards');
+      c.ingest(
+        _event(
+          'interaction_presented',
+          _viewJson(
+            'itx_C0000001',
+            kind: 'cards',
+            state: 'pending',
+            payloadVersion: null,
+            answerable: const [],
+          ),
+          sequence: 7,
+        ),
+      );
+      expect(
+        c.interaction('itx_C0000001')!.canAnswer(InteractionAction.select),
+        isFalse,
+      );
+      c.ingest(_updated('itx_C0000001', 'presented', sequence: 8));
+      await pumpEventQueue();
+      expect(api.gets, ['itx_C0000001']);
+      expect(
+        c.interaction('itx_C0000001')!.canAnswer(InteractionAction.select),
+        isTrue,
+      );
+    });
+
+    test('an update that names its answerable set is not read again', () async {
+      await attach();
+      c.ingest(_presented('itx_A0000001', sequence: 3));
+      c.ingest(_updated('itx_A0000001', 'presented', sequence: 4));
+      await pumpEventQueue();
+      expect(api.gets, isEmpty, reason: 'already presented: nothing to learn');
+    });
+
     test(
       'presented then updated; stale replay and regressions ignored',
       () async {
