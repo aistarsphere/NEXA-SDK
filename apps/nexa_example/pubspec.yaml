@@ -51,3 +51,6 @@ flutter:
   assets:
     # LABEEB logo slot: drop labeeb_logo.png here (see lib/brand/labeeb_brand.dart).
     - assets/brand/
+    # Dev-only Interactions preview (lib/dev/interactions_preview): SAMPLE
+    # interaction/v1 documents, no images, no external hosts.
+    - assets/interactions_preview/

@@ -1,0 +1,56 @@
+{
+  "samples": [
+    {
+      "id": "ameer_order",
+      "label": "AMEER order review (sandbox)",
+      "document": "ameer-order-sandbox.json",
+      "revised": "ameer-order-sandbox-revised.json",
+      "voice": true,
+      "ttl_seconds": 900
+    },
+    {
+      "id": "ameer_cancel",
+      "label": "AMEER cancellation (sandbox, high risk)",
+      "document": "ameer-cancel-sandbox.json",
+      "requires_tap": true,
+      "voice": false,
+      "ttl_seconds": 600
+    },
+    {
+      "id": "proposal_order",
+      "label": "Fixture: proposal-order",
+      "document": "proposal-order.json",
+      "voice": true
+    },
+    {
+      "id": "proposal_editable",
+      "label": "Fixture: proposal-editable",
+      "document": "proposal-editable.json",
+      "revised": "proposal-editable-revised.json",
+      "voice": false
+    },
+    {
+      "id": "proposal_booking",
+      "label": "Fixture: proposal-booking",
+      "document": "proposal-booking.json",
+      "voice": true
+    },
+    {
+      "id": "proposal_permission",
+      "label": "Fixture: proposal-permission",
+      "document": "proposal-permission.json",
+      "requires_tap": true,
+      "voice": false
+    },
+    {
+      "id": "cards_results",
+      "label": "Fixture: cards-results",
+      "document": "cards-results.json"
+    },
+    {
+      "id": "form_standalone",
+      "label": "Fixture: form-standalone",
+      "document": "form-standalone.json"
+    }
+  ]
+}

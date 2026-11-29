@@ -14,6 +14,7 @@ import 'package:nexa_example/brand/ameer_logo.dart';
 import 'package:nexa_example/dev/dev_client_tools_section.dart';
 import 'package:nexa_example/dev/dev_google_check_section.dart';
 import 'package:nexa_example/dev/dev_token_section.dart';
+import 'package:nexa_example/dev/interactions_preview/interactions_preview_page.dart';
 import 'package:nexa_example/dev/qa/dev_qa_section.dart';
 import 'package:nexa_example/dev/qa/qa_recorder.dart';
 import 'package:nexa_example/dev/wake_benchmark_page.dart';
@@ -31,6 +32,7 @@ class AssistantSettingsPage extends StatelessWidget {
     this.qa,
     this.device,
     this.account,
+    this.developerSection = true,
     super.key,
   });
 
@@ -45,6 +47,10 @@ class AssistantSettingsPage extends StatelessWidget {
 
   /// Development builds only: the QA diagnostics store.
   final QaRecorder? qa;
+
+  /// Can only hide the developer section (tests); it is shown only when
+  /// [ExampleConfig.devTools] is on as well.
+  final bool developerSection;
 
   @override
   Widget build(BuildContext context) {
@@ -186,7 +192,8 @@ class AssistantSettingsPage extends StatelessWidget {
                 ],
               ),
             ),
-            if (ExampleConfig.devTools) ..._developer(context, s),
+            if (ExampleConfig.devTools && developerSection)
+              ..._developer(context, s),
           ],
         ),
       ),
@@ -377,6 +384,23 @@ class AssistantSettingsPage extends StatelessWidget {
           ),
         ),
       ],
+      const SizedBox(height: 8),
+      Card(
+        child: ListTile(
+          key: const Key('settings_interactions_preview'),
+          leading: const Icon(Icons.dashboard_customize_outlined),
+          title: const Text('Interactions preview (dev)'),
+          subtitle: const Text(
+            'SAMPLE reviews, forms and cards on a local fake platform',
+          ),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const InteractionsPreviewPage(),
+            ),
+          ),
+        ),
+      ),
       const SizedBox(height: 8),
       Card(
         child: ListTile(
