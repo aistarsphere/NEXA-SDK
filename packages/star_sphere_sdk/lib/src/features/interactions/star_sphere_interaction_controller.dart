@@ -27,8 +27,8 @@ final class StarSphereInteraction {
   /// interaction while it is set (a second tap sends nothing).
   final InteractionAction? answering;
 
-  /// An answer timed out: the platform may still be working on it, so the
-  /// buttons stay disabled until the next state arrives as an event.
+  /// An answer timed out: the buttons stay disabled while the SDK asks the
+  /// platform where it stands (one `GET`).
   final bool awaitingOutcome;
 
   /// Field issues of the last `edit` (local check or 422 `invalid_values`),
@@ -172,7 +172,7 @@ final class StarSphereAnswerResult {
 
   /// The gateway's `error.code`, or a local code (`not_answerable`,
   /// `expired`, `not_editable`, `unknown_item`, `not_granted`,
-  /// `no_session`, `in_flight`).
+  /// `no_session`, `in_flight`, `no_payload_version`).
   final String? code;
   final bool retryable;
   final List<InteractionIssue> issues;
@@ -362,10 +362,10 @@ final class StarSphereInteractionController extends ChangeNotifier {
   /// messages and the session end.
   void ingest(ConversationEvent e) {
     if (_sessionId != null && e.sessionId.value != _sessionId) return;
+    _noteSkew(e.occurredAt);
     switch (e) {
       case InteractionPresentedEvent():
         if (!enabled) return;
-        _noteSkew(e.occurredAt);
         final view = e.view;
         if (view == null) return;
         if (_upsert(view, sequence: e.sequence)) {
@@ -380,11 +380,10 @@ final class StarSphereInteractionController extends ChangeNotifier {
         }
       case InteractionUpdatedEvent(:final interactionId, :final payload):
         if (!enabled) return;
-        _noteSkew(e.occurredAt);
         final entry = _entries[interactionId];
         if (entry == null) {
           // Not seen (e.g. before a restore): fetch it when still open.
-          if (e.state.isOpen) unawaited(refresh(interactionId));
+          if (e.state.isOpen) unawaited(_fetchUnknown(interactionId));
           return;
         }
         if (_upsert(entry.view.applyUpdate(payload), sequence: e.sequence)) {
@@ -432,8 +431,36 @@ final class StarSphereInteractionController extends ChangeNotifier {
   void _noteSkew(DateTime occurredAt) {
     final offset = occurredAt.difference(clock.now());
     final current = _skew;
-    if (current == null || offset > current) _skew = offset;
+    if (current != null && offset <= current) return;
+    _skew = offset;
+    // Countdowns computed with an older estimate (or none, after a
+    // restore) follow the better one.
+    for (final MapEntry(:key, :value) in _entries.entries.toList()) {
+      if (value.view.expiresAt == null || value.view.isTerminal) continue;
+      _entries[key] = value.copyWith(localExpiresAt: _localExpiry(value.view));
+      _schedule(key);
+    }
   }
+
+  /// Fetches an interaction this controller has not seen (an update before
+  /// its presentation, or the successor a view points to). Failures are
+  /// ignored: its own events still come.
+  Future<void> _fetchUnknown(String interactionId) async {
+    final sid = _sessionId;
+    if (sid == null || !enabled || _fetching.contains(interactionId)) return;
+    _fetching.add(interactionId);
+    try {
+      final view = await api.interaction(sid, interactionId);
+      if (_sessionId != sid || _disposed) return;
+      if (_upsert(view)) _notify();
+    } on Object {
+      // StarSphereInteractionException or NexaException: wait for events.
+    } finally {
+      _fetching.remove(interactionId);
+    }
+  }
+
+  final Set<String> _fetching = {};
 
   /// Merges [view] into its entry. Returns false when it was stale.
   bool _upsert(InteractionView view, {int? sequence}) {
@@ -471,6 +498,12 @@ final class StarSphereInteractionController extends ChangeNotifier {
     if (sequence != null) _sequence[id] = sequence;
     _hideSuperseded(view);
     _schedule(id);
+    // Superseded by a revision not seen yet (a stale answer, an approve
+    // that came back re-priced): fetch it so the user sees what to answer.
+    final newer = view.supersededBy;
+    if (newer != null && !_entries.containsKey(newer)) {
+      unawaited(_fetchUnknown(newer));
+    }
     return true;
   }
 
@@ -674,6 +707,10 @@ final class StarSphereInteractionController extends ChangeNotifier {
     if (entry.isExpired()) return _refuse('expired');
     if (!entry.canAnswer(action)) return _refuse('not_answerable');
     final view = entry.view;
+    if (action != InteractionAction.select && view.payloadVersion == null) {
+      // Without it the platform could not check what the user saw.
+      return _refuse('no_payload_version');
+    }
     final InteractionAnswer body;
     switch (action) {
       case InteractionAction.edit:
@@ -828,8 +865,16 @@ final class StarSphereInteractionController extends ChangeNotifier {
           view: _entries[id]?.view,
         );
     if (e.timedOut) {
-      // Not a failure: the state comes from the events.
+      // Not a failure: the state comes from the events. One GET shows where
+      // it stands; if it is still answerable the user may tap again (a
+      // repeated answer is harmless: never a second execution).
       _release(id, awaiting: true);
+      _notify();
+      await refresh(id);
+      final entry = _entries[id];
+      if (entry != null && entry.awaitingOutcome) {
+        _entries[id] = entry.copyWith(awaitingOutcome: false);
+      }
       return result(StarSphereAnswerStatus.pending);
     }
     switch (e.code) {

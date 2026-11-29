@@ -19,7 +19,7 @@ abstract interface class StarSphereInteractionApi {
   /// `POST /v1/sdk/sessions/{sid}/interactions/{iid}/answer`. Returns the
   /// answered interaction's view; for `edit`, the NEW interaction that
   /// supersedes it. `approve` waits for the provider (≤ 120 s), so the
-  /// request allows [approveReceiveTimeout].
+  /// request allows [starSphereApproveReceiveTimeout].
   Future<InteractionView> answerInteraction(
     String sessionId,
     String interactionId,
@@ -28,7 +28,7 @@ abstract interface class StarSphereInteractionApi {
 }
 
 /// Receive timeout of an `approve` answer (the provider has up to 120 s).
-const Duration approveReceiveTimeout = Duration(seconds: 135);
+const Duration starSphereApproveReceiveTimeout = Duration(seconds: 135);
 
 /// A refusal of an interaction route: the gateway's stable `error.code`
 /// (switch on it, never on a message), whether a retry may succeed, and
@@ -42,7 +42,8 @@ final class StarSphereInteractionException implements Exception {
     this.issues = const [],
   });
 
-  /// The request timed out: the platform may still be working on it.
+  /// The request was sent but its answer timed out: the platform may
+  /// still be working on it.
   const StarSphereInteractionException.timeout()
     : code = 'timeout',
       status = null,

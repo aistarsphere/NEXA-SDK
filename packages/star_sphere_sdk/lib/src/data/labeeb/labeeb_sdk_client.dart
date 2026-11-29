@@ -114,9 +114,9 @@ final class StarSphereSdkClient implements StarSphereInteractionApi {
       return await f();
     } on DioException catch (e) {
       switch (e.type) {
-        case DioExceptionType.receiveTimeout ||
-            DioExceptionType.sendTimeout ||
-            DioExceptionType.connectionTimeout:
+        case DioExceptionType.receiveTimeout:
+          // Sent, no answer yet: the platform may still be working on it.
+          // (A connect or send timeout never arrived: a plain failure.)
           throw const StarSphereInteractionException.timeout();
         case DioExceptionType.badResponse:
           final status = e.response?.statusCode;
@@ -182,7 +182,7 @@ final class StarSphereSdkClient implements StarSphereInteractionApi {
       '${_itx(sessionId)}/${_s(interactionId)}/answer',
       data: answer.toJson(),
       options: answer.action == InteractionAction.approve
-          ? Options(receiveTimeout: approveReceiveTimeout)
+          ? Options(receiveTimeout: starSphereApproveReceiveTimeout)
           : null,
     );
     return _view(r.data);

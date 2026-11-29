@@ -324,9 +324,12 @@ final class InteractionView {
           : approvedVia,
       clearApprovedVia:
           update.containsKey('approved_via') && update['approved_via'] == null,
+      // `interaction_updated` carries no `answerable`: nothing is
+      // answerable once approved (or later), nor after a cards choice.
       answerable: answerable is List
           ? {for (final a in answerable) ?InteractionAction.fromWire(a)}
-          : next.isTerminal || outcome is Map && outcome['selected'] is Map
+          : InteractionLifecycle.rank(next) > 1 ||
+                outcome is Map && outcome['selected'] is Map
           ? const {}
           : null,
     );

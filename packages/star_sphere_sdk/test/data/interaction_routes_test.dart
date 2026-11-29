@@ -232,7 +232,10 @@ void main() {
         'itx_A0000001',
         InteractionAnswer.reject(view),
       );
-      expect(gw.requests.last.receiveTimeout, isNot(approveReceiveTimeout));
+      expect(
+        gw.requests.last.receiveTimeout,
+        isNot(starSphereApproveReceiveTimeout),
+      );
     });
 
     test('error body → code, retryable and issues', () async {
@@ -304,6 +307,17 @@ void main() {
         );
       });
     }
+
+    test('a connect timeout never arrived: a plain NexaException', () async {
+      gw.throwOnFetch = DioException(
+        requestOptions: RequestOptions(),
+        type: DioExceptionType.connectionTimeout,
+      );
+      await expectLater(
+        client.interaction('ses_1', 'itx_A0000001'),
+        throwsA(isA<NetworkException>()),
+      );
+    });
 
     test('a timeout is StarSphereInteractionException.timeout', () async {
       gw.throwOnFetch = DioException(

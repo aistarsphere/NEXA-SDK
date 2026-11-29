@@ -105,8 +105,10 @@ InteractionView _view(
   String state = 'presented',
   String? payloadVersion = 'q1',
   String? supersedes,
+  String? supersededBy,
   String kind = 'proposal',
   Map<String, Object?>? outcome,
+  String? expiresAt,
 }) => InteractionView.tryParse(
   _viewJson(
     id,
@@ -114,8 +116,10 @@ InteractionView _view(
     state: state,
     payloadVersion: payloadVersion,
     supersedes: supersedes,
+    supersededBy: supersededBy,
     kind: kind,
     outcome: outcome,
+    expiresAt: expiresAt,
   ),
 )!;
 
@@ -635,21 +639,92 @@ void main() {
       expect(c.interactions, isEmpty);
     });
 
-    test('approve timeout is not a failure: wait for the events', () async {
+    test('approve timeout is not a failure: one GET shows the state', () async {
+      api.views['itx_A0000001'] = _view('itx_A0000001', state: 'approved');
+      api.onAnswer = (_, _) =>
+          Future.error(const StarSphereInteractionException.timeout());
+      final r = await c.approve('itx_A0000001');
+      expect(r.status, StarSphereAnswerStatus.pending);
+      expect(api.gets, ['itx_A0000001']);
+      final e = c.interaction('itx_A0000001')!;
+      expect(e.view.state, InteractionState.approved);
+      expect(e.awaitingOutcome, isFalse);
+      for (final a in InteractionAction.values) {
+        expect(e.canAnswer(a), isFalse, reason: a.name);
+      }
+      c.ingest(_updated('itx_A0000001', 'executing'));
+      c.ingest(_updated('itx_A0000001', 'succeeded'));
+      expect(
+        c.interaction('itx_A0000001')!.view.state,
+        InteractionState.succeeded,
+      );
+      expect(api.answers, hasLength(1));
+    });
+
+    test('timeout while still presented: the user may tap again', () async {
+      api.views['itx_A0000001'] = _view('itx_A0000001');
       api.onAnswer = (_, _) =>
           Future.error(const StarSphereInteractionException.timeout());
       final r = await c.approve('itx_A0000001');
       expect(r.status, StarSphereAnswerStatus.pending);
       final e = c.interaction('itx_A0000001')!;
       expect(e.view.state, InteractionState.presented);
-      expect(e.awaitingOutcome, isTrue);
-      expect(e.canAnswer(InteractionAction.approve), isFalse);
-      c.ingest(_updated('itx_A0000001', 'approved'));
-      c.ingest(_updated('itx_A0000001', 'executing'));
-      c.ingest(_updated('itx_A0000001', 'succeeded'));
-      final done = c.interaction('itx_A0000001')!;
-      expect(done.view.state, InteractionState.succeeded);
-      expect(done.awaitingOutcome, isFalse);
+      expect(e.canAnswer(InteractionAction.approve), isTrue);
+      expect(api.answers, hasLength(1), reason: 'never resubmitted');
+    });
+
+    test('an approval by voice (event) disables every button', () async {
+      c
+        ..ingest(_updated('itx_A0000001', 'approved'))
+        ..ingest(
+          _event('interaction_updated', {
+            'interaction_id': 'itx_A0000001',
+            'tool_call_id': 'tc_1',
+            'revision': 1,
+            'state': 'executing',
+            'approved_via': 'voice',
+            'outcome': {'status': 'pending'},
+          }),
+        );
+      final e = c.interaction('itx_A0000001')!;
+      expect(e.view.approvedVia, 'voice');
+      for (final a in InteractionAction.values) {
+        expect(e.canAnswer(a), isFalse, reason: a.name);
+      }
+    });
+
+    test('approve answered superseded: the new revision is fetched', () async {
+      api.views['itx_B0000001'] = _view(
+        'itx_B0000001',
+        revision: 2,
+        payloadVersion: 'q2',
+        supersedes: 'itx_A0000001',
+      );
+      api.onAnswer = (id, _) async =>
+          _view(id, state: 'superseded', supersededBy: 'itx_B0000001');
+      final r = await c.approve('itx_A0000001');
+      expect(r.ok, isTrue);
+      await pumpEventQueue();
+      expect(api.gets, ['itx_B0000001']);
+      expect(c.interactions.map((e) => e.id), ['itx_B0000001']);
+      expect(
+        c.interaction('itx_B0000001')!.canAnswer(InteractionAction.approve),
+        isTrue,
+      );
+      expect(api.answers, hasLength(1), reason: 'the user decides again');
+    });
+
+    test('a proposal without payload_version is not answered', () async {
+      c.ingest(
+        _event(
+          'interaction_presented',
+          _viewJson('itx_N0000001', payloadVersion: null),
+        ),
+      );
+      api.onAnswer = (_, _) => fail('must not be sent');
+      final r = await c.approve('itx_N0000001');
+      expect(r.status, StarSphereAnswerStatus.notAllowed);
+      expect(r.code, 'no_payload_version');
     });
 
     test('select: item and action; assistant_busy is retryable', () async {
@@ -733,6 +808,35 @@ void main() {
         });
         expect(api.answers, isEmpty);
       },
+    );
+  });
+
+  test('a restored countdown follows the skew of later events', () async {
+    final local = DateTime.utc(2026, 11, 28, 10);
+    api.open = [
+      _view(
+        'itx_A0000001',
+        expiresAt: local.add(const Duration(minutes: 5)).toIso8601String(),
+      ),
+    ];
+    await withClock(Clock.fixed(local), () async {
+      await attach();
+      expect(
+        c.interaction('itx_A0000001')!.remaining(local),
+        const Duration(minutes: 5),
+      );
+      // The server turns out to be 60 s ahead.
+      c.ingest(
+        _event('assistant_text_delta', {
+          'message_id': 'm1',
+          'delta_index': 0,
+          'text': 'x',
+        }, occurredAt: local.add(const Duration(seconds: 60))),
+      );
+    });
+    expect(
+      c.interaction('itx_A0000001')!.remaining(local),
+      const Duration(minutes: 4),
     );
   });
 

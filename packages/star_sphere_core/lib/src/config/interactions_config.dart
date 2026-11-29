@@ -9,6 +9,12 @@ import 'package:star_sphere_core/src/interaction/interaction_view.dart';
 /// `interactions` plus one token per renderer. The gateway grants them only
 /// for an enabled tenant with `toolCalling`; read
 /// `SessionHandle.grantedCapabilityTokens`.
+///
+/// Opting in changes what the platform sends: a granted session receives
+/// reviews as `interaction_presented` **instead of** the `ui_presented`
+/// confirmation card. The SDK has no built-in interaction widgets yet, so
+/// a host that opts in must render `StarSphereClient.interactions` itself
+/// until they ship.
 @immutable
 final class StarSphereInteractionsConfig {
   const StarSphereInteractionsConfig({
