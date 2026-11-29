@@ -40,6 +40,16 @@ provider tools); the SDK does not depend on it for server tools.
 A reply that failed before any text (after its tools ran) was hidden entirely — the failure was silent. Fixed in
 `9dc0fa9` (failed status always shows its error row); verified on the Nubia (screenshot 12).
 
+## Standard Voice (Nubia, `vs_7EEaspz0mHli1ULoAqJkaQ`, ~22:31–22:36 local, user speaking Arabic)
+| Check | Result |
+|---|---|
+| Voice session 201, `voice_path: standard`, `tools_enabled: true`, agent ready | PASS |
+| Arabic transcripts → thinking → speaking → listening; 4 spoken replies | PASS |
+| Tools during voice: `food.search_restaurants` ✓, `food.search_meals` ✓ ×2 / ✗ ×1, `food.menu` ✗ ×1, `food.account` ✗ ×1 | PARTIAL (failures on AMEER Backend) |
+| Assistant spoke real menu items and prices from AMEER data | PASS |
+| `llm_error` turns (recoverable, back to listening) | 2 — platform |
+| Interaction events during voice | none sent (no cards/proposal produced) |
+| End: `voice.ended reason=user`, DELETE 200, teardown 550 ms, audio mode back to NORMAL | PASS |
+
 ## Not tested
-Voice (needs a person speaking), Dynamic Interactions with a real proposal or cards (none produced by the platform),
-approval on screen during voice.
+Dynamic Interactions with a real proposal or cards (none produced by the platform), on-screen approval during voice.
