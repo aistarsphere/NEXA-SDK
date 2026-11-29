@@ -1,0 +1,173 @@
+// interaction/v1 in the chat timeline: an interaction renders under its
+// tool call's card, one without a card is appended, and nothing renders
+// without the capability (the confirmation card path stays).
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:star_sphere_sdk/src/features/chat/presentation/nexa_chat_view.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
+
+import '../helpers.dart';
+
+final class _NoApi implements StarSphereInteractionApi {
+  @override
+  Future<List<InteractionView>> openInteractions(String sessionId) async =>
+      const [];
+
+  @override
+  Future<InteractionView> interaction(String sessionId, String id) =>
+      throw const StarSphereInteractionException(code: 'interaction_not_found');
+
+  @override
+  Future<InteractionView> answerInteraction(
+    String sessionId,
+    String id,
+    InteractionAnswer answer,
+  ) => throw const StarSphereInteractionException(code: 'unavailable');
+}
+
+const _granted = {
+  'textChat',
+  'toolCalling',
+  'interactions',
+  'interactions.proposal/1',
+  'interactions.cards/1',
+};
+
+Map<String, Object?> _proposal(String title) => {
+  'schema': 'interaction/v1',
+  'kind': 'proposal',
+  'title': {'en': title},
+  'summary': {'en': 'Order 2 items for 25,000 IQD.'},
+  'risk': 'normal',
+};
+
+int _seq = 0;
+
+ConversationEvent _event(String sid, String type, Map<String, Object?> f) =>
+    ConversationEvent.tryParse({
+      'type': type,
+      'event_id': 'evt_${++_seq}',
+      'session_id': sid,
+      'sequence': _seq,
+      'occurred_at': DateTime.now().toUtc().toIso8601String(),
+      ...f,
+    })!;
+
+Map<String, Object?> _view(String id, String toolCallId, String title) => {
+  'interaction_id': id,
+  'tool_call_id': toolCallId,
+  'revision': 1,
+  'kind': 'proposal',
+  'state': 'presented',
+  'payload_version': 'q1',
+  'answerable': ['approve', 'reject'],
+  'document': _proposal(title),
+  'confirmation': {'ui': true, 'voice': false},
+};
+
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 20; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+void main() {
+  late StarSphereClient client;
+  late StarSphereInteractionController ix;
+  const sid = 'ses_chat';
+
+  setUp(() => ix = StarSphereInteractionController(api: _NoApi()));
+  tearDown(() async {
+    ix.dispose();
+    await client.dispose();
+  });
+
+  Future<void> open(WidgetTester tester, Set<String> granted) async {
+    client = await initMockClient();
+    await ix.attachSession(sid, grantedTokens: granted);
+    final base = client.chatView() as NexaChatView;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: NexaLocale.delegates,
+        supportedLocales: NexaLocale.supported,
+        home: Scaffold(
+          body: NexaChatView(
+            createBloc: base.createBloc,
+            settings: base.settings,
+            media: base.media,
+            toolCalls: base.toolCalls,
+            interactions: ix,
+          ),
+        ),
+      ),
+    );
+    await _settle(tester);
+  }
+
+  Future<void> close(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await _settle(tester);
+  }
+
+  testWidgets('under its tool card, or appended without one', (tester) async {
+    await open(tester, _granted);
+    client.toolCalls.ingest(
+      _event(sid, 'tool_call_updated', {
+        'tool_call_id': 'tc_1',
+        'tool': 'shop.order.place',
+        'side': 'server',
+        'status': 'awaiting_approval',
+        'arguments': const <String, Object?>{},
+      }),
+    );
+    ix
+      ..ingest(
+        _event(
+          sid,
+          'interaction_presented',
+          _view('itx_A0000001', 'tc_1', 'Placed'),
+        ),
+      )
+      ..ingest(
+        _event(
+          sid,
+          'interaction_presented',
+          _view('itx_B0000002', 'tc_2', 'Loose'),
+        ),
+      );
+    await _settle(tester);
+
+    final underCard = find.descendant(
+      of: find
+          .ancestor(
+            of: find.byKey(const Key('labeeb_tc_tc_1')),
+            matching: find.byType(Column),
+          )
+          .first,
+      matching: find.byKey(const Key('ix_card_itx_A0000001')),
+    );
+    expect(underCard, findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('nexa_loose_interactions')),
+        matching: find.byKey(const Key('ix_card_itx_B0000002')),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('ix_card_itx_A0000001')), findsOneWidget);
+    expect(find.byKey(const Key('ix_hint_tap')), findsNWidgets(2));
+    await close(tester);
+  });
+
+  testWidgets('without the capability nothing renders', (tester) async {
+    await open(tester, const {'textChat', 'toolCalling'});
+    ix.ingest(
+      _event(sid, 'interaction_presented', _view('itx_C0000003', 'tc_3', 'X')),
+    );
+    await _settle(tester);
+    expect(ix.enabled, isFalse);
+    expect(find.byKey(const Key('ix_card_itx_C0000003')), findsNothing);
+    expect(find.byKey(const Key('nexa_loose_interactions')), findsNothing);
+    await close(tester);
+  });
+}

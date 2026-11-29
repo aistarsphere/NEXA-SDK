@@ -16,6 +16,8 @@ import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_controller.
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_presentation.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
 import 'package:star_sphere_sdk/src/features/history/nexa_history.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_list.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_conversation_media.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_device_actions.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_media_widgets.dart';
@@ -43,8 +45,14 @@ class NexaChatView extends StatefulWidget {
     this.history,
     this.surfaces,
     this.toolCalls,
+    this.interactions,
     super.key,
   });
+
+  /// interaction/v1 reviews, forms and cards, shown at their tool call's
+  /// place (null: off). Rendered only while the session has the
+  /// capability; otherwise the confirmation card path applies.
+  final StarSphereInteractionController? interactions;
 
   /// Host-local Dynamic UI surfaces (e.g. the theme picker).
   final NexaSurfaceController? surfaces;
@@ -121,6 +129,7 @@ class _NexaChatViewState extends State<NexaChatView> {
                   history: widget.history,
                   surfaces: widget.surfaces,
                   toolCalls: widget.toolCalls,
+                  interactions: widget.interactions,
                 ),
               ),
             ),
@@ -142,7 +151,9 @@ class _ChatBody extends StatefulWidget {
     this.history,
     this.surfaces,
     this.toolCalls,
+    this.interactions,
   });
+  final StarSphereInteractionController? interactions;
   final NexaSurfaceController? surfaces;
   final StarSphereToolCallController? toolCalls;
   final NexaHistoryController? history;
@@ -254,11 +265,42 @@ class _ChatBodyState extends State<_ChatBody> {
     _scroll.addListener(_onScroll);
     widget.media?.addListener(_onMedia);
     _mediaCount = widget.media?.items.length ?? 0;
+    widget.interactions?.addListener(_onInteractions);
+    _interactionCount = widget.interactions?.interactions.length ?? 0;
+  }
+
+  int _interactionCount = 0;
+
+  /// A new interaction or progress line: rebuild (a new one scrolls into
+  /// view; a replacement keeps the position).
+  void _onInteractions() {
+    if (!mounted) return;
+    final n = widget.interactions!.interactions.length;
+    final added = n > _interactionCount;
+    _interactionCount = n;
+    setState(() {});
+    if (added) _scrollToEnd();
+  }
+
+  /// Tool calls that have a card in the timeline (their interactions are
+  /// shown under it).
+  Set<String> get _toolCardIds => {
+    for (final i in widget.media?.items ?? const <NexaConversationItem>[])
+      if (i is NexaToolCallItem) i.toolCallId,
+  };
+
+  /// Whether interactions without a tool card exist (shown last).
+  bool _hasLooseInteractions(Set<String> cards) {
+    final ix = widget.interactions;
+    if (ix == null || ix.capabilityFallback) return false;
+    return ix.interactions.any((i) => !cards.contains(i.view.toolCallId)) ||
+        ix.progressMessages.keys.any((id) => !cards.contains(id));
   }
 
   @override
   void dispose() {
     widget.media?.removeListener(_onMedia);
+    widget.interactions?.removeListener(_onInteractions);
     // This view's sender goes away with it (the client's fallback takes
     // over); never clear one a newer chat view installed.
     final tc = widget.toolCalls;
@@ -296,6 +338,14 @@ class _ChatBodyState extends State<_ChatBody> {
 
   /// Messages and media items in time order.
   List<Object> _timeline(List<ChatMessage> messages) {
+    final base = _ordered(messages);
+    final cards = _toolCardIds;
+    return _hasLooseInteractions(cards)
+        ? [...base, _LooseInteractions(cards)]
+        : base;
+  }
+
+  List<Object> _ordered(List<ChatMessage> messages) {
     final items = widget.media?.items ?? const <NexaConversationItem>[];
     if (items.isEmpty) return messages;
     final out =
@@ -333,10 +383,22 @@ class _ChatBodyState extends State<_ChatBody> {
       NexaSurfaceItem(:final surfaceId) => _surfaceRow(context, surfaceId),
       NexaTranscriptRefItem() => const SizedBox.shrink(),
       NexaToolCallItem(:final toolCallId) => switch (widget.toolCalls) {
-        final tc? => StarSphereToolCallCard(
-          toolCallId: toolCallId,
-          controller: tc,
-          openExternal: _openExternal,
+        final tc? => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            StarSphereToolCallCard(
+              toolCallId: toolCallId,
+              controller: tc,
+              openExternal: _openExternal,
+            ),
+            if (widget.interactions case final ix?)
+              StarSphereInteractionList(
+                controller: ix,
+                toolCallId: toolCallId,
+                onOpenUrl: _openExternal,
+              ),
+          ],
         ),
         null => const SizedBox.shrink(),
       },
@@ -562,7 +624,8 @@ class _ChatBodyState extends State<_ChatBody> {
                     alignment: AlignmentDirectional.bottomCenter,
                     children: [
                       if (conv.messages.isEmpty &&
-                          (widget.media?.items.isEmpty ?? true))
+                          (widget.media?.items.isEmpty ?? true) &&
+                          timeline.isEmpty)
                         _EmptyState(
                           l10n: l10n,
                           suggestions: widget.suggestions,
@@ -592,6 +655,13 @@ class _ChatBodyState extends State<_ChatBody> {
                               context,
                               it,
                             ),
+                            _LooseInteractions(:final cards) =>
+                              StarSphereInteractionList(
+                                key: const Key('nexa_loose_interactions'),
+                                controller: widget.interactions!,
+                                exclude: cards,
+                                onOpenUrl: _openExternal,
+                              ),
                             _ => const SizedBox.shrink(),
                           },
                         ),
@@ -669,6 +739,13 @@ class _ChatBodyState extends State<_ChatBody> {
   }
 
   ChatState? _lastState;
+}
+
+/// Timeline entry: the interactions whose tool call has no card here, in
+/// presentation order, after everything else.
+final class _LooseInteractions {
+  const _LooseInteractions(this.cards);
+  final Set<String> cards;
 }
 
 class _Banners extends StatelessWidget {

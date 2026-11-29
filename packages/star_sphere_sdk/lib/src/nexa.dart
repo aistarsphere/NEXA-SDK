@@ -701,6 +701,7 @@ final class StarSphereClient {
       history: history,
       surfaces: surfaces,
       toolCalls: toolCalls,
+      interactions: interactions,
       settings: _settings,
       showEndAction: showEndAction,
       onEnded: onEnded,
