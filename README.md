@@ -197,6 +197,16 @@ final chat = client.createChat();                      // shows earlier messages
 await client.newConversation();                        // next session starts a new one
 ```
 
+### Dynamic interactions (reviews, forms, cards; opt-in)
+
+```dart
+StarSphereConfig(..., interactions: StarSphereInteractionsConfig.all); // default: off
+// client.chatView() renders them at their tool call's place. Own layout:
+StarSphereInteractionList(controller: client.interactions, onOpenUrl: open);
+```
+
+Widgets, theming, voice behaviour and security rules: [docs/sdk/DYNAMIC_INTERACTIONS.md](docs/sdk/DYNAMIC_INTERACTIONS.md).
+
 ### Voice (LiveKit, `nexa.voice.v1`)
 
 ```dart
