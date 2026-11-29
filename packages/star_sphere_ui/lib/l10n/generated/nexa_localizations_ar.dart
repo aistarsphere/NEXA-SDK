@@ -1388,4 +1388,126 @@ class NexaLocalizationsAr extends NexaLocalizations {
   @override
   String get voiceNoticeReplyFailed =>
       'تعذّر تشغيل هذا الرد. تابع الحديث، فالمكالمة مستمرة.';
+
+  @override
+  String get ixConfirm => 'تأكيد';
+
+  @override
+  String get ixReject => 'رفض';
+
+  @override
+  String get ixUpdate => 'تحديث';
+
+  @override
+  String get ixTapToConfirm => 'اضغط «تأكيد» للمتابعة';
+
+  @override
+  String get ixSayYes => 'يمكنك أيضًا أن تقول «نعم»';
+
+  @override
+  String get ixHighRisk => 'يرجى مراجعة هذا بعناية قبل التأكيد.';
+
+  @override
+  String ixExpiresIn(String time) {
+    return 'تنتهي خلال $time';
+  }
+
+  @override
+  String get ixStateApproved => 'تم التأكيد';
+
+  @override
+  String get ixStateApprovedVoice => 'تم التأكيد بالصوت';
+
+  @override
+  String get ixStateInProgress => 'قيد التنفيذ…';
+
+  @override
+  String get ixStateSucceeded => 'تم';
+
+  @override
+  String get ixStateFailed => 'لم تتم العملية';
+
+  @override
+  String get ixStateOutcomeUnknown => 'تعذّر التأكد مما إذا تمت العملية';
+
+  @override
+  String get ixStateRejected => 'تم الرفض';
+
+  @override
+  String get ixStateExpired => 'انتهت المهلة';
+
+  @override
+  String get ixStateCancelled => 'أُلغي';
+
+  @override
+  String get ixStateSuperseded => 'استُبدل بنسخة أحدث';
+
+  @override
+  String get ixStale => 'تغيّر هذا. راجعه وقرّر من جديد.';
+
+  @override
+  String get ixNotAnswerable => 'لم يعد بالإمكان الرد على هذا.';
+
+  @override
+  String get ixSendFailed => 'تعذّر الإرسال. حاول مرة أخرى.';
+
+  @override
+  String get ixBusyRetry => 'حاول مرة أخرى عند انتهاء الرد.';
+
+  @override
+  String get ixRetry => 'حاول مرة أخرى';
+
+  @override
+  String get ixChosen => 'تم الاختيار';
+
+  @override
+  String get ixFixFields => 'بعض الحقول تحتاج إلى مراجعة.';
+
+  @override
+  String get ixChecking => 'جارٍ التحقق…';
+
+  @override
+  String get ixChooseDate => 'اختر تاريخًا';
+
+  @override
+  String get ixChooseTime => 'اختر وقتًا';
+
+  @override
+  String get ixChoose => 'اختر';
+
+  @override
+  String get ixIncrease => 'زيادة';
+
+  @override
+  String get ixDecrease => 'إنقاص';
+
+  @override
+  String get ixIssueRequired => 'مطلوب';
+
+  @override
+  String get ixIssueTooShort => 'قصير جدًا';
+
+  @override
+  String get ixIssueTooLong => 'طويل جدًا';
+
+  @override
+  String get ixIssueOutOfRange => 'خارج النطاق المسموح';
+
+  @override
+  String get ixIssueStep => 'قيمة غير مسموحة';
+
+  @override
+  String get ixIssueNotAnOption => 'اختر أحد الخيارات';
+
+  @override
+  String get ixIssueOptionDisabled => 'هذا الخيار غير متاح';
+
+  @override
+  String get ixIssueTooFew => 'اختر خيارات أكثر';
+
+  @override
+  String get ixIssueTooMany => 'تم اختيار عدد كبير جدًا';
+
+  @override
+  String get ixIssueInvalid => 'تحقّق من هذه القيمة';
 }

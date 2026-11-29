@@ -136,7 +136,9 @@
   "voiceStateBargeIn": "Listening to you…",
   "voiceReconnected": "Reconnected",
   "voiceAgentIssue": "Sorry, I couldn't answer that. Please say it again.",
-  "@voiceAgentIssue": {"description": "A reply failed on the server (e.g. the AI provider was busy); the call is still connected and the user can speak again."},
+  "@voiceAgentIssue": {
+    "description": "A reply failed on the server (e.g. the AI provider was busy); the call is still connected and the user can speak again."
+  },
   "voiceStateInterrupted": "Interrupted",
   "voiceStateMuted": "Muted",
   "voiceStateWeakNetwork": "Weak connection",
@@ -664,5 +666,53 @@
   "voiceNoticeReplyFailed": "That reply could not be played. Keep talking, the call is still on.",
   "@voiceNoticeReplyFailed": {
     "description": "Passing notice during a voice call: the assistant had a recoverable problem (e.g. text-to-speech failed for one reply); the call continues."
-  }
+  },
+  "ixConfirm": "Confirm",
+  "ixReject": "Reject",
+  "ixUpdate": "Update",
+  "ixTapToConfirm": "Tap Confirm to continue",
+  "ixSayYes": "You can also say yes",
+  "ixHighRisk": "Please review this carefully before you confirm.",
+  "ixExpiresIn": "Expires in {time}",
+  "@ixExpiresIn": {
+    "description": "Countdown of a review that expires; time is mm:ss.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ixStateApproved": "Confirmed",
+  "ixStateApprovedVoice": "Confirmed by voice",
+  "ixStateInProgress": "In progress…",
+  "ixStateSucceeded": "Done",
+  "ixStateFailed": "This didn't go through",
+  "ixStateOutcomeUnknown": "We couldn't confirm whether this went through",
+  "ixStateRejected": "Declined",
+  "ixStateExpired": "Expired",
+  "ixStateCancelled": "Cancelled",
+  "ixStateSuperseded": "Replaced by a newer version",
+  "ixStale": "This changed. Check it and decide again.",
+  "ixNotAnswerable": "This can no longer be answered.",
+  "ixSendFailed": "Couldn't send. Try again.",
+  "ixBusyRetry": "Try again when the reply finishes.",
+  "ixRetry": "Try again",
+  "ixChosen": "Chosen",
+  "ixFixFields": "Some fields need attention.",
+  "ixChecking": "Checking…",
+  "ixChooseDate": "Choose a date",
+  "ixChooseTime": "Choose a time",
+  "ixChoose": "Choose",
+  "ixIncrease": "Increase",
+  "ixDecrease": "Decrease",
+  "ixIssueRequired": "Required",
+  "ixIssueTooShort": "Too short",
+  "ixIssueTooLong": "Too long",
+  "ixIssueOutOfRange": "Out of the allowed range",
+  "ixIssueStep": "Not an allowed value",
+  "ixIssueNotAnOption": "Choose one of the options",
+  "ixIssueOptionDisabled": "This option isn't available",
+  "ixIssueTooFew": "Choose more options",
+  "ixIssueTooMany": "Too many selected",
+  "ixIssueInvalid": "Check this value"
 }

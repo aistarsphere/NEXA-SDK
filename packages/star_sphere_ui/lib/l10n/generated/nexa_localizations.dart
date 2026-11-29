@@ -2671,6 +2671,246 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'That reply could not be played. Keep talking, the call is still on.'**
   String get voiceNoticeReplyFailed;
+
+  /// No description provided for @ixConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get ixConfirm;
+
+  /// No description provided for @ixReject.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get ixReject;
+
+  /// No description provided for @ixUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Update'**
+  String get ixUpdate;
+
+  /// No description provided for @ixTapToConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Confirm to continue'**
+  String get ixTapToConfirm;
+
+  /// No description provided for @ixSayYes.
+  ///
+  /// In en, this message translates to:
+  /// **'You can also say yes'**
+  String get ixSayYes;
+
+  /// No description provided for @ixHighRisk.
+  ///
+  /// In en, this message translates to:
+  /// **'Please review this carefully before you confirm.'**
+  String get ixHighRisk;
+
+  /// Countdown of a review that expires; time is mm:ss.
+  ///
+  /// In en, this message translates to:
+  /// **'Expires in {time}'**
+  String ixExpiresIn(String time);
+
+  /// No description provided for @ixStateApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed'**
+  String get ixStateApproved;
+
+  /// No description provided for @ixStateApprovedVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed by voice'**
+  String get ixStateApprovedVoice;
+
+  /// No description provided for @ixStateInProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'In progress…'**
+  String get ixStateInProgress;
+
+  /// No description provided for @ixStateSucceeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get ixStateSucceeded;
+
+  /// No description provided for @ixStateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This didn\'t go through'**
+  String get ixStateFailed;
+
+  /// No description provided for @ixStateOutcomeUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t confirm whether this went through'**
+  String get ixStateOutcomeUnknown;
+
+  /// No description provided for @ixStateRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Declined'**
+  String get ixStateRejected;
+
+  /// No description provided for @ixStateExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get ixStateExpired;
+
+  /// No description provided for @ixStateCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get ixStateCancelled;
+
+  /// No description provided for @ixStateSuperseded.
+  ///
+  /// In en, this message translates to:
+  /// **'Replaced by a newer version'**
+  String get ixStateSuperseded;
+
+  /// No description provided for @ixStale.
+  ///
+  /// In en, this message translates to:
+  /// **'This changed. Check it and decide again.'**
+  String get ixStale;
+
+  /// No description provided for @ixNotAnswerable.
+  ///
+  /// In en, this message translates to:
+  /// **'This can no longer be answered.'**
+  String get ixNotAnswerable;
+
+  /// No description provided for @ixSendFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t send. Try again.'**
+  String get ixSendFailed;
+
+  /// No description provided for @ixBusyRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again when the reply finishes.'**
+  String get ixBusyRetry;
+
+  /// No description provided for @ixRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get ixRetry;
+
+  /// No description provided for @ixChosen.
+  ///
+  /// In en, this message translates to:
+  /// **'Chosen'**
+  String get ixChosen;
+
+  /// No description provided for @ixFixFields.
+  ///
+  /// In en, this message translates to:
+  /// **'Some fields need attention.'**
+  String get ixFixFields;
+
+  /// No description provided for @ixChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get ixChecking;
+
+  /// No description provided for @ixChooseDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a date'**
+  String get ixChooseDate;
+
+  /// No description provided for @ixChooseTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a time'**
+  String get ixChooseTime;
+
+  /// No description provided for @ixChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose'**
+  String get ixChoose;
+
+  /// No description provided for @ixIncrease.
+  ///
+  /// In en, this message translates to:
+  /// **'Increase'**
+  String get ixIncrease;
+
+  /// No description provided for @ixDecrease.
+  ///
+  /// In en, this message translates to:
+  /// **'Decrease'**
+  String get ixDecrease;
+
+  /// No description provided for @ixIssueRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Required'**
+  String get ixIssueRequired;
+
+  /// No description provided for @ixIssueTooShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Too short'**
+  String get ixIssueTooShort;
+
+  /// No description provided for @ixIssueTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Too long'**
+  String get ixIssueTooLong;
+
+  /// No description provided for @ixIssueOutOfRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Out of the allowed range'**
+  String get ixIssueOutOfRange;
+
+  /// No description provided for @ixIssueStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Not an allowed value'**
+  String get ixIssueStep;
+
+  /// No description provided for @ixIssueNotAnOption.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one of the options'**
+  String get ixIssueNotAnOption;
+
+  /// No description provided for @ixIssueOptionDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'This option isn\'t available'**
+  String get ixIssueOptionDisabled;
+
+  /// No description provided for @ixIssueTooFew.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose more options'**
+  String get ixIssueTooFew;
+
+  /// No description provided for @ixIssueTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many selected'**
+  String get ixIssueTooMany;
+
+  /// No description provided for @ixIssueInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Check this value'**
+  String get ixIssueInvalid;
 }
 
 class _NexaLocalizationsDelegate

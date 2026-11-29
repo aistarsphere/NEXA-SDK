@@ -1405,4 +1405,127 @@ class NexaLocalizationsEn extends NexaLocalizations {
   @override
   String get voiceNoticeReplyFailed =>
       'That reply could not be played. Keep talking, the call is still on.';
+
+  @override
+  String get ixConfirm => 'Confirm';
+
+  @override
+  String get ixReject => 'Reject';
+
+  @override
+  String get ixUpdate => 'Update';
+
+  @override
+  String get ixTapToConfirm => 'Tap Confirm to continue';
+
+  @override
+  String get ixSayYes => 'You can also say yes';
+
+  @override
+  String get ixHighRisk => 'Please review this carefully before you confirm.';
+
+  @override
+  String ixExpiresIn(String time) {
+    return 'Expires in $time';
+  }
+
+  @override
+  String get ixStateApproved => 'Confirmed';
+
+  @override
+  String get ixStateApprovedVoice => 'Confirmed by voice';
+
+  @override
+  String get ixStateInProgress => 'In progress…';
+
+  @override
+  String get ixStateSucceeded => 'Done';
+
+  @override
+  String get ixStateFailed => 'This didn\'t go through';
+
+  @override
+  String get ixStateOutcomeUnknown =>
+      'We couldn\'t confirm whether this went through';
+
+  @override
+  String get ixStateRejected => 'Declined';
+
+  @override
+  String get ixStateExpired => 'Expired';
+
+  @override
+  String get ixStateCancelled => 'Cancelled';
+
+  @override
+  String get ixStateSuperseded => 'Replaced by a newer version';
+
+  @override
+  String get ixStale => 'This changed. Check it and decide again.';
+
+  @override
+  String get ixNotAnswerable => 'This can no longer be answered.';
+
+  @override
+  String get ixSendFailed => 'Couldn\'t send. Try again.';
+
+  @override
+  String get ixBusyRetry => 'Try again when the reply finishes.';
+
+  @override
+  String get ixRetry => 'Try again';
+
+  @override
+  String get ixChosen => 'Chosen';
+
+  @override
+  String get ixFixFields => 'Some fields need attention.';
+
+  @override
+  String get ixChecking => 'Checking…';
+
+  @override
+  String get ixChooseDate => 'Choose a date';
+
+  @override
+  String get ixChooseTime => 'Choose a time';
+
+  @override
+  String get ixChoose => 'Choose';
+
+  @override
+  String get ixIncrease => 'Increase';
+
+  @override
+  String get ixDecrease => 'Decrease';
+
+  @override
+  String get ixIssueRequired => 'Required';
+
+  @override
+  String get ixIssueTooShort => 'Too short';
+
+  @override
+  String get ixIssueTooLong => 'Too long';
+
+  @override
+  String get ixIssueOutOfRange => 'Out of the allowed range';
+
+  @override
+  String get ixIssueStep => 'Not an allowed value';
+
+  @override
+  String get ixIssueNotAnOption => 'Choose one of the options';
+
+  @override
+  String get ixIssueOptionDisabled => 'This option isn\'t available';
+
+  @override
+  String get ixIssueTooFew => 'Choose more options';
+
+  @override
+  String get ixIssueTooMany => 'Too many selected';
+
+  @override
+  String get ixIssueInvalid => 'Check this value';
 }
