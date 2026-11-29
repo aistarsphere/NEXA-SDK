@@ -1,0 +1,1406 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:star-sphere:contract:interaction:v1",
+  "title": "interaction/v1 documents, events and answers",
+  "description": "Provider-authored interaction documents (proposal, form, cards) and the SDK shapes that carry them. Rules beyond JSON Schema (sizes, depth, duplicate ids, calendar validity, media hosts, bidi/control characters, bound relations, defaults) are enforced by the reference validator starsphere_agent_contracts.interaction and are part of the contract.",
+  "$ref": "#/$defs/document",
+  "$defs": {
+    "short": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 8,
+      "propertyNames": {
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      },
+      "description": "Localized text (§3.1): {tag: string}, ≤ 120 code points, single line; no control or bidi-override characters (§3.2, validator)."
+    },
+    "summary": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 8,
+      "propertyNames": {
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 240
+      },
+      "description": "Localized text (§3.1): {tag: string}, ≤ 240 code points, single line; no control or bidi-override characters (§3.2, validator)."
+    },
+    "text": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 8,
+      "propertyNames": {
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      },
+      "description": "Localized text (§3.1): {tag: string}, ≤ 1000 code points, LF allowed; no control or bidi-override characters (§3.2, validator)."
+    },
+    "decimal": {
+      "type": "string",
+      "pattern": "^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$"
+    },
+    "money": {
+      "type": "object",
+      "properties": {
+        "amount": {
+          "type": "string",
+          "pattern": "^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$"
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        }
+      },
+      "required": [
+        "amount",
+        "currency"
+      ],
+      "additionalProperties": false
+    },
+    "image": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^https://[^/?#@\\s]+(/[^#\\s]*)?$",
+          "description": "Host must be a declared media host (agent-definition/v1 interactions.media_hosts); no IP literal or internal suffix (validator)."
+        },
+        "alt": {
+          "$ref": "#/$defs/short"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        }
+      },
+      "required": [
+        "url",
+        "alt"
+      ],
+      "additionalProperties": false
+    },
+    "fact": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/short"
+        },
+        "value": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "field_text": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "label": {
+          "$ref": "#/$defs/short"
+        },
+        "help": {
+          "$ref": "#/$defs/text"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "read_only": {
+          "type": "boolean"
+        },
+        "default": {
+          "type": "string"
+        },
+        "type": {
+          "const": "text"
+        },
+        "min_length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "max_length": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "multiline": {
+          "type": "boolean"
+        },
+        "input": {
+          "enum": [
+            "plain",
+            "email",
+            "phone",
+            "numeric_code"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "field_number": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "label": {
+          "$ref": "#/$defs/short"
+        },
+        "help": {
+          "$ref": "#/$defs/text"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "read_only": {
+          "type": "boolean"
+        },
+        "default": {
+          "type": "string",
+          "pattern": "^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,6})?$"
+        },
+        "type": {
+          "const": "number"
+        },
+        "min": {
+          "type": "string",
+          "pattern": "^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,6})?$"
+        },
+        "max": {
+          "type": "string",
+          "pattern": "^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,6})?$"
+        },
+        "scale": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "field_money": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "label": {
+          "$ref": "#/$defs/short"
+        },
+        "help": {
+          "$ref": "#/$defs/text"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "read_only": {
+          "type": "boolean"
+        },
+        "default": {
+          "$ref": "#/$defs/money"
+        },
+        "type": {
+          "const": "money"
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "min": {
+          "type": "string",
+          "pattern": "^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$"
+        },
+        "max": {
+          "type": "string",
+          "pattern": "^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,4})?$"
+        },
+        "scale": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "label",
+        "currency"
+      ],
+      "additionalProperties": false
+    },
+    "field_quantity": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "label": {
+          "$ref": "#/$defs/short"
+        },
+        "help": {
+          "$ref": "#/$defs/text"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "read_only": {
+          "type": "boolean"
+        },
+        "default": {
+          "type": "integer"
+        },
+        "type": {
+          "const": "quantity"
+        },
+        "min": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "unit": {
+          "$ref": "#/$defs/short"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "field_choice": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "label": {
+          "$ref": "#/$defs/short"
+        },
+        "help": {
+          "$ref": "#/$defs/text"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "read_only": {
+          "type": "boolean"
+        },
+        "default": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+        },
+        "type": {
+          "const": "choice"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+              },
+              "label": {
+                "$ref": "#/$defs/short"
+              },
+              "description": {
+                "$ref": "#/$defs/text"
+              },
+              "image": {
+                "$ref": "#/$defs/image"
+              },
+              "price_delta": {
+                "$ref": "#/$defs/money"
+              },
+              "disabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "presentation": {
+          "enum": [
+            "list",
+            "chips",
+            "dropdown",
+            "cards"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "label",
+        "options"
+      ],
+      "additionalProperties": false
+    },
+    "field_multi_choice": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "label": {
+          "$ref": "#/$defs/short"
+        },
+        "help": {
+          "$ref": "#/$defs/text"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "read_only": {
+          "type": "boolean"
+        },
+        "default": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+          },
+          "uniqueItems": true
+        },
+        "type": {
+          "const": "multi_choice"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+              },
+              "label": {
+                "$ref": "#/$defs/short"
+              },
+              "description": {
+                "$ref": "#/$defs/text"
+              },
+              "image": {
+                "$ref": "#/$defs/image"
+              },
+              "price_delta": {
+                "$ref": "#/$defs/money"
+              },
+              "disabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "presentation": {
+          "enum": [
+            "list",
+            "chips",
+            "dropdown",
+            "cards"
+          ]
+        },
+        "min_selected": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "max_selected": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "label",
+        "options"
+      ],
+      "additionalProperties": false
+    },
+    "field_date": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "label": {
+          "$ref": "#/$defs/short"
+        },
+        "help": {
+          "$ref": "#/$defs/text"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "read_only": {
+          "type": "boolean"
+        },
+        "default": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "type": {
+          "const": "date"
+        },
+        "min": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "max": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "field_time": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "label": {
+          "$ref": "#/$defs/short"
+        },
+        "help": {
+          "$ref": "#/$defs/text"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "read_only": {
+          "type": "boolean"
+        },
+        "default": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "type": {
+          "const": "time"
+        },
+        "min": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "max": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "step_minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 720
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "field_datetime": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "label": {
+          "$ref": "#/$defs/short"
+        },
+        "help": {
+          "$ref": "#/$defs/text"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "read_only": {
+          "type": "boolean"
+        },
+        "default": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+        },
+        "type": {
+          "const": "datetime"
+        },
+        "min": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+        },
+        "max": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "field_toggle": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "label": {
+          "$ref": "#/$defs/short"
+        },
+        "help": {
+          "$ref": "#/$defs/text"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "read_only": {
+          "type": "boolean"
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "type": {
+          "const": "toggle"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "field_composite": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "label": {
+          "$ref": "#/$defs/short"
+        },
+        "help": {
+          "$ref": "#/$defs/text"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "read_only": {
+          "type": "boolean"
+        },
+        "default": {
+          "type": "object"
+        },
+        "type": {
+          "const": "composite"
+        },
+        "preset": {
+          "enum": [
+            "address",
+            "contact",
+            "none"
+          ]
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "$ref": "#/$defs/simple_field"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "label",
+        "fields"
+      ],
+      "additionalProperties": false
+    },
+    "simple_field": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/field_text"
+        },
+        {
+          "$ref": "#/$defs/field_number"
+        },
+        {
+          "$ref": "#/$defs/field_money"
+        },
+        {
+          "$ref": "#/$defs/field_quantity"
+        },
+        {
+          "$ref": "#/$defs/field_choice"
+        },
+        {
+          "$ref": "#/$defs/field_multi_choice"
+        },
+        {
+          "$ref": "#/$defs/field_date"
+        },
+        {
+          "$ref": "#/$defs/field_time"
+        },
+        {
+          "$ref": "#/$defs/field_datetime"
+        },
+        {
+          "$ref": "#/$defs/field_toggle"
+        }
+      ]
+    },
+    "field": {
+      "oneOf": [
+        {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/field_text"
+            },
+            {
+              "$ref": "#/$defs/field_number"
+            },
+            {
+              "$ref": "#/$defs/field_money"
+            },
+            {
+              "$ref": "#/$defs/field_quantity"
+            },
+            {
+              "$ref": "#/$defs/field_choice"
+            },
+            {
+              "$ref": "#/$defs/field_multi_choice"
+            },
+            {
+              "$ref": "#/$defs/field_date"
+            },
+            {
+              "$ref": "#/$defs/field_time"
+            },
+            {
+              "$ref": "#/$defs/field_datetime"
+            },
+            {
+              "$ref": "#/$defs/field_toggle"
+            }
+          ]
+        },
+        {
+          "$ref": "#/$defs/field_composite"
+        }
+      ]
+    },
+    "form": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "interaction/v1"
+        },
+        "kind": {
+          "const": "form"
+        },
+        "title": {
+          "$ref": "#/$defs/short"
+        },
+        "description": {
+          "$ref": "#/$defs/text"
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        },
+        "submit_label": {
+          "$ref": "#/$defs/short"
+        }
+      },
+      "required": [
+        "schema",
+        "kind",
+        "fields"
+      ],
+      "additionalProperties": false
+    },
+    "line": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+        },
+        "label": {
+          "$ref": "#/$defs/short"
+        },
+        "detail": {
+          "$ref": "#/$defs/text"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "unit_price": {
+          "$ref": "#/$defs/money"
+        },
+        "amount": {
+          "$ref": "#/$defs/money"
+        },
+        "image": {
+          "$ref": "#/$defs/image"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "proposal": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "interaction/v1"
+        },
+        "kind": {
+          "const": "proposal"
+        },
+        "title": {
+          "$ref": "#/$defs/short"
+        },
+        "summary": {
+          "$ref": "#/$defs/summary"
+        },
+        "risk": {
+          "enum": [
+            "low",
+            "normal",
+            "high"
+          ]
+        },
+        "requires_tap": {
+          "type": "boolean"
+        },
+        "facts": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/fact"
+          }
+        },
+        "lines": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/line"
+          }
+        },
+        "totals": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "$ref": "#/$defs/short"
+              },
+              "amount": {
+                "$ref": "#/$defs/money"
+              },
+              "emphasis": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "label",
+              "amount"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "images": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/image"
+          }
+        },
+        "confirm_label": {
+          "$ref": "#/$defs/short"
+        },
+        "reject_label": {
+          "$ref": "#/$defs/short"
+        },
+        "form": {
+          "$ref": "#/$defs/form"
+        },
+        "field_errors": {
+          "type": "array",
+          "maxItems": 40,
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}(\\.[a-z][a-z0-9_]{0,63})?$"
+              },
+              "code": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              "message": {
+                "$ref": "#/$defs/text"
+              }
+            },
+            "required": [
+              "field",
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "schema",
+        "kind",
+        "title",
+        "summary",
+        "risk"
+      ],
+      "additionalProperties": false
+    },
+    "card_action": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+            },
+            "label": {
+              "$ref": "#/$defs/short"
+            },
+            "kind": {
+              "const": "select"
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+            },
+            "label": {
+              "$ref": "#/$defs/short"
+            },
+            "kind": {
+              "const": "open_url"
+            },
+            "url": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^https://[^/?#@\\s]+(/[^#\\s]*)?$"
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "kind",
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "card_item": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+        },
+        "title": {
+          "$ref": "#/$defs/short"
+        },
+        "subtitle": {
+          "$ref": "#/$defs/short"
+        },
+        "body": {
+          "$ref": "#/$defs/text"
+        },
+        "image": {
+          "$ref": "#/$defs/image"
+        },
+        "price": {
+          "$ref": "#/$defs/money"
+        },
+        "badges": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/short"
+          }
+        },
+        "facts": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/$defs/fact"
+          }
+        },
+        "actions": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "$ref": "#/$defs/card_action"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "additionalProperties": false
+    },
+    "cards": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "interaction/v1"
+        },
+        "kind": {
+          "const": "cards"
+        },
+        "title": {
+          "$ref": "#/$defs/short"
+        },
+        "layout": {
+          "enum": [
+            "list",
+            "grid",
+            "carousel"
+          ]
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/card_item"
+          }
+        }
+      },
+      "required": [
+        "schema",
+        "kind",
+        "layout",
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "document": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/proposal"
+        },
+        {
+          "$ref": "#/$defs/form"
+        },
+        {
+          "$ref": "#/$defs/cards"
+        }
+      ]
+    },
+    "state": {
+      "enum": [
+        "pending",
+        "presented",
+        "approved",
+        "executing",
+        "rejected",
+        "expired",
+        "cancelled",
+        "superseded",
+        "succeeded",
+        "failed",
+        "outcome_unknown"
+      ]
+    },
+    "interaction_id": {
+      "type": "string",
+      "pattern": "^itx_[A-Za-z0-9]{8,40}$"
+    },
+    "view": {
+      "type": "object",
+      "properties": {
+        "interaction_id": {
+          "$ref": "#/$defs/interaction_id"
+        },
+        "tool_call_id": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "kind": {
+          "enum": [
+            "proposal",
+            "cards"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/state"
+        },
+        "document": {
+          "$ref": "#/$defs/document"
+        },
+        "expires_at": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "supersedes": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/interaction_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "superseded_by": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/interaction_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "requires_tap": {
+          "type": "boolean"
+        },
+        "confirmation": {
+          "type": "object",
+          "description": "Draft 4 (owner decision 2026-11-29), proposals only: how this revision may be approved. ui: a tap is always final; voice: whether a relayed spoken or typed answer may approve it (the platform's policy when it was presented; advisory, the platform re-checks every relayed approval).",
+          "properties": {
+            "ui": {
+              "const": true
+            },
+            "voice": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "ui",
+            "voice"
+          ]
+        },
+        "approved_via": {
+          "oneOf": [
+            {
+              "enum": [
+                "ui",
+                "voice",
+                "text"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Draft 4: how the revision was approved (ui = a tap in the app; voice = spoken; text = typed and relayed by the agent); null before an approval."
+        },
+        "answerable": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "approve",
+              "reject",
+              "edit",
+              "select",
+              "cancel"
+            ]
+          }
+        },
+        "payload_version": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The provider's payload version of a proposal; null for cards."
+        },
+        "reason": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "outcome": {
+          "oneOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Open object. Proposal: {status: pending} while executing (the provider completes it by callback), then {status: succeeded|failed|outcome_unknown, message?, code?}. Cards: {selected: {item_id, action_id, at}} once the user chose."
+        }
+      },
+      "required": [
+        "interaction_id",
+        "tool_call_id",
+        "revision",
+        "kind",
+        "state",
+        "document"
+      ]
+    },
+    "event_interaction_presented": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/view"
+        }
+      ],
+      "description": "SDK event `interaction_presented` (labeeb.sdk/1, capability `interactions`): the view of a newly presented interaction. Fields as the view."
+    },
+    "event_interaction_updated": {
+      "type": "object",
+      "properties": {
+        "interaction_id": {
+          "$ref": "#/$defs/interaction_id"
+        },
+        "tool_call_id": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/$defs/state"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "superseded_by": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/interaction_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "outcome": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "interaction_id",
+        "tool_call_id",
+        "revision",
+        "state"
+      ]
+    },
+    "event_tool_call_progress": {
+      "type": "object",
+      "properties": {
+        "tool_call_id": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "description": "open set; `acknowledged` and `finished` are defined here"
+        },
+        "message": {
+          "$ref": "#/$defs/short"
+        },
+        "t_ack": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})$"
+        },
+        "t_tool_start": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})$"
+        },
+        "t_tool_end": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})$"
+        }
+      },
+      "required": [
+        "tool_call_id",
+        "tool",
+        "state"
+      ]
+    },
+    "answer": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "enum": [
+            "approve",
+            "reject",
+            "edit",
+            "select",
+            "cancel"
+          ]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "payload_version": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "values": {
+          "type": "object"
+        },
+        "item_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+        },
+        "action_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+        }
+      },
+      "required": [
+        "action",
+        "revision"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
