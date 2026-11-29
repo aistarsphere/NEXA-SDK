@@ -12,6 +12,24 @@ abstract final class InteractionCapabilities {
   static const String cards = 'interactions.cards/1';
 }
 
+/// The user turn a cards `select` becomes (contract §2.3, D2): the platform
+/// posts the choice as the user's next message, with this
+/// `client_message_id` prefix and, in history, this text prefix. The card
+/// itself shows the choice ("selected"), so a client does not draw the turn
+/// as a chat bubble (live it carries no text; in history its text names
+/// internal ids).
+abstract final class InteractionSelectionTurn {
+  static const String clientMessageIdPrefix = 'select-itx_';
+  static const String textPrefix = '[interaction] ';
+
+  /// Whether a user message with this `client_message_id` is a selection.
+  static bool isClientMessageId(String? id) =>
+      id != null && id.startsWith(clientMessageIdPrefix);
+
+  /// Whether a stored user message with this text is a selection.
+  static bool isText(String text) => text.startsWith(textPrefix);
+}
+
 /// States of an interaction (contract §6; closed set). [unknown] stands for
 /// a value this SDK does not know: neither open nor answerable.
 enum InteractionState {

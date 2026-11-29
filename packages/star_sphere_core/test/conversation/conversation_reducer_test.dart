@@ -241,5 +241,19 @@ void main() {
       s = reducer.resolvePermission(s, 'p1');
       expect(s.pendingPermissions, isEmpty);
     });
+    test('a card selection turn (select-itx_) adds no empty user row', () {
+      final s = applyAll([
+        started(1),
+        accepted(2, 'select-itx_abc', 'u1'),
+        assistantStarted(3, 'a1'),
+      ]);
+      expect(s.messages.where((m) => m.role == MessageRole.user), isEmpty);
+      expect(s.messageById(const MessageId('a1')), isNotNull);
+    });
+
+    test('an accepted message never seen locally is still created', () {
+      final s = applyAll([started(1), accepted(2, 'other', 'u1')]);
+      expect(s.messageById(const MessageId('u1')), isNotNull);
+    });
   });
 }

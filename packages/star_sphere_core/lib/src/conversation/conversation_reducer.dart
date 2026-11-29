@@ -2,6 +2,7 @@ import 'package:star_sphere_core/src/conversation/chat_message.dart';
 import 'package:star_sphere_core/src/conversation/conversation_event.dart';
 import 'package:star_sphere_core/src/conversation/conversation_state.dart';
 import 'package:star_sphere_core/src/ids/ids.dart';
+import 'package:star_sphere_core/src/interaction/interaction_view.dart';
 import 'package:star_sphere_core/src/tools/tool_call.dart';
 import 'package:star_sphere_core/src/tools/tool_result.dart';
 
@@ -200,6 +201,13 @@ final class ConversationReducer {
       (m) => m.clientMessageId == event.clientMessageId,
     );
     if (index < 0) {
+      // A cards selection (interaction/v1 §2.3): the card shows the choice;
+      // the turn has no text to draw.
+      if (InteractionSelectionTurn.isClientMessageId(
+        event.clientMessageId.value,
+      )) {
+        return state;
+      }
       // Accepted message we never saw locally (e.g. resumed session): create it.
       return state.copyWith(
         messages: [

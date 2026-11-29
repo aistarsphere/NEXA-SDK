@@ -381,19 +381,25 @@ final class StarSphereClient {
     if (beforeSeq == null) await toolCalls.importPending(conversationId);
     toolCalls.restore(page.items);
     return ChatHistoryPage([
-      for (final m in page.items)
-        if (m.text.isNotEmpty)
-          ChatMessage(
-            id: MessageId(m.id),
-            role: m.fromUser ? MessageRole.user : MessageRole.assistant,
-            status: m.fromUser ? MessageStatus.sent : MessageStatus.completed,
-            createdAt: m.createdAt ?? clock.now().toUtc(),
-            text: m.text,
-            origin: m.channel == 'voice'
-                ? MessageOrigin.voice
-                : MessageOrigin.text,
-          ),
+      for (final m in page.items) ?historyRow(m),
     ], nextBefore: page.nextBefore);
+  }
+
+  /// The chat row of a stored message, or null when it is not drawn: an
+  /// empty message, or a cards selection's user turn (interaction/v1 §2.3;
+  /// the card shows the choice and the turn's text names internal ids).
+  @visibleForTesting
+  static ChatMessage? historyRow(StarSphereMessage m) {
+    if (m.text.isEmpty) return null;
+    if (m.fromUser && InteractionSelectionTurn.isText(m.text)) return null;
+    return ChatMessage(
+      id: MessageId(m.id),
+      role: m.fromUser ? MessageRole.user : MessageRole.assistant,
+      status: m.fromUser ? MessageStatus.sent : MessageStatus.completed,
+      createdAt: m.createdAt ?? clock.now().toUtc(),
+      text: m.text,
+      origin: m.channel == 'voice' ? MessageOrigin.voice : MessageOrigin.text,
+    );
   }
 
   /// The user's conversations, most recently active first
