@@ -32,6 +32,21 @@ void main() {
   }
 
   group('connection and error banners', () {
+    testWidgets('a reply that fails before any text shows its error', (
+      tester,
+    ) async {
+      client = await initMockClient();
+      await tester.pumpWidget(host(client.chatView()));
+      await tester.pumpAndSettle();
+      await send(tester, 'empty error');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Something went wrong. Please try again.'),
+        findsOneWidget,
+        reason: 'a failed empty reply must not be silent',
+      );
+    });
+
     testWidgets('reconnecting banner appears and clears', (tester) async {
       client = await initMockClient(
         config: testConfig(eventPollInterval: const Duration(seconds: 1)),

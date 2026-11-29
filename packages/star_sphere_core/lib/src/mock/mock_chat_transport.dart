@@ -355,11 +355,14 @@ final class _MockSession {
     _started(assistantId, inReplyTo);
 
     if (text.contains('error')) {
-      await _stream(
-        assistantId,
-        _ar ? 'لحظة من فضلك' : 'One moment',
-        tokenDelay,
-      );
+      // "empty error": the reply fails before any text (as after a tool).
+      if (!text.contains('empty')) {
+        await _stream(
+          assistantId,
+          _ar ? 'لحظة من فضلك' : 'One moment',
+          tokenDelay,
+        );
+      }
       emit(
         (seq, eventId, at) => ConversationEvent.messageFailed(
           eventId: eventId,

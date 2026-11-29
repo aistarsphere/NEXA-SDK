@@ -970,6 +970,9 @@ class _MessageRow extends StatelessWidget {
     final showBubble =
         message.role == MessageRole.user ||
         message.text.isNotEmpty ||
+        // A reply that failed before any text (e.g. after its tools ran)
+        // still shows its error row; otherwise the failure is silent.
+        message.status == MessageStatus.failed ||
         (message.isInProgress && tools.isEmpty);
     final canRetry =
         message.clientMessageId != null &&
