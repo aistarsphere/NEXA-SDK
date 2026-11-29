@@ -82,6 +82,45 @@ typedef StarSphereInteractionUrlOpener = FutureOr<void> Function(Uri url);
   };
 }
 
+/// The prominent "This review was updated" notice of a revision that
+/// replaced one the user had already answered (a stale revision, or an
+/// approval that came back superseded). Shared by the voice call UI.
+class StarSphereReviewUpdatedNotice extends StatelessWidget {
+  const StarSphereReviewUpdatedNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = NexaColors.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: colors.warningContainer,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: colors.warning),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.update_rounded, size: 18, color: colors.warning),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                NexaLocalizations.of(context).ixReviewUpdated,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A state chip (approved, in progress, succeeded, failed, …) with the
 /// provider's outcome message, if any.
 class StarSphereInteractionStateChip extends StatelessWidget {
@@ -368,7 +407,8 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
     final text = e.awaitingOutcome
         ? l10n.ixChecking
         : switch (_notice) {
-            _Notice.stale => l10n.ixStale,
+            // The updated-review notice already says it.
+            _Notice.stale => e.reviewUpdated ? null : l10n.ixStale,
             _Notice.notAnswerable => l10n.ixNotAnswerable,
             _Notice.failed => l10n.ixSendFailed,
             _Notice.busy => l10n.ixBusyRetry,
@@ -438,6 +478,13 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
             child: StarSphereInteractionStateChip(
               view: view,
               expiredLocally: expired,
+            ),
+          ),
+        if (e.reviewUpdated && open && !expired)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: StarSphereReviewUpdatedNotice(
+              key: Key('ix_review_updated_${view.interactionId}'),
             ),
           ),
         StarSphereProposalBody(document: p),

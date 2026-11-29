@@ -392,6 +392,7 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
           readOnly: f.readOnly,
           keyboardType: keyboard,
           textDirection: starSphereFirstStrongDirection(c.text),
+          textAlign: starSphereLayoutAlign(context),
           minLines: f.multiline ? 2 : 1,
           maxLines: f.multiline ? 5 : 1,
           maxLength: f.maxLength,
@@ -531,6 +532,7 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
       enabled: enabled,
       readOnly: readOnly,
       textDirection: TextDirection.ltr,
+      textAlign: starSphereLayoutAlign(context),
       keyboardType: TextInputType.numberWithOptions(
         decimal: scale > 0,
         signed: signed,
@@ -879,6 +881,7 @@ class _PriceDelta extends StatelessWidget {
     );
     return Text(
       money.amount.startsWith('-') ? label : '+$label',
+      textAlign: starSphereLayoutAlign(context),
       textDirection: TextDirection.ltr,
       style: Theme.of(context).textTheme.bodySmall,
     );

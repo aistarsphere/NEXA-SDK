@@ -18,6 +18,8 @@ final class StarSphereInteraction {
     this.lastError,
     this.closedLocally = false,
     this.localExpiresAt,
+    this.reviewUpdated = false,
+    this.confirmArmedAt,
   });
 
   /// The latest view (events, restore and answers merged).
@@ -48,6 +50,24 @@ final class StarSphereInteraction {
   /// `expires_at` on the device clock (corrected by the server skew).
   final DateTime? localExpiresAt;
 
+  /// This revision replaced one the user had already answered (a 409
+  /// `stale_revision`, an `approve` that came back superseded, or a
+  /// superseding presentation while the answer was on its way). Show the
+  /// "review was updated" notice: what the user tapped is not what is
+  /// shown now. Never set for a re-price the user asked for (`edit`).
+  final bool reviewUpdated;
+
+  /// With [reviewUpdated]: `approve` is not accepted before this device
+  /// time, so a double tap that hit the older revision cannot carry over
+  /// into this one.
+  final DateTime? confirmArmedAt;
+
+  /// Confirm is still held after a replacement ([confirmArmedAt]).
+  bool isArming([DateTime? now]) {
+    final at = confirmArmedAt;
+    return at != null && (now ?? clock.now()).isBefore(at);
+  }
+
   String get id => view.interactionId;
 
   /// Time left before expiry (zero once passed); null without an expiry.
@@ -70,7 +90,8 @@ final class StarSphereInteraction {
       !awaitingOutcome &&
       !closedLocally &&
       view.accepts(action) &&
-      !isExpired(now);
+      !isExpired(now) &&
+      !(action == InteractionAction.approve && isArming(now));
 
   StarSphereInteraction copyWith({
     InteractionView? view,
@@ -84,6 +105,8 @@ final class StarSphereInteraction {
     bool clearLastError = false,
     bool? closedLocally,
     DateTime? localExpiresAt,
+    bool? reviewUpdated,
+    DateTime? confirmArmedAt,
   }) => StarSphereInteraction(
     view: view ?? this.view,
     answering: clearAnswering ? null : answering ?? this.answering,
@@ -93,6 +116,8 @@ final class StarSphereInteraction {
     lastError: clearLastError ? null : lastError ?? this.lastError,
     closedLocally: closedLocally ?? this.closedLocally,
     localExpiresAt: localExpiresAt ?? this.localExpiresAt,
+    reviewUpdated: reviewUpdated ?? this.reviewUpdated,
+    confirmArmedAt: confirmArmedAt ?? this.confirmArmedAt,
   );
 }
 
@@ -204,9 +229,14 @@ final class StarSphereInteractionController extends ChangeNotifier {
   StarSphereInteractionController({
     required this.api,
     NexaDiagnostics diagnostics = const NoopNexaDiagnostics(),
+    this.reviewArmingDelay = const Duration(milliseconds: 1500),
   }) : _diagnostics = diagnostics;
 
   final StarSphereInteractionApi api;
+
+  /// How long Confirm stays disabled after a revision replaced one the user
+  /// had already answered ([StarSphereInteraction.reviewUpdated]).
+  final Duration reviewArmingDelay;
   final NexaDiagnostics _diagnostics;
 
   final Map<String, StarSphereInteraction> _entries = {};
@@ -214,6 +244,13 @@ final class StarSphereInteractionController extends ChangeNotifier {
   final List<String> _order = [];
   final Set<String> _hidden = {};
   final Map<String, Timer> _timers = {};
+  final Map<String, Timer> _armTimers = {};
+
+  /// Interactions the user answered (`approve`, `reject`, `cancel`, `select`)
+  /// at least once: a revision that replaces one of them for any reason
+  /// other than the user's own `edit` is flagged
+  /// [StarSphereInteraction.reviewUpdated].
+  final Set<String> _answered = {};
   final Map<String, StarSphereToolProgressMessage> _progress = {};
 
   String? _sessionId;
@@ -320,6 +357,11 @@ final class StarSphereInteractionController extends ChangeNotifier {
       t.cancel();
     }
     _timers.clear();
+    for (final t in _armTimers.values) {
+      t.cancel();
+    }
+    _armTimers.clear();
+    _answered.clear();
     _entries.clear();
     _sequence.clear();
     _order.clear();
@@ -481,6 +523,10 @@ final class StarSphereInteractionController extends ChangeNotifier {
       final merged = view.document == null && old.document != null
           ? view.copyWith(document: old.document)
           : view;
+      final revised =
+          view.revision > old.revision &&
+          _answered.contains(id) &&
+          existing.answering != InteractionAction.edit;
       _entries[id] = existing.copyWith(
         view: existing.closedLocally
             ? merged.copyWith(answerable: const {})
@@ -488,12 +534,17 @@ final class StarSphereInteractionController extends ChangeNotifier {
         awaitingOutcome: existing.awaitingOutcome && merged.state == old.state,
         localExpiresAt: _localExpiry(merged),
       );
+      if (revised) _markReviewUpdated(id, replaced: id);
     } else {
       _entries[id] = StarSphereInteraction(
         view: view,
         localExpiresAt: _localExpiry(view),
       );
       _place(view);
+      final older = _predecessorOf(view);
+      if (older != null && _replacesAnswered(older)) {
+        _markReviewUpdated(id, replaced: older);
+      }
     }
     if (sequence != null) _sequence[id] = sequence;
     _hideSuperseded(view);
@@ -505,6 +556,48 @@ final class StarSphereInteractionController extends ChangeNotifier {
       unawaited(_fetchUnknown(newer));
     }
     return true;
+  }
+
+  /// The interaction [view] replaces: its `supersedes`, else an entry whose
+  /// `superseded_by` names it.
+  String? _predecessorOf(InteractionView view) {
+    final s = view.supersedes;
+    if (s != null) return s;
+    for (final MapEntry(:key, :value) in _entries.entries) {
+      if (value.view.supersededBy == view.interactionId) return key;
+    }
+    return null;
+  }
+
+  /// Whether a revision replacing [older] replaces something the user had
+  /// answered, and not by their own `edit` (an expected re-price).
+  bool _replacesAnswered(String older) {
+    if (!_answered.contains(older)) return false;
+    final o = _entries[older];
+    if (o == null) return true;
+    if (o.answering == InteractionAction.edit) return false;
+    return o.view.reason != 'edited';
+  }
+
+  /// Flags [id] as replacing an answered revision: the notice shows and
+  /// `approve` waits [reviewArmingDelay] (never resubmitted).
+  void _markReviewUpdated(String id, {required String replaced}) {
+    final e = _entries[id];
+    if (e == null || e.view.kind != InteractionKind.proposal) return;
+    _entries[id] = e.copyWith(
+      reviewUpdated: true,
+      confirmArmedAt: clock.now().add(reviewArmingDelay),
+    );
+    _armTimers.remove(id)?.cancel();
+    _armTimers[id] = Timer(reviewArmingDelay, () {
+      _armTimers.remove(id);
+      _notify();
+    });
+    _diagnostics.record('chat.interaction_review_updated', {
+      'interaction_id': id,
+      'replaced': replaced,
+      'revision': e.view.revision,
+    });
   }
 
   /// A new interaction goes last, unless it supersedes a visible proposal:
@@ -646,6 +739,8 @@ final class StarSphereInteractionController extends ChangeNotifier {
     _order.remove(id);
     _hidden.remove(id);
     _timers.remove(id)?.cancel();
+    _armTimers.remove(id)?.cancel();
+    _answered.remove(id);
   }
 
   // ------------------------------------------------------------- answers
@@ -760,6 +855,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
         body = InteractionAnswer.cancel(view);
     }
 
+    if (action != InteractionAction.edit) _answered.add(interactionId);
     _entries[interactionId] = entry.copyWith(
       answering: action,
       lastValues: body.values == null ? null : Map.of(body.values!),
@@ -774,8 +870,10 @@ final class StarSphereInteractionController extends ChangeNotifier {
     try {
       final result = await api.answerInteraction(sid, interactionId, body);
       if (!_disposed) {
-        _release(interactionId, clearIssues: true);
+        // Merged while the answer is still marked in flight, so an `edit`'s
+        // new revision is known to be the user's own re-price.
         _upsert(result);
+        _release(interactionId, clearIssues: true);
       }
       return _accepted(interactionId, action, result);
     } on StarSphereInteractionException catch (e) {
@@ -943,6 +1041,10 @@ final class StarSphereInteractionController extends ChangeNotifier {
       t.cancel();
     }
     _timers.clear();
+    for (final t in _armTimers.values) {
+      t.cancel();
+    }
+    _armTimers.clear();
     super.dispose();
   }
 }

@@ -1464,6 +1464,10 @@ class NexaLocalizationsEn extends NexaLocalizations {
   String get ixStale => 'This changed. Check it and decide again.';
 
   @override
+  String get ixReviewUpdated =>
+      'This review was updated. Please check it again before confirming.';
+
+  @override
   String get ixNotAnswerable => 'This can no longer be answered.';
 
   @override

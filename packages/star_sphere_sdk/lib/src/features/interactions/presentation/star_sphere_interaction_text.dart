@@ -31,9 +31,26 @@ bool _isLtrStrong(int r) =>
 String starSphereInteractionLocale(BuildContext context) =>
     Localizations.maybeLocaleOf(context)?.toLanguageTag() ?? 'en';
 
+/// The alignment of an isolated run, resolved against the layout's
+/// (ambient [Directionality]) direction instead of the run's own: an RTL
+/// card keeps a Latin-leading value at the same edge as its Arabic ones.
+/// [align] (default: the ambient [DefaultTextStyle]'s, else `start`) keeps
+/// `center`/`justify`/`left`/`right` as given.
+TextAlign starSphereLayoutAlign(BuildContext context, [TextAlign? align]) {
+  final a = align ?? DefaultTextStyle.of(context).textAlign ?? TextAlign.start;
+  final rtl = Directionality.of(context) == TextDirection.rtl;
+  return switch (a) {
+    TextAlign.start => rtl ? TextAlign.right : TextAlign.left,
+    TextAlign.end => rtl ? TextAlign.left : TextAlign.right,
+    _ => a,
+  };
+}
+
 /// One string in its own bidi isolate: a separate paragraph whose
 /// direction comes from its first strong character (falls back to the
-/// ambient direction). Never concatenate a label and a value into one.
+/// ambient direction). Its alignment follows the layout (the session
+/// locale's direction), never the string's. Never concatenate a label and
+/// a value into one.
 class StarSphereBidiText extends StatelessWidget {
   const StarSphereBidiText(
     this.text, {
@@ -41,6 +58,7 @@ class StarSphereBidiText extends StatelessWidget {
     this.maxLines,
     this.overflow,
     this.semanticsLabel,
+    this.textAlign,
     super.key,
   });
 
@@ -50,6 +68,9 @@ class StarSphereBidiText extends StatelessWidget {
   final TextOverflow? overflow;
   final String? semanticsLabel;
 
+  /// Relative to the layout direction (`start` is the card's start edge).
+  final TextAlign? textAlign;
+
   @override
   Widget build(BuildContext context) => Text(
     text,
@@ -57,6 +78,7 @@ class StarSphereBidiText extends StatelessWidget {
     maxLines: maxLines,
     overflow: overflow,
     semanticsLabel: semanticsLabel,
+    textAlign: starSphereLayoutAlign(context, textAlign),
     textDirection:
         starSphereFirstStrongDirection(text) ?? Directionality.of(context),
   );
@@ -76,8 +98,8 @@ String starSphereMoneyLabel(
   return '$amount ${money.currency}';
 }
 
-/// A provider Money value as an LTR isolate. The SDK never computes a
-/// price or a total (handoff §5.1).
+/// A provider Money value as an LTR isolate, aligned per layout. The SDK
+/// never computes a price or a total (handoff §5.1).
 class StarSphereMoneyText extends StatelessWidget {
   const StarSphereMoneyText(this.money, {this.style, super.key});
 
@@ -93,11 +115,12 @@ class StarSphereMoneyText extends StatelessWidget {
       ).arabicIndicDigits,
     ),
     style: style,
+    textAlign: starSphereLayoutAlign(context),
     textDirection: TextDirection.ltr,
   );
 }
 
-/// A number (quantity, countdown) as an LTR isolate.
+/// A number (quantity, countdown) as an LTR isolate, aligned per layout.
 class StarSphereNumberText extends StatelessWidget {
   const StarSphereNumberText(this.text, {this.style, super.key});
 
@@ -110,6 +133,7 @@ class StarSphereNumberText extends StatelessWidget {
     return Text(
       indic ? _indic(text) : text,
       style: style,
+      textAlign: starSphereLayoutAlign(context),
       textDirection: TextDirection.ltr,
     );
   }

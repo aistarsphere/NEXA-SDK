@@ -707,11 +707,139 @@ void main() {
       await pumpEventQueue();
       expect(api.gets, ['itx_B0000001']);
       expect(c.interactions.map((e) => e.id), ['itx_B0000001']);
+      // The user tapped Confirm on what is no longer shown: the newer
+      // revision says so and holds Confirm for a moment.
+      final b = c.interaction('itx_B0000001')!;
+      expect(b.reviewUpdated, isTrue);
+      expect(b.canAnswer(InteractionAction.approve), isFalse);
+      expect(b.canAnswer(InteractionAction.reject), isTrue);
       expect(
-        c.interaction('itx_B0000001')!.canAnswer(InteractionAction.approve),
+        b.canAnswer(
+          InteractionAction.approve,
+          clock.now().add(c.reviewArmingDelay),
+        ),
         isTrue,
       );
       expect(api.answers, hasLength(1), reason: 'the user decides again');
+    });
+
+    test('409 stale_revision: the newer revision is flagged, approve is held '
+        'while arming (nothing sent), then answered by a new tap', () async {
+      api.views['itx_A0000001'] = _view(
+        'itx_A0000001',
+        state: 'superseded',
+        supersededBy: 'itx_B0000001',
+      ).copyWith(reason: 'stale');
+      api.views['itx_B0000001'] = _view(
+        'itx_B0000001',
+        revision: 2,
+        payloadVersion: 'q2',
+        supersedes: 'itx_A0000001',
+      );
+      api.onAnswer = (_, _) => Future.error(
+        const StarSphereInteractionException(
+          code: 'stale_revision',
+          status: 409,
+        ),
+      );
+      final r = await c.approve('itx_A0000001');
+      expect(r.status, StarSphereAnswerStatus.staleRevision);
+      await pumpEventQueue();
+      final b = c.interaction('itx_B0000001')!;
+      expect(b.reviewUpdated, isTrue);
+      expect(b.isArming(), isTrue);
+      expect(
+        diagnostics.records.map((e) => e.$1),
+        contains('chat.interaction_review_updated'),
+      );
+
+      // A second tap of a double tap lands during arming: refused locally.
+      final held = await c.approve('itx_B0000001');
+      expect(held.status, StarSphereAnswerStatus.notAllowed);
+      expect(api.answers, hasLength(1), reason: 'never carried over');
+
+      api.onAnswer = (id, _) async =>
+          _view(id, revision: 2, payloadVersion: 'q2', state: 'approved');
+      final later = clock.now().add(const Duration(seconds: 2));
+      final ok = await withClock(
+        Clock.fixed(later),
+        () => c.approve('itx_B0000001'),
+      );
+      expect(ok.ok, isTrue);
+      expect(api.answers, hasLength(2));
+      expect(api.answers.last.body['revision'], 2);
+    });
+
+    test('a superseding presentation while the approve is in flight is '
+        'flagged', () async {
+      final gate = Completer<InteractionView>();
+      api.onAnswer = (_, _) => gate.future;
+      final pending = c.approve('itx_A0000001');
+      c
+        ..ingest(
+          _presented(
+            'itx_B0000001',
+            supersedes: 'itx_A0000001',
+            revision: 2,
+            payloadVersion: 'q2',
+          ),
+        )
+        ..ingest(
+          _updated(
+            'itx_A0000001',
+            'superseded',
+            reason: 'stale',
+            supersededBy: 'itx_B0000001',
+          ),
+        );
+      gate.completeError(
+        const StarSphereInteractionException(
+          code: 'stale_revision',
+          status: 409,
+        ),
+      );
+      await pending;
+      expect(c.interaction('itx_B0000001')!.reviewUpdated, isTrue);
+    });
+
+    test('no flag for a revision the user did not answer, nor for their '
+        'own edit (even after an earlier failed approve)', () async {
+      // Replaced before any tap: nothing to warn about.
+      c.ingest(
+        _presented(
+          'itx_B0000001',
+          supersedes: 'itx_A0000001',
+          revision: 2,
+          payloadVersion: 'q2',
+        ),
+      );
+      expect(c.interaction('itx_B0000001')!.reviewUpdated, isFalse);
+
+      // An approve that failed, then the user's edit: an expected re-price.
+      c.ingest(_presented('itx_E0000001'));
+      api.onAnswer = (_, _) => Future.error(
+        const StarSphereInteractionException(code: 'internal', status: 500),
+      );
+      await c.approve('itx_E0000001');
+      api.onAnswer = (id, _) async => _view(
+        'itx_E0000002',
+        revision: 2,
+        payloadVersion: 'q2',
+        supersedes: id,
+      );
+      final r = await c.edit('itx_E0000001', {'quantity': 3});
+      expect(r.ok, isTrue);
+      c.ingest(
+        _updated(
+          'itx_E0000001',
+          'superseded',
+          reason: 'edited',
+          supersededBy: 'itx_E0000002',
+        ),
+      );
+      final e2 = c.interaction('itx_E0000002')!;
+      expect(e2.reviewUpdated, isFalse);
+      expect(e2.canAnswer(InteractionAction.approve), isTrue);
     });
 
     test('a proposal without payload_version is not answered', () async {

@@ -169,6 +169,11 @@ void main() {
       );
       expect(card('itx_PREVIEW0001'), findsNothing);
       expect(card('itx_PREVIEW0002'), findsOneWidget);
+      // The user's own re-price: no "updated" notice, Confirm at once.
+      expect(
+        find.byKey(const Key('ix_review_updated_itx_PREVIEW0002')),
+        findsNothing,
+      );
       final confirm = tester.widget<FilledButton>(
         find.byKey(const Key('ix_confirm_itx_PREVIEW0002')),
       );
@@ -225,10 +230,20 @@ void main() {
         InteractionState.presented,
         reason: 'the user decides again',
       );
-      final confirm = tester.widget<FilledButton>(
+      // Never silent: the replacing card says it was updated and holds
+      // Confirm for a moment, so the tap that hit the older revision cannot
+      // carry over.
+      expect(
+        find.byKey(const Key('ix_review_updated_itx_PREVIEW0002')),
+        findsOneWidget,
+      );
+      FilledButton confirm() => tester.widget<FilledButton>(
         find.byKey(const Key('ix_confirm_itx_PREVIEW0002')),
       );
-      expect(confirm.onPressed, isNotNull);
+      expect(confirm().onPressed, isNull);
+      await tester.pump(const Duration(milliseconds: 1500));
+      expect(confirm().onPressed, isNotNull);
+      expect(platform.answers, hasLength(1));
       expect(tester.takeException(), isNull);
     });
 

@@ -693,6 +693,7 @@
   "ixStateCancelled": "Cancelled",
   "ixStateSuperseded": "Replaced by a newer version",
   "ixStale": "This changed. Check it and decide again.",
+  "ixReviewUpdated": "This review was updated. Please check it again before confirming.",
   "ixNotAnswerable": "This can no longer be answered.",
   "ixSendFailed": "Couldn't send. Try again.",
   "ixBusyRetry": "Try again when the reply finishes.",

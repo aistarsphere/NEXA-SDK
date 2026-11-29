@@ -2780,6 +2780,12 @@ abstract class NexaLocalizations {
   /// **'This changed. Check it and decide again.'**
   String get ixStale;
 
+  /// No description provided for @ixReviewUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'This review was updated. Please check it again before confirming.'**
+  String get ixReviewUpdated;
+
   /// No description provided for @ixNotAnswerable.
   ///
   /// In en, this message translates to:

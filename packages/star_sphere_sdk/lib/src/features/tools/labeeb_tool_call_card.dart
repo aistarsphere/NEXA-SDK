@@ -120,6 +120,7 @@ String starSphereErrorText(
   'gpu_not_permitted' || 'forbidden' || 'tools_disabled' => l10n.tcNotEnabled,
   'tool_call_closed' || 'not_awaiting_approval' => l10n.tcClosed,
   'stale_revision' => l10n.ixStale,
+  StarSphereToolCallController.reviewUpdatedCode => l10n.ixReviewUpdated,
   'cancelled' => l10n.tcCancelled,
   'permission_denied' => l10n.toolDenied,
   'domain_not_allowed' => l10n.tcDomainNotAllowed,
@@ -363,7 +364,14 @@ class StarSphereToolCallCard extends StatelessWidget {
           if (review &&
               c.status == NexaToolCallStatus.awaitingApproval &&
               (a.phase == StarSphereLocalPhase.awaitingUser ||
-                  a.phase == StarSphereLocalPhase.approving))
+                  a.phase == StarSphereLocalPhase.approving)) ...[
+            if (a.reviewUpdated)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: StarSphereReviewUpdatedNotice(
+                  key: Key('labeeb_tc_review_updated_${c.id}'),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: StarSphereConfirmHint(
@@ -371,6 +379,7 @@ class StarSphereToolCallCard extends StatelessWidget {
                 requiresTap: false,
               ),
             ),
+          ],
           if (c.status == NexaToolCallStatus.awaitingApproval &&
               (a.phase == StarSphereLocalPhase.awaitingUser ||
                   a.phase == StarSphereLocalPhase.approving))
@@ -389,7 +398,9 @@ class StarSphereToolCallCard extends StatelessWidget {
                   ),
                   FilledButton(
                     key: Key('labeeb_tc_allow_${c.id}'),
-                    onPressed: a.phase == StarSphereLocalPhase.approving
+                    onPressed:
+                        a.phase == StarSphereLocalPhase.approving ||
+                            a.isArming()
                         ? null
                         : () => controller.decide(c.id, allow: true),
                     child: Text(

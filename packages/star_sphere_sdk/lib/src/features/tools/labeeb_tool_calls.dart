@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/widgets.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/data/labeeb/labeeb_sdk_client.dart';
@@ -95,6 +96,8 @@ final class StarSphereToolActivity {
     this.surface = NexaItemSurface.chat,
     this.recovery,
     this.interaction,
+    this.reviewUpdated = false,
+    this.confirmArmedAt,
   });
 
   final NexaToolCall call;
@@ -120,6 +123,20 @@ final class StarSphereToolActivity {
   /// goes through [StarSphereToolCallController.decide] with the revision.
   bool get isReview => interaction != null && !call.isClient;
 
+  /// A 409 `stale_revision` replaced the revision the user tapped with a
+  /// newer one: show the "review was updated" notice.
+  final bool reviewUpdated;
+
+  /// With [reviewUpdated]: an approval is not sent before this device time
+  /// (a double tap on the older revision cannot carry over).
+  final DateTime? confirmArmedAt;
+
+  /// Confirm is still held after a replacement ([confirmArmedAt]).
+  bool isArming([DateTime? now]) {
+    final at = confirmArmedAt;
+    return at != null && (now ?? clock.now()).isBefore(at);
+  }
+
   StarSphereToolActivity copyWith({
     NexaToolCall? call,
     NexaToolCallProgress? progress,
@@ -129,6 +146,8 @@ final class StarSphereToolActivity {
     bool clearError = false,
     StarSphereRecovery? recovery,
     StarSphereToolInteraction? interaction,
+    bool? reviewUpdated,
+    DateTime? confirmArmedAt,
   }) => StarSphereToolActivity(
     call: call ?? this.call,
     firstSeen: firstSeen,
@@ -139,6 +158,8 @@ final class StarSphereToolActivity {
     surface: surface,
     recovery: recovery ?? this.recovery,
     interaction: interaction ?? this.interaction,
+    reviewUpdated: reviewUpdated ?? this.reviewUpdated,
+    confirmArmedAt: confirmArmedAt ?? this.confirmArmedAt,
   );
 }
 
@@ -166,6 +187,7 @@ final class StarSphereToolCallController extends ChangeNotifier {
     this.host = const NexaHostCapabilities(),
     List<String>? priority,
     NexaDiagnostics diagnostics = const NoopNexaDiagnostics(),
+    this.reviewArmingDelay = const Duration(milliseconds: 1500),
   }) : _tools = {for (final t in tools) t.name: t},
        _priority = priority ?? declarationPriority,
        _diagnostics = diagnostics;
@@ -176,6 +198,16 @@ final class StarSphereToolCallController extends ChangeNotifier {
   final Map<String, StarSphereDeviceTool> _tools;
   final List<String> _priority;
   final NexaDiagnostics _diagnostics;
+
+  /// How long Confirm stays held after a `stale_revision` replaced the
+  /// revision of a reviewed proposal ([StarSphereToolActivity.reviewUpdated]).
+  final Duration reviewArmingDelay;
+
+  /// Local refusal of [decide]/[sendUiEvent] while Confirm is held after a
+  /// review update (nothing was sent).
+  static const reviewUpdatedCode = 'review_updated';
+
+  final Map<String, Timer> _armTimers = {};
 
   /// Session used to answer chat tool calls (set by the chat view).
   StarSphereSessionResolver chatSession = () => null;
@@ -583,6 +615,8 @@ final class StarSphereToolCallController extends ChangeNotifier {
         a.call.status != NexaToolCallStatus.awaitingApproval) {
       return 'not_awaiting_approval';
     }
+    // The revision changed under the user's tap: give them time to read it.
+    if (allow && a.isArming()) return reviewUpdatedCode;
     _set(
       toolCallId,
       a.copyWith(phase: StarSphereLocalPhase.approving, clearError: true),
@@ -642,9 +676,38 @@ final class StarSphereToolCallController extends ChangeNotifier {
         // user decides again (never resubmitted).
         if (seen != null) _closeReviewCards(toolCallId, only: seen);
         await _loadReview(toolCallId);
+        final now = _calls[toolCallId];
+        if (!_disposed &&
+            now != null &&
+            now.interaction?.interactionId != seen?.interactionId &&
+            now.call.status == NexaToolCallStatus.awaitingApproval) {
+          _markReviewUpdated(toolCallId, now);
+        }
       }
       return code;
     }
+  }
+
+  /// Flags a reviewed call whose revision a stale tap replaced: the notice
+  /// shows and an approval waits [reviewArmingDelay].
+  void _markReviewUpdated(String toolCallId, StarSphereToolActivity a) {
+    _set(
+      toolCallId,
+      a.copyWith(
+        reviewUpdated: true,
+        confirmArmedAt: clock.now().add(reviewArmingDelay),
+      ),
+    );
+    _armTimers.remove(toolCallId)?.cancel();
+    _armTimers[toolCallId] = Timer(reviewArmingDelay, () {
+      _armTimers.remove(toolCallId);
+      if (!_disposed) notifyListeners();
+    });
+    _diagnostics.record('tool.review_updated', {
+      'tool_call_id': toolCallId,
+      'interaction_id': ?a.interaction?.interactionId,
+      'revision': ?a.interaction?.revision,
+    });
   }
 
   final Set<String> _reviewLoads = {};
@@ -1338,6 +1401,10 @@ final class StarSphereToolCallController extends ChangeNotifier {
       t.cancel();
     }
     _recovering.clear();
+    for (final t in _armTimers.values) {
+      t.cancel();
+    }
+    _armTimers.clear();
     _generation++;
     _calls.clear();
     _documents.clear();
@@ -1359,6 +1426,10 @@ final class StarSphereToolCallController extends ChangeNotifier {
       t.cancel();
     }
     _recovering.clear();
+    for (final t in _armTimers.values) {
+      t.cancel();
+    }
+    _armTimers.clear();
     super.dispose();
   }
 }

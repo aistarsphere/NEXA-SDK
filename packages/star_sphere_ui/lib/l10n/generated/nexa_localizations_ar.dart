@@ -1446,6 +1446,10 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get ixStale => 'تغيّر هذا. راجعه وقرّر من جديد.';
 
   @override
+  String get ixReviewUpdated =>
+      'تم تحديث هذه المراجعة. يرجى مراجعتها مرة أخرى قبل التأكيد.';
+
+  @override
   String get ixNotAnswerable => 'لم يعد بالإمكان الرد على هذا.';
 
   @override

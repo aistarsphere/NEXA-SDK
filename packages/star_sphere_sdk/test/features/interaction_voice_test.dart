@@ -282,13 +282,103 @@ void main() {
     expect(a.interaction!.interactionId, 'itx_B0000002');
     expect(a.interaction!.revision, 2);
     expect(a.phase, StarSphereLocalPhase.awaitingUser);
-    // A new decision is the user's, and echoes the newer revision.
+    // Never silent: the newer revision is flagged and Confirm is held.
+    expect(a.reviewUpdated, isTrue);
+    expect(a.isArming(), isTrue);
     gw.routes['POST $_base/approval'] = (r) => (200, _call('running'));
+    // A repeated tap while arming sends nothing.
+    unawaited(c.decide('tc_1', allow: true));
+    await settle(tester);
+    expect(approvals(), hasLength(1));
+    // A new decision is the user's, and echoes the newer revision.
+    await tester.pump(c.reviewArmingDelay);
     unawaited(c.decide('tc_1', allow: true));
     await settle(tester);
     expect(approvals(), hasLength(2));
     expect((approvals().last.body! as Map)['revision'], 2);
     expect((approvals().last.body! as Map)['payload_version'], 'pv_2');
+  });
+
+  testWidgets('after a stale tap the call card shows the updated notice and '
+      'holds Confirm, then enables it', (tester) async {
+    gw.routes['POST $_base/approval'] = (r) => (
+      409,
+      {
+        'error': {'code': 'stale_revision', 'retryable': false},
+      },
+    );
+    gw.routes['GET $_base'] = (r) => (
+      200,
+      _call(
+        'awaiting_approval',
+        interaction: _marker(id: 'itx_B0000002', revision: 2, pv: 'pv_2'),
+      ),
+    );
+    present();
+    await companion(tester);
+    await tester.tap(find.byKey(const Key('nexa_ui_confirm_cf_tc_1')));
+    await settle(tester);
+    expect(approvals(), hasLength(1));
+    // The older card is closed; the call's own card shows the newer
+    // revision with the notice, Confirm held.
+    expect(c.isUiExpired('ui_1'), isTrue);
+    expect(
+      find.byKey(const Key('labeeb_tc_review_updated_tc_1')),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'This review was updated. Please check it again before confirming.',
+      ),
+      findsOneWidget,
+    );
+    FilledButton allow() => tester.widget<FilledButton>(
+      find.byKey(const Key('labeeb_tc_allow_tc_1')),
+    );
+    expect(allow().onPressed, isNull);
+    await tester.pump(c.reviewArmingDelay);
+    expect(allow().onPressed, isNotNull);
+    expect(approvals(), hasLength(1), reason: 'never resubmitted');
+  });
+
+  testWidgets('interactions off (no result.interaction): the relayed voice '
+      'card keeps the pre-Draft-4 path', (tester) async {
+    // Today's production: the voice call relays a plain confirmation card
+    // and the call carries no `result.interaction`.
+    gw.routes['POST $_base/approval'] = (r) => (200, _call('running'));
+    voice('tool_call_requested', _call('running'));
+    voice('tool_call_updated', _call('awaiting_approval'));
+    voice('ui_presented', {'tool_call_id': 'tc_1', 'ui': _card('ui_1')});
+    final a = c.activity('tc_1')!;
+    expect(a.isReview, isFalse);
+    expect(a.interaction, isNull);
+    expect(a.phase, StarSphereLocalPhase.idle);
+    await companion(tester);
+    expect(find.byKey(const Key('nexa_ui_confirm_cf_tc_1')), findsOneWidget);
+    // No review hint, no notice, no review buttons on the call card.
+    expect(find.byKey(const Key('ix_hint_tap')), findsNothing);
+    expect(find.byKey(const Key('ix_hint_voice')), findsNothing);
+    expect(
+      find.byKey(const Key('labeeb_tc_review_updated_tc_1')),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('labeeb_tc_allow_tc_1')), findsNothing);
+
+    // The card's confirm is a ui_event, as before: no approval route.
+    await tester.tap(find.byKey(const Key('nexa_ui_confirm_cf_tc_1')));
+    await settle(tester);
+    expect(chatEvents, hasLength(1));
+    expect(chatEvents.single.uiId, 'ui_1');
+    expect(chatEvents.single.componentId, 'cf_tc_1');
+    expect(chatEvents.single.event, 'confirm');
+    expect(approvals(), isEmpty);
+    expect(c.activity('tc_1')!.phase, StarSphereLocalPhase.idle);
+
+    // A server call that is not a review is never approved from the
+    // phone's call UI (phase idle): decide() sends nothing, as before.
+    await c.decide('tc_1', allow: true);
+    await settle(tester);
+    expect(approvals(), isEmpty);
   });
 
   testWidgets("an older revision's card sends nothing", (tester) async {

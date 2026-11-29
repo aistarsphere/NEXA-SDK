@@ -350,6 +350,13 @@ class _NexaCompactVoicePanelState extends State<NexaCompactVoicePanel> {
           if (approval.isReview) ...[
             // A reviewed proposal: what it does (the provider's summary as
             // the platform relays it) and whether a spoken yes counts.
+            if (approval.reviewUpdated)
+              const Padding(
+                padding: EdgeInsets.only(top: 2, bottom: 2),
+                child: StarSphereReviewUpdatedNotice(
+                  key: Key('nexa_panel_review_updated'),
+                ),
+              ),
             if (_reviewQuestion(approval) case final q?)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
@@ -378,7 +385,9 @@ class _NexaCompactVoicePanelState extends State<NexaCompactVoicePanel> {
                 style: FilledButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                 ),
-                onPressed: approval.phase == StarSphereLocalPhase.approving
+                onPressed:
+                    approval.phase == StarSphereLocalPhase.approving ||
+                        approval.isArming()
                     ? null
                     : () => unawaited(
                         widget.tools!.decide(approval.call.id, allow: true),

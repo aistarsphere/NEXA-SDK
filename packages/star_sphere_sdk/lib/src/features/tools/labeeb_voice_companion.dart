@@ -53,7 +53,9 @@ class _LabeebVoiceCompanionState extends State<StarSphereVoiceCompanion> {
         if (doc == null && calls.isEmpty) return const SizedBox.shrink();
         // A reviewed proposal whose confirmation card is on screen: the card
         // is the review (shown at once, while the assistant speaks) and its
-        // Confirm is the tap; the call's own buttons would repeat it.
+        // Confirm is the tap; the call's own buttons would repeat it. A card
+        // closed by a stale revision answers nothing: the call's own card
+        // (with the newer revision and its "updated" notice) takes over.
         final docCall = doc == null
             ? null
             : widget.controller.document(doc.uiId)?.toolCallId;
@@ -63,7 +65,8 @@ class _LabeebVoiceCompanionState extends State<StarSphereVoiceCompanion> {
         final reviewOpen =
             review != null &&
             review.isReview &&
-            review.call.status == NexaToolCallStatus.awaitingApproval;
+            review.call.status == NexaToolCallStatus.awaitingApproval &&
+            !widget.controller.isUiExpired(doc!.uiId);
         final shownCalls = [
           for (final c in calls)
             if (!(reviewOpen && c.toolCallId == docCall)) c,
@@ -174,6 +177,15 @@ class _LabeebVoiceCompanionState extends State<StarSphereVoiceCompanion> {
                               compact: true,
                               onDismiss: () =>
                                   setState(() => _dismissed.add(doc.id)),
+                            ),
+                          if (reviewOpen && review.reviewUpdated)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: StarSphereReviewUpdatedNotice(
+                                key: Key(
+                                  'labeeb_review_updated_${review.call.id}',
+                                ),
+                              ),
                             ),
                           if (reviewOpen)
                             Padding(

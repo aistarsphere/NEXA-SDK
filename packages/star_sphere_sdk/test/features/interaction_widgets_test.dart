@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
@@ -273,6 +274,58 @@ void main() {
       expect(starSphereFirstStrongDirection('42'), isNull);
     });
 
+    testWidgets('RTL card: a Latin-leading fact value keeps its LTR run but '
+        'is aligned to the same edge as the Arabic values', (tester) async {
+      const latin = 'S-1042 (عينة)';
+      const arabic = 'متجر المثال';
+      final doc = _fixture('proposal-order')
+        ..['facts'] = [
+          {
+            'label': {'ar': 'المتجر', 'en': 'Store'},
+            'value': {'ar': arabic, 'en': 'Example Store'},
+          },
+          {
+            'label': {'ar': 'رقم الطلب', 'en': 'Order'},
+            'value': {'ar': latin, 'en': latin},
+          },
+        ];
+      await present(tester, _viewJson('itx_L0000001', doc));
+      await pumpCard(tester, 'itx_L0000001', lang: 'ar');
+
+      RenderParagraph paragraph(String text) => tester.renderObject(
+        find.descendant(
+          of: find.byKey(Key(text == latin ? 'ix_fact_1' : 'ix_fact_0')),
+          matching: find.text(text),
+        ),
+      );
+      final l = paragraph(latin);
+      final a = paragraph(arabic);
+      expect(l.textDirection, TextDirection.ltr, reason: 'its own run');
+      expect(a.textDirection, TextDirection.rtl);
+      expect(l.textAlign, TextAlign.right);
+      expect(a.textAlign, TextAlign.right);
+      // The glyphs end at the same (start = right) edge.
+      double rightEdge(RenderParagraph p, String text) {
+        final boxes = p.getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: text.length),
+        );
+        final right = boxes.map((b) => b.right).reduce((x, y) => x > y ? x : y);
+        return p.localToGlobal(Offset(right, 0)).dx;
+      }
+
+      expect(rightEdge(l, latin), closeTo(rightEdge(a, arabic), 1));
+
+      // LTR (en): unchanged, left aligned.
+      await pumpCard(tester, 'itx_L0000001');
+      final en = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byKey(const Key('ix_fact_1')),
+          matching: find.text(latin),
+        ),
+      );
+      expect(en.textAlign, TextAlign.left);
+    });
+
     testWidgets('default images: plain network image, capped, no headers', (
       tester,
     ) async {
@@ -533,10 +586,12 @@ void main() {
       );
       api.views['itx_S0000001'] = InteractionView.tryParse(
         _viewJson(
-          'itx_S0000001',
-          _fixture('proposal-order'),
-          state: 'superseded',
-        )..['superseded_by'] = 'itx_S0000002',
+            'itx_S0000001',
+            _fixture('proposal-order'),
+            state: 'superseded',
+          )
+          ..['superseded_by'] = 'itx_S0000002'
+          ..['reason'] = 'stale',
       )!;
       final newer = _fixture('proposal-order')
         ..['title'] = {'en': 'Updated order'};
@@ -559,15 +614,84 @@ void main() {
       expect(api.answers, hasLength(1));
       expect(find.text('Updated order'), findsOneWidget);
       expect(find.byKey(const Key('ix_card_itx_S0000001')), findsNothing);
+      // Never silent: the replacing card says it changed...
+      expect(
+        find.byKey(const Key('ix_review_updated_itx_S0000002')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'This review was updated. Please check it again before confirming.',
+        ),
+        findsOneWidget,
+      );
+      // ...and Confirm is held for a moment (Reject is not).
+      FilledButton confirm() => tester.widget<FilledButton>(
+        find.byKey(const Key('ix_confirm_itx_S0000002')),
+      );
+      expect(confirm().onPressed, isNull);
       expect(
         tester
-            .widget<FilledButton>(
-              find.byKey(const Key('ix_confirm_itx_S0000002')),
+            .widget<OutlinedButton>(
+              find.byKey(const Key('ix_reject_itx_S0000002')),
             )
             .onPressed,
         isNotNull,
       );
+      // A repeated tap during arming sends nothing.
+      await tester.tap(
+        find.byKey(const Key('ix_confirm_itx_S0000002')),
+        warnIfMissed: false,
+      );
+      await tester.pump();
       expect(api.answers, hasLength(1));
+      await tester.pump(c.reviewArmingDelay);
+      expect(confirm().onPressed, isNotNull);
+      // The notice stays until the user decides; nothing was resubmitted.
+      expect(
+        find.byKey(const Key('ix_review_updated_itx_S0000002')),
+        findsOneWidget,
+      );
+      expect(api.answers, hasLength(1));
+    });
+
+    testWidgets('Arabic: the updated-review notice', (tester) async {
+      api.onAnswer = (_, _) async => throw const StarSphereInteractionException(
+        code: 'stale_revision',
+        status: 409,
+      );
+      api.views['itx_S0000001'] = InteractionView.tryParse(
+        _viewJson(
+            'itx_S0000001',
+            _fixture('proposal-order'),
+            state: 'superseded',
+          )
+          ..['superseded_by'] = 'itx_S0000002'
+          ..['reason'] = 'stale',
+      )!;
+      api.views['itx_S0000002'] = InteractionView.tryParse(
+        _viewJson(
+          'itx_S0000002',
+          _fixture('proposal-order'),
+          revision: 2,
+          payloadVersion: 'q2',
+          supersedes: 'itx_S0000001',
+        ),
+      )!;
+      await present(
+        tester,
+        _viewJson('itx_S0000001', _fixture('proposal-order')),
+      );
+      await tester.pumpWidget(
+        _host(StarSphereInteractionList(controller: c), lang: 'ar'),
+      );
+      await tester.tap(find.byKey(const Key('ix_confirm_itx_S0000001')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('تم تحديث هذه المراجعة. يرجى مراجعتها مرة أخرى قبل التأكيد.'),
+        findsOneWidget,
+      );
+      await tester.pump(c.reviewArmingDelay);
     });
 
     testWidgets('invalid_values: issues under their fields, values kept', (
@@ -647,6 +771,19 @@ void main() {
       expect((body['values']! as Map)['address'], 'addr_1');
       expect(find.text('Re-priced'), findsOneWidget);
       expect(find.byKey(const Key('ix_card_itx_R0000001')), findsNothing);
+      // The user's own re-price: no "updated" notice, Confirm at once.
+      expect(
+        find.byKey(const Key('ix_review_updated_itx_R0000002')),
+        findsNothing,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const Key('ix_confirm_itx_R0000002')),
+            )
+            .onPressed,
+        isNotNull,
+      );
     });
   });
 
