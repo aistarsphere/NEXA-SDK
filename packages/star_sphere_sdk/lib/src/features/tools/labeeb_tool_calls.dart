@@ -538,6 +538,17 @@ final class StarSphereToolCallController extends ChangeNotifier {
       'tool': c.tool,
       'side': c.side.name,
       'status': c.status.wire,
+      'surface': surface.name,
+      // Result shape only (member names, no values): shows whether a
+      // result carries something renderable (`ui` nexa.ui/1, `interaction`
+      // interaction/v1) or only data for the model.
+      if (c.result case final r?) ...{
+        'result_keys': (r.keys.toList()..sort()).join(','),
+        if (r['ui'] case final Map<Object?, Object?> ui)
+          'ui_kind': '${ui['kind'] ?? ui['type'] ?? ui['component'] ?? '?'}',
+        if (r['interaction'] case final Map<Object?, Object?> ix)
+          'interaction_kind': '${ix['kind'] ?? '?'}',
+      },
     });
     if (c.isClient && !c.status.terminal && !_answered.contains(c.id)) {
       final tool = _tools[c.tool];
@@ -1004,6 +1015,12 @@ final class StarSphereToolCallController extends ChangeNotifier {
     }
     final fresh = !_documents.containsKey(doc.id);
     _documents[doc.id] = doc;
+    _diagnostics.record('ui.presented', {
+      'ui_id': doc.id,
+      'tool_call_id': toolCallId,
+      'surface': surface.name,
+      'fresh': fresh,
+    });
     if (fresh && toolCallId != null) {
       // The revision this card shows: a tap on it never approves a newer one.
       final shown = _calls[toolCallId]?.interaction?.interactionId;
