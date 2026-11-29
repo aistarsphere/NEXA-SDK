@@ -199,9 +199,16 @@ void _runAmeer({
   required QaRecorder? qa,
   required LabeebThemeController theme,
 }) {
-  // Device-wide file names (handoff §5): signOut() empties them.
-  final historyFile = File('${support.path}/star_sphere_history.json');
-  final pendingFile = File('${support.path}/star_sphere_pending.json');
+  // Per application (AMEER can move a user to another Star Sphere
+  // application): conversations cached for one application are never shown
+  // or resumed under another. signOut() empties the current ones;
+  // wipeLocalData removes every application's (and the pre-0.2 device-wide
+  // files).
+  String safe(String id) => id.replaceAll(RegExp('[^A-Za-z0-9_-]'), '_');
+  File historyFile(String app) =>
+      File('${support.path}/star_sphere_history_${safe(app)}.json');
+  File pendingFile(String app) =>
+      File('${support.path}/star_sphere_pending_${safe(app)}.json');
   final controller = AmeerSessionController(
     api: AmeerApi(baseUri: AmeerConfig.baseUri),
     store: SecureAmeerSessionStore(),
@@ -217,17 +224,22 @@ void _runAmeer({
       auth: auth,
       qa: qa,
       theme: theme,
-      pendingStore: JsonFilePendingStore(pendingFile),
+      pendingStore: JsonFilePendingStore(pendingFile(grant.applicationId)),
       installationStore: FileInstallationIdStore(
         File('${support.path}/star_sphere_installation_id'),
       ),
-      historyCache: JsonFileHistoryStore(historyFile),
+      historyCache: JsonFileHistoryStore(historyFile(grant.applicationId)),
     ),
-    // Signed out without a client (from the retry screen): the SDK's
+    // On every sign-out: the SDK's
     // cached conversation data is removed directly.
     wipeLocalData: () async {
-      for (final f in [historyFile, pendingFile]) {
-        if (f.existsSync()) await f.delete();
+      for (final f in support.listSync().whereType<File>()) {
+        final name = f.uri.pathSegments.last;
+        if (RegExp(
+          r'^star_sphere_(history|pending)(_[A-Za-z0-9_-]+)?\.json$',
+        ).hasMatch(name)) {
+          await f.delete();
+        }
       }
       final media = Directory('${support.path}/nexa_media');
       if (media.existsSync()) await media.delete(recursive: true);

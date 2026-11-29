@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa_example/ameer/ameer_api.dart';
+import 'package:nexa_example/ameer/ameer_auth_provider.dart';
 import 'package:nexa_example/ameer/ameer_session_controller.dart';
 import 'package:nexa_example/ameer/google_id_tokens.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
@@ -286,6 +287,7 @@ void main() {
       await c.signOut();
       expect(events, [
         'sdk.signOut',
+        'local.wipe',
         'ameer.logout',
         'google.signOut',
         'storage.clear',
@@ -309,6 +311,7 @@ void main() {
         await c.signOut();
         expect(events, [
           'sdk.signOut',
+          'local.wipe',
           'ameer.logout',
           'google.signOut',
           'storage.clear',
@@ -366,6 +369,7 @@ void main() {
       expect(c.issue, AmeerIssue.accountDisabled);
       expect(events, [
         'sdk.signOut',
+        'local.wipe',
         'ameer.logout',
         'google.signOut',
         'storage.clear',
@@ -476,4 +480,44 @@ void main() {
       expect(StarSphere.instance, same(clientB));
     },
   );
+
+  group('application identity', () {
+    test('a renewed grant for another application re-creates the client; '
+        'the user stays signed in', () async {
+      ameer = FakeAmeer(events: events)
+        ..on(_mint, (_) => json(200, grantBody()))
+        ..on(_mint, (_) => json(200, grantBody(applicationId: 'app_new')))
+        ..on('/v1/me', (_) => json(200, {'id': 'usr_1'}))
+        ..on('/v1/auth/logout', (_) => json(204, {}));
+      final c = controller(stored: _stored);
+      await c.start();
+      expect(c.phase, AmeerPhase.ready);
+      final first = factory.providers.single;
+      // The prefetched credential, then a renewal naming another app.
+      await first.fetchSessionCredential();
+      await expectLater(
+        first.fetchSessionCredential(),
+        throwsA(isA<AmeerIdentityChangedException>()),
+      );
+      await pumpEventQueue();
+      expect(factory.created, hasLength(2));
+      expect(factory.grants.last.applicationId, 'app_new');
+      expect(c.client, same(factory.created.last));
+      expect(c.phase, AmeerPhase.ready);
+      expect(store.tokens, isNotNull);
+      expect(events, isNot(contains('ameer.logout')));
+      expect(events, isNot(contains('storage.clear')));
+    });
+
+    test('the same application: renewals pass through', () async {
+      final c = controller(stored: _stored);
+      await c.start();
+      final p = factory.providers.single;
+      await p.fetchSessionCredential();
+      final renewed = await p.fetchSessionCredential();
+      expect(renewed.token, 'nxs_1');
+      expect(factory.created, hasLength(1));
+      expect(c.phase, AmeerPhase.ready);
+    });
+  });
 }

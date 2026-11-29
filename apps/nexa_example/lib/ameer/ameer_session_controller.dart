@@ -80,8 +80,9 @@ final class AmeerSessionController extends ChangeNotifier {
   final GoogleIdTokens google;
   final AmeerClientFactory createClient;
 
-  /// Clears the SDK's on-device conversation data when there is no client
-  /// to call `signOut()` on (sign-out from the retry screen).
+  /// Clears the SDK's on-device conversation data of every application
+  /// (after the client's own `signOut()`, or without a client from the
+  /// retry screen).
   final Future<void> Function() wipeLocalData;
 
   /// The language sent with the token request (`ar`/`en`).
@@ -256,7 +257,11 @@ final class AmeerSessionController extends ChangeNotifier {
     final session = _session;
     if (session == null) return;
     if (_phase != AmeerPhase.signingIn) _set(AmeerPhase.starting);
-    final auth = AmeerAuthProvider(session, locale: locale);
+    final auth = AmeerAuthProvider(
+      session,
+      locale: locale,
+      onIdentityChanged: _onIdentityChanged,
+    );
     final AmeerStarSphereGrant grant;
     try {
       grant = await auth.prefetch();
@@ -289,11 +294,40 @@ final class AmeerSessionController extends ChangeNotifier {
       _set(AmeerPhase.unavailable, AmeerIssue.assistantUnavailable);
       return;
     }
+    auth.bind(grant);
     _auth = auth;
     _client = client;
     client.authState.addListener(_onAuthState);
     _set(AmeerPhase.ready);
     debugPrint('[ameer] SDK initialised');
+  }
+
+  /// AMEER moved this user to another application or gateway: the SDK
+  /// client is re-created with the new identity. The user stays signed in
+  /// (nothing is signed out or wiped; the caches are per application).
+  void _onIdentityChanged(AmeerStarSphereGrant grant) {
+    final client = _client;
+    if (client == null || _signingOut != null || _reconnecting != null) return;
+    debugPrint(
+      '[ameer] application changed to ${grant.applicationId}: '
+      're-creating the SDK client',
+    );
+    _reconnecting = _recreateClient(
+      client,
+    ).whenComplete(() => _reconnecting = null);
+  }
+
+  Future<void>? _reconnecting;
+
+  Future<void> _recreateClient(StarSphereClient client) async {
+    client.authState.removeListener(_onAuthState);
+    _client = null;
+    _auth = null;
+    _set(AmeerPhase.starting);
+    await _quietly('unmount', _beforeDispose);
+    await _quietly('sdk dispose', client.dispose);
+    if (_session == null || _disposed) return;
+    await _connect();
   }
 
   static bool _blocked(String? code) =>
@@ -340,11 +374,10 @@ final class AmeerSessionController extends ChangeNotifier {
     final client = _client;
     final session = _session;
     client?.authState.removeListener(_onAuthState);
-    if (client != null) {
-      await _quietly('sdk sign-out', client.signOut);
-    } else {
-      await _quietly('local data', wipeLocalData);
-    }
+    if (client != null) await _quietly('sdk sign-out', client.signOut);
+    // Also with a client: caches of other applications (and older builds)
+    // are not the client's to clear.
+    await _quietly('local data', wipeLocalData);
     if (session != null) {
       await _quietly(
         'ameer logout',

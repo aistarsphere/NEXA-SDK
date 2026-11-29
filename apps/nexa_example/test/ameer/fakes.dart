@@ -40,14 +40,18 @@ Map<String, Object?> tokensBody(String access, String refresh) => {
   },
 };
 
-Map<String, Object?> grantBody({String token = 'nxs_1', Duration? ttl}) => {
+Map<String, Object?> grantBody({
+  String token = 'nxs_1',
+  Duration? ttl,
+  String applicationId = 'app_ameer',
+}) => {
   'token': token,
   'expires_at': DateTime.now()
       .toUtc()
       .add(ttl ?? const Duration(minutes: 15))
       .toIso8601String(),
   'scopes': ['chat:session', 'voice:session'],
-  'application_id': 'app_ameer',
+  'application_id': applicationId,
   'base_url': 'https://star.test/nexa/api',
 };
 
