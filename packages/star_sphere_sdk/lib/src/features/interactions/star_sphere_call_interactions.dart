@@ -21,6 +21,7 @@ final class StarSphereCallInteractions {
     required this.controller,
     NexaDiagnostics diagnostics = const NoopNexaDiagnostics(),
     this.retryDelay = const Duration(seconds: 2),
+    this.maxRetryDelay = const Duration(seconds: 15),
     this.maxRetries = 5,
   }) : _transport = transport,
        _diagnostics = diagnostics;
@@ -31,13 +32,20 @@ final class StarSphereCallInteractions {
   /// The call's interactions (empty outside a call or without a grant).
   final StarSphereInteractionController controller;
 
-  /// Delay before following the stream again after it closed (× attempt).
+  /// Delay before following the stream again after it closed (× attempt,
+  /// at most [maxRetryDelay]).
   final Duration retryDelay;
+  final Duration maxRetryDelay;
+
+  /// Non-retryable failures in a row before the call stops following (an
+  /// interrupted stream — idle close, network — is always followed again
+  /// while the call lasts).
   final int maxRetries;
 
   String? _sessionId;
   int _after = 0;
   int _failures = 0;
+  int _attempts = 0;
   StreamSubscription<ConversationEvent>? _sub;
   Timer? _retry;
 
@@ -59,6 +67,7 @@ final class StarSphereCallInteractions {
     _sessionId = toolsSessionId;
     _after = 0;
     _failures = 0;
+    _attempts = 0;
     // Binding sets the session at once; the open interactions are restored
     // while the stream is already followed.
     final attached = controller.attachSession(
@@ -75,8 +84,8 @@ final class StarSphereCallInteractions {
     final Stream<ConversationEvent> events;
     try {
       events = _transport.events(SessionId(sid), afterSequence: _after);
-    } on Object {
-      _again(sid);
+    } on Object catch (e) {
+      _again(sid, e);
       return;
     }
     _sub = events.listen(
@@ -84,19 +93,45 @@ final class StarSphereCallInteractions {
         if (_sessionId != sid || e.sequence <= _after) return;
         _after = e.sequence;
         _failures = 0;
+        _attempts = 0;
         controller.ingest(e);
+        // The tool session is over: nothing more will come.
+        if (e is SessionEndedEvent) _stopFollowing(sid);
       },
-      onError: (Object _) => _again(sid),
-      onDone: () => _again(sid),
+      onError: (Object e) => _again(sid, e),
+      onDone: () => _again(sid, null),
       cancelOnError: true,
     );
   }
 
-  void _again(String sid) {
+  void _stopFollowing(String sid) {
+    if (_sessionId != sid) return;
+    _retry?.cancel();
+    _retry = null;
+    unawaited(_sub?.cancel());
     _sub = null;
-    if (_sessionId != sid || _failures >= maxRetries) return;
-    _failures++;
-    _retry = Timer(retryDelay * _failures, () {
+  }
+
+  /// Follow again after the stream closed ([error] null) or failed. A
+  /// retryable interruption is always followed again; other failures stop
+  /// after [maxRetries] in a row.
+  void _again(String sid, Object? error) {
+    _sub = null;
+    if (_sessionId != sid) return;
+    final transient =
+        error == null || (error is NexaException && error.retryable);
+    if (!transient) {
+      if (_failures >= maxRetries) {
+        _diagnostics.record('voice.interactions_stream_stopped', {
+          'failures': _failures,
+        });
+        return;
+      }
+      _failures++;
+    }
+    _attempts++;
+    final wait = retryDelay * _attempts;
+    _retry = Timer(wait > maxRetryDelay ? maxRetryDelay : wait, () {
       if (_sessionId == sid) _follow();
     });
   }

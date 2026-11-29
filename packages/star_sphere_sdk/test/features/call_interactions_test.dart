@@ -109,7 +109,9 @@ void main() {
     call = StarSphereCallInteractions(
       transport: transport,
       controller: StarSphereInteractionController(api: _Api()),
-      retryDelay: const Duration(milliseconds: 10),
+      retryDelay: const Duration(milliseconds: 2),
+      maxRetryDelay: const Duration(milliseconds: 4),
+      maxRetries: 3,
     );
   });
 
@@ -146,6 +148,50 @@ void main() {
     transport.streams.last.add(_presented('itx_2', seq: 5));
     await pumpEventQueue();
     expect(call.controller.interactions.map((i) => i.id), ['itx_1', 'itx_2']);
+  });
+
+  test('a quiet call keeps following through idle closes', () async {
+    await call.begin(_tools, _granted);
+    for (var i = 0; i < 8; i++) {
+      // The server closed the idle stream (transient, no event between).
+      transport.streams.last.addError(
+        const TransportException('Event stream interrupted.', retryable: true),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(transport.follows, hasLength(9));
+    expect(call.sessionId, _tools);
+  });
+
+  test('non-retryable failures in a row stop following', () async {
+    await call.begin(_tools, _granted);
+    for (var i = 0; i < 6; i++) {
+      if (transport.streams.last.hasListener) {
+        transport.streams.last.addError(
+          const AuthenticationException('Token refused.'),
+        );
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(transport.follows, hasLength(4), reason: '1 + maxRetries (3)');
+  });
+
+  test('the tool session ending stops following', () async {
+    await call.begin(_tools, _granted);
+    transport.streams.single.add(
+      ConversationEvent.tryParse({
+        'type': 'session_ended',
+        'event_id': 'evt_end',
+        'session_id': _tools,
+        'sequence': 2,
+        'occurred_at': DateTime.utc(2026, 11, 30, 10).toIso8601String(),
+        'reason': 'server_ended',
+      })!,
+    );
+    await pumpEventQueue();
+    await transport.streams.single.close();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(transport.follows, hasLength(1));
   });
 
   test('the call end stops following and closes its interactions', () async {

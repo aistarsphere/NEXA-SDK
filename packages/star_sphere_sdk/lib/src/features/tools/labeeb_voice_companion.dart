@@ -88,9 +88,19 @@ class _LabeebVoiceCompanionState extends State<StarSphereVoiceCompanion> {
             review.isReview &&
             review.call.status == NexaToolCallStatus.awaitingApproval &&
             !widget.controller.isUiExpired(doc!.uiId);
+        // A call whose review or cards came as an interaction (the call's
+        // tool session was granted renderers, §9.1) is answered on that
+        // card only: its own approval buttons would be a second Confirm on
+        // another route.
+        final ixCalls = {
+          if (ix != null && !ix.capabilityFallback)
+            for (final i in ix.interactions) i.view.toolCallId,
+        };
         final shownCalls = [
           for (final c in calls)
-            if (!(reviewOpen && c.toolCallId == docCall)) c,
+            if (!(reviewOpen && c.toolCallId == docCall) &&
+                !ixCalls.contains(c.toolCallId))
+              c,
         ];
         final l10n = NexaLocalizations.of(context);
         final theme = Theme.of(context);

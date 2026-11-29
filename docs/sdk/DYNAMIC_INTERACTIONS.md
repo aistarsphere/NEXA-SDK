@@ -132,6 +132,13 @@ The answer reports `tools.granted_capabilities`. With `interactions` granted:
   are approved in the app only (the platform refuses a spoken approval for them).
 - Hosts that switch on `NexaVoiceEvent` are unaffected: the grant is announced on the separate
   `NexaVoiceController.toolSessions` stream.
+- A tool call whose review or cards came as an interaction is answered on the interaction card only (the call
+  card's own approval buttons are not shown, so there is one Confirm, on the answer route).
+- The follower reconnects after every interrupted stream (idle close, network) while the call lasts; only repeated
+  non-retryable failures stop it; a `session_ended` on the tool session stops it.
+- **Known gap:** `assistantView()`'s call page draws the call's interactions. The compact panel
+  (`NexaCompactVoicePanel`) and a bare `voiceView()` do not yet: a host that uses them gets the cards and reviews
+  only through `client.callInteractions.controller` (e.g. `StarSphereInteractionList(controller: …)`).
 
 ### Fallback (no renderers requested or granted)
 

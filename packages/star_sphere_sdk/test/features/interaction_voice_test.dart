@@ -624,4 +624,94 @@ void main() {
     expect(chatEvents.single.event, 'confirm');
     expect(approvals(), isEmpty);
   });
+
+  testWidgets('with renderers granted for the call (§9.1) the review is '
+      'answered on its interaction card only, on the tool session', (
+    tester,
+  ) async {
+    const ixBase = '/v1/sdk/sessions/$_tools/interactions';
+    Map<String, Object?> view(String state, List<String> answerable) => {
+      'interaction_id': 'itx_A0000001',
+      'tool_call_id': 'tc_1',
+      'revision': 1,
+      'kind': 'proposal',
+      'state': state,
+      'requires_tap': false,
+      'payload_version': 'pv_1',
+      'answerable': answerable,
+      'document': {
+        'schema': 'interaction/v1',
+        'kind': 'proposal',
+        'title': {'en': 'Order'},
+        'summary': {'en': 'Order 2 items for 25,000 IQD.'},
+        'risk': 'normal',
+      },
+      'confirmation': {'ui': true, 'voice': false},
+    };
+    gw.routes['GET $ixBase'] = (_) => (200, {'items': <Object?>[]});
+    gw.routes['POST $ixBase/itx_A0000001/answer'] = (_) =>
+        (200, view('approved', const []));
+    final dio = Dio(BaseOptions(baseUrl: 'https://gw.test/nexa/api'))
+      ..httpClientAdapter = gw;
+    final ix = StarSphereInteractionController(
+      api: StarSphereSdkClient(dio),
+      reviewArmingDelay: Duration.zero,
+    );
+    addTearDown(ix.dispose);
+    await tester.runAsync(
+      () => ix.attachSession(
+        _tools,
+        grantedTokens: const {
+          'toolCalling',
+          'interactions',
+          'interactions.proposal/1',
+        },
+      ),
+    );
+    // The call: the tool call waits for approval (voice channel); its
+    // review comes as an interaction on the tool session (no ui card).
+    voice('tool_call_requested', _call('running'));
+    voice(
+      'tool_call_updated',
+      _call('awaiting_approval', interaction: _marker()),
+    );
+    ix.ingest(
+      ConversationEvent.tryParse({
+        'type': 'interaction_presented',
+        'event_id': 'evt_1',
+        'session_id': _tools,
+        'sequence': 1,
+        'occurred_at': DateTime.now().toUtc().toIso8601String(),
+        ...view('presented', const ['approve', 'reject', 'cancel']),
+      })!,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        supportedLocales: NexaLocale.supported,
+        localizationsDelegates: NexaLocale.delegates,
+        home: Scaffold(
+          body: StarSphereVoiceCompanion(
+            media: media,
+            controller: c,
+            interactions: ix,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('ix_confirm_itx_A0000001')), findsOneWidget);
+    expect(
+      find.byKey(const Key('labeeb_tc_allow_tc_1')),
+      findsNothing,
+      reason: 'one Confirm only: the interaction card answers the call',
+    );
+    await tester.tap(find.byKey(const Key('ix_confirm_itx_A0000001')));
+    await tester.runAsync(pumpEventQueue);
+    await settle(tester);
+    final answers = gw.requests
+        .where((r) => r.path.endsWith('/answer'))
+        .toList();
+    expect(answers.single.path, '$ixBase/itx_A0000001/answer');
+    expect(approvals(), isEmpty);
+  });
 }
