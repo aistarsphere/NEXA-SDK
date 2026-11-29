@@ -17,6 +17,9 @@ final class _FakeGateway implements HttpClientAdapter {
   final List<_Req> requests = [];
   final Map<String, (int, Object?) Function(_Req)> routes = {};
 
+  /// Holds a route's answer until the future completes.
+  final Map<String, Future<void>> gates = {};
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
@@ -30,6 +33,8 @@ final class _FakeGateway implements HttpClientAdapter {
     }
     final req = (method: options.method, path: options.path, body: body);
     requests.add(req);
+    final gate = gates['${options.method} ${options.path}'];
+    if (gate != null) await gate;
     final handler = routes['${options.method} ${options.path}'];
     final (status, json) = handler == null
         ? (
@@ -341,6 +346,49 @@ void main() {
     expect(approvals(), hasLength(1), reason: 'never resubmitted');
   });
 
+  testWidgets('a newly relayed card during arming: the notice shows and its '
+      'Confirm sends nothing', (tester) async {
+    gw.routes['POST $_base/approval'] = (r) => (
+      409,
+      {
+        'error': {'code': 'stale_revision', 'retryable': false},
+      },
+    );
+    gw.routes['GET $_base'] = (r) => (
+      200,
+      _call(
+        'awaiting_approval',
+        interaction: _marker(id: 'itx_B0000002', revision: 2, pv: 'pv_2'),
+      ),
+    );
+    present();
+    await companion(tester);
+    await tester.tap(find.byKey(const Key('nexa_ui_confirm_cf_tc_1')));
+    await settle(tester);
+    // The platform relays the newer revision's card.
+    voice('ui_presented', {'tool_call_id': 'tc_1', 'ui': _card('ui_2')});
+    await tester.pump();
+    expect(find.byKey(const Key('labeeb_review_updated_tc_1')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('nexa_ui_confirm_cf_tc_1')));
+    await settle(tester);
+    expect(approvals(), hasLength(1));
+    expect(find.byKey(const Key('nexa_ui_refused')), findsOneWidget);
+    expect(find.byKey(const Key('nexa_ui_retry')), findsNothing);
+    expect(
+      find.text(
+        'This review was updated. Please check it again before confirming.',
+      ),
+      findsWidgets,
+    );
+    // After arming, a new tap is the user's decision on revision 2.
+    await tester.pump(c.reviewArmingDelay);
+    gw.routes['POST $_base/approval'] = (r) => (200, _call('running'));
+    await tester.tap(find.byKey(const Key('nexa_ui_confirm_cf_tc_1')));
+    await settle(tester);
+    expect(approvals(), hasLength(2));
+    expect((approvals().last.body! as Map)['interaction_id'], 'itx_B0000002');
+  });
+
   testWidgets('interactions off (no result.interaction): the relayed voice '
       'card keeps the pre-Draft-4 path', (tester) async {
     // Today's production: the voice call relays a plain confirmation card
@@ -379,6 +427,109 @@ void main() {
     await c.decide('tc_1', allow: true);
     await settle(tester);
     expect(approvals(), isEmpty);
+  });
+
+  testWidgets('a newer revision by event while the tap is in flight: '
+      'Confirm is held from the 409 on, before the re-read returns', (
+    tester,
+  ) async {
+    final post = Completer<void>();
+    final get = Completer<void>();
+    gw
+      ..gates['POST $_base/approval'] = post.future
+      ..gates['GET $_base'] = get.future;
+    gw.routes['POST $_base/approval'] = (r) => (
+      409,
+      {
+        'error': {'code': 'stale_revision', 'retryable': false},
+      },
+    );
+    gw.routes['GET $_base'] = (r) => (
+      200,
+      _call(
+        'awaiting_approval',
+        interaction: _marker(id: 'itx_B0000002', revision: 2, pv: 'pv_2'),
+      ),
+    );
+    present();
+    await tester.pumpWidget(
+      MaterialApp(
+        supportedLocales: NexaLocale.supported,
+        localizationsDelegates: NexaLocale.delegates,
+        home: Scaffold(
+          body: StarSphereToolCallCard(toolCallId: 'tc_1', controller: c),
+        ),
+      ),
+    );
+    unawaited(c.decide('tc_1', allow: true));
+    await settle(tester);
+    // Revision 2 arrives by voice event while the tap on 1 is in flight.
+    voice(
+      'tool_call_updated',
+      _call(
+        'awaiting_approval',
+        interaction: _marker(id: 'itx_B0000002', revision: 2, pv: 'pv_2'),
+      ),
+    );
+    post.complete();
+    await settle(tester);
+    // The re-read is still on its way: no second approval can go out.
+    final a = c.activity('tc_1')!;
+    expect(a.reviewUpdated, isTrue);
+    expect(a.isArming(), isTrue);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('labeeb_tc_allow_tc_1')))
+          .onPressed,
+      isNull,
+    );
+    expect(
+      find.byKey(const Key('labeeb_tc_review_updated_tc_1')),
+      findsOneWidget,
+    );
+    expect(
+      await c.decide('tc_1', allow: true).then((_) => approvals().length),
+      1,
+    );
+    get.complete();
+    await settle(tester);
+    await tester.pump(c.reviewArmingDelay);
+    expect(approvals(), hasLength(1), reason: 'never resubmitted');
+  });
+
+  testWidgets('re-read fails: the revision a later event brings is still '
+      'flagged and held', (tester) async {
+    gw.routes['POST $_base/approval'] = (r) => (
+      409,
+      {
+        'error': {'code': 'stale_revision', 'retryable': false},
+      },
+    );
+    gw.routes['GET $_base'] = (r) => (
+      500,
+      {
+        'error': {'code': 'internal', 'retryable': true},
+      },
+    );
+    present();
+    unawaited(c.decide('tc_1', allow: true));
+    await settle(tester);
+    expect(c.activity('tc_1')!.reviewUpdated, isFalse);
+    await tester.pump(c.reviewArmingDelay);
+    voice(
+      'tool_call_updated',
+      _call(
+        'awaiting_approval',
+        interaction: _marker(id: 'itx_B0000002', revision: 2, pv: 'pv_2'),
+      ),
+    );
+    final a = c.activity('tc_1')!;
+    expect(a.interaction!.interactionId, 'itx_B0000002');
+    expect(a.reviewUpdated, isTrue);
+    expect(a.isArming(), isTrue);
+    await c.decide('tc_1', allow: true);
+    expect(approvals(), hasLength(1));
+    await tester.pump(c.reviewArmingDelay);
   });
 
   testWidgets("an older revision's card sends nothing", (tester) async {

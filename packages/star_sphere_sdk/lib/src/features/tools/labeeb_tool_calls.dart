@@ -468,6 +468,16 @@ final class StarSphereToolCallController extends ChangeNotifier {
     if (marker != null) {
       final newer = a.interaction?.interactionId != marker.interactionId;
       a = a.copyWith(interaction: marker, clearError: newer);
+      final tapped = _staleTaps[c.id];
+      if (newer &&
+          tapped != null &&
+          marker.interactionId != tapped &&
+          c.status == NexaToolCallStatus.awaitingApproval) {
+        // The revision the user tapped went stale and this one replaces it
+        // (from the re-read, or from a later event): say so, hold Confirm.
+        _staleTaps.remove(c.id);
+        a = _armed(c.id, a, updated: true);
+      }
     }
     if (a.isReview && a.surface == NexaItemSurface.voice) {
       // Voice: the call's tool session has no interaction renderer, so the
@@ -660,54 +670,66 @@ final class StarSphereToolCallController extends ChangeNotifier {
         'interaction_id': ?seen?.interactionId,
         'revision': ?seen?.revision,
       });
-      _set(
-        toolCallId,
-        _calls[toolCallId]!.copyWith(
-          // A closed call stays closed; otherwise the user may try again.
-          phase: code == 'tool_call_closed' || code == 'not_awaiting_approval'
-              ? StarSphereLocalPhase.failed
-              : StarSphereLocalPhase.awaitingUser,
-          localError: code,
-        ),
+      var next = _calls[toolCallId]!.copyWith(
+        // A closed call stays closed; otherwise the user may try again.
+        phase: code == 'tool_call_closed' || code == 'not_awaiting_approval'
+            ? StarSphereLocalPhase.failed
+            : StarSphereLocalPhase.awaitingUser,
+        localError: code,
       );
+      if (code == 'stale_revision' && seen != null) {
+        // Confirm is held from this moment (not only once the re-read
+        // returns), and the revision that replaces the tapped one, whenever
+        // it arrives, carries the "updated" notice.
+        final moved = next.interaction?.interactionId != seen.interactionId;
+        if (moved) {
+          _staleTaps.remove(toolCallId);
+        } else {
+          _staleTaps[toolCallId] = seen.interactionId;
+        }
+        next = _armed(toolCallId, next, updated: moved);
+      }
+      _set(toolCallId, next);
       if (code == 'stale_revision') {
         // A newer revision exists: the card of the one sent sends nothing
         // more; the call is read again so the newer one is shown and the
         // user decides again (never resubmitted).
         if (seen != null) _closeReviewCards(toolCallId, only: seen);
         await _loadReview(toolCallId);
-        final now = _calls[toolCallId];
-        if (!_disposed &&
-            now != null &&
-            now.interaction?.interactionId != seen?.interactionId &&
-            now.call.status == NexaToolCallStatus.awaitingApproval) {
-          _markReviewUpdated(toolCallId, now);
-        }
       }
       return code;
     }
   }
 
-  /// Flags a reviewed call whose revision a stale tap replaced: the notice
-  /// shows and an approval waits [reviewArmingDelay].
-  void _markReviewUpdated(String toolCallId, StarSphereToolActivity a) {
-    _set(
-      toolCallId,
-      a.copyWith(
-        reviewUpdated: true,
-        confirmArmedAt: clock.now().add(reviewArmingDelay),
-      ),
-    );
+  /// Reviewed calls whose tapped revision (`interaction_id`) went stale
+  /// before the revision replacing it arrived.
+  final Map<String, String> _staleTaps = {};
+
+  /// [a] with approval held for [reviewArmingDelay] (a rebuild is scheduled
+  /// for when it ends); with [updated], also flagged
+  /// [StarSphereToolActivity.reviewUpdated] (a newer revision replaced the
+  /// one the user tapped). The caller stores it.
+  StarSphereToolActivity _armed(
+    String toolCallId,
+    StarSphereToolActivity a, {
+    required bool updated,
+  }) {
     _armTimers.remove(toolCallId)?.cancel();
     _armTimers[toolCallId] = Timer(reviewArmingDelay, () {
       _armTimers.remove(toolCallId);
       if (!_disposed) notifyListeners();
     });
-    _diagnostics.record('tool.review_updated', {
-      'tool_call_id': toolCallId,
-      'interaction_id': ?a.interaction?.interactionId,
-      'revision': ?a.interaction?.revision,
-    });
+    if (updated) {
+      _diagnostics.record('tool.review_updated', {
+        'tool_call_id': toolCallId,
+        'interaction_id': ?a.interaction?.interactionId,
+        'revision': ?a.interaction?.revision,
+      });
+    }
+    return a.copyWith(
+      reviewUpdated: updated ? true : null,
+      confirmArmedAt: clock.now().add(reviewArmingDelay),
+    );
   }
 
   final Set<String> _reviewLoads = {};
@@ -1405,6 +1427,7 @@ final class StarSphereToolCallController extends ChangeNotifier {
       t.cancel();
     }
     _armTimers.clear();
+    _staleTaps.clear();
     _generation++;
     _calls.clear();
     _documents.clear();

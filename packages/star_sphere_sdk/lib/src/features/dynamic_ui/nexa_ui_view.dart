@@ -93,7 +93,11 @@ class _NexaUiViewState extends State<NexaUiView> {
             // An ignored second tap is not a refusal.
             if (code != StarSphereToolCallController.uiEventInFlight) {
               _refused = code;
-              _retry = code == null || stale
+              // Held after a review update: the user reads and taps again.
+              _retry =
+                  code == null ||
+                      stale ||
+                      code == StarSphereToolCallController.reviewUpdatedCode
                   ? null
                   : () => _send(
                       doc,
@@ -208,7 +212,12 @@ class _NexaUiViewState extends State<NexaUiView> {
                   children: [
                     Expanded(
                       child: Text(
-                        expired ? l10n.duiStale : l10n.duiNotDelivered,
+                        expired
+                            ? l10n.duiStale
+                            : _refused ==
+                                  StarSphereToolCallController.reviewUpdatedCode
+                            ? l10n.ixReviewUpdated
+                            : l10n.duiNotDelivered,
                         key: _refused != null
                             ? const Key('nexa_ui_refused')
                             : const Key('nexa_ui_expired_label'),
