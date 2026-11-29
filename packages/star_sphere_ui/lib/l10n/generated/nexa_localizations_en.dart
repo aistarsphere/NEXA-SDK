@@ -1532,4 +1532,59 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get ixIssueInvalid => 'Check this value';
+
+  @override
+  String ixRefCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count results',
+      one: '1 result',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ixRefChosen(String item) {
+    return 'Chose $item';
+  }
+
+  @override
+  String get ixRefOpenBelow => 'open below';
+
+  @override
+  String get ixRefOpen => 'Open';
+
+  @override
+  String get ixRefReplaced => 'Replaced';
+
+  @override
+  String get ixRefSessionEnded => 'Session ended';
+
+  @override
+  String ixRefRevision(int n) {
+    return 'Review $n';
+  }
+
+  @override
+  String get ixSurfaceRegion => 'Active interaction';
+
+  @override
+  String ixSurfaceShowAll(int count) {
+    return 'Show all ($count)';
+  }
+
+  @override
+  String get ixSurfaceRestored => 'Restored';
+
+  @override
+  String get ixSnapshotReadOnly => 'View only: this is no longer open';
+
+  @override
+  String get ixUnknownAcknowledge => 'Got it';
+
+  @override
+  String ixActivityFailed(String tool) {
+    return 'Couldn\'t finish: $tool';
+  }
 }

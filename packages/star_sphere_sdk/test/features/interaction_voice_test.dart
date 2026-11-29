@@ -658,6 +658,8 @@ void main() {
       reviewArmingDelay: Duration.zero,
     );
     addTearDown(ix.dispose);
+    final active = StarSphereActiveInteractionController(ix);
+    addTearDown(active.dispose);
     await tester.runAsync(
       () => ix.attachSession(
         _tools,
@@ -690,10 +692,19 @@ void main() {
         supportedLocales: NexaLocale.supported,
         localizationsDelegates: NexaLocale.delegates,
         home: Scaffold(
-          body: StarSphereVoiceCompanion(
-            media: media,
-            controller: c,
-            interactions: ix,
+          body: Column(
+            children: [
+              StarSphereVoiceCompanion(
+                media: media,
+                controller: c,
+                interactions: ix,
+              ),
+              StarSphereInteractionSurface(
+                active: active,
+                availableHeight: 600,
+                voice: true,
+              ),
+            ],
           ),
         ),
       ),

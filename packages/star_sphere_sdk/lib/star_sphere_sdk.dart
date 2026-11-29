@@ -56,6 +56,7 @@ export 'src/features/interactions/presentation/star_sphere_interaction_card.dart
 export 'src/features/interactions/presentation/star_sphere_interaction_form.dart';
 export 'src/features/interactions/presentation/star_sphere_interaction_list.dart';
 export 'src/features/interactions/presentation/star_sphere_interaction_style.dart';
+export 'src/features/interactions/presentation/star_sphere_interaction_surface.dart';
 export 'src/features/interactions/presentation/star_sphere_interaction_text.dart'
     show
         StarSphereBidiText,
@@ -64,6 +65,7 @@ export 'src/features/interactions/presentation/star_sphere_interaction_text.dart
         starSphereFirstStrongDirection,
         starSphereMoneyLabel;
 export 'src/features/interactions/presentation/star_sphere_proposal_body.dart';
+export 'src/features/interactions/star_sphere_active_interaction.dart';
 export 'src/features/interactions/star_sphere_call_interactions.dart';
 export 'src/features/interactions/star_sphere_interaction_api.dart';
 export 'src/features/interactions/star_sphere_interaction_controller.dart';

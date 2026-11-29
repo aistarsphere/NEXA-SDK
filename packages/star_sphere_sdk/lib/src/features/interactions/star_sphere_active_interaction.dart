@@ -1,0 +1,280 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
+
+/// How the Active Interaction Surface shows its interaction (design:
+/// "Presentation decision"). The SDK decides from the kind and the review's
+/// own fields; tool names never take part.
+enum StarSphereSurfaceDetent {
+  /// A short, glanceable part docked above the composer (cards).
+  peek,
+
+  /// Most of the screen with the history still visible (long lists, light
+  /// reviews).
+  sheet,
+
+  /// The whole screen with a sticky Confirm (high-risk, tap-only, form or
+  /// long reviews). Never dragged closed by accident.
+  focus,
+}
+
+/// The detent an interaction opens in.
+///
+/// * cards → [StarSphereSurfaceDetent.peek] (expand to sheet on demand);
+/// * proposal, `risk: high`, `requires_tap`, a form or more than 4 lines →
+///   [StarSphereSurfaceDetent.focus];
+/// * other proposals → [StarSphereSurfaceDetent.sheet].
+StarSphereSurfaceDetent starSphereDetentFor(InteractionView view) {
+  final doc = view.document;
+  if (doc is ProposalDocument) {
+    final heavy =
+        doc.risk == InteractionRisk.high ||
+        view.requiresTap ||
+        doc.requiresTap ||
+        doc.form != null ||
+        doc.lines.length > 4;
+    return heavy
+        ? StarSphereSurfaceDetent.focus
+        : StarSphereSurfaceDetent.sheet;
+  }
+  return StarSphereSurfaceDetent.peek;
+}
+
+/// One conversation surface's (the chat's, or one call's) single active
+/// interaction, derived from a [StarSphereInteractionController] without any
+/// network call of its own (design: `ActiveInteractionController`).
+///
+/// Selection rule: an open proposal (newest of its chain), else the newest
+/// presented cards document that has no choice yet, else nothing. A review
+/// whose outcome is unknown stays until the user acknowledges it.
+///
+/// Transitions it holds on purpose: a cards choice stays visible
+/// [selectHold] before the surface closes; a review that succeeded or
+/// failed stays [outcomeHold]. Minimising is client-only: nothing is sent
+/// and the interaction stays open on the platform.
+final class StarSphereActiveInteractionController extends ChangeNotifier {
+  StarSphereActiveInteractionController(
+    this.interactions, {
+    this.selectHold = const Duration(milliseconds: 600),
+    this.outcomeHold = const Duration(milliseconds: 1200),
+  }) {
+    interactions.addListener(_recompute);
+    _recompute();
+  }
+
+  /// The source of truth (events, restore, answers).
+  final StarSphereInteractionController interactions;
+
+  /// How long a chosen card stays before the surface closes.
+  final Duration selectHold;
+
+  /// How long a finished review (succeeded / failed) stays.
+  final Duration outcomeHold;
+
+  String? _active;
+  String? _pinned;
+  final Set<String> _minimised = {};
+  final Set<String> _expanded = {};
+  final Set<String> _acknowledged = {};
+  final Map<String, Timer> _holds = {};
+  final Set<String> _held = {};
+  final Map<String, ({InteractionState state, bool chosen})> _seen = {};
+  bool _disposed = false;
+
+  /// The active interaction's id, or null (the surface is hidden).
+  String? get activeId => _active;
+
+  /// The active interaction, or null.
+  StarSphereInteraction? get active =>
+      _active == null ? null : interactions.interaction(_active!);
+
+  /// Whether the user minimised the active interaction to its pill.
+  bool get minimised => _active != null && _minimised.contains(_active);
+
+  /// The detent the active interaction shows in now.
+  StarSphereSurfaceDetent? get detent {
+    final a = active;
+    if (a == null) return null;
+    final base = starSphereDetentFor(a.view);
+    if (base == StarSphereSurfaceDetent.peek && _expanded.contains(a.id)) {
+      return StarSphereSurfaceDetent.sheet;
+    }
+    return base;
+  }
+
+  /// Whether [id] is the active interaction (its chip shows the live ring).
+  bool isActive(String id) => _active == id;
+
+  /// Whether [id] is still open on the platform (answerable or in flight).
+  bool isOpen(String id) {
+    final e = interactions.interaction(id);
+    return e != null && _eligible(e);
+  }
+
+  /// Peek → Sheet.
+  void expand() => _edit(() {
+    final id = _active;
+    if (id != null) _expanded.add(id);
+  });
+
+  /// Sheet → Peek.
+  void collapse() => _edit(() {
+    final id = _active;
+    if (id != null) _expanded.remove(id);
+  });
+
+  /// ✕ / swipe down: shrink to the pill. Client-only: never an answer.
+  void minimise() => _edit(() {
+    final id = _active;
+    if (id == null) return;
+    if (interactions.interaction(id)?.view.state ==
+        InteractionState.outcomeUnknown) {
+      // Read by the user: it may go to its chip now.
+      _acknowledged.add(id);
+      return;
+    }
+    _minimised.add(id);
+  });
+
+  /// The pill was tapped: show the active interaction again.
+  void restore() => _edit(() {
+    final id = _active;
+    if (id != null) _minimised.remove(id);
+  });
+
+  /// A history chip was tapped. An open interaction becomes the active one
+  /// (expanded when it is a list); returns false for a closed one (the
+  /// caller shows a read-only snapshot).
+  bool open(String id) {
+    final e = interactions.interaction(id);
+    if (e == null || !_eligible(e)) return false;
+    _edit(() {
+      _pinned = id;
+      _minimised.remove(id);
+      if (e.view.kind == InteractionKind.cards) _expanded.add(id);
+    });
+    return true;
+  }
+
+  void _edit(void Function() f) {
+    f();
+    _recompute();
+    _notify();
+  }
+
+  /// Open on the platform and worth the surface.
+  bool _eligible(StarSphereInteraction e) {
+    if (e.closedLocally) return false;
+    final v = e.view;
+    switch (v.kind) {
+      case InteractionKind.proposal:
+        return switch (v.state) {
+          InteractionState.pending ||
+          InteractionState.presented ||
+          InteractionState.approved ||
+          InteractionState.executing => true,
+          InteractionState.outcomeUnknown => !_acknowledged.contains(
+            v.interactionId,
+          ),
+          _ => false,
+        };
+      case InteractionKind.cards:
+        return (v.state == InteractionState.presented ||
+                v.state == InteractionState.pending) &&
+            v.outcome?.selected == null;
+      default:
+        return false;
+    }
+  }
+
+  void _recompute() {
+    if (_disposed) return;
+    _trackTransitions();
+    final all = interactions.interactions;
+    String? next;
+    final pinned = _pinned;
+    if (pinned != null) {
+      final e = interactions.interaction(pinned);
+      if (e != null && (_eligible(e) || _held.contains(pinned))) {
+        next = pinned;
+      } else {
+        _pinned = null;
+      }
+    }
+    if (next == null) {
+      // A review wins over a list; the newest of each kind.
+      for (final e in all.reversed) {
+        if (e.view.kind == InteractionKind.proposal &&
+            (_eligible(e) || _held.contains(e.id))) {
+          next = e.id;
+          break;
+        }
+      }
+    }
+    if (next == null) {
+      for (final e in all.reversed) {
+        if (e.view.kind == InteractionKind.cards &&
+            (_eligible(e) || _held.contains(e.id))) {
+          next = e.id;
+          break;
+        }
+      }
+    }
+    if (next != _active) {
+      _active = next;
+      _notify();
+    }
+  }
+
+  /// Starts the visible holds: a choice just recorded, a review that just
+  /// finished.
+  void _trackTransitions() {
+    for (final e in interactions.interactions) {
+      final v = e.view;
+      final chosen = v.outcome?.selected != null;
+      final before = _seen[e.id];
+      _seen[e.id] = (state: v.state, chosen: chosen);
+      if (before == null) continue;
+      if (v.kind == InteractionKind.cards && chosen && !before.chosen) {
+        _hold(e.id, selectHold);
+      }
+      if (v.kind == InteractionKind.proposal &&
+          before.state != v.state &&
+          (v.state == InteractionState.succeeded ||
+              v.state == InteractionState.failed)) {
+        _hold(e.id, outcomeHold);
+      }
+    }
+  }
+
+  void _hold(String id, Duration d) {
+    // Only what the user is looking at lingers.
+    if (_active != id) return;
+    _held.add(id);
+    _holds.remove(id)?.cancel();
+    _holds[id] = Timer(d, () {
+      _holds.remove(id);
+      _held.remove(id);
+      _expanded.remove(id);
+      _recompute();
+      _notify();
+    });
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    interactions.removeListener(_recompute);
+    for (final t in _holds.values) {
+      t.cancel();
+    }
+    _holds.clear();
+    super.dispose();
+  }
+}

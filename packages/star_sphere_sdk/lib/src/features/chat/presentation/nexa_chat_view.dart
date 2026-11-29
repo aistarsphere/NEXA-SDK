@@ -16,7 +16,8 @@ import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_controller.
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_presentation.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
 import 'package:star_sphere_sdk/src/features/history/nexa_history.dart';
-import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_list.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_conversation_media.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_device_actions.dart';
@@ -267,7 +268,14 @@ class _ChatBodyState extends State<_ChatBody> {
     _mediaCount = widget.media?.items.length ?? 0;
     widget.interactions?.addListener(_onInteractions);
     _interactionCount = widget.interactions?.interactions.length ?? 0;
+    if (widget.interactions case final ix?) {
+      _active = StarSphereActiveInteractionController(ix);
+    }
   }
+
+  /// The chat's single active interaction (design: one surface above the
+  /// composer; the history keeps chips).
+  StarSphereActiveInteractionController? _active;
 
   int _interactionCount = 0;
 
@@ -289,6 +297,25 @@ class _ChatBodyState extends State<_ChatBody> {
       if (i is NexaToolCallItem) i.toolCallId,
   };
 
+  /// One history chip per interaction (design "Reference chip").
+  List<Widget> _references(List<StarSphereInteraction> list) {
+    final active = _active;
+    if (active == null || widget.interactions!.capabilityFallback) {
+      return const [];
+    }
+    return [
+      for (final e in list)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: StarSphereInteractionReference(
+            active: active,
+            interactionId: e.id,
+            onOpenUrl: _openExternal,
+          ),
+        ),
+    ];
+  }
+
   /// Whether interactions without a tool card exist (shown last).
   bool _hasLooseInteractions(Set<String> cards) {
     final ix = widget.interactions;
@@ -301,6 +328,7 @@ class _ChatBodyState extends State<_ChatBody> {
   void dispose() {
     widget.media?.removeListener(_onMedia);
     widget.interactions?.removeListener(_onInteractions);
+    _active?.dispose();
     // This view's sender goes away with it (the client's fallback takes
     // over); never clear one a newer chat view installed.
     final tc = widget.toolCalls;
@@ -383,22 +411,36 @@ class _ChatBodyState extends State<_ChatBody> {
       NexaSurfaceItem(:final surfaceId) => _surfaceRow(context, surfaceId),
       NexaTranscriptRefItem() => const SizedBox.shrink(),
       NexaToolCallItem(:final toolCallId) => switch (widget.toolCalls) {
-        final tc? => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            StarSphereToolCallCard(
-              toolCallId: toolCallId,
-              controller: tc,
-              openExternal: _openExternal,
-            ),
-            if (widget.interactions case final ix?)
-              StarSphereInteractionList(
-                controller: ix,
-                toolCallId: toolCallId,
-                onOpenUrl: _openExternal,
-              ),
-          ],
+        final tc? => ListenableBuilder(
+          listenable: Listenable.merge([tc, ?widget.interactions]),
+          builder: (context, _) {
+            final a = tc.activity(toolCallId);
+            if (a == null) return const SizedBox.shrink();
+            // A call that needs nothing from the user is one quiet line;
+            // one that waits for the user keeps its card (Allow, Confirm,
+            // settings recovery, job cancel, files, result lists).
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (StarSphereToolCallCard.isQuiet(a))
+                  StarSphereActivityLine(
+                    controller: tc,
+                    toolCallId: toolCallId,
+                    interactions: widget.interactions,
+                  )
+                else
+                  StarSphereToolCallCard(
+                    toolCallId: toolCallId,
+                    controller: tc,
+                    openExternal: _openExternal,
+                  ),
+                ..._references(
+                  widget.interactions?.forToolCall(toolCallId) ?? const [],
+                ),
+              ],
+            );
+          },
         ),
         null => const SizedBox.shrink(),
       },
@@ -609,6 +651,8 @@ class _ChatBodyState extends State<_ChatBody> {
         final conv = state.conversation;
         final timeline = _timeline(conv.messages);
         final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+        // The surface sizes its detents from the conversation area.
+        final area = (MediaQuery.sizeOf(context).height - bottomInset) * 0.8;
         return ColoredBox(
           color: Theme.of(context).colorScheme.surface,
           child: Padding(
@@ -656,11 +700,19 @@ class _ChatBodyState extends State<_ChatBody> {
                               it,
                             ),
                             _LooseInteractions(:final cards) =>
-                              StarSphereInteractionList(
+                              ListenableBuilder(
                                 key: const Key('nexa_loose_interactions'),
-                                controller: widget.interactions!,
-                                exclude: cards,
-                                onOpenUrl: _openExternal,
+                                listenable: widget.interactions!,
+                                builder: (context, _) => Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: _references([
+                                    for (final e
+                                        in widget.interactions!.interactions)
+                                      if (!cards.contains(e.view.toolCallId)) e,
+                                  ]),
+                                ),
                               ),
                             _ => const SizedBox.shrink(),
                           },
@@ -708,6 +760,12 @@ class _ChatBodyState extends State<_ChatBody> {
                               attachment: ref,
                               onClear: () => media.reference.value = null,
                             ),
+                    ),
+                  if (_active case final active?)
+                    StarSphereInteractionSurface(
+                      active: active,
+                      availableHeight: area,
+                      onOpenUrl: _openExternal,
                     ),
                   NexaComposer(
                     enabled: state.canSend,

@@ -109,7 +109,10 @@ void main() {
     await _settle(tester);
   }
 
-  testWidgets('under its tool card, or appended without one', (tester) async {
+  testWidgets('chips under the tool call (or appended without one); the '
+      'newest review is in the surface; a chip re-opens its review', (
+    tester,
+  ) async {
     await open(tester, _granted);
     client.toolCalls.ingest(
       _event(sid, 'tool_call_updated', {
@@ -137,6 +140,7 @@ void main() {
       );
     await _settle(tester);
 
+    // History: one chip per interaction, never the full card.
     final underCard = find.descendant(
       of: find
           .ancestor(
@@ -144,18 +148,45 @@ void main() {
             matching: find.byType(Column),
           )
           .first,
-      matching: find.byKey(const Key('ix_card_itx_A0000001')),
+      matching: find.byKey(const Key('ix_ref_itx_A0000001')),
     );
     expect(underCard, findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const Key('nexa_loose_interactions')),
+        matching: find.byKey(const Key('ix_ref_itx_B0000002')),
+      ),
+      findsOneWidget,
+    );
+    // The surface: exactly one active interaction (the newest review).
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('ix_surface')),
         matching: find.byKey(const Key('ix_card_itx_B0000002')),
       ),
       findsOneWidget,
     );
-    expect(find.byKey(const Key('ix_card_itx_A0000001')), findsOneWidget);
-    expect(find.byKey(const Key('ix_hint_tap')), findsNWidgets(2));
+    expect(find.byKey(const Key('ix_card_itx_A0000001')), findsNothing);
+    expect(find.byKey(const Key('ix_hint_tap')), findsOneWidget);
+
+    // A chip of an open review brings it into the surface.
+    await tester.tap(find.byKey(const Key('ix_ref_itx_A0000001')));
+    await _settle(tester);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('ix_surface')),
+        matching: find.byKey(const Key('ix_card_itx_A0000001')),
+      ),
+      findsOneWidget,
+    );
+    // ✕ only minimises: nothing is answered.
+    await tester.tap(find.byKey(const Key('ix_surface_close')));
+    await _settle(tester);
+    expect(find.byKey(const Key('ix_surface_pill')), findsOneWidget);
+    expect(
+      ix.interaction('itx_A0000001')!.view.state,
+      InteractionState.presented,
+    );
     await close(tester);
   });
 

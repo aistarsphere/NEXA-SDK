@@ -777,6 +777,7 @@ final class StarSphereClient {
       onEnded: onEnded,
       onOpenSettings: onOpenSettings,
       tools: toolCalls,
+      interactions: callInteractions.active,
     );
   }
 

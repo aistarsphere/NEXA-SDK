@@ -229,12 +229,30 @@ class StarSphereInteractionCard extends StatefulWidget {
     required this.controller,
     required this.interactionId,
     this.onOpenUrl,
+    this.frameless = false,
+    this.cardsMaxItems,
+    this.showCardsTitle = true,
+    this.ordinals = false,
     super.key,
   });
 
   final StarSphereInteractionController controller;
   final String interactionId;
   final StarSphereInteractionUrlOpener? onOpenUrl;
+
+  /// Drawn inside the Active Interaction Surface: no border or fill of its
+  /// own (the surface is the container). A high-risk review keeps a
+  /// danger band.
+  final bool frameless;
+
+  /// Cards: show only the first items (Peek).
+  final int? cardsMaxItems;
+
+  /// Cards: show the document title (off when the surface header has it).
+  final bool showCardsTitle;
+
+  /// Cards: number the rows (voice: "the second one").
+  final bool ordinals;
 
   @override
   State<StarSphereInteractionCard> createState() =>
@@ -368,6 +386,35 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
   }) {
     final scheme = Theme.of(context).colorScheme;
     final style = StarSphereInteractionTheme.of(context);
+    if (widget.frameless) {
+      final body = Column(
+        key: Key('ix_card_${view.interactionId}'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (highRisk)
+            Container(
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: style.highRiskColor ?? scheme.error,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ...children,
+        ],
+      );
+      return Semantics(
+        container: true,
+        child: greyed
+            ? Opacity(
+                key: Key('ix_greyed_${view.interactionId}'),
+                opacity: 0.5,
+                child: body,
+              )
+            : body,
+      );
+    }
     final card = Material(
       key: Key('ix_card_${view.interactionId}'),
       color: style.cardColor ?? scheme.surfaceContainerLow,
@@ -602,6 +649,9 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
           ),
         StarSphereCardsView(
           document: d,
+          maxItems: widget.cardsMaxItems,
+          showTitle: widget.showCardsTitle,
+          ordinals: widget.ordinals,
           selected: view.outcome?.selected,
           selectEnabled: !greyed && e.canAnswer(InteractionAction.select),
           sendingItemId: e.answering == InteractionAction.select

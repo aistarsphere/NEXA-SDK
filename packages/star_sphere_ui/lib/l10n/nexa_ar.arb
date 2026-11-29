@@ -469,5 +469,18 @@
   "ixIssueOptionDisabled": "هذا الخيار غير متاح",
   "ixIssueTooFew": "اختر خيارات أكثر",
   "ixIssueTooMany": "تم اختيار عدد كبير جدًا",
-  "ixIssueInvalid": "تحقّق من هذه القيمة"
+  "ixIssueInvalid": "تحقّق من هذه القيمة",
+  "ixRefCount": "{count, plural, =0{لا نتائج} =1{نتيجة واحدة} =2{نتيجتان} few{{count} نتائج} many{{count} نتيجة} other{{count} نتيجة}}",
+  "ixRefChosen": "اخترت {item}",
+  "ixRefOpenBelow": "مفتوحة بالأسفل",
+  "ixRefOpen": "مفتوحة",
+  "ixRefReplaced": "استُبدلت",
+  "ixRefSessionEnded": "انتهت الجلسة",
+  "ixRefRevision": "مراجعة {n}",
+  "ixSurfaceRegion": "التفاعل النشط",
+  "ixSurfaceShowAll": "عرض الكل ({count})",
+  "ixSurfaceRestored": "استُعيدت",
+  "ixSnapshotReadOnly": "للعرض فقط: لم تعد مفتوحة",
+  "ixUnknownAcknowledge": "فهمت",
+  "ixActivityFailed": "تعذّر الإكمال: {tool}"
 }

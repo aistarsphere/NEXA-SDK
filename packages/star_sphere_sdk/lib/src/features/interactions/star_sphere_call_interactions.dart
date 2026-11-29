@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 
 /// interaction/v1 during a voice call (contract §9.1).
@@ -31,6 +32,10 @@ final class StarSphereCallInteractions {
 
   /// The call's interactions (empty outside a call or without a grant).
   final StarSphereInteractionController controller;
+
+  /// The call's single active interaction (the voice surface).
+  late final StarSphereActiveInteractionController active =
+      StarSphereActiveInteractionController(controller);
 
   /// Delay before following the stream again after it closed (× attempt,
   /// at most [maxRetryDelay]).
@@ -150,6 +155,7 @@ final class StarSphereCallInteractions {
 
   Future<void> dispose() async {
     await end();
+    active.dispose();
     controller.dispose();
   }
 }

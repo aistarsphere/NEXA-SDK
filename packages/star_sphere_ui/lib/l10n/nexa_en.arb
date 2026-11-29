@@ -715,5 +715,53 @@
   "ixIssueOptionDisabled": "This option isn't available",
   "ixIssueTooFew": "Choose more options",
   "ixIssueTooMany": "Too many selected",
-  "ixIssueInvalid": "Check this value"
+  "ixIssueInvalid": "Check this value",
+  "ixRefCount": "{count, plural, =1{1 result} other{{count} results}}",
+  "@ixRefCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ixRefChosen": "Chose {item}",
+  "@ixRefChosen": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
+  },
+  "ixRefOpenBelow": "open below",
+  "ixRefOpen": "Open",
+  "ixRefReplaced": "Replaced",
+  "ixRefSessionEnded": "Session ended",
+  "ixRefRevision": "Review {n}",
+  "@ixRefRevision": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "ixSurfaceRegion": "Active interaction",
+  "ixSurfaceShowAll": "Show all ({count})",
+  "@ixSurfaceShowAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ixSurfaceRestored": "Restored",
+  "ixSnapshotReadOnly": "View only: this is no longer open",
+  "ixUnknownAcknowledge": "Got it",
+  "ixActivityFailed": "Couldn't finish: {tool}",
+  "@ixActivityFailed": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -1514,4 +1514,63 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get ixIssueInvalid => 'تحقّق من هذه القيمة';
+
+  @override
+  String ixRefCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count نتيجة',
+      many: '$count نتيجة',
+      few: '$count نتائج',
+      two: 'نتيجتان',
+      one: 'نتيجة واحدة',
+      zero: 'لا نتائج',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ixRefChosen(String item) {
+    return 'اخترت $item';
+  }
+
+  @override
+  String get ixRefOpenBelow => 'مفتوحة بالأسفل';
+
+  @override
+  String get ixRefOpen => 'مفتوحة';
+
+  @override
+  String get ixRefReplaced => 'استُبدلت';
+
+  @override
+  String get ixRefSessionEnded => 'انتهت الجلسة';
+
+  @override
+  String ixRefRevision(int n) {
+    return 'مراجعة $n';
+  }
+
+  @override
+  String get ixSurfaceRegion => 'التفاعل النشط';
+
+  @override
+  String ixSurfaceShowAll(int count) {
+    return 'عرض الكل ($count)';
+  }
+
+  @override
+  String get ixSurfaceRestored => 'استُعيدت';
+
+  @override
+  String get ixSnapshotReadOnly => 'للعرض فقط: لم تعد مفتوحة';
+
+  @override
+  String get ixUnknownAcknowledge => 'فهمت';
+
+  @override
+  String ixActivityFailed(String tool) {
+    return 'تعذّر الإكمال: $tool';
+  }
 }

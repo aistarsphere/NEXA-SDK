@@ -234,6 +234,11 @@ void main() {
                 controller: tools,
                 interactions: call.controller,
               ),
+              StarSphereInteractionSurface(
+                active: call.active,
+                availableHeight: 600,
+                voice: true,
+              ),
               const Expanded(child: Placeholder(key: Key('call_controls'))),
             ],
           ),
@@ -241,7 +246,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byKey(const Key('labeeb_voice_interactions')), findsOneWidget);
+    expect(find.byKey(const Key('ix_surface')), findsOneWidget);
     expect(find.text('Restaurant 0'), findsOneWidget);
     // The call controls keep their room: the list scrolls inside.
     expect(

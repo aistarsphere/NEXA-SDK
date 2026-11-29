@@ -158,6 +158,31 @@ class StarSphereToolCallCard extends StatelessWidget {
   final NexaExternalOpener? openExternal;
   final bool compact;
 
+  /// Whether the call needs nothing from the user and shows nothing a line
+  /// would lose, so the history shows a quiet activity line instead of this
+  /// card (design "Activity line"). False while it waits for an Allow /
+  /// Confirm, offers a recovery (settings), can be cancelled (a job),
+  /// produced files, is a reviewed proposal (voice fallback card), or
+  /// returned a source-attributed result list.
+  static bool isQuiet(StarSphereToolActivity a) {
+    final c = a.call;
+    if (c.status == NexaToolCallStatus.awaitingApproval) return false;
+    if (a.phase == StarSphereLocalPhase.awaitingUser ||
+        a.phase == StarSphereLocalPhase.approving ||
+        a.phase == StarSphereLocalPhase.failed) {
+      return false;
+    }
+    if (a.recovery != null || a.isReview || a.assets.isNotEmpty) return false;
+    if (c.asynchronous && !c.status.terminal) return false;
+    if (c.status == NexaToolCallStatus.succeeded && c.result != null) {
+      final key = StarSphereResultList._listKeys[c.tool];
+      if (key != null && (c.result![key] as List?)?.isNotEmpty == true) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(

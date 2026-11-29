@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_call_card.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_controller.dart';
@@ -24,11 +26,17 @@ class NexaVoiceView extends StatelessWidget {
     this.onEnded,
     this.onOpenSettings,
     this.tools,
+    this.interactions,
     super.key,
   });
 
   /// Call-scoped tools: a running one shows "Working on it…" in the capsule.
   final StarSphereToolCallController? tools;
+
+  /// The call's active interaction (interaction/v1 §9.1): shown in the
+  /// Active Interaction Surface above the call controls (≤ 42 %, 70 %
+  /// expanded; cards read-only).
+  final StarSphereActiveInteractionController? interactions;
 
   final NexaVoiceController controller;
   final ValueListenable<sdk.NexaUiSettings> settings;
@@ -64,6 +72,7 @@ class NexaVoiceView extends StatelessWidget {
                 onEnded: onEnded,
                 onOpenSettings: onOpenSettings,
                 tools: tools,
+                interactions: interactions,
               ),
             ),
           ),
@@ -81,8 +90,10 @@ class _VoiceBody extends StatefulWidget {
     this.onEnded,
     this.onOpenSettings,
     this.tools,
+    this.interactions,
   });
   final StarSphereToolCallController? tools;
+  final StarSphereActiveInteractionController? interactions;
   final NexaVoiceController controller;
   final bool showTranscript;
   final bool autoStart;
@@ -162,6 +173,12 @@ class _VoiceBodyState extends State<_VoiceBody> {
           children: [
             NexaLiveAnnouncer(message: _announcement ?? issue),
             NexaVoiceIdentityNote(controller: widget.controller),
+            if (widget.interactions case final ix?)
+              StarSphereInteractionSurface(
+                active: ix,
+                availableHeight: MediaQuery.sizeOf(context).height * 0.8,
+                voice: true,
+              ),
             Expanded(
               child: NexaVoiceCapsule(
                 state: s.phase,

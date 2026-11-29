@@ -27,6 +27,14 @@ final class StarSphereInteractionStyle {
     this.imageCacheWidth = 1024,
     this.arabicIndicDigits = false,
     this.imageBuilder,
+    this.surfaceRadius = 26,
+    this.chipRadius = 16,
+    this.rowThumbSize = 56,
+    this.tileImageHeight = 92,
+    this.peekMaxHeight = 0.4,
+    this.sheetMaxHeight = 0.85,
+    this.chipColor,
+    this.surfaceColor,
   });
 
   /// Card background (default: `colorScheme.surfaceContainerLow`).
@@ -58,6 +66,30 @@ final class StarSphereInteractionStyle {
   /// [StarSphereInteractionImageBuilder]).
   final StarSphereInteractionImageBuilder? imageBuilder;
 
+  /// Top corner radius of the Active Interaction Surface.
+  final double surfaceRadius;
+
+  /// Corner radius of a history reference chip.
+  final double chipRadius;
+
+  /// Thumbnail of a list row.
+  final double rowThumbSize;
+
+  /// Image height of a grid / carousel tile.
+  final double tileImageHeight;
+
+  /// Peek height cap, as a fraction of the available height.
+  final double peekMaxHeight;
+
+  /// Sheet height cap, as a fraction of the available height.
+  final double sheetMaxHeight;
+
+  /// Reference chip fill (default: `colorScheme.surfaceContainerHigh`).
+  final Color? chipColor;
+
+  /// Surface fill (default: `colorScheme.surfaceContainerLowest`).
+  final Color? surfaceColor;
+
   StarSphereInteractionStyle copyWith({
     Color? cardColor,
     Color? borderColor,
@@ -69,6 +101,14 @@ final class StarSphereInteractionStyle {
     int? imageCacheWidth,
     bool? arabicIndicDigits,
     StarSphereInteractionImageBuilder? imageBuilder,
+    double? surfaceRadius,
+    double? chipRadius,
+    double? rowThumbSize,
+    double? tileImageHeight,
+    double? peekMaxHeight,
+    double? sheetMaxHeight,
+    Color? chipColor,
+    Color? surfaceColor,
   }) => StarSphereInteractionStyle(
     cardColor: cardColor ?? this.cardColor,
     borderColor: borderColor ?? this.borderColor,
@@ -80,6 +120,14 @@ final class StarSphereInteractionStyle {
     imageCacheWidth: imageCacheWidth ?? this.imageCacheWidth,
     arabicIndicDigits: arabicIndicDigits ?? this.arabicIndicDigits,
     imageBuilder: imageBuilder ?? this.imageBuilder,
+    surfaceRadius: surfaceRadius ?? this.surfaceRadius,
+    chipRadius: chipRadius ?? this.chipRadius,
+    rowThumbSize: rowThumbSize ?? this.rowThumbSize,
+    tileImageHeight: tileImageHeight ?? this.tileImageHeight,
+    peekMaxHeight: peekMaxHeight ?? this.peekMaxHeight,
+    sheetMaxHeight: sheetMaxHeight ?? this.sheetMaxHeight,
+    chipColor: chipColor ?? this.chipColor,
+    surfaceColor: surfaceColor ?? this.surfaceColor,
   );
 }
 

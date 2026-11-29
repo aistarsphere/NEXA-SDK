@@ -2917,6 +2917,84 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Check this value'**
   String get ixIssueInvalid;
+
+  /// No description provided for @ixRefCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 result} other{{count} results}}'**
+  String ixRefCount(int count);
+
+  /// No description provided for @ixRefChosen.
+  ///
+  /// In en, this message translates to:
+  /// **'Chose {item}'**
+  String ixRefChosen(String item);
+
+  /// No description provided for @ixRefOpenBelow.
+  ///
+  /// In en, this message translates to:
+  /// **'open below'**
+  String get ixRefOpenBelow;
+
+  /// No description provided for @ixRefOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get ixRefOpen;
+
+  /// No description provided for @ixRefReplaced.
+  ///
+  /// In en, this message translates to:
+  /// **'Replaced'**
+  String get ixRefReplaced;
+
+  /// No description provided for @ixRefSessionEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Session ended'**
+  String get ixRefSessionEnded;
+
+  /// No description provided for @ixRefRevision.
+  ///
+  /// In en, this message translates to:
+  /// **'Review {n}'**
+  String ixRefRevision(int n);
+
+  /// No description provided for @ixSurfaceRegion.
+  ///
+  /// In en, this message translates to:
+  /// **'Active interaction'**
+  String get ixSurfaceRegion;
+
+  /// No description provided for @ixSurfaceShowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all ({count})'**
+  String ixSurfaceShowAll(int count);
+
+  /// No description provided for @ixSurfaceRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored'**
+  String get ixSurfaceRestored;
+
+  /// No description provided for @ixSnapshotReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'View only: this is no longer open'**
+  String get ixSnapshotReadOnly;
+
+  /// No description provided for @ixUnknownAcknowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get ixUnknownAcknowledge;
+
+  /// No description provided for @ixActivityFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t finish: {tool}'**
+  String ixActivityFailed(String tool);
 }
 
 class _NexaLocalizationsDelegate
