@@ -1,0 +1,386 @@
+// interaction/v1 on the voice phone (Draft 4): the relayed confirmation card
+// is shown at once and its tap approves through the tool-call approval
+// route, echoing the revision the user saw; a stale revision re-reads the
+// call and is never resubmitted. The chat fallback card is unchanged.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:star_sphere_sdk/star_sphere_sdk.dart';
+
+typedef _Req = ({String method, String path, Object? body});
+
+final class _FakeGateway implements HttpClientAdapter {
+  final List<_Req> requests = [];
+  final Map<String, (int, Object?) Function(_Req)> routes = {};
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    Object? body = options.data;
+    if (requestStream != null) {
+      final bytes = await requestStream.expand((c) => c).toList();
+      body = jsonDecode(utf8.decode(bytes));
+    }
+    final req = (method: options.method, path: options.path, body: body);
+    requests.add(req);
+    final handler = routes['${options.method} ${options.path}'];
+    final (status, json) = handler == null
+        ? (
+            404,
+            {
+              'error': {'code': 'not_found', 'retryable': false},
+            },
+          )
+        : handler(req);
+    return ResponseBody.fromString(
+      jsonEncode(json),
+      status,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+const _tools = 'ses_tools';
+const _base = '/v1/sdk/sessions/$_tools/tool-calls/tc_1';
+
+Map<String, Object?> _marker({
+  String id = 'itx_A0000001',
+  int revision = 1,
+  String pv = 'pv_1',
+  bool voice = false,
+  String? approvedVia,
+}) => {
+  'id': id,
+  'revision': revision,
+  'payload_version': pv,
+  'confirmation': {'ui': true, 'voice': voice},
+  'approved_via': ?approvedVia,
+};
+
+Map<String, Object?> _call(
+  String status, {
+  Map<String, Object?>? interaction,
+  Object? result,
+}) => {
+  'tool_call_id': 'tc_1',
+  'tool': 'shop.order.place',
+  'side': 'server',
+  'arguments': const <String, Object?>{},
+  'status': status,
+  'approval_required': true,
+  'result':
+      result ??
+      (interaction == null
+          ? null
+          : {
+              'proposal': {
+                'title': 'Order',
+                'question': 'Order 2 items for 25,000 IQD. Should I go ahead?',
+                'lines': ['Total: 25000 IQD'],
+                'risk': 'write',
+              },
+              'interaction': interaction,
+            }),
+};
+
+Map<String, Object?> _card(String uiId) => {
+  'schema': 'nexa.ui/1',
+  'id': uiId,
+  'category': 'choices_forms',
+  'presentation': 'modal',
+  'title': 'Confirm',
+  'root': {
+    'id': 'root',
+    'type': 'column',
+    'children': [
+      {'id': 'title', 'type': 'text', 'text': 'Order', 'style': 'title'},
+      {
+        'id': 'cf_tc_1',
+        'type': 'confirm',
+        'message': 'Order 2 items for 25,000 IQD. Should I go ahead?',
+        'confirm_label': 'Approve',
+        'cancel_label': 'Reject',
+        'on_confirm': {
+          'type': 'send_ui_event',
+          'event': 'confirm',
+          'target': 'cf_tc_1',
+        },
+        'on_cancel': {
+          'type': 'send_ui_event',
+          'event': 'cancel',
+          'target': 'cf_tc_1',
+        },
+      },
+    ],
+  },
+};
+
+void main() {
+  late _FakeGateway gw;
+  late StarSphereToolCallController c;
+  late NexaConversationMedia media;
+  late List<NexaUiEvent> chatEvents;
+
+  setUp(() {
+    gw = _FakeGateway();
+    final dio = Dio(BaseOptions(baseUrl: 'https://gw.test/nexa/api'))
+      ..httpClientAdapter = gw;
+    media = NexaConversationMedia();
+    chatEvents = [];
+    c =
+        StarSphereToolCallController(
+            api: StarSphereSdkClient(dio),
+            media: media,
+            tools: const [],
+          )
+          ..chatSession = (() => 'ses_chat')
+          ..conversation = (() => 'conv_1')
+          ..uiEventSink = (e) async {
+            chatEvents.add(e);
+            return null;
+          };
+  });
+
+  tearDown(() => c.dispose());
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 5));
+    }
+  }
+
+  void voice(String type, Map<String, Object?> data) =>
+      c.ingestVoice(type, data, toolsSessionId: _tools);
+
+  void present({bool voiceAllowed = false}) {
+    voice('tool_call_requested', _call('running'));
+    voice(
+      'tool_call_updated',
+      _call('awaiting_approval', interaction: _marker(voice: voiceAllowed)),
+    );
+    voice('ui_presented', {'tool_call_id': 'tc_1', 'ui': _card('ui_1')});
+  }
+
+  Future<void> companion(WidgetTester tester) => tester.pumpWidget(
+    MaterialApp(
+      supportedLocales: NexaLocale.supported,
+      localizationsDelegates: NexaLocale.delegates,
+      home: Scaffold(
+        body: StarSphereVoiceCompanion(media: media, controller: c),
+      ),
+    ),
+  );
+
+  List<_Req> approvals() =>
+      gw.requests.where((r) => r.path.endsWith('/approval')).toList();
+
+  testWidgets('the review shows at once; a tap approves through the '
+      'approval route with the revision it showed', (tester) async {
+    gw.routes['POST $_base/approval'] = (r) =>
+        (200, _call('running', interaction: _marker()));
+    present();
+    final a = c.activity('tc_1')!;
+    expect(a.isReview, isTrue);
+    expect(a.phase, StarSphereLocalPhase.awaitingUser);
+    await companion(tester);
+    expect(find.byKey(const Key('nexa_ui_confirm_cf_tc_1')), findsOneWidget);
+    // The call's own buttons do not repeat the card's.
+    expect(find.byKey(const Key('labeeb_tc_allow_tc_1')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('nexa_ui_confirm_cf_tc_1')));
+    await tester.pump();
+    await tester.tap(
+      find.byKey(const Key('nexa_ui_confirm_cf_tc_1')),
+      warnIfMissed: false,
+    );
+    await settle(tester);
+
+    expect(approvals(), hasLength(1));
+    expect(approvals().single.path, '$_base/approval');
+    expect(approvals().single.body, {
+      'granted': true,
+      'interaction_id': 'itx_A0000001',
+      'revision': 1,
+      'payload_version': 'pv_1',
+    });
+    // Never sent as a chat ui_event.
+    expect(chatEvents, isEmpty);
+    expect(c.isUiExpired('ui_1'), isTrue);
+  });
+
+  testWidgets('cancel on the card rejects through the approval route', (
+    tester,
+  ) async {
+    gw.routes['POST $_base/approval'] = (r) => (200, _call('denied'));
+    present();
+    await companion(tester);
+    await tester.tap(find.byKey(const Key('nexa_ui_cancel_cf_tc_1')));
+    await settle(tester);
+    expect(approvals().single.body, {
+      'granted': false,
+      'interaction_id': 'itx_A0000001',
+      'revision': 1,
+      'payload_version': 'pv_1',
+    });
+  });
+
+  testWidgets('voice hint only when confirmation.voice is true', (
+    tester,
+  ) async {
+    present(voiceAllowed: true);
+    await companion(tester);
+    expect(find.byKey(const Key('ix_hint_voice')), findsOneWidget);
+    expect(find.byKey(const Key('ix_hint_tap')), findsNothing);
+  });
+
+  testWidgets('tap hint otherwise', (tester) async {
+    present();
+    await companion(tester);
+    expect(find.byKey(const Key('ix_hint_tap')), findsOneWidget);
+    expect(find.byKey(const Key('ix_hint_voice')), findsNothing);
+  });
+
+  testWidgets('409 stale_revision re-reads the call; nothing is resubmitted', (
+    tester,
+  ) async {
+    gw.routes['POST $_base/approval'] = (r) => (
+      409,
+      {
+        'error': {'code': 'stale_revision', 'retryable': false},
+      },
+    );
+    gw.routes['GET $_base'] = (r) => (
+      200,
+      _call(
+        'awaiting_approval',
+        interaction: _marker(id: 'itx_B0000002', revision: 2, pv: 'pv_2'),
+      ),
+    );
+    voice('tool_call_requested', _call('running'));
+    voice(
+      'tool_call_updated',
+      _call('awaiting_approval', interaction: _marker()),
+    );
+
+    unawaited(c.decide('tc_1', allow: true));
+    await settle(tester);
+
+    expect(approvals(), hasLength(1));
+    final a = c.activity('tc_1')!;
+    expect(a.interaction!.interactionId, 'itx_B0000002');
+    expect(a.interaction!.revision, 2);
+    expect(a.phase, StarSphereLocalPhase.awaitingUser);
+    // A new decision is the user's, and echoes the newer revision.
+    gw.routes['POST $_base/approval'] = (r) => (200, _call('running'));
+    unawaited(c.decide('tc_1', allow: true));
+    await settle(tester);
+    expect(approvals(), hasLength(2));
+    expect((approvals().last.body! as Map)['revision'], 2);
+    expect((approvals().last.body! as Map)['payload_version'], 'pv_2');
+  });
+
+  testWidgets("an older revision's card sends nothing", (tester) async {
+    present();
+    // A newer revision arrives before the user taps the older card.
+    voice(
+      'tool_call_updated',
+      _call(
+        'awaiting_approval',
+        interaction: _marker(id: 'itx_B0000002', revision: 2, pv: 'pv_2'),
+      ),
+    );
+    final code = await c.sendUiEvent(
+      const NexaUiEvent(uiId: 'ui_1', componentId: 'cf_tc_1', event: 'confirm'),
+    );
+    expect(code, 'stale_revision');
+    expect(approvals(), isEmpty);
+    expect(c.isUiExpired('ui_1'), isTrue);
+  });
+
+  testWidgets('a truncated voice result is read over HTTPS', (tester) async {
+    gw.routes['GET $_base'] = (r) =>
+        (200, _call('awaiting_approval', interaction: _marker()));
+    voice(
+      'tool_call_updated',
+      _call('awaiting_approval', result: {'truncated': true}),
+    );
+    await settle(tester);
+    expect(c.activity('tc_1')!.interaction?.interactionId, 'itx_A0000001');
+    expect(c.activity('tc_1')!.phase, StarSphereLocalPhase.awaitingUser);
+  });
+
+  testWidgets('approved by voice renders the confirmed state', (tester) async {
+    present(voiceAllowed: true);
+    voice(
+      'tool_call_updated',
+      _call('running', interaction: _marker(voice: true, approvedVia: 'voice')),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        supportedLocales: NexaLocale.supported,
+        localizationsDelegates: NexaLocale.delegates,
+        home: Scaffold(
+          body: StarSphereToolCallCard(toolCallId: 'tc_1', controller: c),
+        ),
+      ),
+    );
+    expect(find.byKey(const Key('labeeb_tc_confirmed_tc_1')), findsOneWidget);
+    expect(find.text('Confirmed by voice'), findsOneWidget);
+    expect(find.text('In progress…'), findsOneWidget);
+    expect(find.byKey(const Key('labeeb_tc_allow_tc_1')), findsNothing);
+  });
+
+  testWidgets('the chat fallback card is unchanged: its confirm is a '
+      'ui_event on the chat session', (tester) async {
+    c
+      ..ingest(
+        ConversationEvent.tryParse({
+          'type': 'tool_call_updated',
+          'event_id': 'e1',
+          'session_id': 'ses_chat',
+          'sequence': 1,
+          'occurred_at': '2026-11-29T10:00:00Z',
+          ..._call('awaiting_approval', interaction: _marker()),
+        })!,
+      )
+      ..ingest(
+        ConversationEvent.tryParse({
+          'type': 'ui_presented',
+          'event_id': 'e2',
+          'session_id': 'ses_chat',
+          'sequence': 2,
+          'occurred_at': '2026-11-29T10:00:01Z',
+          'tool_call_id': 'tc_1',
+          'ui': _card('ui_chat'),
+        })!,
+      );
+    await tester.pumpWidget(
+      MaterialApp(
+        supportedLocales: NexaLocale.supported,
+        localizationsDelegates: NexaLocale.delegates,
+        home: Scaffold(
+          body: NexaUiView(uiId: 'ui_chat', controller: c),
+        ),
+      ),
+    );
+    expect(find.byKey(const Key('nexa_ui_confirm_cf_tc_1')), findsOneWidget);
+    expect(c.activity('tc_1')!.phase, StarSphereLocalPhase.idle);
+    await tester.tap(find.byKey(const Key('nexa_ui_confirm_cf_tc_1')));
+    await settle(tester);
+    expect(chatEvents.single.componentId, 'cf_tc_1');
+    expect(chatEvents.single.event, 'confirm');
+    expect(approvals(), isEmpty);
+  });
+}

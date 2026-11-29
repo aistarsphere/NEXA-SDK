@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_call_card.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_controller.dart';
@@ -193,6 +195,15 @@ class _NexaCompactVoicePanelState extends State<NexaCompactVoicePanel> {
       )
       .lastOrNull;
 
+  /// The relayed review text of a reviewed proposal (`result.proposal`
+  /// `question`, else its `title`), if the call carries it.
+  static String? _reviewQuestion(StarSphereToolActivity a) {
+    final p = a.call.result?['proposal'];
+    if (p is! Map) return null;
+    final q = p['question'] ?? p['title'];
+    return q is String && q.isNotEmpty ? q : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
@@ -205,7 +216,8 @@ class _NexaCompactVoicePanelState extends State<NexaCompactVoicePanel> {
     final approval = widget.tools?.activities
         .where(
           (a) =>
-              a.phase == StarSphereLocalPhase.awaitingUser &&
+              (a.phase == StarSphereLocalPhase.awaitingUser ||
+                  (a.isReview && a.phase == StarSphereLocalPhase.approving)) &&
               a.call.status == NexaToolCallStatus.awaitingApproval,
         )
         .lastOrNull;
@@ -335,6 +347,28 @@ class _NexaCompactVoicePanelState extends State<NexaCompactVoicePanel> {
             label: Text(l10n.voiceRetry),
           ),
         ] else if (approval != null) ...[
+          if (approval.isReview) ...[
+            // A reviewed proposal: what it does (the provider's summary as
+            // the platform relays it) and whether a spoken yes counts.
+            if (_reviewQuestion(approval) case final q?)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: StarSphereBidiText(
+                  q,
+                  key: const Key('nexa_panel_review'),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: StarSphereConfirmHint(
+                voiceAllowed: approval.interaction!.voice,
+                requiresTap: false,
+              ),
+            ),
+          ],
           const SizedBox(height: 4),
           Wrap(
             spacing: 8,
@@ -344,20 +378,24 @@ class _NexaCompactVoicePanelState extends State<NexaCompactVoicePanel> {
                 style: FilledButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                 ),
-                onPressed: () => unawaited(
-                  widget.tools!.decide(approval.call.id, allow: true),
-                ),
-                child: Text(l10n.tcAllow),
+                onPressed: approval.phase == StarSphereLocalPhase.approving
+                    ? null
+                    : () => unawaited(
+                        widget.tools!.decide(approval.call.id, allow: true),
+                      ),
+                child: Text(approval.isReview ? l10n.ixConfirm : l10n.tcAllow),
               ),
               TextButton(
                 key: const Key('nexa_panel_deny'),
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                 ),
-                onPressed: () => unawaited(
-                  widget.tools!.decide(approval.call.id, allow: false),
-                ),
-                child: Text(l10n.tcNotNow),
+                onPressed: approval.phase == StarSphereLocalPhase.approving
+                    ? null
+                    : () => unawaited(
+                        widget.tools!.decide(approval.call.id, allow: false),
+                      ),
+                child: Text(approval.isReview ? l10n.ixReject : l10n.tcNotNow),
               ),
             ],
           ),

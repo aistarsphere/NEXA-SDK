@@ -36,6 +36,52 @@ enum StarSphereLocalPhase {
   failed,
 }
 
+/// `result.interaction` of a tool call backed by an interaction/v1
+/// proposal (contract §8, Draft 4): `{id, revision, payload_version,
+/// confirmation}`. A client without the renderer (the phone during a voice
+/// call) echoes it on the tool-call approval route so a late tap never
+/// approves a revision it did not show.
+@immutable
+final class StarSphereToolInteraction {
+  const StarSphereToolInteraction({
+    required this.interactionId,
+    required this.revision,
+    this.payloadVersion,
+    this.voice = false,
+    this.approvedVia,
+  });
+
+  /// `itx_…` (`id`; `interaction_id` is accepted too).
+  final String interactionId;
+  final int revision;
+  final String? payloadVersion;
+
+  /// `confirmation.voice`: a spoken "yes" may approve this revision. Show
+  /// the "you can also say yes" hint only then.
+  final bool voice;
+
+  /// `ui`, `voice` or `text` when the platform reports how it was approved.
+  final String? approvedVia;
+
+  /// Null unless [json] names an interaction id and a revision.
+  static StarSphereToolInteraction? tryParse(Object? json) {
+    if (json is! Map) return null;
+    final id = json['id'] ?? json['interaction_id'];
+    final revision = json['revision'];
+    if (id is! String || id.isEmpty || revision is! int) return null;
+    final pv = json['payload_version'];
+    final confirmation = json['confirmation'];
+    final via = json['approved_via'];
+    return StarSphereToolInteraction(
+      interactionId: id,
+      revision: revision,
+      payloadVersion: pv is String ? pv : null,
+      voice: confirmation is Map && confirmation['voice'] == true,
+      approvedVia: via is String ? via : null,
+    );
+  }
+}
+
 /// The live state of one tool call.
 @immutable
 final class StarSphereToolActivity {
@@ -48,6 +94,7 @@ final class StarSphereToolActivity {
     this.localError,
     this.surface = NexaItemSurface.chat,
     this.recovery,
+    this.interaction,
   });
 
   final NexaToolCall call;
@@ -65,6 +112,14 @@ final class StarSphereToolActivity {
   /// (location services off, permission refused for good).
   final StarSphereRecovery? recovery;
 
+  /// The latest `result.interaction` seen for this call (kept when a later
+  /// event carries no result): the revision a tap approves.
+  final StarSphereToolInteraction? interaction;
+
+  /// A reviewed proposal the user answers in the voice UI: its approval
+  /// goes through [StarSphereToolCallController.decide] with the revision.
+  bool get isReview => interaction != null && !call.isClient;
+
   StarSphereToolActivity copyWith({
     NexaToolCall? call,
     NexaToolCallProgress? progress,
@@ -73,6 +128,7 @@ final class StarSphereToolActivity {
     String? localError,
     bool clearError = false,
     StarSphereRecovery? recovery,
+    StarSphereToolInteraction? interaction,
   }) => StarSphereToolActivity(
     call: call ?? this.call,
     firstSeen: firstSeen,
@@ -82,6 +138,7 @@ final class StarSphereToolActivity {
     localError: clearError ? null : localError ?? this.localError,
     surface: surface,
     recovery: recovery ?? this.recovery,
+    interaction: interaction ?? this.interaction,
   );
 }
 
@@ -375,6 +432,35 @@ final class StarSphereToolCallController extends ChangeNotifier {
         ),
       );
     }
+    final marker = StarSphereToolInteraction.tryParse(c.result?['interaction']);
+    if (marker != null) {
+      final newer = a.interaction?.interactionId != marker.interactionId;
+      a = a.copyWith(interaction: marker, clearError: newer);
+    }
+    if (a.isReview && a.surface == NexaItemSurface.voice) {
+      // Voice: the call's tool session has no interaction renderer, so the
+      // review (the relayed confirmation card) is answered from the call UI
+      // through the approval route, echoing the revision (Draft 4).
+      if (c.status == NexaToolCallStatus.awaitingApproval &&
+          a.phase == StarSphereLocalPhase.idle) {
+        a = a.copyWith(phase: StarSphereLocalPhase.awaitingUser);
+      } else if (c.status != NexaToolCallStatus.awaitingApproval &&
+          a.phase == StarSphereLocalPhase.awaitingUser) {
+        a = a.copyWith(phase: StarSphereLocalPhase.idle);
+      }
+      if (c.status != NexaToolCallStatus.awaitingApproval) {
+        _closeReviewCards(c.id);
+      }
+    }
+    if (surface == NexaItemSurface.voice &&
+        !c.isClient &&
+        marker == null &&
+        c.status == NexaToolCallStatus.awaitingApproval &&
+        c.result?['truncated'] == true) {
+      // Too large for one voice packet: read the call over HTTPS for its
+      // `result.interaction`.
+      unawaited(_loadReview(c.id));
+    }
     _diagnostics.record('tool.call', {
       'tool_call_id': c.id,
       'tool': c.tool,
@@ -476,21 +562,44 @@ final class StarSphereToolCallController extends ChangeNotifier {
   // ------------------------------------------------------------- approval
 
   /// The user's decision in the tool card (status `awaiting_approval`).
+  ///
+  /// For a reviewed proposal ([StarSphereToolActivity.isReview], the phone
+  /// during a voice call) the request also echoes `interaction_id`,
+  /// `revision` and `payload_version` of the latest `result.interaction`
+  /// the user saw. A tap is final; a 409 `stale_revision` re-reads the call
+  /// so the newer revision is shown, and is never resubmitted.
   Future<void> decide(String toolCallId, {required bool allow}) async {
+    await _decide(toolCallId, allow: allow);
+  }
+
+  /// [decide]; returns the gateway refusal code, null when accepted,
+  /// [uiEventInFlight] while a decision is already on its way.
+  Future<String?> _decide(String toolCallId, {required bool allow}) async {
     final a = _calls[toolCallId];
     final sid = _session(toolCallId);
-    if (a == null ||
-        sid == null ||
-        a.phase != StarSphereLocalPhase.awaitingUser ||
+    if (a == null || sid == null) return 'unavailable';
+    if (a.phase == StarSphereLocalPhase.approving) return uiEventInFlight;
+    if (a.phase != StarSphereLocalPhase.awaitingUser ||
         a.call.status != NexaToolCallStatus.awaitingApproval) {
-      return;
+      return 'not_awaiting_approval';
     }
-    _set(toolCallId, a.copyWith(phase: StarSphereLocalPhase.approving));
+    _set(
+      toolCallId,
+      a.copyWith(phase: StarSphereLocalPhase.approving, clearError: true),
+    );
     if (!allow && a.call.tool == StarSphereTools.themeApply) {
       await host.theme?.cancelPreview();
     }
+    final seen = a.interaction;
     try {
-      final updated = await api.approve(sid, toolCallId, granted: allow);
+      final updated = await api.approve(
+        sid,
+        toolCallId,
+        granted: allow,
+        interactionId: seen?.interactionId,
+        revision: seen?.revision,
+        payloadVersion: seen?.payloadVersion,
+      );
       // A restored call was marked answered so history never runs; the
       // user's approval is what lets its device step run (once).
       if (allow) _answered.remove(toolCallId);
@@ -498,6 +607,8 @@ final class StarSphereToolCallController extends ChangeNotifier {
         'tool_call_id': toolCallId,
         'granted': allow,
         'status': updated.status.wire,
+        'interaction_id': ?seen?.interactionId,
+        'revision': ?seen?.revision,
       });
       _onCall(updated, surface: a.surface, sessionId: sid);
       final now = _calls[toolCallId]!;
@@ -506,8 +617,15 @@ final class StarSphereToolCallController extends ChangeNotifier {
           _set(toolCallId, now.copyWith(phase: StarSphereLocalPhase.idle));
         }
       }
+      return null;
     } on Object catch (e) {
       final code = gatewayErrorCode(e) ?? 'network_error';
+      _diagnostics.record('tool.approval_refused', {
+        'tool_call_id': toolCallId,
+        'code': code,
+        'interaction_id': ?seen?.interactionId,
+        'revision': ?seen?.revision,
+      });
       _set(
         toolCallId,
         _calls[toolCallId]!.copyWith(
@@ -518,6 +636,47 @@ final class StarSphereToolCallController extends ChangeNotifier {
           localError: code,
         ),
       );
+      if (code == 'stale_revision') {
+        // A newer revision exists: the card of the one sent sends nothing
+        // more; the call is read again so the newer one is shown and the
+        // user decides again (never resubmitted).
+        if (seen != null) _closeReviewCards(toolCallId, only: seen);
+        await _loadReview(toolCallId);
+      }
+      return code;
+    }
+  }
+
+  final Set<String> _reviewLoads = {};
+
+  /// Reads a reviewed call over HTTPS (`GET …/tool-calls/{id}`) for its
+  /// current `result.interaction` (a truncated voice event, or after a
+  /// `stale_revision`). Failures leave the call as it is.
+  Future<void> _loadReview(String toolCallId) async {
+    final sid = _session(toolCallId);
+    if (sid == null || !_reviewLoads.add(toolCallId)) return;
+    try {
+      final full = await api.toolCall(sid, toolCallId);
+      final a = _calls[toolCallId];
+      if (_disposed || a == null) return;
+      _onCall(full, surface: a.surface, sessionId: sid);
+    } on Object catch (e) {
+      _diagnostics.record('tool.review_load_failed', {
+        'tool_call_id': toolCallId,
+        'gateway_code': gatewayErrorCode(e),
+      });
+    } finally {
+      _reviewLoads.remove(toolCallId);
+    }
+  }
+
+  /// The confirmation cards of a decided review send nothing more.
+  /// With [only], just the cards that showed that revision.
+  void _closeReviewCards(String toolCallId, {StarSphereToolInteraction? only}) {
+    for (final d in _documents.values) {
+      if (d.toolCallId != toolCallId) continue;
+      if (only != null && _cardRevision[d.id] != only.interactionId) continue;
+      _expiredUi.add(d.id);
     }
   }
 
@@ -730,6 +889,11 @@ final class StarSphereToolCallController extends ChangeNotifier {
     }
     final fresh = !_documents.containsKey(doc.id);
     _documents[doc.id] = doc;
+    if (fresh && toolCallId != null) {
+      // The revision this card shows: a tap on it never approves a newer one.
+      final shown = _calls[toolCallId]?.interaction?.interactionId;
+      if (shown != null) _cardRevision[doc.id] = shown;
+    }
     if (fresh) {
       media.add(
         NexaUiDocumentItem(
@@ -808,6 +972,25 @@ final class StarSphereToolCallController extends ChangeNotifier {
   /// sending (one tap, one event).
   Future<String?> sendUiEvent(NexaUiEvent event) async {
     final key = '${event.uiId}:${event.componentId}';
+    final review = _reviewOf(event);
+    if (review != null) {
+      // The relayed confirmation card of a reviewed proposal during a call:
+      // its confirm/cancel is the tap on the tool-call approval route, with
+      // the revision the user saw (interaction/v1 §8).
+      if (_staleCard(event.uiId, _calls[review]!)) {
+        // An older revision's card: nothing is sent; the newer one shows.
+        markUiExpired(event.uiId);
+        return 'stale_revision';
+      }
+      if (!_uiInFlight.add(key)) return uiEventInFlight;
+      notifyListeners();
+      try {
+        return await _decide(review, allow: event.event == 'confirm');
+      } finally {
+        _uiInFlight.remove(key);
+        if (!_disposed) notifyListeners();
+      }
+    }
     if (!_uiInFlight.add(key)) return uiEventInFlight;
     notifyListeners();
     try {
@@ -818,6 +1001,28 @@ final class StarSphereToolCallController extends ChangeNotifier {
       _uiInFlight.remove(key);
       if (!_disposed) notifyListeners();
     }
+  }
+
+  /// The tool call a confirmation card event answers when that call is a
+  /// reviewed proposal shown in a voice call (`cf_<tool_call_id>`).
+  String? _reviewOf(NexaUiEvent event) {
+    if (event.event != 'confirm' && event.event != 'cancel') return null;
+    final id = event.componentId;
+    if (!id.startsWith('cf_')) return null;
+    final a = _calls[id.substring(3)];
+    if (a == null || !a.isReview || a.surface != NexaItemSurface.voice) {
+      return null;
+    }
+    return a.call.id;
+  }
+
+  /// Interaction id each confirmation card showed when it arrived.
+  final Map<String, String> _cardRevision = {};
+
+  /// Whether card [uiId] shows an older revision than its call's latest.
+  bool _staleCard(String uiId, StarSphereToolActivity a) {
+    final shown = _cardRevision[uiId];
+    return shown != null && shown != a.interaction?.interactionId;
   }
 
   // ------------------------------------------------- pending state (D-01)
@@ -1141,6 +1346,7 @@ final class StarSphereToolCallController extends ChangeNotifier {
     _uiValues.clear();
     _uiInFlight.clear();
     _expiredUi.clear();
+    _cardRevision.clear();
     _bytes.clear();
     notifyListeners();
   }

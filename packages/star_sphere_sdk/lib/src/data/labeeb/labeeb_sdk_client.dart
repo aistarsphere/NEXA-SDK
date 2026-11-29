@@ -71,15 +71,26 @@ final class StarSphereSdkClient implements StarSphereInteractionApi {
         return _toolCall(r.data, toolCallId);
       });
 
-  /// `POST .../approval {granted}`.
+  /// `POST .../approval {granted}`. For a reviewed proposal (interaction/v1
+  /// Draft 4) also the revision the user saw, from the call's
+  /// `result.interaction`: `interaction_id`, `revision`, `payload_version`
+  /// (a mismatch is 409 `stale_revision`).
   Future<NexaToolCall> approve(
     String sessionId,
     String toolCallId, {
     required bool granted,
+    String? interactionId,
+    int? revision,
+    String? payloadVersion,
   }) => _call(() async {
     final r = await _dio.post<Object?>(
       '${_tc(sessionId, toolCallId)}/approval',
-      data: {'granted': granted},
+      data: {
+        'granted': granted,
+        'interaction_id': ?interactionId,
+        'revision': ?revision,
+        'payload_version': ?payloadVersion,
+      },
     );
     return _toolCall(r.data, toolCallId);
   });

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_conversation_media.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_call_card.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
@@ -50,6 +51,23 @@ class _LabeebVoiceCompanionState extends State<StarSphereVoiceCompanion> {
               i,
         ];
         if (doc == null && calls.isEmpty) return const SizedBox.shrink();
+        // A reviewed proposal whose confirmation card is on screen: the card
+        // is the review (shown at once, while the assistant speaks) and its
+        // Confirm is the tap; the call's own buttons would repeat it.
+        final docCall = doc == null
+            ? null
+            : widget.controller.document(doc.uiId)?.toolCallId;
+        final review = docCall == null
+            ? null
+            : widget.controller.activity(docCall);
+        final reviewOpen =
+            review != null &&
+            review.isReview &&
+            review.call.status == NexaToolCallStatus.awaitingApproval;
+        final shownCalls = [
+          for (final c in calls)
+            if (!(reviewOpen && c.toolCallId == docCall)) c,
+        ];
         final l10n = NexaLocalizations.of(context);
         final theme = Theme.of(context);
         final title = doc == null
@@ -139,7 +157,7 @@ class _LabeebVoiceCompanionState extends State<StarSphereVoiceCompanion> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          for (final c in calls) ...[
+                          for (final c in shownCalls) ...[
                             StarSphereToolCallCard(
                               toolCallId: c.toolCallId,
                               controller: widget.controller,
@@ -156,6 +174,14 @@ class _LabeebVoiceCompanionState extends State<StarSphereVoiceCompanion> {
                               compact: true,
                               onDismiss: () =>
                                   setState(() => _dismissed.add(doc.id)),
+                            ),
+                          if (reviewOpen)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: StarSphereConfirmHint(
+                                voiceAllowed: review.interaction!.voice,
+                                requiresTap: false,
+                              ),
                             ),
                         ],
                       ),

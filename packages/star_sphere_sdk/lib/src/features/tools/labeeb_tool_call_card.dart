@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_device/star_sphere_device.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_audio_player.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_device_tools.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
@@ -118,6 +119,7 @@ String starSphereErrorText(
   // Operator action needed (GPU, app feature or token scope).
   'gpu_not_permitted' || 'forbidden' || 'tools_disabled' => l10n.tcNotEnabled,
   'tool_call_closed' || 'not_awaiting_approval' => l10n.tcClosed,
+  'stale_revision' => l10n.ixStale,
   'cancelled' => l10n.tcCancelled,
   'permission_denied' => l10n.toolDenied,
   'domain_not_allowed' => l10n.tcDomainNotAllowed,
@@ -226,6 +228,25 @@ class StarSphereToolCallCard extends StatelessWidget {
           ),
         };
 
+        // A reviewed proposal (voice): its states in the review's words.
+        final review = a.isReview;
+        final reviewStatus = !review
+            ? null
+            : switch (c.status) {
+                NexaToolCallStatus.running => l10n.ixStateInProgress,
+                NexaToolCallStatus.succeeded => l10n.ixStateSucceeded,
+                NexaToolCallStatus.denied => l10n.ixStateRejected,
+                NexaToolCallStatus.expired => l10n.ixStateExpired,
+                NexaToolCallStatus.cancelled => l10n.ixStateCancelled,
+                _ => null,
+              };
+        // Approved (by a tap here, elsewhere, or by voice): the same
+        // confirmed state.
+        final confirmed =
+            review &&
+            (c.status == NexaToolCallStatus.running ||
+                c.status == NexaToolCallStatus.succeeded ||
+                c.status == NexaToolCallStatus.failed);
         final waited = a.progress?.waitedSeconds;
         final children = <Widget>[
           Row(
@@ -247,7 +268,7 @@ class StarSphereToolCallCard extends StatelessWidget {
                         if (lead != null) ...[lead, const SizedBox(width: 6)],
                         Flexible(
                           child: Text(
-                            status,
+                            reviewStatus ?? status,
                             key: Key('labeeb_tc_status_${c.id}'),
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: color,
@@ -267,6 +288,31 @@ class StarSphereToolCallCard extends StatelessWidget {
                 ),
             ],
           ),
+          if (confirmed)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                key: Key('labeeb_tc_confirmed_${c.id}'),
+                children: [
+                  Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 16,
+                    color: colors.success,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      a.interaction?.approvedVia == 'voice'
+                          ? l10n.ixStateApprovedVoice
+                          : l10n.ixStateApproved,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.success,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (purpose is String && purpose.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -314,6 +360,17 @@ class StarSphereToolCallCard extends StatelessWidget {
                 label: Text(l10n.openSettings),
               ),
             ),
+          if (review &&
+              c.status == NexaToolCallStatus.awaitingApproval &&
+              (a.phase == StarSphereLocalPhase.awaitingUser ||
+                  a.phase == StarSphereLocalPhase.approving))
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: StarSphereConfirmHint(
+                voiceAllowed: a.interaction!.voice,
+                requiresTap: false,
+              ),
+            ),
           if (c.status == NexaToolCallStatus.awaitingApproval &&
               (a.phase == StarSphereLocalPhase.awaitingUser ||
                   a.phase == StarSphereLocalPhase.approving))
@@ -328,7 +385,7 @@ class StarSphereToolCallCard extends StatelessWidget {
                     onPressed: a.phase == StarSphereLocalPhase.approving
                         ? null
                         : () => controller.decide(c.id, allow: false),
-                    child: Text(l10n.tcNotNow),
+                    child: Text(review ? l10n.ixReject : l10n.tcNotNow),
                   ),
                   FilledButton(
                     key: Key('labeeb_tc_allow_${c.id}'),
@@ -336,7 +393,9 @@ class StarSphereToolCallCard extends StatelessWidget {
                         ? null
                         : () => controller.decide(c.id, allow: true),
                     child: Text(
-                      c.tool == StarSphereTools.themeApply
+                      review
+                          ? l10n.ixConfirm
+                          : c.tool == StarSphereTools.themeApply
                           ? l10n.tcApplyTheme
                           : l10n.tcAllow,
                     ),
