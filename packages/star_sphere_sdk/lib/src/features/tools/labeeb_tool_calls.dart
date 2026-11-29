@@ -338,8 +338,23 @@ final class StarSphereToolCallController extends ChangeNotifier {
   /// names.
   Future<void> refreshCatalogue() async {
     try {
-      _catalogue = await api.tools();
+      final catalogue = await api.tools();
+      _catalogue = catalogue;
       _catalogueError = null;
+      // Tool names and availability only (platform metadata, no user
+      // data): shows which tools the platform offers this application.
+      _diagnostics.record('tools.catalogue', {
+        'enabled': catalogue.enabled,
+        'count': catalogue.tools.length,
+        'available': [
+          for (final t in catalogue.tools)
+            if (t.available) t.name,
+        ].join(','),
+        'unavailable': [
+          for (final t in catalogue.tools)
+            if (!t.available) '${t.name}:${t.unavailableReason ?? '?'}',
+        ].join(','),
+      });
     } on Object catch (e) {
       _catalogue = null;
       _catalogueError = e;

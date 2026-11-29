@@ -307,6 +307,11 @@ final class SessionManager {
         'granted': handle.grantedCapabilities.map((c) => c.name).join(','),
         'not_granted': missing.map((c) => c.name).join(','),
         'interactions': handle.grants(InteractionCapabilities.base),
+        // Capability strings only (no user data): what this client asked
+        // for beyond the enum set, and what the platform granted.
+        'requested_tokens': _config.interactions.requestedTokens.join(','),
+        'granted_tokens': (handle.grantedCapabilityTokens.toList()..sort())
+            .join(','),
         'last_sequence': handle.lastSequence,
       });
       if (missing.isNotEmpty) {
