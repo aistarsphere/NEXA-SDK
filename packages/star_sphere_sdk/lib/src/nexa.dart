@@ -22,6 +22,7 @@ import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_controller.
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_presentation.dart';
 import 'package:star_sphere_sdk/src/features/history/labeeb_conversations_api.dart';
 import 'package:star_sphere_sdk/src/features/history/nexa_history.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_conversation_media.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_device_actions.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_device_tools.dart';
@@ -124,6 +125,15 @@ abstract final class StarSphere {
       ..pendingStore = pendingStore
       ..pendingConversation = (() => client.conversations.conversationId)
       ..fallbackUiEventSink = client._sendUiEventOnChatSession;
+    // interaction/v1 (reviews, forms, cards): session events from the open
+    // chats; bound to each session as it starts (restore when granted).
+    client
+      .._interactionEvents = client._sessions.interactionEvents.listen(
+        client.interactions.ingest,
+      )
+      .._sessionLifecycle = client._sessions.lifecycle.listen(
+        client._onSessionLifecycle,
+      );
     client
       .._serverConversations = contract
       .._sessions.coordinator = client.conversations;
@@ -233,6 +243,37 @@ final class StarSphereClient {
         diagnostics: _injector<NexaDiagnostics>(),
       );
 
+  /// interaction/v1 reviews (proposals with an optional form) and cards of
+  /// the session, with their answers. Active only when the host requested
+  /// renderers (`StarSphereConfig.interactions`) and the session was
+  /// granted `interactions`; otherwise the confirmation card is the path.
+  late final StarSphereInteractionController interactions =
+      StarSphereInteractionController(
+        api: api,
+        diagnostics: _injector<NexaDiagnostics>(),
+      );
+
+  StreamSubscription<ConversationEvent>? _interactionEvents;
+  StreamSubscription<NexaLifecycleEvent>? _sessionLifecycle;
+
+  void _onSessionLifecycle(NexaLifecycleEvent e) {
+    switch (e) {
+      case NexaSessionStarted(:final sessionId):
+        final handle = _sessions.current;
+        if (handle == null || handle.sessionId != sessionId) return;
+        unawaited(
+          interactions.attachSession(
+            sessionId.value,
+            grantedTokens: handle.grantedCapabilityTokens,
+          ),
+        );
+      case NexaSessionEnded(:final sessionId):
+        interactions.sessionEnded(sessionId.value);
+      default:
+        break;
+    }
+  }
+
   /// The server conversation of the current chat (null before the first
   /// session, or without server conversations).
   String? get conversationId => _sessions.conversationId;
@@ -270,6 +311,7 @@ final class StarSphereClient {
     if (conversations.isGone(conversationId)) return;
     media.clear();
     toolCalls.reset();
+    interactions.reset();
     await _sessions.end(reason: 'resume');
     conversations.open(conversationId);
   }
@@ -395,6 +437,7 @@ final class StarSphereClient {
     _checkAlive();
     media.clear();
     toolCalls.reset();
+    interactions.reset();
     await _sessions.end(reason: 'new_conversation');
     conversations.startNew();
   }
@@ -541,6 +584,7 @@ final class StarSphereClient {
     conversations.startNew();
     media.clear();
     toolCalls.reset();
+    interactions.reset();
     surfaces.clear();
     Object? failure;
     StackTrace? failureStack;
@@ -610,6 +654,7 @@ final class StarSphereClient {
     _checkAlive();
     media.clear();
     toolCalls.reset();
+    interactions.reset();
     return _sessions.end(reason: 'host');
   }
 
@@ -771,6 +816,8 @@ final class StarSphereClient {
     unawaited(_voiceEnded?.cancel());
     unawaited(_voiceTools?.cancel());
     unawaited(_voiceActivation?.cancel());
+    unawaited(_interactionEvents?.cancel());
+    unawaited(_sessionLifecycle?.cancel());
     if (_injector.isRegistered<NexaVoiceController>()) {
       await _injector<NexaVoiceController>().dispose();
       await _injector<RealtimeVoiceTransport>().dispose();
@@ -785,6 +832,7 @@ final class StarSphereClient {
     media.dispose();
     surfaces.dispose();
     toolCalls.dispose();
+    interactions.dispose();
     history?.dispose();
     StarSphere._client = null;
   }

@@ -1,0 +1,903 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart';
+import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_api.dart';
+
+/// The local state of one interaction (interaction/v1) for a renderer.
+@immutable
+final class StarSphereInteraction {
+  const StarSphereInteraction({
+    required this.view,
+    this.answering,
+    this.awaitingOutcome = false,
+    this.issues = const [],
+    this.lastValues,
+    this.lastError,
+    this.closedLocally = false,
+    this.localExpiresAt,
+  });
+
+  /// The latest view (events, restore and answers merged).
+  final InteractionView view;
+
+  /// The answer in flight, if any: disable every button of this
+  /// interaction while it is set (a second tap sends nothing).
+  final InteractionAction? answering;
+
+  /// An answer timed out: the platform may still be working on it, so the
+  /// buttons stay disabled until the next state arrives as an event.
+  final bool awaitingOutcome;
+
+  /// Field issues of the last `edit` (local check or 422 `invalid_values`),
+  /// to show under their fields. `field` is `fieldId` or `fieldId.subId`.
+  final List<InteractionIssue> issues;
+
+  /// The values of the last `edit` the user submitted, kept after a refusal
+  /// so the form can show them again. Never log them.
+  final Map<String, Object?>? lastValues;
+
+  /// The gateway or local code of the last refused answer.
+  final String? lastError;
+
+  /// The session ended: nothing can be answered any more.
+  final bool closedLocally;
+
+  /// `expires_at` on the device clock (corrected by the server skew).
+  final DateTime? localExpiresAt;
+
+  String get id => view.interactionId;
+
+  /// Time left before expiry (zero once passed); null without an expiry.
+  Duration? remaining([DateTime? now]) {
+    final at = localExpiresAt;
+    if (at == null) return null;
+    final left = at.difference(now ?? clock.now());
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  /// Expired on the device clock (the platform confirms with an event).
+  bool isExpired([DateTime? now]) {
+    final left = remaining(now);
+    return left != null && left == Duration.zero;
+  }
+
+  /// Whether a button for [action] should be enabled now.
+  bool canAnswer(InteractionAction action, [DateTime? now]) =>
+      answering == null &&
+      !awaitingOutcome &&
+      !closedLocally &&
+      view.accepts(action) &&
+      !isExpired(now);
+
+  StarSphereInteraction copyWith({
+    InteractionView? view,
+    InteractionAction? answering,
+    bool clearAnswering = false,
+    bool? awaitingOutcome,
+    List<InteractionIssue>? issues,
+    Map<String, Object?>? lastValues,
+    bool clearLastValues = false,
+    String? lastError,
+    bool clearLastError = false,
+    bool? closedLocally,
+    DateTime? localExpiresAt,
+  }) => StarSphereInteraction(
+    view: view ?? this.view,
+    answering: clearAnswering ? null : answering ?? this.answering,
+    awaitingOutcome: awaitingOutcome ?? this.awaitingOutcome,
+    issues: issues ?? this.issues,
+    lastValues: clearLastValues ? null : lastValues ?? this.lastValues,
+    lastError: clearLastError ? null : lastError ?? this.lastError,
+    closedLocally: closedLocally ?? this.closedLocally,
+    localExpiresAt: localExpiresAt ?? this.localExpiresAt,
+  );
+}
+
+/// The transient "Preparing your order…" status of a tool call
+/// (`tool_call_progress` `acknowledged`, interaction/v1 §11). It never
+/// means success.
+@immutable
+final class StarSphereToolProgressMessage {
+  const StarSphereToolProgressMessage({
+    required this.toolCallId,
+    required this.tool,
+    required this.message,
+    this.acknowledgedAt,
+  });
+
+  final String toolCallId;
+  final String tool;
+  final LText message;
+  final DateTime? acknowledgedAt;
+}
+
+/// Outcome of [StarSphereInteractionController.answer].
+enum StarSphereAnswerStatus {
+  /// 200: the view was updated (for `edit`: replaced by the new proposal).
+  accepted,
+
+  /// The request timed out; the outcome arrives as events. Not a failure.
+  pending,
+
+  /// Ignored: an answer for this interaction is already in flight.
+  inFlight,
+
+  /// Not sent: not answerable now (state, expiry, session, capability).
+  notAllowed,
+
+  /// Field issues (local check or 422); the user's values are kept.
+  invalidValues,
+
+  /// 409 `stale_revision`: the view was refreshed; re-render and let the
+  /// user decide again. Never resubmitted automatically.
+  staleRevision,
+
+  /// 409 `interaction_not_answerable`: the view was refreshed.
+  notAnswerable,
+
+  /// 410 `interaction_expired`.
+  expired,
+
+  /// 410 `session_ended` / `session_expired`: every interaction closed.
+  sessionEnded,
+
+  /// 404: the interaction was dropped.
+  notFound,
+
+  /// 403 `capability_not_granted`: use the fallback confirmation card.
+  capabilityNotGranted,
+
+  /// 409 `assistant_busy` (`select` during a reply): retry when it ends.
+  assistantBusy,
+
+  /// Any other refusal or failure ([StarSphereAnswerResult.code]).
+  failed,
+}
+
+/// Result of an answer.
+@immutable
+final class StarSphereAnswerResult {
+  const StarSphereAnswerResult(
+    this.status, {
+    this.code,
+    this.retryable = false,
+    this.issues = const [],
+    this.view,
+  });
+
+  final StarSphereAnswerStatus status;
+
+  /// The gateway's `error.code`, or a local code (`not_answerable`,
+  /// `expired`, `not_editable`, `unknown_item`, `not_granted`,
+  /// `no_session`, `in_flight`).
+  final String? code;
+  final bool retryable;
+  final List<InteractionIssue> issues;
+
+  /// The view after the answer (for `edit`: the new interaction).
+  final InteractionView? view;
+
+  bool get ok => status == StarSphereAnswerStatus.accepted;
+}
+
+/// Keeps the session's interaction/v1 interactions (reviews, forms,
+/// cards) and answers them through the platform (handoff §3–§7).
+///
+/// * Fed with session events by the SDK ([ingest]); bound to the session
+///   with [attachSession] and [sessionEnded]. Interaction events are kept
+///   only when the session was granted `interactions` ([enabled]).
+/// * Keyed by `interaction_id`, in presentation order. A proposal that
+///   supersedes another takes its place (the older one is hidden); older
+///   cards stay, greyed by their `superseded` state.
+/// * Copies of one interaction from events, `GET` and answers are merged by
+///   sequence and state progress: a stale copy never moves it back.
+/// * Every answer echoes the rendered `revision` (+ `payload_version`); at
+///   most one answer per interaction is in flight. A `stale_revision`
+///   refreshes the view and is never resubmitted.
+///
+/// Logs only ids, states, codes and counts: never documents, values or
+/// text.
+final class StarSphereInteractionController extends ChangeNotifier {
+  StarSphereInteractionController({
+    required this.api,
+    NexaDiagnostics diagnostics = const NoopNexaDiagnostics(),
+  }) : _diagnostics = diagnostics;
+
+  final StarSphereInteractionApi api;
+  final NexaDiagnostics _diagnostics;
+
+  final Map<String, StarSphereInteraction> _entries = {};
+  final Map<String, int> _sequence = {};
+  final List<String> _order = [];
+  final Set<String> _hidden = {};
+  final Map<String, Timer> _timers = {};
+  final Map<String, StarSphereToolProgressMessage> _progress = {};
+
+  String? _sessionId;
+  bool _granted = false;
+  bool _fallback = false;
+  bool _disposed = false;
+
+  /// Server clock minus device clock, the largest seen this session (the
+  /// freshest event; replays are older). Zero before any event.
+  Duration? _skew;
+
+  /// The session interactions belong to (null when none).
+  String? get sessionId => _sessionId;
+
+  /// The session was granted `interactions` and no route refused it since:
+  /// render interaction events. Otherwise the confirmation card
+  /// (`ui_presented`) is the path.
+  bool get enabled => _granted && !_fallback;
+
+  /// The platform refused the capability (403 `capability_not_granted`):
+  /// fall back to the confirmation card.
+  bool get capabilityFallback => _fallback;
+
+  /// Server time minus device time (for countdowns).
+  Duration get serverSkew => _skew ?? Duration.zero;
+
+  /// The visible interactions, oldest first (superseded proposals left
+  /// out; superseded cards kept, to be greyed).
+  List<StarSphereInteraction> get interactions => [
+    for (final id in _order)
+      if (!_hidden.contains(id)) ?_entries[id],
+  ];
+
+  /// One interaction by id (also a hidden one), or null.
+  StarSphereInteraction? interaction(String interactionId) =>
+      _entries[interactionId];
+
+  /// The interactions of a tool call, oldest first.
+  List<StarSphereInteraction> forToolCall(String toolCallId) => [
+    for (final e in interactions)
+      if (e.view.toolCallId == toolCallId) e,
+  ];
+
+  /// Transient progress messages, by tool call.
+  Map<String, StarSphereToolProgressMessage> get progressMessages =>
+      Map.unmodifiable(_progress);
+
+  // ------------------------------------------------------------ session
+
+  /// A session started (or was joined): bind to it. [grantedTokens] are its
+  /// `granted_capabilities`. With `interactions` granted, the open
+  /// interactions are restored (`GET …/interactions?open=true`).
+  Future<void> attachSession(
+    String sessionId, {
+    required Set<String> grantedTokens,
+  }) async {
+    if (_sessionId != sessionId) {
+      // A renewed session does not inherit the old one's interactions
+      // (contract §10): they stay on screen, closed. Sequences restart.
+      _closeAll(reason: 'session_ended');
+      _sequence.clear();
+      _progress.clear();
+      _skew = null;
+    }
+    _sessionId = sessionId;
+    _granted = grantedTokens.contains(InteractionCapabilities.base);
+    _fallback = false;
+    _diagnostics.record('chat.interactions_session', {
+      'granted': _granted,
+      'renderers': grantedTokens
+          .where((t) => t.startsWith('${InteractionCapabilities.base}.'))
+          .length,
+    });
+    _notify();
+    if (_granted) await restore();
+  }
+
+  /// The session ended (event, host end, expiry): interactions end with it
+  /// (contract §10). `pending`/`presented` become `cancelled`
+  /// (`session_ended`); an approval already `approved`/`executing` keeps its
+  /// state (its outcome is on the provider's side) but nothing can be
+  /// answered any more.
+  void sessionEnded([String? sessionId]) {
+    if (sessionId != null && _sessionId != null && sessionId != _sessionId) {
+      return;
+    }
+    _closeAll(reason: 'session_ended');
+    _progress.clear();
+    _notify();
+  }
+
+  /// Forgets everything (new conversation, sign-out).
+  void reset() {
+    _clearAll();
+    _sessionId = null;
+    _granted = false;
+    _fallback = false;
+    _skew = null;
+    _notify();
+  }
+
+  void _clearAll() {
+    for (final t in _timers.values) {
+      t.cancel();
+    }
+    _timers.clear();
+    _entries.clear();
+    _sequence.clear();
+    _order.clear();
+    _hidden.clear();
+    _progress.clear();
+  }
+
+  void _closeAll({required String reason}) {
+    var n = 0;
+    for (final MapEntry(:key, :value) in _entries.entries.toList()) {
+      if (value.view.isTerminal || value.closedLocally) continue;
+      final s = value.view.state;
+      final cancel =
+          s == InteractionState.pending || s == InteractionState.presented;
+      _entries[key] = value.copyWith(
+        view: value.view.copyWith(
+          state: cancel ? InteractionState.cancelled : null,
+          reason: cancel ? reason : null,
+          answerable: const {},
+        ),
+        closedLocally: true,
+        clearAnswering: true,
+        awaitingOutcome: false,
+      );
+      _timers.remove(key)?.cancel();
+      n++;
+    }
+    if (n > 0) {
+      _diagnostics.record('chat.interactions_closed', {
+        'count': n,
+        'reason': reason,
+      });
+    }
+  }
+
+  // ------------------------------------------------------------- events
+
+  /// Feeds a session event. Interaction events are applied only when
+  /// [enabled]; progress, reply and session events maintain the progress
+  /// messages and the session end.
+  void ingest(ConversationEvent e) {
+    if (_sessionId != null && e.sessionId.value != _sessionId) return;
+    switch (e) {
+      case InteractionPresentedEvent():
+        if (!enabled) return;
+        _noteSkew(e.occurredAt);
+        final view = e.view;
+        if (view == null) return;
+        if (_upsert(view, sequence: e.sequence)) {
+          _diagnostics.record('chat.interaction_presented', {
+            'interaction_id': view.interactionId,
+            'kind': view.kind.name,
+            'revision': view.revision,
+            'state': view.state.wire,
+            'seq': e.sequence,
+          });
+          _notify();
+        }
+      case InteractionUpdatedEvent(:final interactionId, :final payload):
+        if (!enabled) return;
+        _noteSkew(e.occurredAt);
+        final entry = _entries[interactionId];
+        if (entry == null) {
+          // Not seen (e.g. before a restore): fetch it when still open.
+          if (e.state.isOpen) unawaited(refresh(interactionId));
+          return;
+        }
+        if (_upsert(entry.view.applyUpdate(payload), sequence: e.sequence)) {
+          _diagnostics.record('chat.interaction_updated', {
+            'interaction_id': interactionId,
+            'state': e.state.wire,
+            'reason': payload['reason'] is String ? payload['reason'] : null,
+            'seq': e.sequence,
+          });
+          _notify();
+        }
+      case ToolCallProgressEvent(:final toolCallId, :final tool):
+        final text = e.messageText;
+        if (e.isAcknowledged && text != null) {
+          _progress[toolCallId] = StarSphereToolProgressMessage(
+            toolCallId: toolCallId,
+            tool: tool,
+            message: text,
+            acknowledgedAt: e.ackAt,
+          );
+          _notify();
+        } else if (e.isFinished && _progress.remove(toolCallId) != null) {
+          _notify();
+        }
+      case ContractToolCallEvent(:final phase, :final call):
+        final id = call['tool_call_id'];
+        if ((phase == 'tool_call_completed' || phase == 'tool_call_failed') &&
+            id is String &&
+            _progress.remove(id) != null) {
+          _notify();
+        }
+      case AssistantTextDeltaEvent() || AssistantMessageCompletedEvent():
+        // The assistant reply arrived: the status has done its job.
+        if (_progress.isNotEmpty) {
+          _progress.clear();
+          _notify();
+        }
+      case SessionEndedEvent(:final sessionId):
+        sessionEnded(sessionId.value);
+      default:
+        break;
+    }
+  }
+
+  void _noteSkew(DateTime occurredAt) {
+    final offset = occurredAt.difference(clock.now());
+    final current = _skew;
+    if (current == null || offset > current) _skew = offset;
+  }
+
+  /// Merges [view] into its entry. Returns false when it was stale.
+  bool _upsert(InteractionView view, {int? sequence}) {
+    if (view.kind == InteractionKind.unknown) return false;
+    final id = view.interactionId;
+    final existing = _entries[id];
+    if (existing != null) {
+      final lastSeq = _sequence[id];
+      if (sequence != null && lastSeq != null && sequence <= lastSeq) {
+        return false; // replayed or out of order
+      }
+      final old = existing.view;
+      if (view.revision < old.revision) return false;
+      final oldRank = InteractionLifecycle.rank(old.state);
+      final newRank = InteractionLifecycle.rank(view.state);
+      if (newRank < oldRank) return false;
+      if (old.isTerminal && view.state != old.state) return false;
+      final merged = view.document == null && old.document != null
+          ? view.copyWith(document: old.document)
+          : view;
+      _entries[id] = existing.copyWith(
+        view: existing.closedLocally
+            ? merged.copyWith(answerable: const {})
+            : merged,
+        awaitingOutcome: existing.awaitingOutcome && merged.state == old.state,
+        localExpiresAt: _localExpiry(merged),
+      );
+    } else {
+      _entries[id] = StarSphereInteraction(
+        view: view,
+        localExpiresAt: _localExpiry(view),
+      );
+      _place(view);
+    }
+    if (sequence != null) _sequence[id] = sequence;
+    _hideSuperseded(view);
+    _schedule(id);
+    return true;
+  }
+
+  /// A new interaction goes last, unless it supersedes a visible proposal:
+  /// then it takes that one's place (the user keeps their position).
+  void _place(InteractionView view) {
+    final id = view.interactionId;
+    final older = view.supersedes;
+    final at = older == null ? -1 : _order.indexOf(older);
+    if (at >= 0 && _entries[older]?.view.kind == InteractionKind.proposal) {
+      _order.insert(at, id);
+    } else {
+      _order.add(id);
+    }
+  }
+
+  void _hideSuperseded(InteractionView view) {
+    final id = view.interactionId;
+    final older = view.supersedes;
+    if (older != null) {
+      final o = _entries[older];
+      if (o != null && o.view.kind == InteractionKind.proposal) {
+        _hidden.add(older);
+        if (!o.view.isTerminal) {
+          _entries[older] = o.copyWith(
+            view: o.view.copyWith(
+              state: InteractionState.superseded,
+              supersededBy: id,
+              answerable: const {},
+            ),
+          );
+        }
+        _timers.remove(older)?.cancel();
+      }
+    }
+    final newer = view.supersededBy;
+    if (newer != null &&
+        view.kind == InteractionKind.proposal &&
+        _entries.containsKey(newer)) {
+      _hidden.add(id);
+    }
+  }
+
+  DateTime? _localExpiry(InteractionView v) {
+    final at = v.expiresAt;
+    return at?.subtract(serverSkew);
+  }
+
+  /// Rebuilds once when an open interaction's countdown reaches zero (the
+  /// buttons disable; the platform's `expired` event follows).
+  void _schedule(String id) {
+    _timers.remove(id)?.cancel();
+    final e = _entries[id];
+    final left = e?.remaining();
+    if (e == null || left == null || e.view.isTerminal || e.closedLocally) {
+      return;
+    }
+    _timers[id] = Timer(left, () {
+      _timers.remove(id);
+      _notify();
+    });
+  }
+
+  // ------------------------------------------------------------ restore
+
+  /// `GET …/interactions?open=true` for the current session: renders each
+  /// open interaction from its view (after an app restart, a resumed
+  /// session or a reconnect). Returns how many were restored.
+  Future<int> restore() async {
+    final sid = _sessionId;
+    if (sid == null || !enabled) return 0;
+    try {
+      final views = await api.openInteractions(sid);
+      if (_sessionId != sid || _disposed) return 0;
+      var n = 0;
+      for (final v in views) {
+        if (_upsert(v)) n++;
+      }
+      _diagnostics.record('chat.interactions_restored', {'count': n});
+      _notify();
+      return n;
+    } on StarSphereInteractionException catch (e) {
+      _onRouteError(e, op: 'restore');
+      return 0;
+    } on NexaException catch (e) {
+      _diagnostics.record('chat.interactions_restore_failed', {
+        ...nexaErrorFields(e),
+      });
+      return 0;
+    }
+  }
+
+  /// `GET …/interactions/{id}`: replaces the view with the platform's.
+  Future<InteractionView?> refresh(String interactionId) async {
+    final sid = _sessionId;
+    if (sid == null || !enabled) return null;
+    try {
+      final view = await api.interaction(sid, interactionId);
+      if (_sessionId != sid || _disposed) return null;
+      _upsert(view);
+      _notify();
+      return view;
+    } on StarSphereInteractionException catch (e) {
+      _onRouteError(e, op: 'refresh', interactionId: interactionId);
+      return null;
+    } on NexaException catch (e) {
+      _diagnostics.record('chat.interaction_refresh_failed', {
+        'interaction_id': interactionId,
+        ...nexaErrorFields(e),
+      });
+      return null;
+    }
+  }
+
+  void _onRouteError(
+    StarSphereInteractionException e, {
+    required String op,
+    String? interactionId,
+  }) {
+    _diagnostics.record('chat.interaction_route_refused', {
+      'op': op,
+      'interaction_id': ?interactionId,
+      'status': e.status,
+      'code': e.code,
+    });
+    switch (e.code) {
+      case 'capability_not_granted':
+        _fallback = true;
+      case 'session_ended' || 'session_expired':
+        _closeAll(reason: 'session_ended');
+      case 'interaction_not_found':
+        if (interactionId != null) _drop(interactionId);
+    }
+    _notify();
+  }
+
+  void _drop(String id) {
+    _entries.remove(id);
+    _sequence.remove(id);
+    _order.remove(id);
+    _hidden.remove(id);
+    _timers.remove(id)?.cancel();
+  }
+
+  // ------------------------------------------------------------- answers
+
+  /// Approves the revision on screen (a tap is final).
+  Future<StarSphereAnswerResult> approve(String interactionId) =>
+      answer(interactionId, InteractionAction.approve);
+
+  Future<StarSphereAnswerResult> reject(String interactionId) =>
+      answer(interactionId, InteractionAction.reject);
+
+  Future<StarSphereAnswerResult> cancel(String interactionId) =>
+      answer(interactionId, InteractionAction.cancel);
+
+  /// Sends the form [values] (`{fieldId: value}`); on success the new
+  /// proposal replaces this one in place.
+  Future<StarSphereAnswerResult> edit(
+    String interactionId,
+    Map<String, Object?> values,
+  ) => answer(interactionId, InteractionAction.edit, values: values);
+
+  /// Chooses an item of a cards interaction (one choice per cards).
+  Future<StarSphereAnswerResult> select(
+    String interactionId, {
+    required String itemId,
+    required String actionId,
+  }) => answer(
+    interactionId,
+    InteractionAction.select,
+    itemId: itemId,
+    actionId: actionId,
+  );
+
+  /// Answers [interactionId] with [action] for the revision currently
+  /// shown. See [StarSphereAnswerStatus] for every outcome.
+  Future<StarSphereAnswerResult> answer(
+    String interactionId,
+    InteractionAction action, {
+    Map<String, Object?>? values,
+    String? itemId,
+    String? actionId,
+  }) async {
+    final entry = _entries[interactionId];
+    if (entry == null) {
+      return const StarSphereAnswerResult(
+        StarSphereAnswerStatus.notFound,
+        code: 'interaction_not_found',
+      );
+    }
+    if (entry.answering != null) {
+      return const StarSphereAnswerResult(
+        StarSphereAnswerStatus.inFlight,
+        code: 'in_flight',
+      );
+    }
+    final sid = _sessionId;
+    if (sid == null) return _refuse('no_session');
+    if (!enabled) return _refuse('not_granted');
+    if (entry.isExpired()) return _refuse('expired');
+    if (!entry.canAnswer(action)) return _refuse('not_answerable');
+    final view = entry.view;
+    final InteractionAnswer body;
+    switch (action) {
+      case InteractionAction.edit:
+        final form = view.proposal?.form;
+        if (form == null) return _refuse('not_editable');
+        final v = values ?? const <String, Object?>{};
+        final issues = form.validate(v);
+        if (issues.isNotEmpty) {
+          _entries[interactionId] = entry.copyWith(
+            issues: issues,
+            lastValues: Map.of(v),
+            lastError: 'invalid_values',
+          );
+          _diagnostics.record('chat.interaction_values_refused', {
+            'interaction_id': interactionId,
+            'issues': issues.length,
+            'local': true,
+          });
+          _notify();
+          return StarSphereAnswerResult(
+            StarSphereAnswerStatus.invalidValues,
+            code: 'invalid_values',
+            issues: issues,
+          );
+        }
+        body = InteractionAnswer.edit(view, v);
+      case InteractionAction.select:
+        final item = view.cards?.item(itemId ?? '');
+        final ok =
+            item != null &&
+            item.actions.any(
+              (a) =>
+                  a.id == actionId &&
+                  a.kind == InteractionCardActionKind.select,
+            );
+        if (!ok) return _refuse('unknown_item');
+        body = InteractionAnswer.select(
+          view,
+          itemId: itemId!,
+          actionId: actionId!,
+        );
+      case InteractionAction.approve:
+        body = InteractionAnswer.approve(view);
+      case InteractionAction.reject:
+        body = InteractionAnswer.reject(view);
+      case InteractionAction.cancel:
+        body = InteractionAnswer.cancel(view);
+    }
+
+    _entries[interactionId] = entry.copyWith(
+      answering: action,
+      lastValues: body.values == null ? null : Map.of(body.values!),
+      clearLastError: true,
+    );
+    _notify();
+    _diagnostics.record('chat.interaction_answer', {
+      'interaction_id': interactionId,
+      'action': action.name,
+      'revision': view.revision,
+    });
+    try {
+      final result = await api.answerInteraction(sid, interactionId, body);
+      if (!_disposed) {
+        _release(interactionId, clearIssues: true);
+        _upsert(result);
+      }
+      return _accepted(interactionId, action, result);
+    } on StarSphereInteractionException catch (e) {
+      return _onAnswerError(interactionId, action, e);
+    } on NexaException catch (e) {
+      return _onAnswerFailure(interactionId, action, e);
+    } finally {
+      _notify();
+    }
+  }
+
+  StarSphereAnswerResult _accepted(
+    String interactionId,
+    InteractionAction action,
+    InteractionView result,
+  ) {
+    _diagnostics.record('chat.interaction_answered', {
+      'interaction_id': interactionId,
+      'action': action.name,
+      'result_id': result.interactionId,
+      'state': result.state.wire,
+    });
+    return StarSphereAnswerResult(
+      StarSphereAnswerStatus.accepted,
+      view: result,
+    );
+  }
+
+  StarSphereAnswerResult _onAnswerFailure(
+    String interactionId,
+    InteractionAction action,
+    NexaException e,
+  ) {
+    final code = gatewayErrorCode(e) ?? e.code.name;
+    _release(interactionId, error: code);
+    _diagnostics.record('chat.interaction_answer_failed', {
+      'interaction_id': interactionId,
+      'action': action.name,
+      ...nexaErrorFields(e),
+    });
+    return StarSphereAnswerResult(
+      StarSphereAnswerStatus.failed,
+      code: code,
+      retryable: e.retryable,
+    );
+  }
+
+  StarSphereAnswerResult _refuse(String code) =>
+      StarSphereAnswerResult(StarSphereAnswerStatus.notAllowed, code: code);
+
+  void _release(
+    String id, {
+    bool clearIssues = false,
+    String? error,
+    bool awaiting = false,
+    List<InteractionIssue>? issues,
+  }) {
+    final e = _entries[id];
+    if (e == null) return;
+    _entries[id] = e.copyWith(
+      clearAnswering: true,
+      awaitingOutcome: awaiting,
+      issues: clearIssues ? const [] : issues,
+      clearLastValues: clearIssues,
+      lastError: error,
+    );
+  }
+
+  Future<StarSphereAnswerResult> _onAnswerError(
+    String id,
+    InteractionAction action,
+    StarSphereInteractionException e,
+  ) async {
+    _diagnostics.record('chat.interaction_answer_refused', {
+      'interaction_id': id,
+      'action': action.name,
+      'status': e.status,
+      'code': e.code,
+      'issues': e.issues.length,
+    });
+    StarSphereAnswerResult result(StarSphereAnswerStatus s) =>
+        StarSphereAnswerResult(
+          s,
+          code: e.code,
+          retryable: e.retryable,
+          issues: e.issues,
+          view: _entries[id]?.view,
+        );
+    if (e.timedOut) {
+      // Not a failure: the state comes from the events.
+      _release(id, awaiting: true);
+      return result(StarSphereAnswerStatus.pending);
+    }
+    switch (e.code) {
+      case 'stale_revision':
+        _release(id, error: e.code);
+        await refresh(id);
+        return result(StarSphereAnswerStatus.staleRevision);
+      case 'interaction_not_answerable':
+        _release(id, error: e.code);
+        await refresh(id);
+        return result(StarSphereAnswerStatus.notAnswerable);
+      case 'interaction_expired':
+        final entry = _entries[id];
+        if (entry != null) {
+          _entries[id] = entry.copyWith(
+            view: entry.view.isTerminal
+                ? entry.view
+                : entry.view.copyWith(
+                    state: InteractionState.expired,
+                    reason: 'expired',
+                    answerable: const {},
+                  ),
+            clearAnswering: true,
+            lastError: e.code,
+          );
+          _timers.remove(id)?.cancel();
+        }
+        return result(StarSphereAnswerStatus.expired);
+      case 'session_ended' || 'session_expired':
+        _release(id, error: e.code);
+        _closeAll(reason: 'session_ended');
+        return result(StarSphereAnswerStatus.sessionEnded);
+      case 'invalid_values':
+        // Keep the user's values; show the issues under the fields.
+        _release(id, error: e.code, issues: e.issues);
+        return result(StarSphereAnswerStatus.invalidValues);
+      case 'interaction_not_found':
+        _drop(id);
+        return result(StarSphereAnswerStatus.notFound);
+      case 'capability_not_granted':
+        _release(id, error: e.code);
+        _fallback = true;
+        return result(StarSphereAnswerStatus.capabilityNotGranted);
+      case 'assistant_busy':
+        _release(id, error: e.code);
+        return StarSphereAnswerResult(
+          StarSphereAnswerStatus.assistantBusy,
+          code: e.code,
+          retryable: true,
+          view: _entries[id]?.view,
+        );
+      default:
+        _release(id, error: e.code);
+        return result(StarSphereAnswerStatus.failed);
+    }
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    for (final t in _timers.values) {
+      t.cancel();
+    }
+    _timers.clear();
+    super.dispose();
+  }
+}

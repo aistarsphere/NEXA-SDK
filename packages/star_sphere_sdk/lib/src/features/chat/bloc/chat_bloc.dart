@@ -395,6 +395,17 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
           e is UiPresentedEvent) {
         if (!_toolEvents.isClosed) _toolEvents.add(e);
       }
+      // interaction/v1: reviews, cards, progress messages and the session
+      // end, for the client's interaction controller.
+      if (e is InteractionPresentedEvent ||
+          e is InteractionUpdatedEvent ||
+          e is ToolCallProgressEvent ||
+          e is ContractToolCallEvent ||
+          e is AssistantTextDeltaEvent ||
+          e is AssistantMessageCompletedEvent ||
+          e is SessionEndedEvent) {
+        _sessions.publishInteractionEvent(e);
+      }
       if (_diagnostics.enabled) _recordEvent(e, conversation);
       switch (e) {
         case SessionEndedEvent(:final reason, :final sessionId):

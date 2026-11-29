@@ -168,6 +168,19 @@ final class SessionManager {
   /// Lifecycle events for the host.
   Stream<NexaLifecycleEvent> get lifecycle => _lifecycle.stream;
 
+  final StreamController<ConversationEvent> _interactionEvents =
+      StreamController<ConversationEvent>.broadcast();
+
+  /// Session events the interaction controller follows (interaction/v1
+  /// events, tool progress and lifecycle, assistant replies, session end),
+  /// in sequence order, published by the open chats.
+  Stream<ConversationEvent> get interactionEvents => _interactionEvents.stream;
+
+  /// Publishes an applied session event to [interactionEvents].
+  void publishInteractionEvent(ConversationEvent event) {
+    if (!_interactionEvents.isClosed) _interactionEvents.add(event);
+  }
+
   /// Bumped by [beginSignOut]: a start that completes under an older
   /// generation belongs to the previous user and is discarded.
   int _generation = 0;
@@ -293,6 +306,7 @@ final class SessionManager {
         'ms': watch.elapsedMilliseconds,
         'granted': handle.grantedCapabilities.map((c) => c.name).join(','),
         'not_granted': missing.map((c) => c.name).join(','),
+        'interactions': handle.grants(InteractionCapabilities.base),
         'last_sequence': handle.lastSequence,
       });
       if (missing.isNotEmpty) {
@@ -388,5 +402,6 @@ final class SessionManager {
     _credentials.clear();
     await _signOuts.close();
     await _lifecycle.close();
+    await _interactionEvents.close();
   }
 }

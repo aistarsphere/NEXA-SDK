@@ -51,6 +51,8 @@ export 'src/features/history/labeeb_conversations_api.dart';
 export 'src/features/history/nexa_conversation_list_page.dart';
 export 'src/features/history/nexa_history.dart';
 export 'src/features/history/nexa_history_view.dart';
+export 'src/features/interactions/star_sphere_interaction_api.dart';
+export 'src/features/interactions/star_sphere_interaction_controller.dart';
 export 'src/features/media/nexa_conversation_media.dart';
 export 'src/features/media/nexa_device_actions.dart';
 export 'src/features/media/nexa_media_widgets.dart';

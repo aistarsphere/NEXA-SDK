@@ -5,6 +5,7 @@ import 'package:meta/meta.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
 import 'package:star_sphere_sdk/src/data/network/gateway_scope.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_api.dart';
 
 /// REST surface of contract `labeeb.sdk/1` beyond the chat event stream:
 /// conversations and history, attachments, the tool catalogue and the
@@ -13,7 +14,7 @@ import 'package:star_sphere_sdk/src/data/network/gateway_scope.dart';
 /// Uses the SDK's [Dio] (bearer `nxs_` token, `X-Nexa-App-Id`,
 /// `X-Nexa-Sdk-Version`, installation id). Every failure is a mapped
 /// `NexaException`; the gateway's `error.code` is kept, never guessed.
-final class StarSphereSdkClient {
+final class StarSphereSdkClient implements StarSphereInteractionApi {
   StarSphereSdkClient(this._dio);
 
   final Dio _dio;
@@ -99,6 +100,93 @@ final class StarSphereSdkClient {
   /// `POST .../cancel` (also cancels the GPU job of a long call).
   Future<void> cancelToolCall(String sessionId, String toolCallId) =>
       _call(() => _dio.post<Object?>('${_tc(sessionId, toolCallId)}/cancel'));
+
+  // --------------------------------------------------------- interactions
+
+  String _itx(String sessionId) =>
+      '/v1/sdk/sessions/${_s(sessionId)}/interactions';
+
+  /// Interaction routes: a gateway refusal becomes a
+  /// [StarSphereInteractionException] with its `code`, `retryable` and
+  /// `issues`; a timeout is [StarSphereInteractionException.timeout].
+  Future<T> _itxCall<T>(Future<T> Function() f) async {
+    try {
+      return await f();
+    } on DioException catch (e) {
+      switch (e.type) {
+        case DioExceptionType.receiveTimeout ||
+            DioExceptionType.sendTimeout ||
+            DioExceptionType.connectionTimeout:
+          throw const StarSphereInteractionException.timeout();
+        case DioExceptionType.badResponse:
+          final status = e.response?.statusCode;
+          final data = e.response?.data;
+          final err = data is Map ? data['error'] : null;
+          if (err is Map && err['code'] is String) {
+            throw StarSphereInteractionException(
+              code: err['code'] as String,
+              status: status,
+              retryable: err['retryable'] == true,
+              issues: InteractionIssue.listFrom(err['issues']),
+            );
+          }
+          if (status == 404) {
+            throw const StarSphereInteractionException(
+              code: 'interaction_not_found',
+              status: 404,
+            );
+          }
+          throw mapError(e);
+        default:
+          throw mapError(e);
+      }
+    } on Object catch (e) {
+      throw mapError(e);
+    }
+  }
+
+  InteractionView _view(Object? data) =>
+      InteractionView.tryParse(data) ??
+      (throw const ContractViolationException('interaction view missing'));
+
+  @override
+  Future<List<InteractionView>> openInteractions(String sessionId) =>
+      _itxCall(() async {
+        final r = await _dio.get<Object?>(
+          _itx(sessionId),
+          queryParameters: const {'open': 'true'},
+        );
+        final list = _map(r.data)['interactions'];
+        return [
+          if (list is List)
+            for (final v in list) ?InteractionView.tryParse(v),
+        ];
+      });
+
+  @override
+  Future<InteractionView> interaction(String sessionId, String interactionId) =>
+      _itxCall(() async {
+        final r = await _dio.get<Object?>(
+          '${_itx(sessionId)}/${_s(interactionId)}',
+        );
+        return _view(r.data);
+      });
+
+  @override
+  Future<InteractionView> answerInteraction(
+    String sessionId,
+    String interactionId,
+    InteractionAnswer answer,
+  ) => _itxCall(() async {
+    final r = await _dio.post<Object?>(
+      '${_itx(sessionId)}/${_s(interactionId)}/answer',
+      data: answer.toJson(),
+      options: answer.action == InteractionAction.approve
+          ? Options(receiveTimeout: approveReceiveTimeout)
+          : null,
+    );
+    return _view(r.data);
+  });
 
   // -------------------------------------------------------- conversations
 
