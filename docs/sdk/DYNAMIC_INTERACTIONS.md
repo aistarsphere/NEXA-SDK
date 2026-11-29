@@ -7,6 +7,8 @@ older confirmation card (`ui_presented`, `nexa.ui/1`) working for sessions witho
 Contract: `contracts/interaction/v1/README.md` and `docs/handoff/sdk-dynamic-interactions.md` in the platform
 repository. This document describes the SDK side only.
 
+Setting up the SDK itself (install, tokens, auth provider, chat, voice): [FLUTTER_SDK_INTEGRATION_GUIDE.md](FLUTTER_SDK_INTEGRATION_GUIDE.md).
+
 ## Opt in
 
 Interactions are **off by default**. A host turns the renderers on in its configuration:

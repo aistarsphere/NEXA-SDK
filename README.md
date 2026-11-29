@@ -8,6 +8,9 @@ names (ADR 0009).
 > **New integration?** Start with the generic example [apps/star_sphere_example](apps/star_sphere_example) (no
 > client-specific code) and the sections below.
 >
+> **Third-party developers:** the step-by-step integration guide (Star Sphere setup, server-side token issuance,
+> auth provider, chat, voice, errors, security) is [docs/sdk/FLUTTER_SDK_INTEGRATION_GUIDE.md](docs/sdk/FLUTTER_SDK_INTEGRATION_GUIDE.md).
+>
 > **AMEER** is the first reference client (`apps/nexa_example`, its own backend and Google sign-in). Migrating it:
 > [docs/AMEER_MOBILE_HANDOFF.md](docs/AMEER_MOBILE_HANDOFF.md).
 >
