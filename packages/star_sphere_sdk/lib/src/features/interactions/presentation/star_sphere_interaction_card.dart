@@ -1,0 +1,594 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_cards_view.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_form.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_proposal_body.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
+import 'package:star_sphere_ui/star_sphere_ui.dart';
+
+/// Opens an `open_url` card action (https only).
+typedef StarSphereInteractionUrlOpener = FutureOr<void> Function(Uri url);
+
+/// The user-facing state of an interaction: label, colour and icon, or
+/// null while it waits for the user.
+(String, Color, IconData)? starSphereInteractionStateLabel(
+  BuildContext context,
+  InteractionView view, {
+  bool expiredLocally = false,
+}) {
+  final l10n = NexaLocalizations.of(context);
+  final scheme = Theme.of(context).colorScheme;
+  final colors = NexaColors.of(context);
+  final muted = scheme.onSurfaceVariant;
+  return switch (view.state) {
+    InteractionState.pending ||
+    InteractionState.presented ||
+    InteractionState.unknown =>
+      expiredLocally && view.kind == InteractionKind.proposal
+          ? (l10n.ixStateExpired, muted, Icons.timer_off_outlined)
+          : null,
+    // A spoken approval is the same confirmed state as a tap.
+    InteractionState.approved => (
+      view.approvedVia == 'voice'
+          ? l10n.ixStateApprovedVoice
+          : l10n.ixStateApproved,
+      colors.success,
+      Icons.check_circle_outline_rounded,
+    ),
+    InteractionState.executing => (
+      l10n.ixStateInProgress,
+      colors.info,
+      Icons.hourglass_top_rounded,
+    ),
+    InteractionState.succeeded => (
+      l10n.ixStateSucceeded,
+      colors.success,
+      Icons.check_circle_rounded,
+    ),
+    InteractionState.failed => (
+      l10n.ixStateFailed,
+      scheme.error,
+      Icons.error_outline_rounded,
+    ),
+    InteractionState.outcomeUnknown => (
+      l10n.ixStateOutcomeUnknown,
+      colors.warning,
+      Icons.help_outline_rounded,
+    ),
+    InteractionState.rejected => (
+      l10n.ixStateRejected,
+      muted,
+      Icons.block_rounded,
+    ),
+    InteractionState.expired => (
+      l10n.ixStateExpired,
+      muted,
+      Icons.timer_off_outlined,
+    ),
+    InteractionState.cancelled => (
+      l10n.ixStateCancelled,
+      muted,
+      Icons.cancel_outlined,
+    ),
+    InteractionState.superseded => (
+      l10n.ixStateSuperseded,
+      muted,
+      Icons.update_rounded,
+    ),
+  };
+}
+
+/// A state chip (approved, in progress, succeeded, failed, …) with the
+/// provider's outcome message, if any.
+class StarSphereInteractionStateChip extends StatelessWidget {
+  const StarSphereInteractionStateChip({
+    required this.view,
+    this.expiredLocally = false,
+    super.key,
+  });
+
+  final InteractionView view;
+  final bool expiredLocally;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = starSphereInteractionStateLabel(
+      context,
+      view,
+      expiredLocally: expiredLocally,
+    );
+    if (s == null) return const SizedBox.shrink();
+    final (label, color, icon) = s;
+    final theme = Theme.of(context);
+    final message = view.outcome?.message(starSphereInteractionLocale(context));
+    return Column(
+      key: Key('ix_state_${view.interactionId}'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  key: Key('ix_state_label_${view.interactionId}'),
+                  style: theme.textTheme.labelLarge?.copyWith(color: color),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (message != null && message.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: StarSphereBidiText(
+              message,
+              key: Key('ix_outcome_${view.interactionId}'),
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The voice/tap indicator of a review (handoff §9): "You can also say
+/// yes" only when `confirmation.voice` is true and no tap is required;
+/// otherwise "Tap Confirm to continue".
+class StarSphereConfirmHint extends StatelessWidget {
+  const StarSphereConfirmHint({
+    required this.voiceAllowed,
+    required this.requiresTap,
+    super.key,
+  });
+
+  final bool voiceAllowed;
+  final bool requiresTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = NexaLocalizations.of(context);
+    final theme = Theme.of(context);
+    final voice = voiceAllowed && !requiresTap;
+    return Row(
+      key: Key(voice ? 'ix_hint_voice' : 'ix_hint_tap'),
+      children: [
+        Icon(
+          voice ? Icons.record_voice_over_outlined : Icons.touch_app_outlined,
+          size: 16,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            voice ? l10n.ixSayYes : l10n.ixTapToConfirm,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One interaction (review, form or cards) of [controller], answered
+/// through it. Buttons are disabled while an answer is in flight, after a
+/// decision, at expiry and whenever the platform does not accept the
+/// action; a stale revision re-renders and is never resubmitted.
+class StarSphereInteractionCard extends StatefulWidget {
+  const StarSphereInteractionCard({
+    required this.controller,
+    required this.interactionId,
+    this.onOpenUrl,
+    super.key,
+  });
+
+  final StarSphereInteractionController controller;
+  final String interactionId;
+  final StarSphereInteractionUrlOpener? onOpenUrl;
+
+  @override
+  State<StarSphereInteractionCard> createState() =>
+      _StarSphereInteractionCardState();
+}
+
+enum _Notice { stale, notAnswerable, failed, busy, fixFields }
+
+class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
+  Timer? _tick;
+  _Notice? _notice;
+  ({String item, String action})? _retry;
+
+  StarSphereInteractionController get _c => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addListener(_sync);
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(StarSphereInteractionCard old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller.removeListener(_sync);
+      widget.controller.addListener(_sync);
+    }
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _c.removeListener(_sync);
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  /// Runs the one-second countdown only while an open review has an
+  /// expiry.
+  void _sync() {
+    final e = _c.interaction(widget.interactionId);
+    final ticking =
+        e != null &&
+        e.remaining() != null &&
+        !e.view.isTerminal &&
+        InteractionLifecycle.rank(e.view.state) <= 1 &&
+        !e.isExpired();
+    if (ticking && _tick == null) {
+      _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        setState(() {});
+        final now = _c.interaction(widget.interactionId);
+        if (now == null || now.isExpired() || now.view.isTerminal) {
+          _tick?.cancel();
+          _tick = null;
+        }
+      });
+    } else if (!ticking && _tick != null) {
+      _tick!.cancel();
+      _tick = null;
+    }
+  }
+
+  void _show(StarSphereAnswerResult r) {
+    if (!mounted) return;
+    setState(() {
+      _notice = switch (r.status) {
+        StarSphereAnswerStatus.staleRevision => _Notice.stale,
+        StarSphereAnswerStatus.notAnswerable => _Notice.notAnswerable,
+        StarSphereAnswerStatus.failed => _Notice.failed,
+        StarSphereAnswerStatus.assistantBusy => _Notice.busy,
+        StarSphereAnswerStatus.invalidValues => _Notice.fixFields,
+        _ => null,
+      };
+    });
+  }
+
+  Future<void> _answer(InteractionAction action) async {
+    setState(() => _notice = null);
+    final r = await _c.answer(widget.interactionId, action);
+    _show(r);
+  }
+
+  Future<void> _edit(Map<String, Object?> values) async {
+    setState(() => _notice = null);
+    _show(await _c.edit(widget.interactionId, values));
+  }
+
+  Future<void> _select(String item, String action) async {
+    setState(() {
+      _notice = null;
+      _retry = null;
+      _sending = item;
+    });
+    final r = await _c.select(
+      widget.interactionId,
+      itemId: item,
+      actionId: action,
+    );
+    if (r.status == StarSphereAnswerStatus.assistantBusy && mounted) {
+      setState(() => _retry = (item: item, action: action));
+    }
+    _show(r);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _c,
+      builder: (context, _) {
+        final e = _c.interaction(widget.interactionId);
+        if (e == null) return const SizedBox.shrink();
+        final view = e.view;
+        return switch (view.document) {
+          final ProposalDocument p => _proposal(context, e, p),
+          final CardsDocument d => _cards(context, e, d),
+          _ => const SizedBox.shrink(),
+        };
+      },
+    );
+  }
+
+  Widget _frame(
+    BuildContext context, {
+    required InteractionView view,
+    required List<Widget> children,
+    bool highRisk = false,
+    bool greyed = false,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final style = StarSphereInteractionTheme.of(context);
+    final card = Material(
+      key: Key('ix_card_${view.interactionId}'),
+      color: style.cardColor ?? scheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(style.borderRadius),
+        side: BorderSide(
+          color: highRisk
+              ? style.highRiskColor ?? scheme.error
+              : style.borderColor ?? scheme.outlineVariant,
+          width: highRisk ? 2 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: style.padding,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: children,
+        ),
+      ),
+    );
+    if (!greyed) return Semantics(container: true, child: card);
+    return Semantics(
+      container: true,
+      child: Opacity(
+        key: Key('ix_greyed_${view.interactionId}'),
+        opacity: 0.5,
+        child: card,
+      ),
+    );
+  }
+
+  Widget? _noticeLine(BuildContext context, StarSphereInteraction e) {
+    final l10n = NexaLocalizations.of(context);
+    final theme = Theme.of(context);
+    final text = e.awaitingOutcome
+        ? l10n.ixChecking
+        : switch (_notice) {
+            _Notice.stale => l10n.ixStale,
+            _Notice.notAnswerable => l10n.ixNotAnswerable,
+            _Notice.failed => l10n.ixSendFailed,
+            _Notice.busy => l10n.ixBusyRetry,
+            _Notice.fixFields => l10n.ixFixFields,
+            null => null,
+          };
+    if (text == null) return null;
+    final retry = _retry;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              text,
+              key: Key('ix_notice_${e.id}'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: _notice == _Notice.busy || e.awaitingOutcome
+                    ? theme.colorScheme.onSurfaceVariant
+                    : theme.colorScheme.error,
+              ),
+            ),
+          ),
+          if (_notice == _Notice.busy && retry != null)
+            TextButton(
+              key: Key('ix_retry_${e.id}'),
+              onPressed: e.answering == null
+                  ? () => _select(retry.item, retry.action)
+                  : null,
+              child: Text(l10n.ixRetry),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _proposal(
+    BuildContext context,
+    StarSphereInteraction e,
+    ProposalDocument p,
+  ) {
+    final l10n = NexaLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final loc = starSphereInteractionLocale(context);
+    final view = e.view;
+    final open =
+        InteractionLifecycle.rank(view.state) <= 1 &&
+        !view.isTerminal &&
+        !e.closedLocally;
+    final expired = e.isExpired();
+    final high = p.risk == InteractionRisk.high;
+    final requiresTap = view.requiresTap || p.requiresTap;
+    final left = e.remaining();
+    final form = p.form;
+    final notice = _noticeLine(context, e);
+    final canApprove = e.canAnswer(InteractionAction.approve);
+    final canReject = e.canAnswer(InteractionAction.reject);
+    return _frame(
+      context,
+      view: view,
+      highRisk: high,
+      children: [
+        if (!open || expired)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: StarSphereInteractionStateChip(
+              view: view,
+              expiredLocally: expired,
+            ),
+          ),
+        StarSphereProposalBody(document: p),
+        if (form != null && open && !expired) ...[
+          const SizedBox(height: 12),
+          StarSphereInteractionForm(
+            key: ValueKey('ix_form_${view.interactionId}'),
+            form: form,
+            initialValues: e.lastValues,
+            issues: e.issues,
+            fieldErrors: p.fieldErrors,
+            enabled: e.canAnswer(InteractionAction.edit),
+            busy: e.answering == InteractionAction.edit,
+            onSubmit: view.answerable.contains(InteractionAction.edit)
+                ? _edit
+                : null,
+          ),
+        ],
+        ?notice,
+        if (open && !expired) ...[
+          const SizedBox(height: 12),
+          StarSphereConfirmHint(
+            voiceAllowed: view.confirmation?.voice ?? false,
+            requiresTap: requiresTap,
+          ),
+          if (left != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Semantics(
+                label: l10n.ixExpiresIn(_mmss(left)),
+                excludeSemantics: true,
+                child: Row(
+                  key: Key('ix_countdown_${view.interactionId}'),
+                  children: [
+                    Icon(
+                      Icons.timer_outlined,
+                      size: 16,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    StarSphereNumberText(
+                      _mmss(left),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+        if (open) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            alignment: WrapAlignment.end,
+            children: [
+              OutlinedButton(
+                key: Key('ix_reject_${view.interactionId}'),
+                onPressed: canReject
+                    ? () => _answer(InteractionAction.reject)
+                    : null,
+                child: _busyLabel(
+                  e.answering == InteractionAction.reject,
+                  StarSphereBidiText(p.rejectLabel?.pick(loc) ?? l10n.ixReject),
+                ),
+              ),
+              FilledButton(
+                key: Key('ix_confirm_${view.interactionId}'),
+                style: high
+                    ? FilledButton.styleFrom(
+                        backgroundColor: scheme.error,
+                        foregroundColor: scheme.onError,
+                      )
+                    : null,
+                onPressed: canApprove
+                    ? () => _answer(InteractionAction.approve)
+                    : null,
+                child: _busyLabel(
+                  e.answering == InteractionAction.approve,
+                  StarSphereBidiText(
+                    p.confirmLabel?.pick(loc) ?? l10n.ixConfirm,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _cards(
+    BuildContext context,
+    StarSphereInteraction e,
+    CardsDocument d,
+  ) {
+    final view = e.view;
+    final greyed =
+        view.state == InteractionState.superseded ||
+        view.state == InteractionState.cancelled ||
+        e.closedLocally;
+    final notice = _noticeLine(context, e);
+    final opener = widget.onOpenUrl;
+    return _frame(
+      context,
+      view: view,
+      greyed: greyed,
+      children: [
+        if (view.state == InteractionState.superseded)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: StarSphereInteractionStateChip(view: view),
+          ),
+        StarSphereCardsView(
+          document: d,
+          selected: view.outcome?.selected,
+          selectEnabled: !greyed && e.canAnswer(InteractionAction.select),
+          sendingItemId: e.answering == InteractionAction.select
+              ? _sending
+              : null,
+          onSelect: (item, action) => unawaited(_select(item.id, action.id)),
+          onOpenUrl: greyed || opener == null
+              ? null
+              : (uri) {
+                  if (uri.scheme != 'https') return;
+                  final r = opener(uri);
+                  if (r is Future<void>) unawaited(r);
+                },
+        ),
+        ?notice,
+      ],
+    );
+  }
+
+  String? _sending;
+
+  static Widget _busyLabel(bool busy, Widget label) => busy
+      ? const SizedBox.square(
+          dimension: 16,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        )
+      : label;
+
+  static String _mmss(Duration d) {
+    final s = d.inSeconds;
+    final h = s ~/ 3600;
+    final m = (s % 3600) ~/ 60;
+    final sec = s % 60;
+    String two(int n) => n.toString().padLeft(2, '0');
+    return h > 0 ? '$h:${two(m)}:${two(sec)}' : '${two(m)}:${two(sec)}';
+  }
+}

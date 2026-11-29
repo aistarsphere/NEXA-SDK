@@ -12,9 +12,10 @@ import 'package:star_sphere_core/src/interaction/interaction_view.dart';
 ///
 /// Opting in changes what the platform sends: a granted session receives
 /// reviews as `interaction_presented` **instead of** the `ui_presented`
-/// confirmation card. The SDK has no built-in interaction widgets yet, so
-/// a host that opts in must render `StarSphereClient.interactions` itself
-/// until they ship.
+/// confirmation card. The SDK's chat view renders them (at their tool
+/// call's place); a host with its own layout places
+/// `StarSphereInteractionList` / `StarSphereInteractionCard` over
+/// `StarSphereClient.interactions` (docs/sdk/DYNAMIC_INTERACTIONS.md).
 @immutable
 final class StarSphereInteractionsConfig {
   const StarSphereInteractionsConfig({
