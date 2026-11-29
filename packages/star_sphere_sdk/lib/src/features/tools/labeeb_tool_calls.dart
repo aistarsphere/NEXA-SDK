@@ -343,18 +343,33 @@ final class StarSphereToolCallController extends ChangeNotifier {
       _catalogueError = null;
       // Tool names and availability only (platform metadata, no user
       // data): shows which tools the platform offers this application.
+      // Chunked: one log line holds ~1 KB.
+      final available = [
+        for (final t in catalogue.tools)
+          if (t.available) t.name,
+      ];
+      final unavailable = [
+        for (final t in catalogue.tools)
+          if (!t.available) '${t.name}:${t.unavailableReason ?? '?'}',
+      ];
       _diagnostics.record('tools.catalogue', {
         'enabled': catalogue.enabled,
         'count': catalogue.tools.length,
-        'available': [
-          for (final t in catalogue.tools)
-            if (t.available) t.name,
-        ].join(','),
-        'unavailable': [
-          for (final t in catalogue.tools)
-            if (!t.available) '${t.name}:${t.unavailableReason ?? '?'}',
-        ].join(','),
+        'available_count': available.length,
+        'unavailable_count': unavailable.length,
       });
+      for (var i = 0; i < available.length; i += 15) {
+        _diagnostics.record('tools.catalogue_available', {
+          'from': i,
+          'names': available.skip(i).take(15).join(','),
+        });
+      }
+      for (var i = 0; i < unavailable.length; i += 10) {
+        _diagnostics.record('tools.catalogue_unavailable', {
+          'from': i,
+          'names': unavailable.skip(i).take(10).join(','),
+        });
+      }
     } on Object catch (e) {
       _catalogue = null;
       _catalogueError = e;
