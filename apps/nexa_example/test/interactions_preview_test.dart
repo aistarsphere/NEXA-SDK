@@ -176,6 +176,19 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('reject: rejected, no buttons left', (tester) async {
+      await open(tester);
+      await add(tester, 'proposal_order');
+      await tester.tap(find.byKey(const Key('ix_reject_itx_PREVIEW0001')));
+      await tester.pumpAndSettle();
+      expect(platform.answers.single.body['action'], 'reject');
+      expect(
+        platform.viewOf('itx_PREVIEW0001')!.state,
+        InteractionState.rejected,
+      );
+      expect(find.byKey(const Key('ix_confirm_itx_PREVIEW0001')), findsNothing);
+    });
+
     testWidgets('a double tap sends one request', (tester) async {
       await open(tester, latency: const Duration(milliseconds: 300));
       await add(tester, 'ameer_cancel');
@@ -364,6 +377,23 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(InteractionsPreviewPage), findsOneWidget);
       expect(find.byKey(const Key('ix_preview_banner')), findsOneWidget);
+      // The default page loads its samples from the app assets and runs
+      // the real flow on its own local platform.
+      final chip = find.byKey(const Key('ix_preview_add_ameer_cancel'));
+      for (var i = 0; i < 50 && chip.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+      expect(chip, findsOneWidget);
+      await tester.tap(chip);
+      await tester.pump();
+      expect(find.byKey(const Key('ix_card_itx_PREVIEW0001')), findsOneWidget);
+      expect(find.byKey(const Key('ix_hint_tap')), findsOneWidget);
+      // Leave the page: its timers and controller are disposed.
+      await tester.pageBack();
+      await tester.pump(const Duration(seconds: 1));
     });
   });
 }

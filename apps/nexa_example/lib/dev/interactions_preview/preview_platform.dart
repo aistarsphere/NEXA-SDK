@@ -259,9 +259,9 @@ final class PreviewInteractionPlatform implements StarSphereInteractionApi {
 
   // ----------------------------------------------------------- lifecycle
 
-  /// approved now; executing and succeeded follow as events.
+  /// approved now (also as an event); executing and succeeded follow.
   void _approve(String id) {
-    _set(id, {
+    _update(id, {
       'state': 'approved',
       'approved_via': 'ui',
       'answerable': <String>[],
