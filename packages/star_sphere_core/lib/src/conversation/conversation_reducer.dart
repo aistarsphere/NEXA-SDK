@@ -99,6 +99,8 @@ final class ConversationReducer {
       ToolCallProgressEvent() ||
       AssetCreatedEvent() ||
       UiPresentedEvent() => state,
+      // interaction/v1 reviews and cards: the SDK's interaction controller.
+      InteractionPresentedEvent() || InteractionUpdatedEvent() => state,
       UnsupportedEvent() => state,
     };
     return next.copyWith(

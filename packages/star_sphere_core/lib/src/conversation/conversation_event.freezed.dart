@@ -632,6 +632,14 @@ ConversationEvent _$ConversationEventFromJson(
           return ToolCallProgressEvent.fromJson(
             json
           );
+                case 'interaction_presented':
+          return InteractionPresentedEvent.fromJson(
+            json
+          );
+                case 'interaction_updated':
+          return InteractionUpdatedEvent.fromJson(
+            json
+          );
                 case 'asset_created':
           return AssetCreatedEvent.fromJson(
             json
@@ -736,7 +744,7 @@ extension ConversationEventPatterns on ConversationEvent {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( SessionStartedEvent value)?  sessionStarted,TResult Function( SessionEndedEvent value)?  sessionEnded,TResult Function( UserMessageAcceptedEvent value)?  userMessageAccepted,TResult Function( UserMessageRejectedEvent value)?  userMessageRejected,TResult Function( AssistantMessageStartedEvent value)?  assistantMessageStarted,TResult Function( AssistantTextDeltaEvent value)?  assistantTextDelta,TResult Function( AssistantMessageCompletedEvent value)?  assistantMessageCompleted,TResult Function( MessageFailedEvent value)?  messageFailed,TResult Function( MessageCancelledEvent value)?  messageCancelled,TResult Function( ToolCallRequestedEvent value)?  toolCallRequested,TResult Function( ToolExecutionProgressEvent value)?  toolExecutionProgress,TResult Function( ToolResultReceivedEvent value)?  toolResultReceived,TResult Function( UserConfirmationRequestedEvent value)?  userConfirmationRequested,TResult Function( PermissionRequestedEvent value)?  permissionRequested,TResult Function( QuotaUpdatedEvent value)?  quotaUpdated,TResult Function( ClientToolCallEvent value)?  clientToolCall,TResult Function( ServerToolResultEvent value)?  serverToolResult,TResult Function( ContractToolCallEvent value)?  contractToolCall,TResult Function( ToolCallProgressEvent value)?  toolCallProgress,TResult Function( AssetCreatedEvent value)?  assetCreated,TResult Function( UiPresentedEvent value)?  uiPresented,TResult Function( UnsupportedEvent value)?  unsupported,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( SessionStartedEvent value)?  sessionStarted,TResult Function( SessionEndedEvent value)?  sessionEnded,TResult Function( UserMessageAcceptedEvent value)?  userMessageAccepted,TResult Function( UserMessageRejectedEvent value)?  userMessageRejected,TResult Function( AssistantMessageStartedEvent value)?  assistantMessageStarted,TResult Function( AssistantTextDeltaEvent value)?  assistantTextDelta,TResult Function( AssistantMessageCompletedEvent value)?  assistantMessageCompleted,TResult Function( MessageFailedEvent value)?  messageFailed,TResult Function( MessageCancelledEvent value)?  messageCancelled,TResult Function( ToolCallRequestedEvent value)?  toolCallRequested,TResult Function( ToolExecutionProgressEvent value)?  toolExecutionProgress,TResult Function( ToolResultReceivedEvent value)?  toolResultReceived,TResult Function( UserConfirmationRequestedEvent value)?  userConfirmationRequested,TResult Function( PermissionRequestedEvent value)?  permissionRequested,TResult Function( QuotaUpdatedEvent value)?  quotaUpdated,TResult Function( ClientToolCallEvent value)?  clientToolCall,TResult Function( ServerToolResultEvent value)?  serverToolResult,TResult Function( ContractToolCallEvent value)?  contractToolCall,TResult Function( ToolCallProgressEvent value)?  toolCallProgress,TResult Function( InteractionPresentedEvent value)?  interactionPresented,TResult Function( InteractionUpdatedEvent value)?  interactionUpdated,TResult Function( AssetCreatedEvent value)?  assetCreated,TResult Function( UiPresentedEvent value)?  uiPresented,TResult Function( UnsupportedEvent value)?  unsupported,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case SessionStartedEvent() when sessionStarted != null:
@@ -758,7 +766,9 @@ return quotaUpdated(_that);case ClientToolCallEvent() when clientToolCall != nul
 return clientToolCall(_that);case ServerToolResultEvent() when serverToolResult != null:
 return serverToolResult(_that);case ContractToolCallEvent() when contractToolCall != null:
 return contractToolCall(_that);case ToolCallProgressEvent() when toolCallProgress != null:
-return toolCallProgress(_that);case AssetCreatedEvent() when assetCreated != null:
+return toolCallProgress(_that);case InteractionPresentedEvent() when interactionPresented != null:
+return interactionPresented(_that);case InteractionUpdatedEvent() when interactionUpdated != null:
+return interactionUpdated(_that);case AssetCreatedEvent() when assetCreated != null:
 return assetCreated(_that);case UiPresentedEvent() when uiPresented != null:
 return uiPresented(_that);case UnsupportedEvent() when unsupported != null:
 return unsupported(_that);case _:
@@ -779,7 +789,7 @@ return unsupported(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( SessionStartedEvent value)  sessionStarted,required TResult Function( SessionEndedEvent value)  sessionEnded,required TResult Function( UserMessageAcceptedEvent value)  userMessageAccepted,required TResult Function( UserMessageRejectedEvent value)  userMessageRejected,required TResult Function( AssistantMessageStartedEvent value)  assistantMessageStarted,required TResult Function( AssistantTextDeltaEvent value)  assistantTextDelta,required TResult Function( AssistantMessageCompletedEvent value)  assistantMessageCompleted,required TResult Function( MessageFailedEvent value)  messageFailed,required TResult Function( MessageCancelledEvent value)  messageCancelled,required TResult Function( ToolCallRequestedEvent value)  toolCallRequested,required TResult Function( ToolExecutionProgressEvent value)  toolExecutionProgress,required TResult Function( ToolResultReceivedEvent value)  toolResultReceived,required TResult Function( UserConfirmationRequestedEvent value)  userConfirmationRequested,required TResult Function( PermissionRequestedEvent value)  permissionRequested,required TResult Function( QuotaUpdatedEvent value)  quotaUpdated,required TResult Function( ClientToolCallEvent value)  clientToolCall,required TResult Function( ServerToolResultEvent value)  serverToolResult,required TResult Function( ContractToolCallEvent value)  contractToolCall,required TResult Function( ToolCallProgressEvent value)  toolCallProgress,required TResult Function( AssetCreatedEvent value)  assetCreated,required TResult Function( UiPresentedEvent value)  uiPresented,required TResult Function( UnsupportedEvent value)  unsupported,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( SessionStartedEvent value)  sessionStarted,required TResult Function( SessionEndedEvent value)  sessionEnded,required TResult Function( UserMessageAcceptedEvent value)  userMessageAccepted,required TResult Function( UserMessageRejectedEvent value)  userMessageRejected,required TResult Function( AssistantMessageStartedEvent value)  assistantMessageStarted,required TResult Function( AssistantTextDeltaEvent value)  assistantTextDelta,required TResult Function( AssistantMessageCompletedEvent value)  assistantMessageCompleted,required TResult Function( MessageFailedEvent value)  messageFailed,required TResult Function( MessageCancelledEvent value)  messageCancelled,required TResult Function( ToolCallRequestedEvent value)  toolCallRequested,required TResult Function( ToolExecutionProgressEvent value)  toolExecutionProgress,required TResult Function( ToolResultReceivedEvent value)  toolResultReceived,required TResult Function( UserConfirmationRequestedEvent value)  userConfirmationRequested,required TResult Function( PermissionRequestedEvent value)  permissionRequested,required TResult Function( QuotaUpdatedEvent value)  quotaUpdated,required TResult Function( ClientToolCallEvent value)  clientToolCall,required TResult Function( ServerToolResultEvent value)  serverToolResult,required TResult Function( ContractToolCallEvent value)  contractToolCall,required TResult Function( ToolCallProgressEvent value)  toolCallProgress,required TResult Function( InteractionPresentedEvent value)  interactionPresented,required TResult Function( InteractionUpdatedEvent value)  interactionUpdated,required TResult Function( AssetCreatedEvent value)  assetCreated,required TResult Function( UiPresentedEvent value)  uiPresented,required TResult Function( UnsupportedEvent value)  unsupported,}){
 final _that = this;
 switch (_that) {
 case SessionStartedEvent():
@@ -801,7 +811,9 @@ return quotaUpdated(_that);case ClientToolCallEvent():
 return clientToolCall(_that);case ServerToolResultEvent():
 return serverToolResult(_that);case ContractToolCallEvent():
 return contractToolCall(_that);case ToolCallProgressEvent():
-return toolCallProgress(_that);case AssetCreatedEvent():
+return toolCallProgress(_that);case InteractionPresentedEvent():
+return interactionPresented(_that);case InteractionUpdatedEvent():
+return interactionUpdated(_that);case AssetCreatedEvent():
 return assetCreated(_that);case UiPresentedEvent():
 return uiPresented(_that);case UnsupportedEvent():
 return unsupported(_that);}
@@ -818,7 +830,7 @@ return unsupported(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( SessionStartedEvent value)?  sessionStarted,TResult? Function( SessionEndedEvent value)?  sessionEnded,TResult? Function( UserMessageAcceptedEvent value)?  userMessageAccepted,TResult? Function( UserMessageRejectedEvent value)?  userMessageRejected,TResult? Function( AssistantMessageStartedEvent value)?  assistantMessageStarted,TResult? Function( AssistantTextDeltaEvent value)?  assistantTextDelta,TResult? Function( AssistantMessageCompletedEvent value)?  assistantMessageCompleted,TResult? Function( MessageFailedEvent value)?  messageFailed,TResult? Function( MessageCancelledEvent value)?  messageCancelled,TResult? Function( ToolCallRequestedEvent value)?  toolCallRequested,TResult? Function( ToolExecutionProgressEvent value)?  toolExecutionProgress,TResult? Function( ToolResultReceivedEvent value)?  toolResultReceived,TResult? Function( UserConfirmationRequestedEvent value)?  userConfirmationRequested,TResult? Function( PermissionRequestedEvent value)?  permissionRequested,TResult? Function( QuotaUpdatedEvent value)?  quotaUpdated,TResult? Function( ClientToolCallEvent value)?  clientToolCall,TResult? Function( ServerToolResultEvent value)?  serverToolResult,TResult? Function( ContractToolCallEvent value)?  contractToolCall,TResult? Function( ToolCallProgressEvent value)?  toolCallProgress,TResult? Function( AssetCreatedEvent value)?  assetCreated,TResult? Function( UiPresentedEvent value)?  uiPresented,TResult? Function( UnsupportedEvent value)?  unsupported,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( SessionStartedEvent value)?  sessionStarted,TResult? Function( SessionEndedEvent value)?  sessionEnded,TResult? Function( UserMessageAcceptedEvent value)?  userMessageAccepted,TResult? Function( UserMessageRejectedEvent value)?  userMessageRejected,TResult? Function( AssistantMessageStartedEvent value)?  assistantMessageStarted,TResult? Function( AssistantTextDeltaEvent value)?  assistantTextDelta,TResult? Function( AssistantMessageCompletedEvent value)?  assistantMessageCompleted,TResult? Function( MessageFailedEvent value)?  messageFailed,TResult? Function( MessageCancelledEvent value)?  messageCancelled,TResult? Function( ToolCallRequestedEvent value)?  toolCallRequested,TResult? Function( ToolExecutionProgressEvent value)?  toolExecutionProgress,TResult? Function( ToolResultReceivedEvent value)?  toolResultReceived,TResult? Function( UserConfirmationRequestedEvent value)?  userConfirmationRequested,TResult? Function( PermissionRequestedEvent value)?  permissionRequested,TResult? Function( QuotaUpdatedEvent value)?  quotaUpdated,TResult? Function( ClientToolCallEvent value)?  clientToolCall,TResult? Function( ServerToolResultEvent value)?  serverToolResult,TResult? Function( ContractToolCallEvent value)?  contractToolCall,TResult? Function( ToolCallProgressEvent value)?  toolCallProgress,TResult? Function( InteractionPresentedEvent value)?  interactionPresented,TResult? Function( InteractionUpdatedEvent value)?  interactionUpdated,TResult? Function( AssetCreatedEvent value)?  assetCreated,TResult? Function( UiPresentedEvent value)?  uiPresented,TResult? Function( UnsupportedEvent value)?  unsupported,}){
 final _that = this;
 switch (_that) {
 case SessionStartedEvent() when sessionStarted != null:
@@ -840,7 +852,9 @@ return quotaUpdated(_that);case ClientToolCallEvent() when clientToolCall != nul
 return clientToolCall(_that);case ServerToolResultEvent() when serverToolResult != null:
 return serverToolResult(_that);case ContractToolCallEvent() when contractToolCall != null:
 return contractToolCall(_that);case ToolCallProgressEvent() when toolCallProgress != null:
-return toolCallProgress(_that);case AssetCreatedEvent() when assetCreated != null:
+return toolCallProgress(_that);case InteractionPresentedEvent() when interactionPresented != null:
+return interactionPresented(_that);case InteractionUpdatedEvent() when interactionUpdated != null:
+return interactionUpdated(_that);case AssetCreatedEvent() when assetCreated != null:
 return assetCreated(_that);case UiPresentedEvent() when uiPresented != null:
 return uiPresented(_that);case UnsupportedEvent() when unsupported != null:
 return unsupported(_that);case _:
@@ -860,7 +874,7 @@ return unsupported(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  DateTime expiresAt)?  sessionStarted,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  SessionEndReason reason)?  sessionEnded,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId, @ClientMessageIdConverter()  ClientMessageId clientMessageId)?  userMessageAccepted,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ClientMessageIdConverter()  ClientMessageId clientMessageId,  EventError error)?  userMessageRejected,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId, @MessageIdConverter()  MessageId? inReplyTo)?  assistantMessageStarted,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  int deltaIndex,  String text)?  assistantTextDelta,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  FinishReason finishReason,  String? fullText)?  assistantMessageCompleted,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  EventError error)?  messageFailed,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId)?  messageCancelled,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  ToolCallRequest toolCall)?  toolCallRequested,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ToolCallIdConverter()  ToolCallId toolCallId,  ToolExecutionStatus status,  double? progress,  String? message)?  toolExecutionProgress,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ToolCallIdConverter()  ToolCallId toolCallId, @MessageIdConverter()  MessageId messageId, @_ValidatedToolResultConverter()  ToolResult result)?  toolResultReceived,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ToolCallIdConverter()  ToolCallId toolCallId,  ConfirmationSpec confirmation)?  userConfirmationRequested,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String requestId,  NexaPermission permission,  String? reason)?  permissionRequested,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  QuotaInfo quota,  bool exceeded)?  quotaUpdated,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> call)?  clientToolCall,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> result)?  serverToolResult,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String phase,  Map<String, Object?> call)?  contractToolCall,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String toolCallId,  String tool,  String state,  int? waitedS)?  toolCallProgress,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> asset,  String? toolCallId,  String? messageId)?  assetCreated,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> ui,  String? toolCallId)?  uiPresented,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String originalType,  String? reason)?  unsupported,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  DateTime expiresAt)?  sessionStarted,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  SessionEndReason reason)?  sessionEnded,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId, @ClientMessageIdConverter()  ClientMessageId clientMessageId)?  userMessageAccepted,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ClientMessageIdConverter()  ClientMessageId clientMessageId,  EventError error)?  userMessageRejected,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId, @MessageIdConverter()  MessageId? inReplyTo)?  assistantMessageStarted,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  int deltaIndex,  String text)?  assistantTextDelta,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  FinishReason finishReason,  String? fullText)?  assistantMessageCompleted,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  EventError error)?  messageFailed,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId)?  messageCancelled,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  ToolCallRequest toolCall)?  toolCallRequested,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ToolCallIdConverter()  ToolCallId toolCallId,  ToolExecutionStatus status,  double? progress,  String? message)?  toolExecutionProgress,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ToolCallIdConverter()  ToolCallId toolCallId, @MessageIdConverter()  MessageId messageId, @_ValidatedToolResultConverter()  ToolResult result)?  toolResultReceived,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ToolCallIdConverter()  ToolCallId toolCallId,  ConfirmationSpec confirmation)?  userConfirmationRequested,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String requestId,  NexaPermission permission,  String? reason)?  permissionRequested,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  QuotaInfo quota,  bool exceeded)?  quotaUpdated,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> call)?  clientToolCall,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> result)?  serverToolResult,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String phase,  Map<String, Object?> call)?  contractToolCall,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String toolCallId,  String tool,  String state,  int? waitedS,  Map<String, Object?>? message,  String? tAck,  String? tToolStart,  String? tToolEnd)?  toolCallProgress,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String interactionId,  int revision,  Map<String, Object?> payload)?  interactionPresented,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String interactionId,  int revision,  Map<String, Object?> payload)?  interactionUpdated,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> asset,  String? toolCallId,  String? messageId)?  assetCreated,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> ui,  String? toolCallId)?  uiPresented,TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String originalType,  String? reason)?  unsupported,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case SessionStartedEvent() when sessionStarted != null:
 return sessionStarted(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.expiresAt);case SessionEndedEvent() when sessionEnded != null:
@@ -881,7 +895,9 @@ return quotaUpdated(_that.eventId,_that.sessionId,_that.sequence,_that.occurredA
 return clientToolCall(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.call);case ServerToolResultEvent() when serverToolResult != null:
 return serverToolResult(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.result);case ContractToolCallEvent() when contractToolCall != null:
 return contractToolCall(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.phase,_that.call);case ToolCallProgressEvent() when toolCallProgress != null:
-return toolCallProgress(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.toolCallId,_that.tool,_that.state,_that.waitedS);case AssetCreatedEvent() when assetCreated != null:
+return toolCallProgress(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.toolCallId,_that.tool,_that.state,_that.waitedS,_that.message,_that.tAck,_that.tToolStart,_that.tToolEnd);case InteractionPresentedEvent() when interactionPresented != null:
+return interactionPresented(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.interactionId,_that.revision,_that.payload);case InteractionUpdatedEvent() when interactionUpdated != null:
+return interactionUpdated(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.interactionId,_that.revision,_that.payload);case AssetCreatedEvent() when assetCreated != null:
 return assetCreated(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.asset,_that.toolCallId,_that.messageId);case UiPresentedEvent() when uiPresented != null:
 return uiPresented(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.ui,_that.toolCallId);case UnsupportedEvent() when unsupported != null:
 return unsupported(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.originalType,_that.reason);case _:
@@ -902,7 +918,7 @@ return unsupported(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  DateTime expiresAt)  sessionStarted,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  SessionEndReason reason)  sessionEnded,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId, @ClientMessageIdConverter()  ClientMessageId clientMessageId)  userMessageAccepted,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ClientMessageIdConverter()  ClientMessageId clientMessageId,  EventError error)  userMessageRejected,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId, @MessageIdConverter()  MessageId? inReplyTo)  assistantMessageStarted,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  int deltaIndex,  String text)  assistantTextDelta,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  FinishReason finishReason,  String? fullText)  assistantMessageCompleted,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  EventError error)  messageFailed,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId)  messageCancelled,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  ToolCallRequest toolCall)  toolCallRequested,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ToolCallIdConverter()  ToolCallId toolCallId,  ToolExecutionStatus status,  double? progress,  String? message)  toolExecutionProgress,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ToolCallIdConverter()  ToolCallId toolCallId, @MessageIdConverter()  MessageId messageId, @_ValidatedToolResultConverter()  ToolResult result)  toolResultReceived,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ToolCallIdConverter()  ToolCallId toolCallId,  ConfirmationSpec confirmation)  userConfirmationRequested,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String requestId,  NexaPermission permission,  String? reason)  permissionRequested,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  QuotaInfo quota,  bool exceeded)  quotaUpdated,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> call)  clientToolCall,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> result)  serverToolResult,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String phase,  Map<String, Object?> call)  contractToolCall,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String toolCallId,  String tool,  String state,  int? waitedS)  toolCallProgress,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> asset,  String? toolCallId,  String? messageId)  assetCreated,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> ui,  String? toolCallId)  uiPresented,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String originalType,  String? reason)  unsupported,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  DateTime expiresAt)  sessionStarted,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  SessionEndReason reason)  sessionEnded,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId, @ClientMessageIdConverter()  ClientMessageId clientMessageId)  userMessageAccepted,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ClientMessageIdConverter()  ClientMessageId clientMessageId,  EventError error)  userMessageRejected,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId, @MessageIdConverter()  MessageId? inReplyTo)  assistantMessageStarted,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  int deltaIndex,  String text)  assistantTextDelta,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  FinishReason finishReason,  String? fullText)  assistantMessageCompleted,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  EventError error)  messageFailed,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId)  messageCancelled,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  ToolCallRequest toolCall)  toolCallRequested,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ToolCallIdConverter()  ToolCallId toolCallId,  ToolExecutionStatus status,  double? progress,  String? message)  toolExecutionProgress,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ToolCallIdConverter()  ToolCallId toolCallId, @MessageIdConverter()  MessageId messageId, @_ValidatedToolResultConverter()  ToolResult result)  toolResultReceived,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ToolCallIdConverter()  ToolCallId toolCallId,  ConfirmationSpec confirmation)  userConfirmationRequested,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String requestId,  NexaPermission permission,  String? reason)  permissionRequested,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  QuotaInfo quota,  bool exceeded)  quotaUpdated,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> call)  clientToolCall,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> result)  serverToolResult,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String phase,  Map<String, Object?> call)  contractToolCall,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String toolCallId,  String tool,  String state,  int? waitedS,  Map<String, Object?>? message,  String? tAck,  String? tToolStart,  String? tToolEnd)  toolCallProgress,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String interactionId,  int revision,  Map<String, Object?> payload)  interactionPresented,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String interactionId,  int revision,  Map<String, Object?> payload)  interactionUpdated,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> asset,  String? toolCallId,  String? messageId)  assetCreated,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> ui,  String? toolCallId)  uiPresented,required TResult Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String originalType,  String? reason)  unsupported,}) {final _that = this;
 switch (_that) {
 case SessionStartedEvent():
 return sessionStarted(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.expiresAt);case SessionEndedEvent():
@@ -923,7 +939,9 @@ return quotaUpdated(_that.eventId,_that.sessionId,_that.sequence,_that.occurredA
 return clientToolCall(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.call);case ServerToolResultEvent():
 return serverToolResult(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.result);case ContractToolCallEvent():
 return contractToolCall(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.phase,_that.call);case ToolCallProgressEvent():
-return toolCallProgress(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.toolCallId,_that.tool,_that.state,_that.waitedS);case AssetCreatedEvent():
+return toolCallProgress(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.toolCallId,_that.tool,_that.state,_that.waitedS,_that.message,_that.tAck,_that.tToolStart,_that.tToolEnd);case InteractionPresentedEvent():
+return interactionPresented(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.interactionId,_that.revision,_that.payload);case InteractionUpdatedEvent():
+return interactionUpdated(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.interactionId,_that.revision,_that.payload);case AssetCreatedEvent():
 return assetCreated(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.asset,_that.toolCallId,_that.messageId);case UiPresentedEvent():
 return uiPresented(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.ui,_that.toolCallId);case UnsupportedEvent():
 return unsupported(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.originalType,_that.reason);}
@@ -940,7 +958,7 @@ return unsupported(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  DateTime expiresAt)?  sessionStarted,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  SessionEndReason reason)?  sessionEnded,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId, @ClientMessageIdConverter()  ClientMessageId clientMessageId)?  userMessageAccepted,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ClientMessageIdConverter()  ClientMessageId clientMessageId,  EventError error)?  userMessageRejected,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId, @MessageIdConverter()  MessageId? inReplyTo)?  assistantMessageStarted,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  int deltaIndex,  String text)?  assistantTextDelta,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  FinishReason finishReason,  String? fullText)?  assistantMessageCompleted,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  EventError error)?  messageFailed,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId)?  messageCancelled,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  ToolCallRequest toolCall)?  toolCallRequested,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ToolCallIdConverter()  ToolCallId toolCallId,  ToolExecutionStatus status,  double? progress,  String? message)?  toolExecutionProgress,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ToolCallIdConverter()  ToolCallId toolCallId, @MessageIdConverter()  MessageId messageId, @_ValidatedToolResultConverter()  ToolResult result)?  toolResultReceived,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ToolCallIdConverter()  ToolCallId toolCallId,  ConfirmationSpec confirmation)?  userConfirmationRequested,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String requestId,  NexaPermission permission,  String? reason)?  permissionRequested,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  QuotaInfo quota,  bool exceeded)?  quotaUpdated,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> call)?  clientToolCall,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> result)?  serverToolResult,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String phase,  Map<String, Object?> call)?  contractToolCall,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String toolCallId,  String tool,  String state,  int? waitedS)?  toolCallProgress,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> asset,  String? toolCallId,  String? messageId)?  assetCreated,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> ui,  String? toolCallId)?  uiPresented,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String originalType,  String? reason)?  unsupported,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  DateTime expiresAt)?  sessionStarted,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  SessionEndReason reason)?  sessionEnded,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId, @ClientMessageIdConverter()  ClientMessageId clientMessageId)?  userMessageAccepted,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ClientMessageIdConverter()  ClientMessageId clientMessageId,  EventError error)?  userMessageRejected,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId, @MessageIdConverter()  MessageId? inReplyTo)?  assistantMessageStarted,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  int deltaIndex,  String text)?  assistantTextDelta,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  FinishReason finishReason,  String? fullText)?  assistantMessageCompleted,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  EventError error)?  messageFailed,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId)?  messageCancelled,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @MessageIdConverter()  MessageId messageId,  ToolCallRequest toolCall)?  toolCallRequested,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ToolCallIdConverter()  ToolCallId toolCallId,  ToolExecutionStatus status,  double? progress,  String? message)?  toolExecutionProgress,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ToolCallIdConverter()  ToolCallId toolCallId, @MessageIdConverter()  MessageId messageId, @_ValidatedToolResultConverter()  ToolResult result)?  toolResultReceived,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt, @ToolCallIdConverter()  ToolCallId toolCallId,  ConfirmationSpec confirmation)?  userConfirmationRequested,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String requestId,  NexaPermission permission,  String? reason)?  permissionRequested,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  QuotaInfo quota,  bool exceeded)?  quotaUpdated,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> call)?  clientToolCall,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> result)?  serverToolResult,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String phase,  Map<String, Object?> call)?  contractToolCall,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String toolCallId,  String tool,  String state,  int? waitedS,  Map<String, Object?>? message,  String? tAck,  String? tToolStart,  String? tToolEnd)?  toolCallProgress,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String interactionId,  int revision,  Map<String, Object?> payload)?  interactionPresented,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String interactionId,  int revision,  Map<String, Object?> payload)?  interactionUpdated,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> asset,  String? toolCallId,  String? messageId)?  assetCreated,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  Map<String, Object?> ui,  String? toolCallId)?  uiPresented,TResult? Function(@EventIdConverter()  EventId eventId, @SessionIdConverter()  SessionId sessionId,  int sequence,  DateTime occurredAt,  String originalType,  String? reason)?  unsupported,}) {final _that = this;
 switch (_that) {
 case SessionStartedEvent() when sessionStarted != null:
 return sessionStarted(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.expiresAt);case SessionEndedEvent() when sessionEnded != null:
@@ -961,7 +979,9 @@ return quotaUpdated(_that.eventId,_that.sessionId,_that.sequence,_that.occurredA
 return clientToolCall(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.call);case ServerToolResultEvent() when serverToolResult != null:
 return serverToolResult(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.result);case ContractToolCallEvent() when contractToolCall != null:
 return contractToolCall(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.phase,_that.call);case ToolCallProgressEvent() when toolCallProgress != null:
-return toolCallProgress(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.toolCallId,_that.tool,_that.state,_that.waitedS);case AssetCreatedEvent() when assetCreated != null:
+return toolCallProgress(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.toolCallId,_that.tool,_that.state,_that.waitedS,_that.message,_that.tAck,_that.tToolStart,_that.tToolEnd);case InteractionPresentedEvent() when interactionPresented != null:
+return interactionPresented(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.interactionId,_that.revision,_that.payload);case InteractionUpdatedEvent() when interactionUpdated != null:
+return interactionUpdated(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.interactionId,_that.revision,_that.payload);case AssetCreatedEvent() when assetCreated != null:
 return assetCreated(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.asset,_that.toolCallId,_that.messageId);case UiPresentedEvent() when uiPresented != null:
 return uiPresented(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.ui,_that.toolCallId);case UnsupportedEvent() when unsupported != null:
 return unsupported(_that.eventId,_that.sessionId,_that.sequence,_that.occurredAt,_that.originalType,_that.reason);case _:
@@ -2545,7 +2565,7 @@ as Map<String, Object?>,
 @JsonSerializable()
 
 class ToolCallProgressEvent extends ConversationEvent {
-  const ToolCallProgressEvent({@EventIdConverter() required this.eventId, @SessionIdConverter() required this.sessionId, required this.sequence, required this.occurredAt, required this.toolCallId, this.tool = '', this.state = '', this.waitedS, final  String? $type}): $type = $type ?? 'tool_call_progress',super._();
+  const ToolCallProgressEvent({@EventIdConverter() required this.eventId, @SessionIdConverter() required this.sessionId, required this.sequence, required this.occurredAt, required this.toolCallId, this.tool = '', this.state = '', this.waitedS, final  Map<String, Object?>? message, this.tAck, this.tToolStart, this.tToolEnd, final  String? $type}): _message = message,$type = $type ?? 'tool_call_progress',super._();
   factory ToolCallProgressEvent.fromJson(Map<String, dynamic> json) => _$ToolCallProgressEventFromJson(json);
 
 @override@EventIdConverter() final  EventId eventId;
@@ -2556,6 +2576,24 @@ class ToolCallProgressEvent extends ConversationEvent {
 @JsonKey() final  String tool;
 @JsonKey() final  String state;
  final  int? waitedS;
+/// interaction/v1 §11: the tool's declared progress phrase (an LText
+/// map) with `state: acknowledged`. Never model text; never success.
+ final  Map<String, Object?>? _message;
+/// interaction/v1 §11: the tool's declared progress phrase (an LText
+/// map) with `state: acknowledged`. Never model text; never success.
+ Map<String, Object?>? get message {
+  final value = _message;
+  if (value == null) return null;
+  if (_message is EqualUnmodifiableMapView) return _message;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableMapView(value);
+}
+
+/// Timing marks (ISO instants): `t_ack` with `acknowledged`,
+/// `t_tool_start`/`t_tool_end` with `finished`.
+ final  String? tAck;
+ final  String? tToolStart;
+ final  String? tToolEnd;
 
 @JsonKey(name: 'type')
 final String $type;
@@ -2574,16 +2612,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ToolCallProgressEvent&&(identical(other.eventId, eventId) || other.eventId == eventId)&&(identical(other.sessionId, sessionId) || other.sessionId == sessionId)&&(identical(other.sequence, sequence) || other.sequence == sequence)&&(identical(other.occurredAt, occurredAt) || other.occurredAt == occurredAt)&&(identical(other.toolCallId, toolCallId) || other.toolCallId == toolCallId)&&(identical(other.tool, tool) || other.tool == tool)&&(identical(other.state, state) || other.state == state)&&(identical(other.waitedS, waitedS) || other.waitedS == waitedS));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ToolCallProgressEvent&&(identical(other.eventId, eventId) || other.eventId == eventId)&&(identical(other.sessionId, sessionId) || other.sessionId == sessionId)&&(identical(other.sequence, sequence) || other.sequence == sequence)&&(identical(other.occurredAt, occurredAt) || other.occurredAt == occurredAt)&&(identical(other.toolCallId, toolCallId) || other.toolCallId == toolCallId)&&(identical(other.tool, tool) || other.tool == tool)&&(identical(other.state, state) || other.state == state)&&(identical(other.waitedS, waitedS) || other.waitedS == waitedS)&&const DeepCollectionEquality().equals(other._message, _message)&&(identical(other.tAck, tAck) || other.tAck == tAck)&&(identical(other.tToolStart, tToolStart) || other.tToolStart == tToolStart)&&(identical(other.tToolEnd, tToolEnd) || other.tToolEnd == tToolEnd));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,eventId,sessionId,sequence,occurredAt,toolCallId,tool,state,waitedS);
+int get hashCode => Object.hash(runtimeType,eventId,sessionId,sequence,occurredAt,toolCallId,tool,state,waitedS,const DeepCollectionEquality().hash(_message),tAck,tToolStart,tToolEnd);
 
 @override
 String toString() {
-  return 'ConversationEvent.toolCallProgress(eventId: $eventId, sessionId: $sessionId, sequence: $sequence, occurredAt: $occurredAt, toolCallId: $toolCallId, tool: $tool, state: $state, waitedS: $waitedS)';
+  return 'ConversationEvent.toolCallProgress(eventId: $eventId, sessionId: $sessionId, sequence: $sequence, occurredAt: $occurredAt, toolCallId: $toolCallId, tool: $tool, state: $state, waitedS: $waitedS, message: $message, tAck: $tAck, tToolStart: $tToolStart, tToolEnd: $tToolEnd)';
 }
 
 
@@ -2594,7 +2632,7 @@ abstract mixin class $ToolCallProgressEventCopyWith<$Res> implements $Conversati
   factory $ToolCallProgressEventCopyWith(ToolCallProgressEvent value, $Res Function(ToolCallProgressEvent) _then) = _$ToolCallProgressEventCopyWithImpl;
 @override @useResult
 $Res call({
-@EventIdConverter() EventId eventId,@SessionIdConverter() SessionId sessionId, int sequence, DateTime occurredAt, String toolCallId, String tool, String state, int? waitedS
+@EventIdConverter() EventId eventId,@SessionIdConverter() SessionId sessionId, int sequence, DateTime occurredAt, String toolCallId, String tool, String state, int? waitedS, Map<String, Object?>? message, String? tAck, String? tToolStart, String? tToolEnd
 });
 
 
@@ -2611,7 +2649,7 @@ class _$ToolCallProgressEventCopyWithImpl<$Res>
 
 /// Create a copy of ConversationEvent
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? eventId = null,Object? sessionId = null,Object? sequence = null,Object? occurredAt = null,Object? toolCallId = null,Object? tool = null,Object? state = null,Object? waitedS = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? eventId = null,Object? sessionId = null,Object? sequence = null,Object? occurredAt = null,Object? toolCallId = null,Object? tool = null,Object? state = null,Object? waitedS = freezed,Object? message = freezed,Object? tAck = freezed,Object? tToolStart = freezed,Object? tToolEnd = freezed,}) {
   return _then(ToolCallProgressEvent(
 eventId: null == eventId ? _self.eventId : eventId // ignore: cast_nullable_to_non_nullable
 as EventId,sessionId: null == sessionId ? _self.sessionId : sessionId // ignore: cast_nullable_to_non_nullable
@@ -2621,7 +2659,193 @@ as DateTime,toolCallId: null == toolCallId ? _self.toolCallId : toolCallId // ig
 as String,tool: null == tool ? _self.tool : tool // ignore: cast_nullable_to_non_nullable
 as String,state: null == state ? _self.state : state // ignore: cast_nullable_to_non_nullable
 as String,waitedS: freezed == waitedS ? _self.waitedS : waitedS // ignore: cast_nullable_to_non_nullable
-as int?,
+as int?,message: freezed == message ? _self._message : message // ignore: cast_nullable_to_non_nullable
+as Map<String, Object?>?,tAck: freezed == tAck ? _self.tAck : tAck // ignore: cast_nullable_to_non_nullable
+as String?,tToolStart: freezed == tToolStart ? _self.tToolStart : tToolStart // ignore: cast_nullable_to_non_nullable
+as String?,tToolEnd: freezed == tToolEnd ? _self.tToolEnd : tToolEnd // ignore: cast_nullable_to_non_nullable
+as String?,
+  ));
+}
+
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class InteractionPresentedEvent extends ConversationEvent {
+  const InteractionPresentedEvent({@EventIdConverter() required this.eventId, @SessionIdConverter() required this.sessionId, required this.sequence, required this.occurredAt, required this.interactionId, this.revision = 0, final  Map<String, Object?> payload = const <String, Object?>{}, final  String? $type}): _payload = payload,$type = $type ?? 'interaction_presented',super._();
+  factory InteractionPresentedEvent.fromJson(Map<String, dynamic> json) => _$InteractionPresentedEventFromJson(json);
+
+@override@EventIdConverter() final  EventId eventId;
+@override@SessionIdConverter() final  SessionId sessionId;
+@override final  int sequence;
+@override final  DateTime occurredAt;
+ final  String interactionId;
+@JsonKey() final  int revision;
+ final  Map<String, Object?> _payload;
+@JsonKey() Map<String, Object?> get payload {
+  if (_payload is EqualUnmodifiableMapView) return _payload;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableMapView(_payload);
+}
+
+
+@JsonKey(name: 'type')
+final String $type;
+
+
+/// Create a copy of ConversationEvent
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$InteractionPresentedEventCopyWith<InteractionPresentedEvent> get copyWith => _$InteractionPresentedEventCopyWithImpl<InteractionPresentedEvent>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$InteractionPresentedEventToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is InteractionPresentedEvent&&(identical(other.eventId, eventId) || other.eventId == eventId)&&(identical(other.sessionId, sessionId) || other.sessionId == sessionId)&&(identical(other.sequence, sequence) || other.sequence == sequence)&&(identical(other.occurredAt, occurredAt) || other.occurredAt == occurredAt)&&(identical(other.interactionId, interactionId) || other.interactionId == interactionId)&&(identical(other.revision, revision) || other.revision == revision)&&const DeepCollectionEquality().equals(other._payload, _payload));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,eventId,sessionId,sequence,occurredAt,interactionId,revision,const DeepCollectionEquality().hash(_payload));
+
+@override
+String toString() {
+  return 'ConversationEvent.interactionPresented(eventId: $eventId, sessionId: $sessionId, sequence: $sequence, occurredAt: $occurredAt, interactionId: $interactionId, revision: $revision, payload: $payload)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $InteractionPresentedEventCopyWith<$Res> implements $ConversationEventCopyWith<$Res> {
+  factory $InteractionPresentedEventCopyWith(InteractionPresentedEvent value, $Res Function(InteractionPresentedEvent) _then) = _$InteractionPresentedEventCopyWithImpl;
+@override @useResult
+$Res call({
+@EventIdConverter() EventId eventId,@SessionIdConverter() SessionId sessionId, int sequence, DateTime occurredAt, String interactionId, int revision, Map<String, Object?> payload
+});
+
+
+
+
+}
+/// @nodoc
+class _$InteractionPresentedEventCopyWithImpl<$Res>
+    implements $InteractionPresentedEventCopyWith<$Res> {
+  _$InteractionPresentedEventCopyWithImpl(this._self, this._then);
+
+  final InteractionPresentedEvent _self;
+  final $Res Function(InteractionPresentedEvent) _then;
+
+/// Create a copy of ConversationEvent
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? eventId = null,Object? sessionId = null,Object? sequence = null,Object? occurredAt = null,Object? interactionId = null,Object? revision = null,Object? payload = null,}) {
+  return _then(InteractionPresentedEvent(
+eventId: null == eventId ? _self.eventId : eventId // ignore: cast_nullable_to_non_nullable
+as EventId,sessionId: null == sessionId ? _self.sessionId : sessionId // ignore: cast_nullable_to_non_nullable
+as SessionId,sequence: null == sequence ? _self.sequence : sequence // ignore: cast_nullable_to_non_nullable
+as int,occurredAt: null == occurredAt ? _self.occurredAt : occurredAt // ignore: cast_nullable_to_non_nullable
+as DateTime,interactionId: null == interactionId ? _self.interactionId : interactionId // ignore: cast_nullable_to_non_nullable
+as String,revision: null == revision ? _self.revision : revision // ignore: cast_nullable_to_non_nullable
+as int,payload: null == payload ? _self._payload : payload // ignore: cast_nullable_to_non_nullable
+as Map<String, Object?>,
+  ));
+}
+
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class InteractionUpdatedEvent extends ConversationEvent {
+  const InteractionUpdatedEvent({@EventIdConverter() required this.eventId, @SessionIdConverter() required this.sessionId, required this.sequence, required this.occurredAt, required this.interactionId, this.revision = 0, final  Map<String, Object?> payload = const <String, Object?>{}, final  String? $type}): _payload = payload,$type = $type ?? 'interaction_updated',super._();
+  factory InteractionUpdatedEvent.fromJson(Map<String, dynamic> json) => _$InteractionUpdatedEventFromJson(json);
+
+@override@EventIdConverter() final  EventId eventId;
+@override@SessionIdConverter() final  SessionId sessionId;
+@override final  int sequence;
+@override final  DateTime occurredAt;
+ final  String interactionId;
+@JsonKey() final  int revision;
+ final  Map<String, Object?> _payload;
+@JsonKey() Map<String, Object?> get payload {
+  if (_payload is EqualUnmodifiableMapView) return _payload;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableMapView(_payload);
+}
+
+
+@JsonKey(name: 'type')
+final String $type;
+
+
+/// Create a copy of ConversationEvent
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$InteractionUpdatedEventCopyWith<InteractionUpdatedEvent> get copyWith => _$InteractionUpdatedEventCopyWithImpl<InteractionUpdatedEvent>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$InteractionUpdatedEventToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is InteractionUpdatedEvent&&(identical(other.eventId, eventId) || other.eventId == eventId)&&(identical(other.sessionId, sessionId) || other.sessionId == sessionId)&&(identical(other.sequence, sequence) || other.sequence == sequence)&&(identical(other.occurredAt, occurredAt) || other.occurredAt == occurredAt)&&(identical(other.interactionId, interactionId) || other.interactionId == interactionId)&&(identical(other.revision, revision) || other.revision == revision)&&const DeepCollectionEquality().equals(other._payload, _payload));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,eventId,sessionId,sequence,occurredAt,interactionId,revision,const DeepCollectionEquality().hash(_payload));
+
+@override
+String toString() {
+  return 'ConversationEvent.interactionUpdated(eventId: $eventId, sessionId: $sessionId, sequence: $sequence, occurredAt: $occurredAt, interactionId: $interactionId, revision: $revision, payload: $payload)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $InteractionUpdatedEventCopyWith<$Res> implements $ConversationEventCopyWith<$Res> {
+  factory $InteractionUpdatedEventCopyWith(InteractionUpdatedEvent value, $Res Function(InteractionUpdatedEvent) _then) = _$InteractionUpdatedEventCopyWithImpl;
+@override @useResult
+$Res call({
+@EventIdConverter() EventId eventId,@SessionIdConverter() SessionId sessionId, int sequence, DateTime occurredAt, String interactionId, int revision, Map<String, Object?> payload
+});
+
+
+
+
+}
+/// @nodoc
+class _$InteractionUpdatedEventCopyWithImpl<$Res>
+    implements $InteractionUpdatedEventCopyWith<$Res> {
+  _$InteractionUpdatedEventCopyWithImpl(this._self, this._then);
+
+  final InteractionUpdatedEvent _self;
+  final $Res Function(InteractionUpdatedEvent) _then;
+
+/// Create a copy of ConversationEvent
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? eventId = null,Object? sessionId = null,Object? sequence = null,Object? occurredAt = null,Object? interactionId = null,Object? revision = null,Object? payload = null,}) {
+  return _then(InteractionUpdatedEvent(
+eventId: null == eventId ? _self.eventId : eventId // ignore: cast_nullable_to_non_nullable
+as EventId,sessionId: null == sessionId ? _self.sessionId : sessionId // ignore: cast_nullable_to_non_nullable
+as SessionId,sequence: null == sequence ? _self.sequence : sequence // ignore: cast_nullable_to_non_nullable
+as int,occurredAt: null == occurredAt ? _self.occurredAt : occurredAt // ignore: cast_nullable_to_non_nullable
+as DateTime,interactionId: null == interactionId ? _self.interactionId : interactionId // ignore: cast_nullable_to_non_nullable
+as String,revision: null == revision ? _self.revision : revision // ignore: cast_nullable_to_non_nullable
+as int,payload: null == payload ? _self._payload : payload // ignore: cast_nullable_to_non_nullable
+as Map<String, Object?>,
   ));
 }
 

@@ -84,6 +84,17 @@ const _contractToolPhases = {
   'tool_call_failed',
 };
 
+bool _isString(Object? v) => v is String;
+
+/// `tool_call_progress` members that are optional and typed loosely.
+final Map<String, bool Function(Object?)> _progressOptional = {
+  'message': (v) => v is Map && v.keys.every((k) => k is String),
+  't_ack': _isString,
+  't_tool_start': _isString,
+  't_tool_end': _isString,
+  'waited_s': (v) => v is int,
+};
+
 @Freezed(unionKey: 'type', unionValueCase: FreezedUnionCase.snake)
 sealed class ConversationEvent with _$ConversationEvent {
   const ConversationEvent._();
@@ -287,7 +298,43 @@ sealed class ConversationEvent with _$ConversationEvent {
     @Default('') String tool,
     @Default('') String state,
     int? waitedS,
+
+    /// interaction/v1 §11: the tool's declared progress phrase (an LText
+    /// map) with `state: acknowledged`. Never model text; never success.
+    Map<String, Object?>? message,
+
+    /// Timing marks (ISO instants): `t_ack` with `acknowledged`,
+    /// `t_tool_start`/`t_tool_end` with `finished`.
+    String? tAck,
+    String? tToolStart,
+    String? tToolEnd,
   }) = ToolCallProgressEvent;
+
+  /// interaction/v1 `interaction_presented` (capability `interactions`):
+  /// [payload] is the whole event, an interaction view with its `document`
+  /// (parse it with `InteractionView.tryParse`). Built by [tryParse].
+  const factory ConversationEvent.interactionPresented({
+    @EventIdConverter() required EventId eventId,
+    @SessionIdConverter() required SessionId sessionId,
+    required int sequence,
+    required DateTime occurredAt,
+    required String interactionId,
+    @Default(0) int revision,
+    @Default(<String, Object?>{}) Map<String, Object?> payload,
+  }) = InteractionPresentedEvent;
+
+  /// interaction/v1 `interaction_updated`: state, reason, outcome,
+  /// `superseded_by`, `approved_via` of an interaction; [payload] is the
+  /// whole event. Built by [tryParse].
+  const factory ConversationEvent.interactionUpdated({
+    @EventIdConverter() required EventId eventId,
+    @SessionIdConverter() required SessionId sessionId,
+    required int sequence,
+    required DateTime occurredAt,
+    required String interactionId,
+    @Default(0) int revision,
+    @Default(<String, Object?>{}) Map<String, Object?> payload,
+  }) = InteractionUpdatedEvent;
 
   /// `labeeb.sdk/1` `asset_created`: an image/file produced by a tool.
   const factory ConversationEvent.assetCreated({
@@ -347,6 +394,45 @@ sealed class ConversationEvent with _$ConversationEvent {
           phase: type,
           call: json,
         );
+      }
+      if ((type == 'interaction_presented' || type == 'interaction_updated') &&
+          json['interaction_id'] is String) {
+        final revision = json['revision'];
+        final env = (
+          eventId: EventId(json['event_id']! as String),
+          sessionId: SessionId(json['session_id']! as String),
+          sequence: json['sequence']! as int,
+          occurredAt: DateTime.parse(json['occurred_at']! as String),
+        );
+        return type == 'interaction_presented'
+            ? ConversationEvent.interactionPresented(
+                eventId: env.eventId,
+                sessionId: env.sessionId,
+                sequence: env.sequence,
+                occurredAt: env.occurredAt,
+                interactionId: json['interaction_id']! as String,
+                revision: revision is int ? revision : 0,
+                payload: json,
+              )
+            : ConversationEvent.interactionUpdated(
+                eventId: env.eventId,
+                sessionId: env.sessionId,
+                sequence: env.sequence,
+                occurredAt: env.occurredAt,
+                interactionId: json['interaction_id']! as String,
+                revision: revision is int ? revision : 0,
+                payload: json,
+              );
+      }
+      if (type == 'tool_call_progress') {
+        // Optional members of a newer contract: a malformed one is
+        // dropped instead of losing the whole event.
+        return ConversationEvent.fromJson({
+          for (final MapEntry(:key, :value) in json.entries)
+            if (!_progressOptional.containsKey(key) ||
+                _progressOptional[key]!(value))
+              key: value,
+        });
       }
       return ConversationEvent.fromJson(json);
     } on Object catch (e) {

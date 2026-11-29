@@ -1,4 +1,5 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:star_sphere_core/src/config/interactions_config.dart';
 import 'package:star_sphere_core/src/config/nexa_capability.dart';
 import 'package:star_sphere_core/src/config/nexa_environment.dart';
 import 'package:star_sphere_core/src/config/nexa_event_delivery.dart';
@@ -64,6 +65,12 @@ abstract class StarSphereConfig with _$StarSphereConfig {
     /// and `ui_event` are always spoken now). Kept for source
     /// compatibility; it has no effect.
     @Default(false) bool clientToolProtocol,
+
+    /// interaction/v1 renderers to request (reviews, forms, cards). Off by
+    /// default; the SDK renders interaction events only when the session
+    /// was granted `interactions`.
+    @Default(StarSphereInteractionsConfig.off)
+    StarSphereInteractionsConfig interactions,
   }) = _StarSphereConfig;
 
   /// Hosts that plain-http development may use: `localhost`, `127.0.0.0/8`,

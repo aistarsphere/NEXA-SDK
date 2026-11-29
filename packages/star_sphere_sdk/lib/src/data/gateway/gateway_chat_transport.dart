@@ -125,9 +125,13 @@ final class GatewayChatTransport implements ChatTransport {
       final dto = await _api.createSession(
         CreateSessionRequestDto(
           applicationId: _config.applicationId,
-          requestedCapabilities: requestedCapabilities
-              .map((c) => c.name)
-              .toList(),
+          requestedCapabilities: [
+            ...requestedCapabilities.map((c) => c.name),
+            // interaction/v1 renderer tokens: only when the host opted in,
+            // so a default session requests exactly what it always did.
+            for (final t in _config.interactions.requestedTokens)
+              if (!requestedCapabilities.any((c) => c.name == t)) t,
+          ],
           languageTag: languageTag,
           clientMetadata: clientMetadata,
           sdkVersion: nexaSdkVersion,
@@ -145,6 +149,7 @@ final class GatewayChatTransport implements ChatTransport {
             .toSet(),
         lastSequence: dto.lastSequence,
         conversationId: dto.conversationId,
+        grantedCapabilityTokens: dto.grantedCapabilities.toSet(),
       );
     } on Object catch (e) {
       throw mapError(e);

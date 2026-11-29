@@ -547,6 +547,10 @@ ToolCallProgressEvent _$ToolCallProgressEventFromJson(
   tool: json['tool'] as String? ?? '',
   state: json['state'] as String? ?? '',
   waitedS: (json['waited_s'] as num?)?.toInt(),
+  message: json['message'] as Map<String, dynamic>?,
+  tAck: json['t_ack'] as String?,
+  tToolStart: json['t_tool_start'] as String?,
+  tToolEnd: json['t_tool_end'] as String?,
   $type: json['type'] as String?,
 );
 
@@ -561,6 +565,64 @@ Map<String, dynamic> _$ToolCallProgressEventToJson(
   'tool': instance.tool,
   'state': instance.state,
   'waited_s': ?instance.waitedS,
+  'message': ?instance.message,
+  't_ack': ?instance.tAck,
+  't_tool_start': ?instance.tToolStart,
+  't_tool_end': ?instance.tToolEnd,
+  'type': instance.$type,
+};
+
+InteractionPresentedEvent _$InteractionPresentedEventFromJson(
+  Map<String, dynamic> json,
+) => InteractionPresentedEvent(
+  eventId: const EventIdConverter().fromJson(json['event_id'] as String),
+  sessionId: const SessionIdConverter().fromJson(json['session_id'] as String),
+  sequence: (json['sequence'] as num).toInt(),
+  occurredAt: DateTime.parse(json['occurred_at'] as String),
+  interactionId: json['interaction_id'] as String,
+  revision: (json['revision'] as num?)?.toInt() ?? 0,
+  payload:
+      json['payload'] as Map<String, dynamic>? ?? const <String, Object?>{},
+  $type: json['type'] as String?,
+);
+
+Map<String, dynamic> _$InteractionPresentedEventToJson(
+  InteractionPresentedEvent instance,
+) => <String, dynamic>{
+  'event_id': const EventIdConverter().toJson(instance.eventId),
+  'session_id': const SessionIdConverter().toJson(instance.sessionId),
+  'sequence': instance.sequence,
+  'occurred_at': instance.occurredAt.toIso8601String(),
+  'interaction_id': instance.interactionId,
+  'revision': instance.revision,
+  'payload': instance.payload,
+  'type': instance.$type,
+};
+
+InteractionUpdatedEvent _$InteractionUpdatedEventFromJson(
+  Map<String, dynamic> json,
+) => InteractionUpdatedEvent(
+  eventId: const EventIdConverter().fromJson(json['event_id'] as String),
+  sessionId: const SessionIdConverter().fromJson(json['session_id'] as String),
+  sequence: (json['sequence'] as num).toInt(),
+  occurredAt: DateTime.parse(json['occurred_at'] as String),
+  interactionId: json['interaction_id'] as String,
+  revision: (json['revision'] as num?)?.toInt() ?? 0,
+  payload:
+      json['payload'] as Map<String, dynamic>? ?? const <String, Object?>{},
+  $type: json['type'] as String?,
+);
+
+Map<String, dynamic> _$InteractionUpdatedEventToJson(
+  InteractionUpdatedEvent instance,
+) => <String, dynamic>{
+  'event_id': const EventIdConverter().toJson(instance.eventId),
+  'session_id': const SessionIdConverter().toJson(instance.sessionId),
+  'sequence': instance.sequence,
+  'occurred_at': instance.occurredAt.toIso8601String(),
+  'interaction_id': instance.interactionId,
+  'revision': instance.revision,
+  'payload': instance.payload,
   'type': instance.$type,
 };
 

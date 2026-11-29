@@ -21,9 +21,17 @@ abstract class SessionHandle with _$SessionHandle {
 
     /// labeeb.sdk/1: the server-owned conversation this session joined.
     String? conversationId,
+
+    /// Every `granted_capabilities` string as sent, including tokens
+    /// without a [NexaCapability] (e.g. `interactions`,
+    /// `interactions.proposal/1`).
+    @Default(<String>{}) Set<String> grantedCapabilityTokens,
   }) = _SessionHandle;
 
   /// Whether [capability] was granted.
   bool has(NexaCapability capability) =>
       grantedCapabilities.contains(capability);
+
+  /// Whether the raw capability [token] was granted.
+  bool grants(String token) => grantedCapabilityTokens.contains(token);
 }
