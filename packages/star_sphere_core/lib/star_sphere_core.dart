@@ -33,6 +33,7 @@ export 'src/interaction/interaction_view.dart';
 export 'src/interaction/ltext.dart';
 export 'src/labeeb/contract_tool_call.dart';
 export 'src/labeeb/nexa_ui_document.dart';
+export 'src/logging/credential_fingerprint.dart';
 export 'src/logging/nexa_diagnostics.dart';
 export 'src/logging/nexa_lifecycle_event.dart';
 export 'src/logging/nexa_logger.dart';

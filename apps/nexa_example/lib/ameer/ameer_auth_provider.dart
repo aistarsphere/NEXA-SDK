@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:nexa_example/ameer/ameer_api.dart';
 import 'package:nexa_example/ameer/ameer_auth_session.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
@@ -69,6 +70,10 @@ final class AmeerAuthProvider implements StarSphereAuthProvider {
       onIdentityChanged?.call(grant);
       throw const AmeerIdentityChangedException();
     }
+    debugPrint(
+      '[ameer] credential to SDK fp=${credentialFingerprint(grant.token)} '
+      'source=${identical(grant, first) ? 'prefetched' : 'minted'}',
+    );
     return SessionCredential(
       token: grant.token,
       expiresAt: grant.expiresAt,
@@ -78,10 +83,16 @@ final class AmeerAuthProvider implements StarSphereAuthProvider {
 
   Future<AmeerStarSphereGrant> _mint() async {
     try {
-      return await session.authorized(
+      final grant = await session.authorized(
         (access) =>
             session.api.starSphereSessionToken(access, locale: _locale()),
       );
+      // Which token AMEER handed out (fingerprint only, never the token).
+      debugPrint(
+        '[ameer] star-sphere grant fp=${credentialFingerprint(grant.token)} '
+        'expires_in=${grant.expiresAt.difference(DateTime.now().toUtc()).inSeconds}s',
+      );
+      return grant;
     } on AmeerSignedOutException catch (e) {
       throw _signedOut(e.code);
     } on AmeerApiException catch (e) {

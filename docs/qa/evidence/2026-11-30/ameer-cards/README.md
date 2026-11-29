@@ -16,12 +16,28 @@ testing only; not a release artifact), branch `feature/dynamic-interactions`.
 
 Diagnostics lines are ids, states and sequence numbers only (no text, no values).
 
-## Voice (code complete; NOT TESTED on device)
+## Voice (PASS on device, build with `562ec48` + fingerprint diagnostics)
 
-Commit `6e0b3df`: the voice create sends `requested_capabilities` (interaction/v1 §9.1), the call's tool-session
-event stream is followed into `StarSphereClient.callInteractions`, and the call screen shows reviews and
-display-only cards. Covered by unit and widget tests (20-card list bounded above the call controls, Select disabled).
-A real call is needed to confirm `voice.created granted_capabilities=…` and cards on screen during speech.
+Real AMEER call (user speaking, Arabic: "شنو الاكلات اللي عندك؟"):
+
+- `voice.created granted_capabilities=toolCalling,interactions,interactions.proposal/1,interactions.form/1,interactions.cards/1`
+  and `voice.interactions_session {granted: true, renderers: 3}`: the call's tool session negotiated the renderers.
+- On the tool session (`ses_X57s…`, not the chat session): `food.search_restaurants` → cards presented → view
+  re-read (200) → `food.menu` → previous cards `superseded (new_cards)` → menu cards presented and re-read.
+- The menu cards (title, section, price, description) show in the panel above the call controls while the call
+  runs; Select is disabled (cards are display-only in a call, §9.1). `07-voice-call-menu-cards.jpg`.
+
+## The 401 "Invalid session token" of 22:17:55–22:18:10 UTC (not an AMEER app defect)
+
+Android usage stats: the app resumed at 22:17:52 UTC was `com.nexa.nexa_example` (the SDK playground build installed
+2026-11-26), not AMEER (`com.starsphere.ameer`). The playground authenticates with a fixed developer token, never
+asks AMEER for one, and its "refresh" returns that same token, hence no issuance on Star Sphere and 18 rejected
+requests. That run printed no `[ameer]` and no `[nexa diag]` lines, which every AMEER run does.
+
+AMEER app token chain with fingerprints (first 8 hex of SHA-256; the token itself is never logged), cold launch
+22:32:40 UTC: AMEER grant `b96acfde` (600 s) → credential to SDK `b96acfde` (`source=prefetched`) → Star Sphere
+requests carry `b96acfde` → chat session started, voice session created. After a 401 the SDK also logs the sent
+and refreshed fingerprints.
 
 ## Open upstream items seen in this run
 

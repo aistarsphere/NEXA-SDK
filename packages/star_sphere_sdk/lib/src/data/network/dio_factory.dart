@@ -60,6 +60,7 @@ final class _AuthInterceptor extends Interceptor {
   final NexaLogger _logger;
   final Uri _gateway;
   static const _retriedKey = 'nexa.auth.retried';
+  String? _lastSent;
 
   @override
   Future<void> onRequest(
@@ -82,6 +83,12 @@ final class _AuthInterceptor extends Interceptor {
     try {
       final credential = await _credentials.getValid();
       options.headers['Authorization'] = 'Bearer ${credential.token}';
+      final fp = credentialFingerprint(credential.token);
+      if (fp != _lastSent) {
+        // Which credential the requests carry (fingerprint only).
+        _lastSent = fp;
+        _logger.log(NexaLogLevel.info, 'auth: requests use credential fp=$fp');
+      }
       handler.next(options);
     } on Object catch (error, stack) {
       handler.reject(
@@ -100,12 +107,18 @@ final class _AuthInterceptor extends Interceptor {
       handler.next(err);
       return;
     }
+    final sent = err.requestOptions.headers['Authorization'];
     _logger.log(
       NexaLogLevel.info,
-      'Gateway returned 401; refreshing credential once.',
+      'Gateway returned 401; refreshing credential once '
+      '(sent fp=${sent is String && sent.startsWith('Bearer ') ? credentialFingerprint(sent.substring(7)) : '-'}).',
     );
     try {
       final fresh = await _credentials.forceRefresh();
+      _logger.log(
+        NexaLogLevel.info,
+        'auth: refreshed credential fp=${credentialFingerprint(fresh.token)}',
+      );
       final options = err.requestOptions
         ..headers['Authorization'] = 'Bearer ${fresh.token}'
         ..extra[_retriedKey] = true;
