@@ -332,6 +332,12 @@ Future<StarSphereClient> _initialize({
         NexaCapability.liveVoice,
       },
       clientMetadata: const {'host_app_version': '1.1.0'},
+      // Generic SDK renderers for the reviews AMEER Backend authors
+      // (order/cancellation proposals, edits, cards). Approval always goes
+      // through the platform with the shown revision; nothing executes here.
+      interactions: AmeerConfig.interactions
+          ? StarSphereInteractionsConfig.all
+          : StarSphereInteractionsConfig.off,
     ),
     auth: auth,
     host: NexaHostCapabilities(theme: theme),

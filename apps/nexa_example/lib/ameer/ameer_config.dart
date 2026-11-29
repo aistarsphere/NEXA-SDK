@@ -28,6 +28,15 @@ abstract final class AmeerConfig {
   static const bool devTokenDefined =
       String.fromEnvironment('NEXA_DEV_SDK_TOKEN') != '';
 
+  /// Dynamic Interactions (interaction/v1 reviews, forms, cards). On by
+  /// default in AMEER builds: the platform grants the capability only to
+  /// tenants it has enabled, and otherwise keeps sending today's
+  /// confirmation card. `--dart-define=STAR_SPHERE_INTERACTIONS=false`
+  /// turns the request off.
+  static const bool interactions =
+      enabled &&
+      bool.fromEnvironment('STAR_SPHERE_INTERACTIONS', defaultValue: true);
+
   static Uri get baseUri => Uri.parse(baseUrl);
 
   /// https → production policies; http (debug/profile only, enforced by
