@@ -128,6 +128,61 @@ void main() {
       },
     );
 
+    test('interaction renderers are negotiated for the call\'s tool '
+        'session and its grant is announced (§9.1)', () async {
+      final v = await voice();
+      expect(
+        provisioner.lastRequestedCapabilities,
+        isEmpty,
+        reason: 'nothing requested before a call',
+      );
+      v.requestedCapabilitiesProvider = () => const [
+        'interactions',
+        'interactions.cards/1',
+      ];
+      provisioner.toolsGrant = const VoiceToolsGrant(
+        enabled: true,
+        sessionId: 'ses_tools',
+        grantedCapabilities: ['toolCalling', 'interactions'],
+      );
+      final sessions = <NexaVoiceToolSession>[];
+      final sub = v.toolSessions.listen(sessions.add);
+      await v.start();
+      await phase(v, VoiceState.listening);
+      await sub.cancel();
+      expect(provisioner.lastRequestedCapabilities, [
+        'interactions',
+        'interactions.cards/1',
+      ]);
+      expect(sessions.single.toolsSessionId, 'ses_tools');
+      expect(sessions.single.grantedCapabilities, {
+        'toolCalling',
+        'interactions',
+      });
+    });
+
+    test(
+      'a call without granted renderers announces no tool session',
+      () async {
+        final v = await voice();
+        provisioner.toolsGrant = const VoiceToolsGrant(
+          enabled: true,
+          sessionId: 'ses_tools',
+        );
+        final sessions = <NexaVoiceToolSession>[];
+        final sub = v.toolSessions.listen(sessions.add);
+        await v.start();
+        await phase(v, VoiceState.listening);
+        await sub.cancel();
+        expect(
+          provisioner.lastRequestedCapabilities,
+          isEmpty,
+          reason: 'the host did not opt in to interactions',
+        );
+        expect(sessions, isEmpty);
+      },
+    );
+
     test(
       'voice does not require a chat session; passes it when one is active',
       () async {

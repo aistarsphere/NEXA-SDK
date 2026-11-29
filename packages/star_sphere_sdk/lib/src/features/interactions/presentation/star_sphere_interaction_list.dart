@@ -83,6 +83,7 @@ class StarSphereInteractionList extends StatelessWidget {
     required this.controller,
     this.toolCallId,
     this.exclude,
+    this.hidden,
     this.onOpenUrl,
     this.showProgress = true,
     this.spacing = 8,
@@ -94,6 +95,9 @@ class StarSphereInteractionList extends StatelessWidget {
 
   /// Tool calls whose interactions are placed elsewhere.
   final Set<String>? exclude;
+
+  /// Interaction ids not to show (dismissed by the user).
+  final Set<String>? hidden;
   final StarSphereInteractionUrlOpener? onOpenUrl;
   final bool showProgress;
   final double spacing;
@@ -107,7 +111,8 @@ class StarSphereInteractionList extends StatelessWidget {
         final items = [
           for (final i in controller.interactions)
             if ((toolCallId == null || i.view.toolCallId == toolCallId) &&
-                !(exclude?.contains(i.view.toolCallId) ?? false))
+                !(exclude?.contains(i.view.toolCallId) ?? false) &&
+                !(hidden?.contains(i.id) ?? false))
               i,
         ];
         final progressIds = showProgress

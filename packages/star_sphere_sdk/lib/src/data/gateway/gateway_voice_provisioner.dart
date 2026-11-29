@@ -41,6 +41,7 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
     SessionId? chatSessionId,
     String? conversationId,
     List<String> clientTools = const [],
+    List<String> requestedCapabilities = const [],
   }) async {
     try {
       // Tools need a conversation (labeeb.sdk/1 voice.tools); device tools
@@ -54,6 +55,9 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
           'conversation_id': ?conversationId,
           if (tools) 'tools': true,
           if (tools && clientTools.isNotEmpty) 'client_tools': clientTools,
+          // interaction/v1 §9.1: renderers for the call's tool session.
+          if (tools && requestedCapabilities.isNotEmpty)
+            'requested_capabilities': requestedCapabilities,
         },
       );
       final body = res.data;

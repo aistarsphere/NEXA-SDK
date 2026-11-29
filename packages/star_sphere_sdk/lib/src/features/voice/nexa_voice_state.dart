@@ -281,6 +281,21 @@ final class NexaVoiceEventRejected extends NexaVoiceEvent {
   final String reason;
 }
 
+/// The call's tool session was granted interaction/v1 renderers
+/// (`tools.granted_capabilities`, contract §9.1): its reviews and cards
+/// arrive on that session's event stream, not on the voice channel.
+@immutable
+final class NexaVoiceToolSession {
+  const NexaVoiceToolSession({
+    required this.toolsSessionId,
+    required this.grantedCapabilities,
+  });
+
+  /// `tools.session_id` (`ses_*`).
+  final String toolsSessionId;
+  final Set<String> grantedCapabilities;
+}
+
 final class NexaVoiceEnded extends NexaVoiceEvent {
   const NexaVoiceEnded(super.at, this.reason);
   final String reason;

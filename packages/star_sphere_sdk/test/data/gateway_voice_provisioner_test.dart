@@ -162,6 +162,40 @@ void main() {
       },
     );
 
+    test('interaction renderers are requested only with tools (§9.1) and '
+        'the grant reports them', () async {
+      const tokens = ['interactions', 'interactions.cards/1'];
+      var adapter = serve(
+        'rest/create_session.201.json',
+        edit: (b) => Map<String, Object?>.from(b! as Map)
+          ..['tools'] = {
+            'enabled': true,
+            'session_id': 'ses_tools',
+            'granted_capabilities': ['toolCalling', 'interactions'],
+          },
+      );
+      final g = await make(adapter).create(
+        languageTag: 'ar',
+        conversationId: 'conv_1',
+        requestedCapabilities: tokens,
+      );
+      expect(adapter.requests.single.data, {
+        'language_tag': 'ar',
+        'conversation_id': 'conv_1',
+        'tools': true,
+        'requested_capabilities': tokens,
+      });
+      expect(g.tools.grantedCapabilities, ['toolCalling', 'interactions']);
+      adapter = serve('rest/create_session.201.json');
+      final plain = await make(
+        adapter,
+      ).create(languageTag: 'ar', requestedCapabilities: tokens);
+      expect(adapter.requests.single.data, {
+        'language_tag': 'ar',
+      }, reason: 'no conversation, no tools: nothing to negotiate');
+      expect(plain.tools.grantedCapabilities, isNull);
+    });
+
     Future<void> rejects(
       Object? Function(Map<String, Object?>) edit,
       String path,

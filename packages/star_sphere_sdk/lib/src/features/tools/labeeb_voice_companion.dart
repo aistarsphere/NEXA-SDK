@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_list.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_conversation_media.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_call_card.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
@@ -9,13 +11,16 @@ import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// Rich content of a live call (labeeb.sdk/1): the newest `nexa.ui/1`
 /// document of the call and any tool call that needs the user or is still
-/// running. Minimize / dismiss never touch the call; mic and audio
-/// controls stay below.
+/// running, and the call's interaction/v1 reviews and cards
+/// ([interactions], contract §9.1; cards are display-only in a call).
+/// Minimize / dismiss never touch the call; mic and audio controls stay
+/// below.
 class StarSphereVoiceCompanion extends StatefulWidget {
   const StarSphereVoiceCompanion({
     required this.media,
     required this.controller,
     this.openExternal,
+    this.interactions,
     super.key,
   });
 
@@ -23,18 +28,26 @@ class StarSphereVoiceCompanion extends StatefulWidget {
   final StarSphereToolCallController controller;
   final NexaExternalOpener? openExternal;
 
+  /// The call's interactions (`StarSphereClient.callInteractions`).
+  final StarSphereInteractionController? interactions;
+
   @override
   State<StarSphereVoiceCompanion> createState() => _LabeebVoiceCompanionState();
 }
 
 class _LabeebVoiceCompanionState extends State<StarSphereVoiceCompanion> {
   final Set<String> _dismissed = {};
+  final Set<String> _dismissedIx = {};
   bool _minimized = false;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.media, widget.controller]),
+      listenable: Listenable.merge([
+        widget.media,
+        widget.controller,
+        ?widget.interactions,
+      ]),
       builder: (context, _) {
         final items = widget.media.items
             .where((i) => i.surface == NexaItemSurface.voice)
@@ -50,7 +63,15 @@ class _LabeebVoiceCompanionState extends State<StarSphereVoiceCompanion> {
                     !_dismissed.contains(i.id))
               i,
         ];
-        if (doc == null && calls.isEmpty) return const SizedBox.shrink();
+        final ix = widget.interactions;
+        final shownIx = [
+          if (ix != null && !ix.capabilityFallback)
+            for (final i in ix.interactions)
+              if (!_dismissedIx.contains(i.id)) i,
+        ];
+        if (doc == null && calls.isEmpty && shownIx.isEmpty) {
+          return const SizedBox.shrink();
+        }
         // A reviewed proposal whose confirmation card is on screen: the card
         // is the review (shown at once, while the assistant speaks) and its
         // Confirm is the tap; the call's own buttons would repeat it. A card
@@ -73,11 +94,14 @@ class _LabeebVoiceCompanionState extends State<StarSphereVoiceCompanion> {
         ];
         final l10n = NexaLocalizations.of(context);
         final theme = Theme.of(context);
+        final titleCall = calls.isNotEmpty
+            ? calls.last.toolCallId
+            : shownIx.lastOrNull?.view.toolCallId;
+        final titleTool = titleCall == null
+            ? null
+            : widget.controller.activity(titleCall)?.call.tool;
         final title = doc == null
-            ? starSphereToolTitle(
-                l10n,
-                widget.controller.activity(calls.last.toolCallId)!.call.tool,
-              )
+            ? (titleTool == null ? '' : starSphereToolTitle(l10n, titleTool))
             : widget.controller
                       .document(doc.uiId)
                       ?.titleFor(
@@ -137,6 +161,13 @@ class _LabeebVoiceCompanionState extends State<StarSphereVoiceCompanion> {
                       tooltip: l10n.duiDismiss,
                       onPressed: () => setState(() {
                         if (doc != null) _dismissed.add(doc.id);
+                        // Reviews waiting for an answer stay, as below.
+                        for (final i in shownIx) {
+                          if (i.view.answerable.isEmpty ||
+                              i.view.state.isTerminal) {
+                            _dismissedIx.add(i.id);
+                          }
+                        }
                         // Calls needing approval stay: the user must answer.
                         for (final c in calls) {
                           final a = widget.controller.activity(c.toolCallId);
@@ -194,6 +225,13 @@ class _LabeebVoiceCompanionState extends State<StarSphereVoiceCompanion> {
                                 voiceAllowed: review.interaction!.voice,
                                 requiresTap: false,
                               ),
+                            ),
+                          if (ix != null && shownIx.isNotEmpty)
+                            StarSphereInteractionList(
+                              key: const Key('labeeb_voice_interactions'),
+                              controller: ix,
+                              hidden: _dismissedIx,
+                              onOpenUrl: widget.openExternal,
                             ),
                         ],
                       ),

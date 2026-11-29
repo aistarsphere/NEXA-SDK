@@ -132,9 +132,16 @@ final class NexaVoiceController {
       StreamController<NexaVoiceEvent>.broadcast();
   final StreamController<NexaVoiceToolEvent> _toolEvents =
       StreamController<NexaVoiceToolEvent>.broadcast();
+  final StreamController<NexaVoiceToolSession> _toolSessions =
+      StreamController<NexaVoiceToolSession>.broadcast();
 
   /// Device tool names to request tools with (set by `StarSphereClient`).
   Future<List<String>> Function()? clientToolsProvider;
+
+  /// interaction/v1 renderer tokens for the call's tool session (§9.1; set
+  /// by `StarSphereClient` from `StarSphereConfig.interactions`). Empty or
+  /// null: nothing is requested and the call keeps the fallback card.
+  List<String> Function()? requestedCapabilitiesProvider;
 
   /// Reports a final spoken turn into the shared conversation
   /// (`POST /conversations/{id}/voice-turns`; set by `StarSphereClient`).
@@ -223,6 +230,10 @@ final class NexaVoiceController {
 
   /// Typed event stream for hosts (analytics, custom UI).
   Stream<NexaVoiceEvent> get events => _events.stream;
+
+  /// A call's tool session granted interaction/v1 renderers (§9.1): its
+  /// reviews and cards are on that session's event stream.
+  Stream<NexaVoiceToolSession> get toolSessions => _toolSessions.stream;
 
   /// labeeb.sdk/1 tool events of the call (tool calls, assets, UI).
   Stream<NexaVoiceToolEvent> get toolEvents => _toolEvents.stream;
@@ -677,6 +688,7 @@ final class NexaVoiceController {
     }
     await _callAudio?.dispose();
     await _events.close();
+    await _toolSessions.close();
     await _toolEvents.close();
     _state.dispose();
     _levels.dispose();
@@ -843,6 +855,7 @@ final class NexaVoiceController {
       clientTools: clientToolsProvider == null
           ? const []
           : await clientToolsProvider!(),
+      requestedCapabilities: requestedCapabilitiesProvider?.call() ?? const [],
     );
     try {
       try {
@@ -904,6 +917,7 @@ final class NexaVoiceController {
       'chat_session_id': _sessions.current?.sessionId.value,
       'tools_enabled': grant.tools.enabled,
       'tools_reason': grant.tools.reason,
+      'granted_capabilities': grant.tools.grantedCapabilities?.join(','),
       'voice_path': grant.voicePath,
       'max_seconds': grant.maxDuration.inSeconds,
       'reconnect_grace_s': grant.reconnectGraceSeconds,
@@ -919,6 +933,20 @@ final class NexaVoiceController {
       return;
     }
     _beginEffectiveConfig(grant);
+    if (grant.tools case VoiceToolsGrant(
+      enabled: true,
+      sessionId: final sid?,
+      grantedCapabilities: final granted?,
+    )) {
+      if (!_toolSessions.isClosed) {
+        _toolSessions.add(
+          NexaVoiceToolSession(
+            toolsSessionId: sid,
+            grantedCapabilities: granted.toSet(),
+          ),
+        );
+      }
+    }
     _set(
       _state.value.copyWith(
         agentIdentity: grant.agentIdentity,

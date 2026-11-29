@@ -22,6 +22,7 @@ import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_controller.
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_presentation.dart';
 import 'package:star_sphere_sdk/src/features/history/labeeb_conversations_api.dart';
 import 'package:star_sphere_sdk/src/features/history/nexa_history.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_call_interactions.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_conversation_media.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_device_actions.dart';
@@ -158,7 +159,11 @@ abstract final class StarSphere {
     if (injector.isRegistered<NexaVoiceController>()) {
       // Tools in a call: same lifecycle, answered in `tools.session_id`.
       final voice = injector<NexaVoiceController>()
-        ..clientToolsProvider = client.toolCalls.declaredTools;
+        ..clientToolsProvider = client.toolCalls.declaredTools
+        // interaction/v1 §9.1: the same renderers as chat, for the call's
+        // tool session (empty when the host did not opt in).
+        ..requestedCapabilitiesProvider = (() =>
+            config.interactions.requestedTokens);
       if (contract) {
         voice.turnReporter = (cid, vsid, role, text, turnId) =>
             client.api.reportVoiceTurns(
@@ -177,6 +182,17 @@ abstract final class StarSphere {
       client._voiceEnded = voice.events
           .where((e) => e is NexaVoiceEnded)
           .listen((_) => unawaited(client._reconcileAfterCall(voiceOptions)));
+      client._voiceCall = voice.toolSessions.listen(
+        (t) => unawaited(
+          client.callInteractions.begin(
+            t.toolsSessionId,
+            t.grantedCapabilities,
+          ),
+        ),
+      );
+      client._voiceCallEnded = voice.events
+          .where((e) => e is NexaVoiceEnded)
+          .listen((_) => unawaited(client.callInteractions.end()));
       client._voiceTools = voice.toolEvents.listen(
         (e) => client.toolCalls.ingestVoice(
           e.type,
@@ -252,6 +268,22 @@ final class StarSphereClient {
         api: api,
         diagnostics: _injector<NexaDiagnostics>(),
       );
+
+  /// interaction/v1 of the current voice call (contract §9.1): reviews,
+  /// forms and display-only cards of the call's tool session, followed for
+  /// the length of the call. Separate from [interactions] (the chat's).
+  StarSphereCallInteractions get callInteractions =>
+      _callInteractions ??= StarSphereCallInteractions(
+        transport: _injector<ChatTransport>(),
+        controller: StarSphereInteractionController(
+          api: api,
+          diagnostics: _injector<NexaDiagnostics>(),
+        ),
+        diagnostics: _injector<NexaDiagnostics>(),
+      );
+  StarSphereCallInteractions? _callInteractions;
+  StreamSubscription<NexaVoiceToolSession>? _voiceCall;
+  StreamSubscription<NexaVoiceEvent>? _voiceCallEnded;
 
   StreamSubscription<ConversationEvent>? _interactionEvents;
   StreamSubscription<NexaLifecycleEvent>? _sessionLifecycle;
@@ -822,9 +854,12 @@ final class StarSphereClient {
     _voiceLifecycle?.detach();
     unawaited(_voiceEnded?.cancel());
     unawaited(_voiceTools?.cancel());
+    unawaited(_voiceCall?.cancel());
+    unawaited(_voiceCallEnded?.cancel());
     unawaited(_voiceActivation?.cancel());
     unawaited(_interactionEvents?.cancel());
     unawaited(_sessionLifecycle?.cancel());
+    await _callInteractions?.dispose();
     if (_injector.isRegistered<NexaVoiceController>()) {
       await _injector<NexaVoiceController>().dispose();
       await _injector<RealtimeVoiceTransport>().dispose();

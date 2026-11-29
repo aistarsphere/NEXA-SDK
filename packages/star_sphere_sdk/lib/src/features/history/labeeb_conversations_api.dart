@@ -73,7 +73,10 @@ final class StarSphereConversationsApi implements NexaConversationsApi {
       );
       out.insertAll(0, [
         for (final m in p.items)
-          if (m.text.isNotEmpty)
+          // A cards selection's user turn (interaction/v1 §2.3) is not a
+          // message to read back: its text names internal ids.
+          if (m.text.isNotEmpty &&
+              !(m.fromUser && InteractionSelectionTurn.isText(m.text)))
             NexaHistoryMessage(
               fromUser: m.fromUser,
               text: m.text,

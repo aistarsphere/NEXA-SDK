@@ -1,0 +1,120 @@
+import 'dart:async';
+
+import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
+
+/// interaction/v1 during a voice call (contract §9.1).
+///
+/// A call's tools run in their own tool session (`tools.session_id`). When
+/// the voice-create answer granted `interactions`, that session's reviews,
+/// forms and cards arrive on ITS event stream
+/// (`GET /v1/sdk/sessions/{tools.session_id}/events/stream`), not on the
+/// voice channel, and are answered on that session. This follows the stream
+/// for the length of the call and feeds a [controller] of its own, so the
+/// chat's interactions stay bound to the chat session.
+///
+/// Cards in a call are display-only (`answerable: []`); reviews follow the
+/// chat rules (a tap is final).
+final class StarSphereCallInteractions {
+  StarSphereCallInteractions({
+    required ChatTransport transport,
+    required this.controller,
+    NexaDiagnostics diagnostics = const NoopNexaDiagnostics(),
+    this.retryDelay = const Duration(seconds: 2),
+    this.maxRetries = 5,
+  }) : _transport = transport,
+       _diagnostics = diagnostics;
+
+  final ChatTransport _transport;
+  final NexaDiagnostics _diagnostics;
+
+  /// The call's interactions (empty outside a call or without a grant).
+  final StarSphereInteractionController controller;
+
+  /// Delay before following the stream again after it closed (× attempt).
+  final Duration retryDelay;
+  final int maxRetries;
+
+  String? _sessionId;
+  int _after = 0;
+  int _failures = 0;
+  StreamSubscription<ConversationEvent>? _sub;
+  Timer? _retry;
+
+  /// The tool session followed now (null outside a call).
+  String? get sessionId => _sessionId;
+
+  /// A call's tool session was granted [granted]: bind and follow it. Without
+  /// `interactions` nothing is followed (the call keeps the fallback card).
+  Future<void> begin(String toolsSessionId, Set<String> granted) async {
+    await end();
+    final on = granted.contains(InteractionCapabilities.base);
+    _diagnostics.record('voice.interactions_session', {
+      'granted': on,
+      'renderers': granted
+          .where((t) => t.startsWith('${InteractionCapabilities.base}.'))
+          .length,
+    });
+    if (!on) return;
+    _sessionId = toolsSessionId;
+    _after = 0;
+    _failures = 0;
+    // Binding sets the session at once; the open interactions are restored
+    // while the stream is already followed.
+    final attached = controller.attachSession(
+      toolsSessionId,
+      grantedTokens: granted,
+    );
+    _follow();
+    await attached;
+  }
+
+  void _follow() {
+    final sid = _sessionId;
+    if (sid == null) return;
+    final Stream<ConversationEvent> events;
+    try {
+      events = _transport.events(SessionId(sid), afterSequence: _after);
+    } on Object {
+      _again(sid);
+      return;
+    }
+    _sub = events.listen(
+      (e) {
+        if (_sessionId != sid || e.sequence <= _after) return;
+        _after = e.sequence;
+        _failures = 0;
+        controller.ingest(e);
+      },
+      onError: (Object _) => _again(sid),
+      onDone: () => _again(sid),
+      cancelOnError: true,
+    );
+  }
+
+  void _again(String sid) {
+    _sub = null;
+    if (_sessionId != sid || _failures >= maxRetries) return;
+    _failures++;
+    _retry = Timer(retryDelay * _failures, () {
+      if (_sessionId == sid) _follow();
+    });
+  }
+
+  /// The call ended (or restarts): stop following; its interactions end
+  /// with the tool session (contract §10).
+  Future<void> end() async {
+    final sid = _sessionId;
+    _sessionId = null;
+    _retry?.cancel();
+    _retry = null;
+    await _sub?.cancel();
+    _sub = null;
+    if (sid != null) controller.sessionEnded(sid);
+  }
+
+  Future<void> dispose() async {
+    await end();
+    controller.dispose();
+  }
+}

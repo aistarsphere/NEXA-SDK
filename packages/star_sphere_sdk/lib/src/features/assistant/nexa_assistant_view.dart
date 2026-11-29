@@ -804,6 +804,7 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
                   StarSphereVoiceCompanion(
                     media: a.client.media,
                     controller: a.client.toolCalls,
+                    interactions: a.client.callInteractions.controller,
                     openExternal: (u) =>
                         (actions.options.urlOpener ?? const PluginUrlOpener())
                             .openInBrowser(u),

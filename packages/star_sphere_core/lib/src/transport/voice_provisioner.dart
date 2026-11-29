@@ -18,6 +18,11 @@ abstract interface class VoiceProvisioner {
     /// requests tools (`tools: true`).
     String? conversationId,
     List<String> clientTools = const [],
+
+    /// interaction/v1 §9.1: renderer tokens for the call's tool session
+    /// (`interactions`, `interactions.proposal/1`, …), sent only with tools.
+    /// Empty: nothing is requested (the call keeps the fallback card).
+    List<String> requestedCapabilities = const [],
   });
 
   /// `POST /v1/sdk/voice/sessions/{id}/token`: fresh join token for the

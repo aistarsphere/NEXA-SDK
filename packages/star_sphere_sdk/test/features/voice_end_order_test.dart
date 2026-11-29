@@ -21,11 +21,13 @@ final class _SlowEnd implements VoiceProvisioner {
     SessionId? chatSessionId,
     String? conversationId,
     List<String> clientTools = const [],
+    List<String> requestedCapabilities = const [],
   }) => inner.create(
     languageTag: languageTag,
     chatSessionId: chatSessionId,
     conversationId: conversationId,
     clientTools: clientTools,
+    requestedCapabilities: requestedCapabilities,
   );
 
   @override

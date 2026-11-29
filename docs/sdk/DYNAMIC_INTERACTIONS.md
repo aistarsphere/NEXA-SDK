@@ -107,7 +107,35 @@ StarSphereInteractionTheme(
 
 ## Voice (concurrent voice and UI)
 
-During a voice call the phone's tool session has only `toolCalling`, so it receives the **confirmation card**
+### Negotiated renderers (contract §9.1, platform Draft 6)
+
+When the host opted in (`StarSphereConfig.interactions`), the SDK sends the same renderer tokens on voice create
+as on a chat session, only together with `tools: true`:
+
+```
+POST /v1/sdk/voice/sessions
+{"language_tag": "ar", "conversation_id": "conv_…", "tools": true,
+ "requested_capabilities": ["interactions", "interactions.proposal/1", "interactions.form/1", "interactions.cards/1"]}
+```
+
+The answer reports `tools.granted_capabilities`. With `interactions` granted:
+
+- The call's reviews, forms and cards arrive on the **tool session's** event stream
+  (`GET /v1/sdk/sessions/{tools.session_id}/events/stream`), not on the voice channel. The SDK follows that stream
+  for the length of the call (`StarSphereClient.callInteractions`, a controller of its own, so the chat's
+  interactions stay bound to the chat session) and stops when the call ends.
+- They are drawn in the call UI (`StarSphereVoiceCompanion`, a height-bounded, scrollable panel above the call
+  controls) while the assistant speaks. The spoken reply summarizes; the panel shows the full list.
+- **Cards are display-only in a call** (`answerable: []`): no Select button is enabled. The user says the choice.
+- Reviews follow the chat rules and are answered on the tool session
+  (`POST /v1/sdk/sessions/{tools.session_id}/interactions/{id}/answer`); a tap is final. Revisions after the first
+  are approved in the app only (the platform refuses a spoken approval for them).
+- Hosts that switch on `NexaVoiceEvent` are unaffected: the grant is announced on the separate
+  `NexaVoiceController.toolSessions` stream.
+
+### Fallback (no renderers requested or granted)
+
+Without a grant the call's tool session has only `toolCalling`, so it receives the **confirmation card**
 (`ui_presented`, relayed) and the tool call, whose `result.interaction` is
 `{id, revision, payload_version, confirmation: {ui, voice}}`.
 
@@ -130,8 +158,14 @@ During a voice call the phone's tool session has only `toolCalling`, so it recei
   confirmed state ("Confirmed by voice" when the event says `approved_via: voice`).
 - Standard voice is the target; Realtime (GPU) voice gating is unchanged.
 
-**Limitation:** editing is not available on the voice phone path. The confirmation card is approve / reject only;
-the user says what to change and the assistant makes a new proposal.
+**Limitation (fallback only):** editing is not available on this path. The confirmation card is approve / reject
+only; the user says what to change and the assistant makes a new proposal.
+
+## Chat: a selection is not a chat bubble
+
+A card `select` becomes the user's next turn on the platform (`client_message_id` `select-itx_…`; stored text
+`[interaction] …` with internal ids). The card already shows the choice ("Selected"), so the SDK draws neither the
+live turn nor the stored one (`InteractionSelectionTurn`). The raw `conversationMessages()` API is unfiltered.
 
 ## Security rules
 

@@ -21,6 +21,9 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
   /// `voice_identity` of the next grants (null: not reported).
   VoiceIdentity? voiceIdentity;
 
+  /// The `tools` block of created sessions (default: tools off).
+  VoiceToolsGrant toolsGrant = const VoiceToolsGrant();
+
   /// When set, [create] throws this (and nothing is created).
   Object? failCreateWith;
 
@@ -77,14 +80,19 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
   /// A fixed 32-byte public key; mock transports do not verify signatures.
   static final mockPublicKey = Uint8List(32);
 
+  /// The `requested_capabilities` of the last [create].
+  List<String> lastRequestedCapabilities = const [];
+
   @override
   Future<VoiceGrant> create({
     required String languageTag,
     SessionId? chatSessionId,
     String? conversationId,
     List<String> clientTools = const [],
+    List<String> requestedCapabilities = const [],
   }) async {
     createAttempts++;
+    lastRequestedCapabilities = requestedCapabilities;
     if (createDelay != Duration.zero) await Future<void>.delayed(createDelay);
     final failure = failCreateWith;
     if (failure != null) throw failure;
@@ -121,6 +129,7 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
       tokenRefreshPath: '/v1/sdk/voice/sessions/$id/token',
       voiceIdentity: voiceIdentity,
       effectiveConfig: effectiveConfigOnCreate,
+      tools: toolsGrant,
     );
   }
 

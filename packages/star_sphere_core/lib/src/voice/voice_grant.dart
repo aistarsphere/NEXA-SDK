@@ -242,6 +242,7 @@ final class VoiceToolsGrant {
     this.tools = const [],
     this.voicePath,
     this.reason,
+    this.grantedCapabilities,
   });
 
   factory VoiceToolsGrant.fromJson(Object? v) {
@@ -257,6 +258,9 @@ final class VoiceToolsGrant {
       tools: names(v['tools']),
       voicePath: v['voice_path'] as String?,
       reason: v['reason'] as String?,
+      grantedCapabilities: v['granted_capabilities'] is List
+          ? names(v['granted_capabilities'])
+          : null,
     );
   }
 
@@ -271,6 +275,11 @@ final class VoiceToolsGrant {
   /// Why tools are off: `not_requested|tools_disabled|scope_missing|
   /// conversation_required|no_tools_available`.
   final String? reason;
+
+  /// `tools.granted_capabilities` of the call's tool session (interaction/v1
+  /// §9.1): present only when the create request listed
+  /// `requested_capabilities`. Null: the call has `toolCalling` only.
+  final List<String>? grantedCapabilities;
 }
 
 /// `voice_identity` of a voice session: `{applied, voice_id?, reason?}`.
