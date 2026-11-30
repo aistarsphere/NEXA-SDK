@@ -462,8 +462,8 @@ Widget _viewOnlyButton(
     child: FilledButton.tonal(
       key: Key('ix_view_only_${item.id}'),
       style: FilledButton.styleFrom(
+        // At least 36 px; taller with large text (never cut).
         minimumSize: const Size(64, 36),
-        fixedSize: const Size.fromHeight(36),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         shape: const StadiumBorder(),
         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
@@ -494,12 +494,12 @@ Widget _action(
 }) {
   final name = a.label.pick(locale);
   final label = StarSphereBidiText(name);
-  // Design: one compact tonal pill (36 px, accent tint, 48 px target).
+  // Design: one compact tonal pill (36 px, accent tint, 48 px target);
+  // taller with large text (never cut).
   final pill = FilledButton.styleFrom(
     backgroundColor: starSphereAccentSoft(context),
     foregroundColor: starSphereAccentInk(context),
     minimumSize: const Size(64, 36),
-    fixedSize: const Size.fromHeight(36),
     padding: const EdgeInsets.symmetric(horizontal: 16),
     shape: const StadiumBorder(),
     textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
@@ -843,20 +843,23 @@ class _Ordinal extends StatelessWidget {
     final theme = Theme.of(context);
     return Container(
       key: Key('ix_ordinal_$n'),
-      width: 28,
-      height: 28,
-      alignment: Alignment.center,
+      // 28 px round at the design size; grows with large text.
+      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest,
-        shape: BoxShape.circle,
+        borderRadius: BorderRadius.circular(999),
       ),
       // The host's digit setting (١، ٢، ٣ or 1, 2, 3).
-      child: Text(
-        starSphereDigits(context, '$n'),
-        textDirection: TextDirection.ltr,
-        style: theme.textTheme.labelLarge?.copyWith(
-          fontSize: 14,
-          fontWeight: FontWeight.w700,
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Text(
+          starSphereDigits(context, '$n'),
+          textDirection: TextDirection.ltr,
+          style: theme.textTheme.labelLarge?.copyWith(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
     );
