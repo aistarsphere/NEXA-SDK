@@ -160,9 +160,11 @@ abstract final class StarSphere {
               }
             case NexaDeletionScope.assets:
               break;
+            case NexaDeletionScope.localCache:
+              // The conversations stay; only the device copy goes.
+              await interactionSnapshots.clear();
             case NexaDeletionScope.allConversations ||
                 NexaDeletionScope.allChats ||
-                NexaDeletionScope.localCache ||
                 NexaDeletionScope.everything:
               client.interactions.forgetSnapshots();
               await interactionSnapshots.clear();

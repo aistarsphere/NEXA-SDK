@@ -48,7 +48,11 @@ const _granted = {
   'interactions.cards/1',
 };
 
-Map<String, Object?> _cardsView(String id, {String state = 'presented'}) => {
+Map<String, Object?> _cardsView(
+  String id, {
+  String state = 'presented',
+  String layout = 'list',
+}) => {
   'interaction_id': id,
   'tool_call_id': 'tc_$id',
   'revision': 1,
@@ -58,7 +62,7 @@ Map<String, Object?> _cardsView(String id, {String state = 'presented'}) => {
   'document': {
     'schema': 'interaction/v1',
     'kind': 'cards',
-    'layout': 'list',
+    'layout': layout,
     'title': {'en': 'Nearby places'},
     'items': [
       for (var i = 0; i < 2; i++)
@@ -360,6 +364,73 @@ void main() {
       );
       expect(api.answers, 0);
 
+      await close(tester);
+      ix.dispose();
+    });
+
+    testWidgets('a stored chip sits under its tool call; a stored grid '
+        'snapshot has no action buttons', (tester) async {
+      final store = InMemoryInteractionSnapshotStore();
+      await tester.runAsync(() async {
+        final first = _controller(_Api(), store);
+        await first.attachSession('ses_1', grantedTokens: _granted);
+        first
+          ..ingest(_presented('ses_1', _cardsView('itx_grid', layout: 'grid')))
+          ..sessionEnded('ses_1');
+        await pumpEventQueue();
+        first.dispose();
+      });
+      final api = _Api();
+      final ix = _controller(api, store);
+      await ix.attachSession('ses_2', grantedTokens: _granted);
+      await pumpChat(tester, ix);
+      Future<void> frames() async {
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      // The tool call comes back from history: the chip goes under it.
+      client.toolCalls.ingest(
+        ConversationEvent.tryParse({
+          'type': 'tool_call_updated',
+          'event_id': 'evt_${++_seq}',
+          'session_id': 'ses_2',
+          'sequence': _seq,
+          'occurred_at': DateTime.now().toUtc().toIso8601String(),
+          'tool_call_id': 'tc_itx_grid',
+          'tool': 'places.search',
+          'side': 'server',
+          'status': 'completed',
+          'arguments': const <String, Object?>{},
+        })!,
+      );
+      await frames();
+      final chip = find.byKey(const Key('ix_ref_itx_grid'));
+      expect(chip, findsOneWidget);
+      expect(find.byKey(const Key('nexa_loose_interactions')), findsNothing);
+      final line = find.byKey(const Key('labeeb_activity_tc_itx_grid'));
+      expect(line, findsOneWidget);
+      expect(
+        tester.getTopLeft(chip).dy,
+        greaterThan(tester.getTopLeft(line).dy),
+      );
+
+      await tester.tap(chip);
+      await frames();
+      final sheet = find.byKey(const Key('ix_snapshot_itx_grid'));
+      expect(sheet, findsOneWidget);
+      expect(
+        find.descendant(of: sheet, matching: find.text('Place 1')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.byType(ButtonStyleButton)),
+        findsNothing,
+      );
+      expect(api.answers, 0);
+      Navigator.of(tester.element(sheet)).pop();
+      await frames();
       await close(tester);
       ix.dispose();
     });

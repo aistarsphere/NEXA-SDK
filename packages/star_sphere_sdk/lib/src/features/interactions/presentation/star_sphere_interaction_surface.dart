@@ -245,7 +245,7 @@ Future<void> showStarSphereInteractionSnapshot(
                 frameless: true,
                 showCardsTitle: false,
                 // A snapshot shows what was there; it has no actions.
-                cardsReadOnly: true,
+                cardsHideActions: true,
               ),
             ],
           ),
@@ -579,7 +579,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
         ? '${_meta(context, e, live: false)} · ${l10n.ixVoiceViewOnly}'
         : _meta(context, e, live: false);
     // Came back through a restore: the header says so until opened.
-    final meta = !e.restored
+    final meta = !e.restored || voice
         ? baseMeta
         : review
         ? '${l10n.ixRefRevision(v.revision)} · ${l10n.ixSurfaceRestored}'

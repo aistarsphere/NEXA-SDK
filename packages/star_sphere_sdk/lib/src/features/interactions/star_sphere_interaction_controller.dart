@@ -410,6 +410,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
     try {
       list = await store.load(cid);
     } on Object catch (e) {
+      if (_storedFor == cid) _storedFor = null; // try again next time
       _diagnostics.record('chat.interaction_snapshots_failed', {
         'op': 'load',
         'error': e.runtimeType.toString(),
@@ -422,8 +423,17 @@ final class StarSphereInteractionController extends ChangeNotifier {
     for (final s in list) {
       final id = s.interactionId;
       if (_entries.containsKey(id) || _stored.containsKey(id)) continue;
+      // Still waiting when the app last saw it: it ended with its session
+      // (as the in-process end shows it).
+      final waiting =
+          s.view.state == InteractionState.pending ||
+          s.view.state == InteractionState.presented;
       _stored[id] = StarSphereInteraction(
-        view: s.view.copyWith(answerable: const {}),
+        view: s.view.copyWith(
+          answerable: const {},
+          state: waiting ? InteractionState.cancelled : null,
+          reason: waiting ? 'session_ended' : null,
+        ),
         closedLocally: true,
         firstSeenAt: s.seenAt,
         stored: true,
