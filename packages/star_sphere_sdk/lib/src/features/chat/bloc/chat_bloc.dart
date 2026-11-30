@@ -52,6 +52,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatStarted>(_onStarted, transformer: _sequential());
     on<ChatMessageSent>(_onSent, transformer: _sequential());
     on<ChatOlderRequested>(_onOlder, transformer: _sequential());
+    on<ChatOlderLoaded>(_onOlderLoaded, transformer: _sequential());
     on<ChatHistoryMerged>(_onHistoryMerged, transformer: _sequential());
     on<ChatMessageRetried>(_onRetried, transformer: _sequential());
     on<ChatGenerationCancelled>(_onCancelled, transformer: _sequential());
@@ -92,6 +93,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     unawaited(_subscription?.cancel());
     _subscription = null;
     _sessionId = null;
+    _olderWaiting = 0;
     _deltas.clear();
     _attachments.clear();
     _diagnostics.record('chat.signed_out');
@@ -309,10 +311,10 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   /// Next older page of a resumed conversation (cursor kept on failure).
-  Future<void> _onOlder(
-    ChatOlderRequested event,
-    Emitter<ChatState> emit,
-  ) async {
+  /// The request itself runs outside the event queue and comes back as
+  /// [ChatOlderLoaded], so a slow page never holds back stream events,
+  /// Stop or a send.
+  void _onOlder(ChatOlderRequested event, Emitter<ChatState> emit) {
     final cid = _sessions.conversationId;
     final load = _sessions.historyLoader;
     final before = state.olderBefore;
@@ -323,30 +325,72 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       emit(state.copyWith(clearOlderBefore: true));
       return;
     }
-    if (cid == null || load == null || before == null || state.loadingOlder) {
+    if (cid == null || load == null || before == null) return;
+    if (state.loadingOlder) {
+      // As when requests queued behind the one in flight: run after it.
+      _olderWaiting++;
       return;
     }
     if (first) _sessions.resumePending = false;
     emit(state.copyWith(loadingOlder: true));
-    try {
-      final page = await load(cid, beforeSeq: first ? null : before);
-      emit(
-        state.copyWith(
-          conversation: _withOlder(state.conversation, page.messages),
-          olderBefore: page.nextBefore,
-          clearOlderBefore: page.nextBefore == null,
-          loadingOlder: false,
+    final request = ++_olderRequest;
+    unawaited(() async {
+      ChatHistoryPage? page;
+      Object? error;
+      try {
+        page = await load(cid, beforeSeq: first ? null : before);
+      } on Object catch (e) {
+        error = e;
+      }
+      if (isClosed) return;
+      add(
+        ChatOlderLoaded(
+          request: request,
+          conversationId: cid,
+          before: before,
+          first: first,
+          page: page,
+          error: error,
         ),
       );
-    } on Object catch (e) {
+    }());
+  }
+
+  int _olderRequest = 0;
+
+  /// Requests made while a page was loading.
+  int _olderWaiting = 0;
+
+  void _onOlderLoaded(ChatOlderLoaded event, Emitter<ChatState> emit) {
+    final sameConversation = _sessions.conversationId == event.conversationId;
+    final page = event.page;
+    if (page == null) {
       _diagnostics.record('chat.history_older_failed', {
-        'error': e.runtimeType.toString(),
+        'error': event.error.runtimeType.toString(),
       });
-      if (first && _sessions.conversationId == cid) {
-        _sessions.resumePending = true;
-      }
-      emit(state.copyWith(loadingOlder: false));
+      if (event.first && sameConversation) _sessions.resumePending = true;
     }
+    // A request the chat no longer waits for (signed out meanwhile, or a
+    // newer request is out): its page is dropped.
+    if (event.request != _olderRequest || !state.loadingOlder) return;
+    if (_olderWaiting > 0) {
+      _olderWaiting--;
+      add(const ChatOlderRequested());
+    }
+    if (page == null ||
+        !sameConversation ||
+        state.olderBefore != event.before) {
+      emit(state.copyWith(loadingOlder: false));
+      return;
+    }
+    emit(
+      state.copyWith(
+        conversation: _withOlder(state.conversation, page.messages),
+        olderBefore: page.nextBefore,
+        clearOlderBefore: page.nextBefore == null,
+        loadingOlder: false,
+      ),
+    );
   }
 
   void _subscribe(SessionId sessionId, int after) {

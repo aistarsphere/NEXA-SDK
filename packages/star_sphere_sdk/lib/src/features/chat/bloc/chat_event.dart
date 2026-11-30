@@ -1,4 +1,5 @@
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_sdk/src/session/session_manager.dart';
 
 /// Inputs to [ChatBloc]. Public ones come from the UI; the underscored ones
 /// are internal (transport feedback).
@@ -15,6 +16,32 @@ final class ChatStarted extends ChatEvent {
 /// older page.
 final class ChatOlderRequested extends ChatEvent {
   const ChatOlderRequested();
+}
+
+/// The older page asked for by [ChatOlderRequested] arrived ([page]) or
+/// failed ([error]) (internal). The request runs outside the event queue,
+/// so a slow page does not hold back the live conversation.
+final class ChatOlderLoaded extends ChatEvent {
+  const ChatOlderLoaded({
+    required this.request,
+    required this.conversationId,
+    required this.before,
+    required this.first,
+    this.page,
+    this.error,
+  });
+
+  /// Number of the request (only the newest one counts).
+  final int request;
+  final String conversationId;
+
+  /// The cursor shown in the state when the page was asked for.
+  final int before;
+
+  /// The first page of a resumed conversation, asked again after a failure.
+  final bool first;
+  final ChatHistoryPage? page;
+  final Object? error;
 }
 
 /// Messages persisted by the server (e.g. the turns of a call) to merge
