@@ -65,6 +65,28 @@ final class _SseBody implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+/// One SSE response with [text] as its body.
+final class _SseText implements HttpClientAdapter {
+  _SseText(this.text);
+  final String text;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => ResponseBody(
+    Stream.value(Uint8List.fromList(utf8.encode(text))),
+    200,
+    headers: {
+      Headers.contentTypeHeader: ['text/event-stream'],
+    },
+  );
+
+  @override
+  void close({bool force = false}) {}
+}
+
 Map<String, Object?> raw(int seq, {String type = 'assistant_text_delta'}) => {
   'type': type,
   'event_id': 'e$seq',
@@ -334,6 +356,28 @@ void main() {
       final line = logger.lines.singleWhere((l) => l.contains('unparseable'));
       expect(line, isNot(contains('secret')));
       expect(line, isNot(contains('4111')));
+      await t.dispose();
+    });
+
+    test('an unsupported event is logged without the parser text', () async {
+      // AUTH-11: the parser error can quote a field value.
+      final logger = MemoryNexaLogger();
+      final t = GatewayChatTransport(
+        api: api,
+        dio: Dio()
+          ..httpClientAdapter = _SseText(
+            'data: ${jsonEncode({...raw(1, type: 'session_started'), 'expires_at': 'PRIVATE-VALUE-7731'})}\n\n'
+            'data: ${jsonEncode(raw(2, type: 'session_ended'))}\n\n',
+          ),
+        config: testConfig(),
+        logger: logger,
+        longPollWait: Duration.zero,
+      );
+      final events = await t.events(const SessionId('s')).toList();
+      expect(events.first, isA<UnsupportedEvent>());
+      final line = logger.lines.singleWhere((l) => l.contains('Unsupported'));
+      expect(line, contains('session_started'));
+      expect(line, isNot(contains('PRIVATE-VALUE-7731')));
       await t.dispose();
     });
 

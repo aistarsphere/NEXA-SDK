@@ -354,7 +354,8 @@ final class SessionManager {
           'session_tail': idTail(handle.sessionId.value),
         });
       } else {
-        _logger.log(NexaLogLevel.warning, 'endSession failed: $e');
+        // The code only: the message can be server-supplied text.
+        _logger.log(NexaLogLevel.warning, 'endSession failed: ${e.code.name}');
       }
     } finally {
       _diagnostics.record('session.ended', {

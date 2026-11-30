@@ -795,7 +795,10 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       try {
         granted = await _permissions.request(pending.permission);
       } on Object catch (e) {
-        _logger.log(NexaLogLevel.warning, 'permission handler threw: $e');
+        _logger.log(
+          NexaLogLevel.warning,
+          'permission handler threw: ${e.runtimeType}',
+        );
       }
     }
     try {
@@ -805,7 +808,10 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
         granted: granted,
       );
     } on NexaException catch (e) {
-      _logger.log(NexaLogLevel.warning, 'reportPermissionResult failed: $e');
+      _logger.log(
+        NexaLogLevel.warning,
+        'reportPermissionResult failed: ${e.code.name}',
+      );
     }
   }
 

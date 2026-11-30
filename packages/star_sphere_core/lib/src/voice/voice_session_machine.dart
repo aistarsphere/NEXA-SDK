@@ -1,3 +1,4 @@
+import 'package:star_sphere_core/src/errors/nexa_exception.dart';
 import 'package:star_sphere_core/src/voice/voice_command.dart';
 import 'package:star_sphere_core/src/voice/voice_event.dart';
 import 'package:star_sphere_core/src/voice/voice_state.dart';
@@ -70,7 +71,11 @@ final class VoiceSessionMachine {
           const StopCapture(),
           const StopPlayback(),
           const DisconnectTransport(),
-          LogVoiceEvent('voice failed: $error'),
+          // Code or type only: the text can be server-supplied.
+          LogVoiceEvent(
+            'voice failed: '
+            '${error is NexaException ? error.code.name : error.runtimeType}',
+          ),
         ]);
       case VoiceTurnFailed():
         // The reply in progress is over; the call (and capture) goes on.

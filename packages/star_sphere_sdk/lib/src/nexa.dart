@@ -62,6 +62,7 @@ import 'package:uuid/uuid.dart';
 /// ```
 abstract final class StarSphere {
   static StarSphereClient? _client;
+  static bool _initializing = false;
 
   /// Initialises the SDK. Call once; call [StarSphereClient.dispose] before
   /// initialising again (e.g. on logout).
@@ -77,11 +78,58 @@ abstract final class StarSphere {
     StarSpherePendingStore? pendingStore,
     InteractionSnapshotStore? interactionSnapshots,
   }) async {
-    if (_client != null) {
+    // Checked and set before the first `await`: a second call while this
+    // one is still pending is refused like a second call after it.
+    if (_client != null || _initializing) {
       throw const ConfigurationException(
         'StarSphere.initialize called twice. Dispose the existing client first.',
       );
     }
+    _initializing = true;
+    try {
+      return await _initialize(
+        config: config,
+        auth: auth,
+        overrides: overrides,
+        voiceOptions: voiceOptions,
+        clientTools: clientTools,
+        history: history,
+        installationStore: installationStore,
+        host: host,
+        pendingStore: pendingStore,
+        interactionSnapshots: interactionSnapshots,
+      );
+    } on Object {
+      // Failed after the client was assigned (its container and
+      // subscriptions exist): release it, or every later call would be
+      // refused as "called twice". The original error is the one reported.
+      final partial = _client;
+      if (partial != null) {
+        try {
+          await partial.dispose();
+        } on Object {
+          // Best effort.
+        }
+        _client = null;
+      }
+      rethrow;
+    } finally {
+      _initializing = false;
+    }
+  }
+
+  static Future<StarSphereClient> _initialize({
+    required StarSphereConfig config,
+    required StarSphereAuthProvider auth,
+    required NexaOverrides overrides,
+    required NexaVoiceOptions voiceOptions,
+    required NexaClientToolOptions clientTools,
+    required NexaHistoryOptions? history,
+    required NexaInstallationIdStore? installationStore,
+    required NexaHostCapabilities host,
+    required StarSpherePendingStore? pendingStore,
+    required InteractionSnapshotStore? interactionSnapshots,
+  }) async {
     config.validate();
     final injector = buildSdkInjector(
       config: config,
@@ -262,6 +310,16 @@ abstract final class StarSphere {
 
   /// Whether [initialize] has completed and [StarSphereClient.dispose] has not run.
   static bool get isInitialized => _client != null;
+
+  /// Deletes the SDK's temporary files (voice-message drafts and recordings,
+  /// played audio, shared assets: the `nexa_tmp` directory under the system
+  /// temp folder). Needs no client.
+  ///
+  /// [StarSphereClient.signOut] already does this. Call it from a sign-out
+  /// that has no client (e.g. the user signs out from an error screen, or
+  /// a stored sign-in is dropped at start-up) so one account's files never
+  /// stay on the device for the next. Safe to call when nothing exists.
+  static Future<void> deleteTemporaryFiles() => SdkTempFiles.deleteAll();
 }
 
 /// Handle to the initialised SDK.
@@ -966,38 +1024,78 @@ final class StarSphereClient {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
-    final sessions = _sessions;
-    final transport = _injector<ChatTransport>();
-    final credentials = _credentials;
-    sessions.emit(NexaDisposed(clock.now()));
-    unawaited(_authSub?.cancel());
-    _voiceLifecycle?.detach();
-    unawaited(_voiceEnded?.cancel());
-    unawaited(_voiceTools?.cancel());
-    unawaited(_voiceCancelledReplies?.cancel());
-    unawaited(_voiceCall?.cancel());
-    unawaited(_voiceCallEnded?.cancel());
-    unawaited(_voiceActivation?.cancel());
-    unawaited(_interactionEvents?.cancel());
-    unawaited(_sessionLifecycle?.cancel());
-    await _callInteractions?.dispose();
-    if (_injector.isRegistered<NexaVoiceController>()) {
-      await _injector<NexaVoiceController>().dispose();
-      await _injector<RealtimeVoiceTransport>().dispose();
+    // Resolved before the container is reset; a logger that cannot be
+    // built or that throws must not stop the teardown.
+    NexaLogger? logger;
+    try {
+      logger = _injector<NexaLogger>();
+    } on Object {
+      logger = null;
     }
-    await sessions.dispose();
-    conversations.dispose();
-    await transport.dispose();
-    await credentials.dispose();
-    await _injector.reset();
-    _settings.dispose();
-    _authState.dispose();
-    media.dispose();
-    surfaces.dispose();
-    toolCalls.dispose();
-    interactions.dispose();
-    history?.dispose();
-    StarSphere._client = null;
+    Object? failure;
+    StackTrace? failureStack;
+    // Every step runs even when an earlier one throws, and the static
+    // reference is always released: a failed teardown must not leave
+    // `StarSphere.initialize` refusing every later call.
+    Future<void> step(String name, FutureOr<void> Function() run) async {
+      try {
+        await run();
+      } on Object catch (e, st) {
+        try {
+          logger?.log(
+            NexaLogLevel.warning,
+            'dispose step "$name" failed: ${e.runtimeType}',
+          );
+        } on Object {
+          // Reported through the rethrow below.
+        }
+        failure ??= e;
+        failureStack ??= st;
+      }
+    }
+
+    try {
+      await step('lifecycle', () => _sessions.emit(NexaDisposed(clock.now())));
+      await step('subscriptions', () {
+        unawaited(_authSub?.cancel());
+        _voiceLifecycle?.detach();
+        unawaited(_voiceEnded?.cancel());
+        unawaited(_voiceTools?.cancel());
+        unawaited(_voiceCancelledReplies?.cancel());
+        unawaited(_voiceCall?.cancel());
+        unawaited(_voiceCallEnded?.cancel());
+        unawaited(_voiceActivation?.cancel());
+        unawaited(_interactionEvents?.cancel());
+        unawaited(_sessionLifecycle?.cancel());
+      });
+      await step('call_interactions', () async {
+        await _callInteractions?.dispose();
+      });
+      if (_injector.isRegistered<NexaVoiceController>()) {
+        await step('voice', () => _injector<NexaVoiceController>().dispose());
+        await step(
+          'voice_transport',
+          () => _injector<RealtimeVoiceTransport>().dispose(),
+        );
+      }
+      await step('sessions', () => _sessions.dispose());
+      await step('conversations', conversations.dispose);
+      await step('transport', () => _injector<ChatTransport>().dispose());
+      await step('credentials', () => _credentials.dispose());
+      await step('container', _injector.reset);
+      await step('settings', _settings.dispose);
+      await step('auth_state', _authState.dispose);
+      await step('media', media.dispose);
+      await step('surfaces', surfaces.dispose);
+      await step('tool_calls', toolCalls.dispose);
+      await step('interactions', interactions.dispose);
+      await step('history', () => history?.dispose());
+    } finally {
+      StarSphere._client = null;
+    }
+    if (failure case final Object error) {
+      Error.throwWithStackTrace(error, failureStack ?? StackTrace.current);
+    }
   }
 
   /// Internal container, exposed for SDK tests only.

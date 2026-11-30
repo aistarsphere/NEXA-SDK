@@ -653,8 +653,8 @@ class _LabeebAssetViewState extends State<StarSphereAssetView> {
       // The file name comes from the server: one safe name in the SDK's
       // temp directory, deleted after the share sheet closes.
       final f = await SdkTempFiles.file(
-        _asset.filename ?? 'labeeb_${_asset.id}$ext',
-        fallback: 'labeeb_asset$ext',
+        _asset.filename ?? 'file_${_asset.id}$ext',
+        fallback: 'file$ext',
       );
       await f.writeAsBytes(bytes, flush: true);
       try {

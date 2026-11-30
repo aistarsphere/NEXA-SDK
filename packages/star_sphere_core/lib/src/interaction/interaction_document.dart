@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:meta/meta.dart';
 import 'package:star_sphere_core/src/interaction/interaction_values.dart';
 import 'package:star_sphere_core/src/interaction/ltext.dart';
@@ -19,6 +21,12 @@ abstract final class InteractionCaps {
   static const int cardBadges = 4;
   static const int cardFacts = 6;
   static const int cardActions = 3;
+
+  /// Largest document (UTF-8 bytes of its JSON) the SDK parses and keeps.
+  /// A larger one is an [UnknownInteractionDocument] without its content.
+  /// A device-side bound, not a contract value: several times the
+  /// largest document the caps above make plausible.
+  static const int maxBytes = 256000;
 }
 
 /// The schema id every interaction/v1 document carries.
@@ -83,6 +91,14 @@ sealed class InteractionDocument {
   static InteractionDocument parse(Object? json) {
     final raw = _map(json);
     try {
+      if (utf8.encode(jsonEncode(raw)).length > InteractionCaps.maxBytes) {
+        // Too large: nothing of it is held in memory or reaches the
+        // snapshot file. Only a short `kind` is kept (for diagnostics).
+        final kind = raw['kind'];
+        return UnknownInteractionDocument({
+          if (kind is String && kind.length <= 64) 'kind': kind,
+        });
+      }
       if (raw['schema'] != interactionSchemaId) {
         return UnknownInteractionDocument(raw);
       }
