@@ -142,6 +142,9 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
   double? _lastPeekH;
   double? _lastGap;
 
+  /// A fold flying into its chip (removed if this host goes away).
+  StarSphereFoldFlightHandle? _flight;
+
   /// Whether the last build drew an overlay ([widget.overlayShown]).
   bool _overlayNow = false;
 
@@ -179,6 +182,7 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _flight?.remove();
     _unlisten(widget.active, widget.documents);
     _presence.dispose();
     _spring.dispose();
@@ -269,6 +273,30 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
         );
         final d = starSphereExitDuration(exit, _reduce);
         final e = _Exit(was.focus, exit);
+        // A choice made in the Sheet (or a success there): the proxy flies
+        // into the chip, measured now, launched after the frame.
+        if (exit == StarSphereSurfaceExit.fold && !_reduce) {
+          final box = _surfaceKey.currentContext?.findRenderObject();
+          final flight = starSphereFoldFlightFor(context, _active);
+          final id = was.id!;
+          if (box is RenderBox &&
+              box.hasSize &&
+              box.attached &&
+              starSphereHasFoldTarget(flight, id)) {
+            final from = box.localToGlobal(Offset.zero) & box.size;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) return;
+              _flight?.remove();
+              _flight = starSphereLaunchFold(
+                context,
+                flight,
+                id,
+                from,
+                onDone: () => _flight = null,
+              );
+            });
+          }
+        }
         _exit = e;
         _presence.animateBack(0, duration: d).whenCompleteOrCancel(() {
           if (mounted && identical(_exit, e)) setState(() => _exit = null);

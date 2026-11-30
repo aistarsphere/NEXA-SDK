@@ -558,6 +558,13 @@ void main() {
       expect(value(tester), '9');
     });
 
+    testWidgets('a short long-press is one step', (tester) async {
+      await pumpForm(tester, qtyForm(max: 9), values: {'qty': 1});
+      await tester.longPress(byKey('ix_qty_inc_qty'));
+      await tester.pump();
+      expect(value(tester), '2');
+    });
+
     testWidgets('long-press "−" stops before the remove step', (tester) async {
       await pumpForm(tester, qtyForm(), values: {'qty': 5});
       final g = await tester.startGesture(
@@ -749,6 +756,24 @@ void main() {
       await tester.tap(byKey('ix_select_i27_choose'));
       await tester.pump();
       expect(api.answers.single.$2.toJson()['item_id'], 'i27');
+      await tester.pump(const Duration(milliseconds: 50));
+      // The choice is recorded: ✓ on the row, held 600 ms, then closed.
+      ix.ingest(
+        _updated(
+          'itx_C1',
+          'presented',
+          outcome: {
+            'selected': {'item_id': 'i27', 'action_id': 'choose'},
+          },
+        ),
+      );
+      await tester.pump();
+      expect(byKey('ix_chosen_i27'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(byKey('ix_surface'), findsOneWidget, reason: 'held');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(byKey('ix_surface'), findsNothing);
     });
 
     testWidgets('≤ 3 items in Peek: horizontal tiles, all of them', (
@@ -772,6 +797,23 @@ void main() {
         tester.getTopLeft(byKey('ix_item_i1')).dy,
         tester.getTopLeft(byKey('ix_item_i2')).dy,
       );
+    });
+
+    testWidgets('Peek tiles at 360 × 640: the select pill is on screen', (
+      tester,
+    ) async {
+      await mount(tester, size: const Size(360, 640));
+      ix.ingest(
+        _presented(
+          _viewJson('itx_C1', kind: 'cards', document: _cardsDoc(items: 3)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final pill = tester.getRect(byKey('ix_select_i1_choose'));
+      final surface = tester.getRect(byKey('ix_surface'));
+      expect(pill.bottom, lessThanOrEqualTo(surface.bottom));
+      expect(pill.bottom, lessThanOrEqualTo(640));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('a carousel in Peek: horizontal tiles, not cut to 2', (
@@ -879,6 +921,38 @@ void main() {
       expect(flight, findsNothing);
       expect(chipOpacity(tester), 1);
       expect(byKey('ix_surface'), findsNothing);
+    });
+
+    testWidgets('a choice in the Sheet flies into its chip too', (
+      tester,
+    ) async {
+      await mount(tester, history: chip());
+      ix.ingest(
+        _presented(
+          _viewJson('itx_C1', kind: 'cards', document: _cardsDoc(items: 4)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('ix_surface_show_all'));
+      await tester.pumpAndSettle();
+      expect(byKey('ix_scrim'), findsOneWidget);
+      ix.ingest(
+        _updated(
+          'itx_C1',
+          'presented',
+          outcome: {
+            'selected': {'item_id': 'i3', 'action_id': 'choose'},
+          },
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 650));
+      await tester.pump();
+      expect(byKey('ix_fold_flight'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      expect(byKey('ix_fold_flight'), findsNothing);
+      expect(byKey('ix_ref_itx_C1'), findsOneWidget);
     });
 
     testWidgets('reduced motion: no flight (a 120 ms fade)', (tester) async {

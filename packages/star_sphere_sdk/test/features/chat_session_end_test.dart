@@ -55,6 +55,43 @@ void main() {
         greaterThan(tester.getBottomLeft(hello).dy),
       );
     });
+    testWidgets('an expired session renewed by Retry: one divider between '
+        'the old and the new messages', (tester) async {
+      client = await initMockClient();
+      await tester.pumpWidget(_app(client.chatView()));
+      await tester.pumpAndSettle();
+      Future<void> send(String text) async {
+        await tester.enterText(
+          find.byKey(const Key('nexa_composer_field')),
+          text,
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('nexa_composer_send')));
+        await tester.pumpAndSettle();
+      }
+
+      await send('before');
+      final bloc = blocOf(tester);
+      final first = bloc.state.conversation.sessionId;
+      bloc.add(const ChatTransportFailed(SessionExpiredException()));
+      await tester.pumpAndSettle();
+      if (find.text('Retry').evaluate().isNotEmpty) {
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+      }
+      await send('after');
+      expect(bloc.state.conversation.sessionId, isNot(first));
+      final divider = find.byType(StarSphereSessionEndDivider);
+      expect(divider, findsOneWidget);
+      expect(
+        tester.getTopLeft(divider).dy,
+        greaterThan(tester.getBottomLeft(find.text('before').first).dy),
+      );
+      expect(
+        tester.getTopLeft(find.text('after').first).dy,
+        greaterThan(tester.getBottomLeft(divider).dy),
+      );
+    });
   });
 
   group('divider', () {

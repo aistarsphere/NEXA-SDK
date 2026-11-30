@@ -790,10 +790,12 @@ class _QuantityStepperState extends State<_QuantityStepper> {
     widget.onChanged(v);
   }
 
-  /// Holding a button: after a short delay the step repeats until the
+  /// Holding a button: one step, then after a short delay the step repeats until the
   /// finger lifts, a bound is reached, or the next "−" would remove.
   void _startRepeat(bool up) {
     _stop();
+    // The hold itself counts as one step (a long press is not a tap).
+    if (up ? _canInc : _canDec && !_removes) up ? _inc() : _dec();
     _repeat = Timer(_repeatDelay, () {
       _repeat = Timer.periodic(_repeatEvery, (_) {
         if (!mounted) return _stop();

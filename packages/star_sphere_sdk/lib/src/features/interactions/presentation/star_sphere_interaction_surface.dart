@@ -21,6 +21,23 @@ import 'package:star_sphere_ui/star_sphere_ui.dart';
 // controls) is where the user acts. Everything keys on kind, state, risk,
 // answerable and layout, never on tool names.
 
+/// The fold flight of [active]'s surface: the proxy shows the
+/// interaction's kind icon and title.
+StarSphereFoldFlight starSphereFoldFlightFor(
+  BuildContext context,
+  StarSphereActiveInteractionController active,
+) {
+  final loc = starSphereInteractionLocale(context);
+  return StarSphereFoldFlight(
+    owner: active,
+    describe: (id) {
+      final x = active.interactions.interaction(id);
+      if (x == null) return null;
+      return (title: _title(x.view, loc), icon: _kindIcon(x.view));
+    },
+  );
+}
+
 /// Lists with at least this many items build their rows lazily in the
 /// chat surface (the contract caps a list at 50).
 const starSphereLazyListMinItems = 12;
@@ -689,20 +706,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
             exitFor: (o, n) => starSphereSurfaceExitFor(ix, o, n),
             onShown: (id) => starSphereNoteListShown(active, id),
             // Chat: a choice / success flies into its chip.
-            flight: voice
-                ? null
-                : StarSphereFoldFlight(
-                    owner: active,
-                    describe: (id) {
-                      final x = ix.interaction(id);
-                      if (x == null) return null;
-                      final loc = starSphereInteractionLocale(context);
-                      return (
-                        title: _title(x.view, loc),
-                        icon: _kindIcon(x.view),
-                      );
-                    },
-                  ),
+            flight: voice ? null : starSphereFoldFlightFor(context, active),
             child: e == null
                 ? const SizedBox(width: double.infinity)
                 : _surface(context, e, duration, bound),

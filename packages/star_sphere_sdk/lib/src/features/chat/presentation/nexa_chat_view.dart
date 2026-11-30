@@ -745,16 +745,24 @@ class _ChatBodyState extends State<_ChatBody> {
     final id = sessionId ?? conv.sessionId?.value ?? '';
     if (!_endedSessions.add(id)) return;
     final now = clock.now();
-    final latest = _latestItemTime(conv);
-    final anchor = now.isAfter(latest)
-        ? now
-        : latest.add(const Duration(microseconds: 1));
+    // Right after the items present now (server times), whatever the
+    // device clock says: later replies sort below it.
+    final hasItems =
+        conv.messages.isNotEmpty || (widget.media?.items.isNotEmpty ?? false);
+    final anchor = hasItems
+        ? _latestItemTime(conv).add(const Duration(microseconds: 1))
+        : now;
     _sessionEnds.add(_SessionEnd(anchor, timed ? now : null));
   }
 
   void _trackSessionEnd(ChatState prev, ChatState now) {
     final a = prev.conversation;
     final b = now.conversation;
+    // A cleared / new conversation starts without dividers.
+    if (a.messages.isNotEmpty && b.messages.isEmpty) {
+      _sessionEnds.clear();
+      _endedSessions.clear();
+    }
     if (b.phase == ConversationPhase.ended &&
         a.phase != ConversationPhase.ended) {
       _noteSessionEnd(b);
