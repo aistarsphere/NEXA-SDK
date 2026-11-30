@@ -121,6 +121,42 @@ class StarSphereReviewUpdatedNotice extends StatelessWidget {
   }
 }
 
+/// The subtle "review updated · check the new values" line of a revision
+/// whose values (summary, lines, totals, form values) changed from the one
+/// shown before it, the user's own edit included
+/// ([StarSphereInteraction.valuesChanged]). Raised once per revision.
+class StarSphereValuesChangedNotice extends StatelessWidget {
+  const StarSphereValuesChangedNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = NexaColors.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: colors.infoContainer,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.info_outline_rounded, size: 16, color: colors.info),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                NexaLocalizations.of(context).ixValuesChanged,
+                style: theme.textTheme.bodySmall?.copyWith(color: colors.info),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A state chip (approved, in progress, succeeded, failed, …) with the
 /// provider's outcome message, if any.
 class StarSphereInteractionStateChip extends StatelessWidget {
@@ -236,6 +272,7 @@ class StarSphereInteractionCard extends StatefulWidget {
     this.cardsDense = false,
     this.cardsReadOnly = false,
     this.stickyActions = false,
+    this.onDone,
     super.key,
   });
 
@@ -267,6 +304,11 @@ class StarSphereInteractionCard extends StatefulWidget {
   /// expiry, Reject / Confirm) stays pinned at the bottom (design: Sheet /
   /// Focus "sticky Confirm"). Needs a bounded height from the parent.
   final bool stickyActions;
+
+  /// A review that failed or whose outcome is unknown: the user read it
+  /// ("Back to conversation" / "Got it"). The surface passes its minimise;
+  /// without it (inline, snapshot) no such button shows. Client-only.
+  final VoidCallback? onDone;
 
   @override
   State<StarSphereInteractionCard> createState() =>
@@ -530,12 +572,24 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
     final left = e.remaining();
     final form = p.form;
     final notice = _noticeLine(context, e);
+    final online = _c.answersAvailable;
     final canApprove =
+        online &&
         e.canAnswer(InteractionAction.approve) &&
         !(_formUnsent && form != null);
-    final canReject = e.canAnswer(InteractionAction.reject);
+    final canReject = online && e.canAnswer(InteractionAction.reject);
+    // Approved / executing: a real action runs; the buttons give way to a
+    // progress row (the surface's header pill already names the state).
+    final running =
+        !e.closedLocally &&
+        (view.state == InteractionState.approved ||
+            view.state == InteractionState.executing);
+    final failed = view.state == InteractionState.failed;
+    final unknown = view.state == InteractionState.outcomeUnknown;
+    final outcomeText = view.outcome?.message(loc);
+    final hasOutcomeText = outcomeText != null && outcomeText.isNotEmpty;
     final body = <Widget>[
-      if (!open || expired)
+      if ((!open || expired) && !(running && widget.frameless) && !unknown)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: StarSphereInteractionStateChip(
@@ -543,11 +597,32 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
             expiredLocally: expired,
           ),
         ),
+      if (failed && !hasOutcomeText)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            l10n.ixFailedGeneric,
+            key: Key('ix_failed_generic_${view.interactionId}'),
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+      if (unknown)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: _unknownCard(context, view, outcomeText),
+        ),
       if (e.reviewUpdated && open && !expired)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: StarSphereReviewUpdatedNotice(
             key: Key('ix_review_updated_${view.interactionId}'),
+          ),
+        )
+      else if (e.valuesChanged && open && !expired)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: StarSphereValuesChangedNotice(
+            key: Key('ix_values_changed_${view.interactionId}'),
           ),
         ),
       StarSphereProposalBody(document: p, showTitle: !widget.frameless),
@@ -559,7 +634,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
           initialValues: e.lastValues,
           issues: e.issues,
           fieldErrors: p.fieldErrors,
-          enabled: e.canAnswer(InteractionAction.edit),
+          enabled: online && e.canAnswer(InteractionAction.edit),
           busy: e.answering == InteractionAction.edit,
           onSubmit: view.answerable.contains(InteractionAction.edit)
               ? _edit
@@ -596,24 +671,61 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
             child: Semantics(
               label: l10n.ixExpiresIn(_mmss(left)),
               excludeSemantics: true,
-              child: Row(
-                key: Key('ix_countdown_${view.interactionId}'),
-                children: [
-                  Icon(
-                    Icons.timer_outlined,
-                    size: 16,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 6),
-                  StarSphereNumberText(
-                    _mmss(left),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+              child: Builder(
+                builder: (context) {
+                  // Under a minute: warning tone (design "Expiring").
+                  final soon = left < const Duration(minutes: 1);
+                  final tone = soon
+                      ? NexaColors.of(context).warning
+                      : scheme.onSurfaceVariant;
+                  return Row(
+                    key: Key('ix_countdown_${view.interactionId}'),
+                    children: [
+                      Icon(
+                        Icons.timer_outlined,
+                        key: soon
+                            ? Key('ix_countdown_soon_${view.interactionId}')
+                            : null,
+                        size: 16,
+                        color: tone,
+                      ),
+                      const SizedBox(width: 6),
+                      StarSphereNumberText(
+                        _mmss(left),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: tone,
+                          fontWeight: soon ? FontWeight.w600 : null,
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
+          ),
+      ],
+      if (running) ...[const SizedBox(height: 12), _runningRow(context, view)],
+      if ((failed || unknown) && widget.onDone != null) ...[
+        const SizedBox(height: 12),
+        if (failed)
+          OutlinedButton(
+            key: Key('ix_back_${view.interactionId}'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              shape: const StadiumBorder(),
+            ),
+            onPressed: widget.onDone,
+            child: Text(l10n.ixBackToChat),
+          )
+        else
+          FilledButton(
+            key: Key('ix_ack_${view.interactionId}'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              shape: const StadiumBorder(),
+            ),
+            onPressed: widget.onDone,
+            child: Text(l10n.ixUnknownAcknowledge),
           ),
       ],
       if (open && widget.stickyActions) ...[
@@ -769,7 +881,10 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
           dense: widget.cardsDense,
           readOnly: widget.cardsReadOnly,
           selected: view.outcome?.selected,
-          selectEnabled: !greyed && e.canAnswer(InteractionAction.select),
+          selectEnabled:
+              !greyed &&
+              _c.answersAvailable &&
+              e.canAnswer(InteractionAction.select),
           sendingItemId: e.answering == InteractionAction.select
               ? _sending
               : null,
@@ -788,6 +903,94 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
   }
 
   String? _sending;
+
+  /// "Working on it…" in place of the buttons while the approved action
+  /// runs. Static under reduced motion.
+  Widget _runningRow(BuildContext context, InteractionView view) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        key: Key('ix_running_${view.interactionId}'),
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (reduce)
+              Icon(Icons.hourglass_top_rounded, size: 16, color: scheme.primary)
+            else
+              const SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                NexaLocalizations.of(context).ixExecuting,
+                style: theme.textTheme.labelLarge,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The warning card of an unknown outcome (design "Outcome unknown"):
+  /// the state, the provider's message (or a generic one). Never closes on
+  /// its own; "Got it" is in the footer.
+  Widget _unknownCard(BuildContext context, InteractionView view, String? m) {
+    final theme = Theme.of(context);
+    final colors = NexaColors.of(context);
+    final l10n = NexaLocalizations.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        key: Key('ix_unknown_${view.interactionId}'),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: colors.warningContainer,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: colors.warning),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.help_outline_rounded, size: 18, color: colors.warning),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    l10n.ixStateOutcomeUnknown,
+                    key: Key('ix_state_label_${view.interactionId}'),
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  StarSphereBidiText(
+                    m != null && m.isNotEmpty ? m : l10n.ixUnknownBody,
+                    key: Key('ix_outcome_${view.interactionId}'),
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   static Widget _busyLabel(bool busy, Widget label) => busy
       ? const SizedBox.square(

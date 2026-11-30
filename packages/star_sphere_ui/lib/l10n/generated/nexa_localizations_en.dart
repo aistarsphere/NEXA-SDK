@@ -1597,4 +1597,38 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get ixSendChangesFirst => 'Send your changes first, then confirm.';
+
+  @override
+  String get ixExecuting => 'Working on it…';
+
+  @override
+  String get ixFailedGeneric =>
+      'It didn\'t go through. Nothing was changed on your side.';
+
+  @override
+  String get ixBackToChat => 'Back to conversation';
+
+  @override
+  String get ixUnknownBody =>
+      'We couldn\'t confirm whether it went through. Don\'t try again until it\'s checked.';
+
+  @override
+  String get ixValuesChanged => 'Review updated · check the new values';
+
+  @override
+  String get ixOffline => 'Offline — actions come back when you\'re connected';
+
+  @override
+  String get ixResyncing => 'Back online · refreshing…';
+
+  @override
+  String get ixSurfaceLoading => 'Loading…';
+
+  @override
+  String get ixEdited => 'Edited';
+
+  @override
+  String ixEditedWas(String value) {
+    return 'Edited: was $value';
+  }
 }

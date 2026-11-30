@@ -1396,7 +1396,7 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get ixReject => 'رفض';
 
   @override
-  String get ixUpdate => 'تحديث';
+  String get ixUpdate => 'حدّث';
 
   @override
   String get ixTapToConfirm => 'اضغط «تأكيد» للمتابعة';
@@ -1434,7 +1434,7 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get ixStateRejected => 'تم الرفض';
 
   @override
-  String get ixStateExpired => 'انتهت المهلة';
+  String get ixStateExpired => 'انتهت';
 
   @override
   String get ixStateCancelled => 'أُلغي';
@@ -1582,4 +1582,37 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get ixSendChangesFirst => 'أرسل تعديلاتك أولاً، بعدين أكّد.';
+
+  @override
+  String get ixExecuting => 'جاري التنفيذ…';
+
+  @override
+  String get ixFailedGeneric => 'ما تمت العملية. ما تغيّر شي من جهتك.';
+
+  @override
+  String get ixBackToChat => 'رجوع للمحادثة';
+
+  @override
+  String get ixUnknownBody =>
+      'ما تأكدنا إذا تمت العملية. لا تعيدها قبل ما نتأكد.';
+
+  @override
+  String get ixValuesChanged => 'تم تحديث المراجعة · راجع القيم الجديدة';
+
+  @override
+  String get ixOffline => 'غير متصل — راح تتفعّل لما يرجع الاتصال';
+
+  @override
+  String get ixResyncing => 'رجع الاتصال · يتم التحديث…';
+
+  @override
+  String get ixSurfaceLoading => 'يتم التحميل…';
+
+  @override
+  String get ixEdited => 'معدّل';
+
+  @override
+  String ixEditedWas(String value) {
+    return 'معدّل: كان $value';
+  }
 }

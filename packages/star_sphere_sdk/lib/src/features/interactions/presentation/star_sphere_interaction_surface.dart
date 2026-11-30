@@ -66,6 +66,12 @@ String _title(InteractionView v, String loc) => switch (v.document) {
       v.state != InteractionState.failed) {
     return p(l10n.ixRefSessionEnded, neutral);
   }
+  // Expired on the device clock; the platform's event follows.
+  if (v.kind == InteractionKind.proposal &&
+      InteractionLifecycle.rank(v.state) <= 1 &&
+      e.isExpired()) {
+    return p(l10n.ixStateExpired, neutral);
+  }
   return switch (v.state) {
     InteractionState.pending || InteractionState.presented =>
       active && !minimised ? null : p(l10n.ixRefOpen, warn),
@@ -549,9 +555,32 @@ class StarSphereInteractionSurface extends StatelessWidget {
         ? cards.items.length
         : null;
     final pill = _pill(context, e, active: true, minimised: false);
-    final meta = voice && cards != null
+    // Presented while still `pending` (nothing answerable yet, maybe no
+    // document): a skeleton shaped like the declared layout until the
+    // view is read.
+    final loading =
+        !e.closedLocally &&
+        (v.state == InteractionState.pending || v.document == null);
+    final metaText = loading
+        ? l10n.ixSurfaceLoading
+        : voice && cards != null
         ? '${_meta(context, e, live: false)} · ${l10n.ixVoiceViewOnly}'
         : _meta(context, e, live: false);
+    final meta = metaText;
+    final titleText = _title(v, loc).isEmpty && loading
+        ? l10n.ixSurfaceLoading
+        : _title(v, loc);
+    // A real action runs: nothing in the chrome can hide it.
+    final locked = active.locked;
+    final ix = active.interactions;
+    final open = !v.isTerminal && !e.closedLocally;
+    final banner = !open
+        ? null
+        : ix.offline
+        ? l10n.ixOffline
+        : ix.resyncing
+        ? l10n.ixResyncing
+        : null;
 
     Widget iconButton(String key, IconData icon, String tip, VoidCallback f) =>
         IconButton(
@@ -568,7 +597,8 @@ class StarSphereInteractionSurface extends StatelessWidget {
     final canExpand = cards != null || voice;
     final header = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onVerticalDragEnd: detent == StarSphereSurfaceDetent.focus && !voice
+      onVerticalDragEnd:
+          (detent == StarSphereSurfaceDetent.focus && !voice) || locked
           ? null
           : (d) {
               final vy = d.primaryVelocity ?? 0;
@@ -621,7 +651,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       StarSphereBidiText(
-                        _title(v, loc),
+                        titleText,
                         key: const Key('ix_surface_title'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -631,7 +661,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      if (cards != null && meta.isNotEmpty)
+                      if ((cards != null || loading) && meta.isNotEmpty)
                         StarSphereBidiText(
                           meta,
                           key: const Key('ix_surface_meta'),
@@ -666,18 +696,19 @@ class StarSphereInteractionSurface extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                 ],
-                iconButton(
-                  'ix_surface_close',
-                  // Voice "⌄" (to the pill), Focus "⌄" (its own app bar),
-                  // chat Peek / Sheet "✕"; all only minimise.
-                  voice || detent == StarSphereSurfaceDetent.focus
-                      ? Icons.keyboard_arrow_down_rounded
-                      : Icons.close_rounded,
-                  v.state == InteractionState.outcomeUnknown
-                      ? l10n.ixUnknownAcknowledge
-                      : l10n.duiMinimize,
-                  active.minimise,
-                ),
+                if (!locked)
+                  iconButton(
+                    'ix_surface_close',
+                    // Voice "⌄" (to the pill), Focus "⌄" (its own app bar),
+                    // chat Peek / Sheet "✕"; all only minimise.
+                    voice || detent == StarSphereSurfaceDetent.focus
+                        ? Icons.keyboard_arrow_down_rounded
+                        : Icons.close_rounded,
+                    v.state == InteractionState.outcomeUnknown
+                        ? l10n.ixUnknownAcknowledge
+                        : l10n.duiMinimize,
+                    active.minimise,
+                  ),
               ],
             ),
           ),
@@ -685,19 +716,26 @@ class StarSphereInteractionSurface extends StatelessWidget {
       ),
     );
 
-    final body = StarSphereInteractionCard(
-      key: ValueKey('ix_surface_body_${v.interactionId}'),
-      controller: active.interactions,
-      interactionId: v.interactionId,
-      onOpenUrl: onOpenUrl,
-      frameless: true,
-      showCardsTitle: false,
-      cardsMaxItems: peek ? _peekRows : null,
-      ordinals: voice,
-      cardsDense: peek,
-      cardsReadOnly: voice,
-      stickyActions: review,
-    );
+    final Widget body = loading
+        ? StarSphereInteractionSkeleton(
+            key: ValueKey('ix_surface_skeleton_${v.interactionId}'),
+            document: v.document,
+            kind: v.kind,
+          )
+        : StarSphereInteractionCard(
+            key: ValueKey('ix_surface_body_${v.interactionId}'),
+            controller: active.interactions,
+            interactionId: v.interactionId,
+            onOpenUrl: onOpenUrl,
+            frameless: true,
+            showCardsTitle: false,
+            cardsMaxItems: peek ? _peekRows : null,
+            ordinals: voice,
+            cardsDense: peek,
+            cardsReadOnly: voice,
+            stickyActions: review,
+            onDone: active.minimise,
+          );
 
     // Peek is sized like the design (≈ 40 % of the screen, two rows), not
     // 40 % of the space left above the composer.
@@ -748,10 +786,15 @@ class StarSphereInteractionSurface extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               header,
+              if (banner != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: _OfflineBanner(text: banner, offline: ix.offline),
+                ),
               Flexible(
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 200),
-                  child: review
+                  child: review && !loading
                       ? Padding(
                           key: ValueKey('ix_surface_review_${v.interactionId}'),
                           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -842,7 +885,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: StarSphereBidiText(
-                      _title(v, loc),
+                      titleText,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelLarge,
@@ -912,6 +955,229 @@ class _SurfaceHostState extends State<_SurfaceHost> {
       curve: Curves.easeOutCubic,
       alignment: Alignment.bottomCenter,
       child: content,
+    );
+  }
+}
+
+/// "Offline — actions come back when you're connected" (or "refreshing"
+/// right after the connection came back) inside the surface: every answer
+/// is disabled meanwhile and nothing is queued.
+class _OfflineBanner extends StatelessWidget {
+  const _OfflineBanner({required this.text, required this.offline});
+
+  final String text;
+  final bool offline;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = NexaColors.of(context);
+    final fg = offline ? colors.warning : scheme.onSurfaceVariant;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        key: Key(offline ? 'ix_surface_offline' : 'ix_surface_resyncing'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: offline
+              ? colors.warningContainer
+              : scheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              offline ? Icons.cloud_off_rounded : Icons.sync_rounded,
+              size: 16,
+              color: fg,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                text,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: offline ? null : fg,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The placeholder of an interaction presented while still `pending`
+/// (design "Loading"): shaped like the declared layout (list rows, grid or
+/// carousel tiles, or a review block); a list when nothing is declared
+/// yet. Announced as loading; a soft pulse that is static under reduced
+/// motion. Replaced when the document / the view's re-read arrives.
+class StarSphereInteractionSkeleton extends StatefulWidget {
+  const StarSphereInteractionSkeleton({
+    required this.kind,
+    this.document,
+    super.key,
+  });
+
+  final InteractionKind kind;
+  final InteractionDocument? document;
+
+  @override
+  State<StarSphereInteractionSkeleton> createState() =>
+      _StarSphereInteractionSkeletonState();
+}
+
+class _StarSphereInteractionSkeletonState
+    extends State<StarSphereInteractionSkeleton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduce) {
+      _pulse
+        ..stop()
+        ..value = 0;
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final style = StarSphereInteractionTheme.of(context);
+    final base = scheme.surfaceContainerHighest;
+    Widget bar(double w, double h, {double r = 6}) => Container(
+      width: w,
+      height: h,
+      decoration: BoxDecoration(
+        color: base,
+        borderRadius: BorderRadius.circular(r),
+      ),
+    );
+    Widget line(double f, double h) =>
+        FractionallySizedBox(widthFactor: f, child: bar(double.infinity, h));
+    final doc = widget.document;
+    final Widget shape;
+    final String key;
+    if (doc is ProposalDocument || widget.kind == InteractionKind.proposal) {
+      key = 'review';
+      shape = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          line(0.9, 16),
+          const SizedBox(height: 8),
+          line(0.6, 16),
+          const SizedBox(height: 18),
+          for (var i = 0; i < 3; i++) ...[
+            Row(
+              children: [
+                Expanded(child: line(0.7, 12)),
+                const SizedBox(width: 24),
+                bar(64, 12),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              bar(88, 48, r: 24),
+              const SizedBox(width: 8),
+              Expanded(child: bar(double.infinity, 48, r: 24)),
+            ],
+          ),
+        ],
+      );
+    } else if (doc is CardsDocument &&
+        doc.layout != InteractionCardsLayout.list) {
+      key = doc.layout.name;
+      Widget tile() => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          bar(double.infinity, style.tileImageHeight, r: 12),
+          const SizedBox(height: 8),
+          line(0.8, 12),
+          const SizedBox(height: 6),
+          line(0.5, 10),
+        ],
+      );
+      shape = doc.layout == InteractionCardsLayout.carousel
+          ? SizedBox(
+              height: style.tileImageHeight + 48,
+              child: Row(
+                children: [
+                  for (var i = 0; i < 2; i++) ...[
+                    SizedBox(width: 148, child: tile()),
+                    const SizedBox(width: 10),
+                  ],
+                ],
+              ),
+            )
+          : Row(
+              children: [
+                Expanded(child: tile()),
+                const SizedBox(width: 10),
+                Expanded(child: tile()),
+              ],
+            );
+    } else {
+      key = 'list';
+      shape = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < 3; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                children: [
+                  bar(style.rowThumbSize, style.rowThumbSize, r: 12),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        line(0.7, 14),
+                        const SizedBox(height: 8),
+                        line(0.45, 10),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      );
+    }
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: NexaLocalizations.of(context).ixSurfaceLoading,
+      excludeSemantics: true,
+      child: FadeTransition(
+        key: Key('ix_skeleton_$key'),
+        opacity: Tween<double>(begin: 1, end: 0.55).animate(_pulse),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 8),
+          child: shape,
+        ),
+      ),
     );
   }
 }

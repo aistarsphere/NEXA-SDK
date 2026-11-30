@@ -3013,6 +3013,66 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Send your changes first, then confirm.'**
   String get ixSendChangesFirst;
+
+  /// A review was approved; the action runs. Replaces the buttons (provider-neutral).
+  ///
+  /// In en, this message translates to:
+  /// **'Working on it…'**
+  String get ixExecuting;
+
+  /// Failed review without a provider reason.
+  ///
+  /// In en, this message translates to:
+  /// **'It didn\'t go through. Nothing was changed on your side.'**
+  String get ixFailedGeneric;
+
+  /// Closes a failed review to its chip (client-only).
+  ///
+  /// In en, this message translates to:
+  /// **'Back to conversation'**
+  String get ixBackToChat;
+
+  /// Body of a review whose outcome is unknown.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t confirm whether it went through. Don\'t try again until it\'s checked.'**
+  String get ixUnknownBody;
+
+  /// Subtle notice: the revision on screen changed values (lines, totals, form, summary).
+  ///
+  /// In en, this message translates to:
+  /// **'Review updated · check the new values'**
+  String get ixValuesChanged;
+
+  /// Banner in the interaction surface while the connection is down; nothing is answered.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline — actions come back when you\'re connected'**
+  String get ixOffline;
+
+  /// Banner while open interactions are re-read after a reconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Back online · refreshing…'**
+  String get ixResyncing;
+
+  /// Pending interaction: the skeleton's title/meta and its screen-reader label.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading…'**
+  String get ixSurfaceLoading;
+
+  /// Pill on a form field the user changed and has not sent yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Edited'**
+  String get ixEdited;
+
+  /// Pill on a changed quantity/number field, with the presented value.
+  ///
+  /// In en, this message translates to:
+  /// **'Edited: was {value}'**
+  String ixEditedWas(String value);
 }
 
 class _NexaLocalizationsDelegate

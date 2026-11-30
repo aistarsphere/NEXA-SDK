@@ -775,5 +775,50 @@
   "ixSendChangesFirst": "Send your changes first, then confirm.",
   "@ixSendChangesFirst": {
     "description": "Under a review whose form has unsent edits; Confirm is unavailable."
+  },
+  "ixExecuting": "Working on it…",
+  "@ixExecuting": {
+    "description": "A review was approved; the action runs. Replaces the buttons (provider-neutral)."
+  },
+  "ixFailedGeneric": "It didn't go through. Nothing was changed on your side.",
+  "@ixFailedGeneric": {
+    "description": "Failed review without a provider reason."
+  },
+  "ixBackToChat": "Back to conversation",
+  "@ixBackToChat": {
+    "description": "Closes a failed review to its chip (client-only)."
+  },
+  "ixUnknownBody": "We couldn't confirm whether it went through. Don't try again until it's checked.",
+  "@ixUnknownBody": {
+    "description": "Body of a review whose outcome is unknown."
+  },
+  "ixValuesChanged": "Review updated · check the new values",
+  "@ixValuesChanged": {
+    "description": "Subtle notice: the revision on screen changed values (lines, totals, form, summary)."
+  },
+  "ixOffline": "Offline — actions come back when you're connected",
+  "@ixOffline": {
+    "description": "Banner in the interaction surface while the connection is down; nothing is answered."
+  },
+  "ixResyncing": "Back online · refreshing…",
+  "@ixResyncing": {
+    "description": "Banner while open interactions are re-read after a reconnect."
+  },
+  "ixSurfaceLoading": "Loading…",
+  "@ixSurfaceLoading": {
+    "description": "Pending interaction: the skeleton's title/meta and its screen-reader label."
+  },
+  "ixEdited": "Edited",
+  "@ixEdited": {
+    "description": "Pill on a form field the user changed and has not sent yet."
+  },
+  "ixEditedWas": "Edited: was {value}",
+  "@ixEditedWas": {
+    "description": "Pill on a changed quantity/number field, with the presented value.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
   }
 }

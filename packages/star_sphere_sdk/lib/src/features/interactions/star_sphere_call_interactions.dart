@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
@@ -33,9 +34,16 @@ final class StarSphereCallInteractions {
   /// The call's interactions (empty outside a call or without a grant).
   final StarSphereInteractionController controller;
 
+  /// The tool session's stream is followed (true), or it failed and is
+  /// being followed again after a network failure (false): the call's
+  /// interactions cannot be answered meanwhile and are re-read when it is
+  /// back. A routine close or interruption of the stream is not "offline".
+  ValueListenable<bool> get online => _online;
+  final ValueNotifier<bool> _online = ValueNotifier(true);
+
   /// The call's single active interaction (the voice surface).
   late final StarSphereActiveInteractionController active =
-      StarSphereActiveInteractionController(controller);
+      StarSphereActiveInteractionController(controller, online: _online);
 
   /// Delay before following the stream again after it closed (× attempt,
   /// at most [maxRetryDelay]).
@@ -69,6 +77,9 @@ final class StarSphereCallInteractions {
           .length,
     });
     if (!on) return;
+    // Answers follow this stream's connection (also before the voice
+    // surface first built [active]).
+    controller.bindOnline(_online);
     _sessionId = toolsSessionId;
     _after = 0;
     _failures = 0;
@@ -93,6 +104,7 @@ final class StarSphereCallInteractions {
       _again(sid, e);
       return;
     }
+    _online.value = true;
     _sub = events.listen(
       (e) {
         if (_sessionId != sid || e.sequence <= _after) return;
@@ -123,6 +135,9 @@ final class StarSphereCallInteractions {
   void _again(String sid, Object? error) {
     _sub = null;
     if (_sessionId != sid) return;
+    // The network is gone (not a routine idle interruption, which arrives
+    // as a retryable TransportException or a plain close).
+    if (error is NetworkException) _online.value = false;
     final transient =
         error == null || (error is NexaException && error.retryable);
     if (!transient) {
@@ -157,5 +172,6 @@ final class StarSphereCallInteractions {
     await end();
     active.dispose();
     controller.dispose();
+    _online.dispose();
   }
 }

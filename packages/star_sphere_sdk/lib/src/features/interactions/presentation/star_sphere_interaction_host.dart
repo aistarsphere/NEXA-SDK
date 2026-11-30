@@ -14,6 +14,9 @@ import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_int
 ///   focused review"). A scrim tap collapses a list Sheet to Peek or
 ///   minimises a light review; Focus ignores it. Android back does the
 ///   same instead of leaving the screen.
+/// * While a review is approved / executing
+///   ([StarSphereActiveInteractionController.locked]) neither the scrim nor
+///   back hides it (back stays in the chat and does nothing).
 ///
 /// The surface is one element in every state, so form drafts, sends in
 /// flight and the Confirm arming survive a detent change. Nothing here
@@ -70,7 +73,12 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost> {
                 detent == StarSphereSurfaceDetent.focus);
         final focus = detent == StarSphereSurfaceDetent.focus;
         final isCards = active.active?.view.kind == InteractionKind.cards;
-        void dismiss() => isCards ? active.collapse() : active.minimise();
+        final locked = active.locked;
+        void dismiss() {
+          if (active.locked) return;
+          isCards ? active.collapse() : active.minimise();
+        }
+
         final surface = StarSphereInteractionSurface(
           key: _surfaceKey,
           active: active,
@@ -94,7 +102,7 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost> {
                   child: GestureDetector(
                     key: const Key('ix_scrim'),
                     behavior: HitTestBehavior.opaque,
-                    onTap: focus ? null : dismiss,
+                    onTap: focus || locked ? null : dismiss,
                     child: ColoredBox(
                       color: Colors.black.withValues(alpha: dark ? 0.56 : 0.36),
                     ),

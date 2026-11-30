@@ -82,6 +82,29 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
   /// clears if the user puts the values back.
   late String _baseline;
 
+  /// Each top-level field's presented value (wire form), for the "Edited"
+  /// pill on the fields the user changed and has not sent yet.
+  Map<String, Object?> _baselineFields = const {};
+
+  Map<String, Object?> _fieldValues() => {
+    for (final f in widget.form.fields)
+      if (!f.readOnly) f.id: _wire(f, _values[f.id]),
+  };
+
+  static String _print(Object? v) {
+    try {
+      return jsonEncode(v);
+    } on Object {
+      return '$v';
+    }
+  }
+
+  /// [field] differs from what the platform presented.
+  bool _edited(InteractionField field) =>
+      _baselineFields.containsKey(field.id) &&
+      _print(_wire(field, _values[field.id])) !=
+          _print(_baselineFields[field.id]);
+
   String _fingerprint() {
     try {
       return jsonEncode(_payload());
@@ -101,6 +124,7 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
   void initState() {
     super.initState();
     _baseline = _fingerprint();
+    _baselineFields = _fieldValues();
   }
 
   @override
@@ -116,6 +140,7 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
     // refused edit, which were never applied.)
     if (old.revisionKey != widget.revisionKey) {
       _baseline = _fingerprint();
+      _baselineFields = _fieldValues();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _syncUnsent();
       });
@@ -333,20 +358,59 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
             padding: const EdgeInsets.only(top: 12),
             child: Align(
               alignment: AlignmentDirectional.centerEnd,
-              child: OutlinedButton.icon(
-                key: const Key('ix_form_submit'),
-                onPressed: enabled ? _submit : null,
-                icon: widget.busy
-                    ? const SizedBox.square(
-                        dimension: 14,
-                        child: CircularProgressIndicator(strokeWidth: 1.6),
-                      )
-                    : const Icon(Icons.refresh_rounded, size: 18),
-                label: Text(f.submitLabel?.pick(loc) ?? l10n.ixUpdate),
-              ),
+              // While changes are unsent, sending them is the primary step
+              // (Confirm waits for the new revision): design "Cart".
+              child: _unsent
+                  ? FilledButton.icon(
+                      key: const Key('ix_form_submit'),
+                      onPressed: enabled ? _submit : null,
+                      icon: _submitIcon(),
+                      label: Text(f.submitLabel?.pick(loc) ?? l10n.ixUpdate),
+                    )
+                  : OutlinedButton.icon(
+                      key: const Key('ix_form_submit'),
+                      onPressed: enabled ? _submit : null,
+                      icon: _submitIcon(),
+                      label: Text(f.submitLabel?.pick(loc) ?? l10n.ixUpdate),
+                    ),
             ),
           ),
       ],
+    );
+  }
+
+  Widget _submitIcon() => widget.busy
+      ? const SizedBox.square(
+          dimension: 14,
+          child: CircularProgressIndicator(strokeWidth: 1.6),
+        )
+      : const Icon(Icons.refresh_rounded, size: 18);
+
+  /// "Edited" (or "Edited: was 2" for a number) on a top-level field whose
+  /// value differs from the presented one.
+  Widget? _editedPill(BuildContext context, InteractionField f, String path) {
+    if (path.contains('.') || !_edited(f)) return null;
+    final l10n = NexaLocalizations.of(context);
+    final theme = Theme.of(context);
+    final colors = NexaColors.of(context);
+    final was = _baselineFields[f.id];
+    final number =
+        (f is InteractionQuantityField || f is InteractionNumberField) &&
+        (was is num || (was is String && was.isNotEmpty));
+    return Container(
+      key: Key('ix_edited_$path'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: colors.warningContainer,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        number ? l10n.ixEditedWas('$was') : l10n.ixEdited,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: colors.warning,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 
@@ -361,6 +425,7 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
     final l10n = NexaLocalizations.of(context);
     final loc = starSphereInteractionLocale(context);
     final issue = _issueFor(path, l10n, loc);
+    final edited = _editedPill(context, f, path);
     final label = Row(
       children: [
         Flexible(
@@ -378,6 +443,7 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
             ),
           ),
         ],
+        if (edited != null) ...[const SizedBox(width: 8), edited],
       ],
     );
     final control = _control(context, f, path, value, enabled: enabled);

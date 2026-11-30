@@ -163,6 +163,29 @@ void main() {
     expect(call.sessionId, _tools);
   });
 
+  test('online: a network failure is offline until followed again; an '
+      'idle interruption is not', () async {
+    await call.begin(_tools, _granted);
+    final seen = <bool>[];
+    call.online.addListener(() => seen.add(call.online.value));
+    transport.streams.last.addError(
+      const TransportException('Event stream interrupted.', retryable: true),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(seen, isEmpty, reason: 'idle close: still online');
+    expect(call.controller.offline, isFalse);
+    transport.streams.last.addError(
+      const NetworkException(NexaErrorCode.networkOffline, 'down'),
+    );
+    await pumpEventQueue();
+    expect(seen, [false]);
+    expect(call.controller.offline, isTrue);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(seen, [false, true]);
+    await pumpEventQueue();
+    expect(call.controller.answersAvailable, isTrue);
+  });
+
   test('non-retryable failures in a row stop following', () async {
     await call.begin(_tools, _granted);
     for (var i = 0; i < 6; i++) {

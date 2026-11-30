@@ -51,16 +51,29 @@ StarSphereSurfaceDetent starSphereDetentFor(InteractionView view) {
 /// whose outcome is unknown stays until the user acknowledges it.
 ///
 /// Transitions it holds on purpose: a cards choice stays visible
-/// [selectHold] before the surface closes; a review that succeeded or
-/// failed stays [outcomeHold]. Minimising is client-only: nothing is sent
-/// and the interaction stays open on the platform.
+/// [selectHold] before the surface closes; a review that succeeded stays
+/// [outcomeHold]; a review that reached its expiry on the device clock
+/// shows "expired" for [expiryHold]. A review that failed stays until the
+/// user returns to the conversation ([minimise]), like an unknown outcome.
+/// While a review is approved / executing it cannot be minimised
+/// ([locked]). Minimising is client-only: nothing is sent and the
+/// interaction stays open on the platform.
+///
+/// [online] (true = connected) is the conversation's connection: the
+/// chat's event stream, or a call's tool-session stream. It is bound to
+/// [interactions] ([StarSphereInteractionController.bindOnline]): offline,
+/// nothing can be answered; on reconnect the open interactions are re-read
+/// before answers are enabled again.
 final class StarSphereActiveInteractionController extends ChangeNotifier {
   StarSphereActiveInteractionController(
     this.interactions, {
     this.selectHold = const Duration(milliseconds: 600),
     this.outcomeHold = const Duration(milliseconds: 1200),
-  }) {
+    this.expiryHold = const Duration(milliseconds: 1200),
+    ValueListenable<bool>? online,
+  }) : _online = online {
     interactions.addListener(_recompute);
+    if (online != null) interactions.bindOnline(online);
     _recompute();
   }
 
@@ -70,8 +83,15 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
   /// How long a chosen card stays before the surface closes.
   final Duration selectHold;
 
-  /// How long a finished review (succeeded / failed) stays.
+  /// How long a review that succeeded stays.
   final Duration outcomeHold;
+
+  /// How long a review that expired on the device clock stays (showing
+  /// "expired", nothing answerable) before it closes to its chip. The
+  /// platform's `expired` event remains authoritative.
+  final Duration expiryHold;
+
+  final ValueListenable<bool>? _online;
 
   String? _active;
   String? _pinned;
@@ -80,7 +100,11 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
   final Set<String> _acknowledged = {};
   final Map<String, Timer> _holds = {};
   final Set<String> _held = {};
-  final Map<String, ({InteractionState state, bool chosen})> _seen = {};
+  final Map<String, ({InteractionState state, bool chosen, bool expired})>
+  _seen = {};
+
+  /// Failed reviews the user is looking at: they stay until read.
+  final Set<String> _failedShown = {};
   final Set<String> _knownReviews = {};
   bool _disposed = false;
 
@@ -97,6 +121,21 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
 
   /// Whether the user minimised the active interaction to its pill.
   bool get minimised => _active != null && _minimised.contains(_active);
+
+  /// The active review is approved or executing (or its approval is on
+  /// its way): a real action is running, so ✕, swipe, the scrim and back
+  /// cannot hide it.
+  bool get locked {
+    final e = active;
+    if (e == null ||
+        e.closedLocally ||
+        e.view.kind != InteractionKind.proposal) {
+      return false;
+    }
+    return e.view.state == InteractionState.approved ||
+        e.view.state == InteractionState.executing ||
+        e.answering == InteractionAction.approve;
+  }
 
   /// The detent the active interaction shows in now.
   StarSphereSurfaceDetent? get detent {
@@ -131,17 +170,27 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
   });
 
   /// ✕ / swipe down: shrink to the pill. Client-only: never an answer.
-  void minimise() => _edit(() {
-    final id = _active;
-    if (id == null) return;
-    if (interactions.interaction(id)?.view.state ==
-        InteractionState.outcomeUnknown) {
-      // Read by the user: it may go to its chip now.
-      _acknowledged.add(id);
-      return;
-    }
-    _minimised.add(id);
-  });
+  /// Does nothing while [locked]. A failed review or an unknown outcome
+  /// was read by the user ("Return to conversation" / "Got it"): it goes to
+  /// its chip.
+  void minimise() {
+    if (locked) return;
+    _edit(() {
+      final id = _active;
+      if (id == null) return;
+      final state = interactions.interaction(id)?.view.state;
+      if (state == InteractionState.outcomeUnknown) {
+        _acknowledged.add(id);
+        return;
+      }
+      if (state == InteractionState.failed && _failedShown.remove(id)) {
+        _held.remove(id);
+        _expanded.remove(id);
+        return;
+      }
+      _minimised.add(id);
+    });
+  }
 
   /// Something else now needs the user's answer (an approval or a
   /// permission prompt of another tool call): an open list steps aside to
@@ -197,10 +246,11 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
     switch (v.kind) {
       case InteractionKind.proposal:
         return switch (v.state) {
+          // Expired on the device clock: nothing can be answered any more
+          // (the platform's event follows).
           InteractionState.pending ||
-          InteractionState.presented ||
-          InteractionState.approved ||
-          InteractionState.executing => true,
+          InteractionState.presented => !e.isExpired(),
+          InteractionState.approved || InteractionState.executing => true,
           InteractionState.outcomeUnknown => !_acknowledged.contains(
             v.interactionId,
           ),
@@ -269,17 +319,25 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
     for (final e in interactions.interactions) {
       final v = e.view;
       final chosen = v.outcome?.selected != null;
+      final expired =
+          v.kind == InteractionKind.proposal &&
+          InteractionLifecycle.rank(v.state) <= 1 &&
+          e.isExpired();
       final before = _seen[e.id];
-      _seen[e.id] = (state: v.state, chosen: chosen);
+      _seen[e.id] = (state: v.state, chosen: chosen, expired: expired);
       if (before == null) continue;
       if (v.kind == InteractionKind.cards && chosen && !before.chosen) {
         _hold(e.id, selectHold);
       }
-      if (v.kind == InteractionKind.proposal &&
-          before.state != v.state &&
-          (v.state == InteractionState.succeeded ||
-              v.state == InteractionState.failed)) {
-        _hold(e.id, outcomeHold);
+      if (v.kind != InteractionKind.proposal) continue;
+      if (expired && !before.expired) _hold(e.id, expiryHold);
+      if (before.state == v.state) continue;
+      if (v.state == InteractionState.succeeded) _hold(e.id, outcomeHold);
+      if (v.state == InteractionState.failed && _active == e.id) {
+        // Never auto-closes: the reason stays until the user goes back.
+        _holds.remove(e.id)?.cancel();
+        _held.add(e.id);
+        _failedShown.add(e.id);
       }
     }
   }
@@ -306,6 +364,8 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     interactions.removeListener(_recompute);
+    final online = _online;
+    if (online != null) interactions.unbindOnline(online);
     for (final t in _holds.values) {
       t.cancel();
     }

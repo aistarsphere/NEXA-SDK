@@ -20,6 +20,7 @@ final class StarSphereInteraction {
     this.localExpiresAt,
     this.reviewUpdated = false,
     this.confirmArmedAt,
+    this.valuesChangedRevision,
   });
 
   /// The latest view (events, restore and answers merged).
@@ -61,6 +62,17 @@ final class StarSphereInteraction {
   /// time, so a double tap that hit the older revision cannot carry over
   /// into this one.
   final DateTime? confirmArmedAt;
+
+  /// The revision whose values (summary, lines, totals, form values)
+  /// differ from the revision shown before it, for any reason (the user's
+  /// own edit included). The subtle "review updated" notice shows while
+  /// this equals `view.revision`, so it is raised once per revision and a
+  /// later revision that changes nothing does not repeat it.
+  final int? valuesChangedRevision;
+
+  /// The values of the revision on screen changed from the previous one.
+  bool get valuesChanged =>
+      valuesChangedRevision != null && valuesChangedRevision == view.revision;
 
   /// Confirm is still held after a replacement ([confirmArmedAt]).
   bool isArming([DateTime? now]) {
@@ -107,6 +119,7 @@ final class StarSphereInteraction {
     DateTime? localExpiresAt,
     bool? reviewUpdated,
     DateTime? confirmArmedAt,
+    int? valuesChangedRevision,
   }) => StarSphereInteraction(
     view: view ?? this.view,
     answering: clearAnswering ? null : answering ?? this.answering,
@@ -118,6 +131,7 @@ final class StarSphereInteraction {
     localExpiresAt: localExpiresAt ?? this.localExpiresAt,
     reviewUpdated: reviewUpdated ?? this.reviewUpdated,
     confirmArmedAt: confirmArmedAt ?? this.confirmArmedAt,
+    valuesChangedRevision: valuesChangedRevision ?? this.valuesChangedRevision,
   );
 }
 
@@ -197,7 +211,7 @@ final class StarSphereAnswerResult {
 
   /// The gateway's `error.code`, or a local code (`not_answerable`,
   /// `expired`, `not_editable`, `unknown_item`, `not_granted`,
-  /// `no_session`, `in_flight`, `no_payload_version`).
+  /// `no_session`, `in_flight`, `no_payload_version`, `offline`).
   final String? code;
   final bool retryable;
   final List<InteractionIssue> issues;
@@ -283,6 +297,174 @@ final class StarSphereInteractionController extends ChangeNotifier {
 
   /// Server time minus device time (for countdowns).
   Duration get serverSkew => _skew ?? Duration.zero;
+
+  // ------------------------------------------------------- connection
+
+  bool _online = true;
+  bool _resyncing = false;
+  int _onlineGen = 0;
+  int _resyncAttempts = 0;
+  Timer? _resyncRetry;
+  ValueListenable<bool>? _onlineSource;
+
+  /// The conversation's connection is down: nothing can be answered (no
+  /// answer is queued or sent later). Show the offline banner.
+  bool get offline => !_online;
+
+  /// The connection is back and the open interactions are being re-read
+  /// (`GET …?open=true`): answers stay unavailable until that finished.
+  bool get resyncing => _online && _resyncing;
+
+  /// Answers may be sent now: connected, and re-read after a reconnect.
+  bool get answersAvailable => _online && !_resyncing;
+
+  /// Follows [source] (true = connected) for [offline] / [resyncing]; null
+  /// unbinds and behaves as connected. Bound by the surface's
+  /// [StarSphereActiveInteractionController]: the chat binds its stream's
+  /// connection, a call its tool session's stream.
+  void bindOnline(ValueListenable<bool>? source) {
+    if (identical(source, _onlineSource)) return;
+    _onlineSource?.removeListener(_onOnlineSource);
+    _onlineSource = source;
+    // Bound and unbound while widgets build or unmount: never notify
+    // synchronously from here.
+    if (source == null) {
+      _onlineGen++;
+      _resyncRetry?.cancel();
+      _resyncRetry = null;
+      final changed = !_online || _resyncing;
+      _online = true;
+      _resyncing = false;
+      if (changed) scheduleMicrotask(_notify);
+      return;
+    }
+    source.addListener(_onOnlineSource);
+    if (!source.value && _online) {
+      // Offline from the start: nothing to re-read yet.
+      _onlineGen++;
+      _online = false;
+      _resyncing = false;
+    } else if (source.value != _online) {
+      scheduleMicrotask(_onOnlineSource);
+    }
+  }
+
+  /// Unbinds [source] if it is the one followed now.
+  void unbindOnline(ValueListenable<bool> source) {
+    if (identical(source, _onlineSource)) bindOnline(null);
+  }
+
+  void _onOnlineSource() {
+    final s = _onlineSource;
+    if (s != null) unawaited(setOnline(s.value));
+  }
+
+  /// The connection went down ([online] false) or came back. Going down
+  /// disables every answer at once. Coming back re-reads the open
+  /// interactions first (a review may have changed, closed or expired
+  /// meanwhile), then enables answers with the Confirm arming hold, so
+  /// nothing is ever answered on data from before the gap.
+  Future<void> setOnline(bool online) async {
+    if (_disposed) return;
+    if (!online) {
+      if (!_online) return;
+      _onlineGen++;
+      _resyncRetry?.cancel();
+      _resyncRetry = null;
+      _online = false;
+      _resyncing = false;
+      _diagnostics.record('chat.interactions_offline', {
+        'open': _openIds().length,
+      });
+      _notify();
+      return;
+    }
+    if (_online) return;
+    _online = true;
+    _resyncing = true;
+    _resyncAttempts = 0;
+    _notify();
+    await _resync(++_onlineGen);
+  }
+
+  Future<void> _resync(int gen) async {
+    final ok = await _reread();
+    if (gen != _onlineGen || _disposed) return;
+    if (!ok) {
+      // Still connected but the re-read failed: try again; answers stay
+      // off meanwhile (the platform's state is not known).
+      _resyncAttempts++;
+      final wait = Duration(seconds: 2 * _resyncAttempts);
+      _resyncRetry = Timer(
+        wait > const Duration(seconds: 15) ? const Duration(seconds: 15) : wait,
+        () {
+          _resyncRetry = null;
+          if (gen == _onlineGen && _online) unawaited(_resync(gen));
+        },
+      );
+      return;
+    }
+    _resyncing = false;
+    var armed = 0;
+    for (final id in _openIds()) {
+      final e = _entries[id];
+      if (e != null &&
+          e.view.kind == InteractionKind.proposal &&
+          e.view.answerable.contains(InteractionAction.approve)) {
+        _arm(id, presentArmingDelay);
+        armed++;
+      }
+    }
+    _diagnostics.record('chat.interactions_online', {
+      'open': _openIds().length,
+      'rearmed': armed,
+    });
+    _notify();
+  }
+
+  /// Visible interactions still open locally.
+  List<String> _openIds() => [
+    for (final id in _order)
+      if (!_hidden.contains(id))
+        if (_entries[id] case final e?)
+          if (!e.view.isTerminal && !e.closedLocally) id,
+  ];
+
+  /// `GET …?open=true`, then `GET …/{id}` for every interaction open here
+  /// that the platform no longer lists (it closed while offline). False
+  /// when a read failed.
+  Future<bool> _reread() async {
+    final sid = _sessionId;
+    // Nothing open here: what was presented meanwhile is replayed by the
+    // stream from its cursor; no read needed.
+    if (sid == null || !enabled || _openIds().isEmpty) return true;
+    final List<InteractionView> views;
+    try {
+      views = await api.openInteractions(sid);
+    } on StarSphereInteractionException catch (e) {
+      _onRouteError(e, op: 'resync');
+      return e.code == 'capability_not_granted' ||
+          e.code == 'session_ended' ||
+          e.code == 'session_expired';
+    } on NexaException catch (e) {
+      _diagnostics.record('chat.interactions_resync_failed', {
+        ...nexaErrorFields(e),
+      });
+      return false;
+    }
+    if (_sessionId != sid || _disposed) return false;
+    final listed = {for (final v in views) v.interactionId};
+    for (final v in views) {
+      _upsert(v);
+    }
+    var ok = true;
+    for (final id in _openIds()) {
+      if (listed.contains(id)) continue;
+      final v = await refresh(id);
+      if (v == null && _entries.containsKey(id)) ok = false;
+    }
+    return ok;
+  }
 
   /// The visible interactions, oldest first (superseded proposals left
   /// out; superseded cards kept, to be greyed).
@@ -426,6 +608,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
             'seq': e.sequence,
           });
           _notify();
+          _readMissingDocument(view.interactionId);
         }
       case InteractionUpdatedEvent(:final interactionId, :final payload):
         if (!enabled) return;
@@ -451,6 +634,8 @@ final class StarSphereInteractionController extends ChangeNotifier {
               e.state == InteractionState.presented &&
               payload['answerable'] is! List) {
             unawaited(refresh(interactionId));
+          } else {
+            _readMissingDocument(interactionId);
           }
         }
       case ToolCallProgressEvent(:final toolCallId, :final tool):
@@ -520,6 +705,22 @@ final class StarSphereInteractionController extends ChangeNotifier {
 
   final Set<String> _fetching = {};
 
+  /// Interactions whose missing document was already asked for.
+  final Set<String> _documentRead = {};
+
+  /// Presented (no longer pending) but still without a document: read the
+  /// view once, so the loading skeleton does not stay.
+  void _readMissingDocument(String id) {
+    final e = _entries[id];
+    if (e == null ||
+        e.view.document != null ||
+        e.view.state != InteractionState.presented ||
+        !_documentRead.add(id)) {
+      return;
+    }
+    unawaited(refresh(id));
+  }
+
   /// Merges [view] into its entry. Returns false when it was stale.
   bool _upsert(InteractionView view, {int? sequence}) {
     if (view.kind == InteractionKind.unknown) return false;
@@ -543,12 +744,17 @@ final class StarSphereInteractionController extends ChangeNotifier {
           view.revision > old.revision &&
           _answered.contains(id) &&
           existing.answering != InteractionAction.edit;
+      final changed =
+          merged.kind == InteractionKind.proposal &&
+          view.revision > old.revision &&
+          starSphereValuesDiffer(old.document, merged.document);
       _entries[id] = existing.copyWith(
         view: existing.closedLocally
             ? merged.copyWith(answerable: const {})
             : merged,
         awaitingOutcome: existing.awaitingOutcome && merged.state == old.state,
         localExpiresAt: _localExpiry(merged),
+        valuesChangedRevision: changed ? merged.revision : null,
       );
       if (revised) {
         _markReviewUpdated(id, replaced: id);
@@ -564,12 +770,19 @@ final class StarSphereInteractionController extends ChangeNotifier {
         _arm(id, presentArmingDelay);
       }
     } else {
+      final older = _predecessorOf(view);
+      final before = older == null ? null : _entries[older]?.view;
+      final changed =
+          view.kind == InteractionKind.proposal &&
+          before != null &&
+          before.kind == InteractionKind.proposal &&
+          starSphereValuesDiffer(before.document, view.document);
       _entries[id] = StarSphereInteraction(
         view: view,
         localExpiresAt: _localExpiry(view),
+        valuesChangedRevision: changed ? view.revision : null,
       );
       _place(view);
-      final older = _predecessorOf(view);
       if (older != null && _replacesAnswered(older)) {
         _markReviewUpdated(id, replaced: older);
       } else if (view.kind == InteractionKind.proposal &&
@@ -843,6 +1056,8 @@ final class StarSphereInteractionController extends ChangeNotifier {
     final sid = _sessionId;
     if (sid == null) return _refuse('no_session');
     if (!enabled) return _refuse('not_granted');
+    // Never queued for later: the user answers again once connected.
+    if (!answersAvailable) return _refuse('offline');
     if (entry.isExpired()) return _refuse('expired');
     if (!entry.canAnswer(action)) return _refuse('not_answerable');
     final view = entry.view;
@@ -1081,6 +1296,9 @@ final class StarSphereInteractionController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _onlineSource?.removeListener(_onOnlineSource);
+    _onlineSource = null;
+    _resyncRetry?.cancel();
     for (final t in _timers.values) {
       t.cancel();
     }
@@ -1091,4 +1309,47 @@ final class StarSphereInteractionController extends ChangeNotifier {
     _armTimers.clear();
     super.dispose();
   }
+}
+
+/// Whether two revisions of a review differ in what the user agrees to:
+/// the summary, the lines, the totals or the form's presented values.
+/// Titles, labels of buttons, warnings and images do not count. A missing
+/// document on either side is not a change (nothing to compare).
+@visibleForTesting
+bool starSphereValuesDiffer(InteractionDocument? a, InteractionDocument? b) {
+  if (a is! ProposalDocument || b is! ProposalDocument) return false;
+  return !_deepEquals(_material(a), _material(b));
+}
+
+Map<String, Object?> _material(ProposalDocument d) {
+  final form = d.raw['form'];
+  final fields = form is Map ? form['fields'] : null;
+  return {
+    'summary': d.raw['summary'],
+    'lines': d.raw['lines'],
+    'totals': d.raw['totals'],
+    'form': [
+      if (fields is List)
+        for (final f in fields)
+          if (f is Map) {'id': f['id'], 'default': f['default']},
+    ],
+  };
+}
+
+bool _deepEquals(Object? a, Object? b) {
+  if (a is Map && b is Map) {
+    if (a.length != b.length) return false;
+    for (final k in a.keys) {
+      if (!b.containsKey(k) || !_deepEquals(a[k], b[k])) return false;
+    }
+    return true;
+  }
+  if (a is List && b is List) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!_deepEquals(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  return a == b;
 }

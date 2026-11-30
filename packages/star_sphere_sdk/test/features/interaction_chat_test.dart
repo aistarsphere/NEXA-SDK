@@ -109,6 +109,16 @@ void main() {
     await _settle(tester);
   }
 
+  testWidgets('the chat binds its connection: connected → answerable; the '
+      'view going away leaves the controller connected', (tester) async {
+    await open(tester, _granted);
+    expect(ix.offline, isFalse);
+    expect(ix.answersAvailable, isTrue);
+    await close(tester);
+    expect(ix.offline, isFalse);
+    expect(ix.answersAvailable, isTrue);
+  });
+
   testWidgets('chips under the tool call (or appended without one); the '
       'newest review is in the surface; a chip re-opens its review', (
     tester,
@@ -247,7 +257,9 @@ void main() {
     expect(find.byKey(const Key('ix_unsent_itx_F0000001')), findsOneWidget);
     expect(
       tester
-          .widget<FilledButton>(find.byKey(const Key('ix_confirm_itx_F0000001')))
+          .widget<FilledButton>(
+            find.byKey(const Key('ix_confirm_itx_F0000001')),
+          )
           .onPressed,
       isNull,
     );
@@ -259,7 +271,9 @@ void main() {
     expect(find.byKey(const Key('ix_unsent_itx_F0000001')), findsOneWidget);
     expect(
       tester
-          .widget<FilledButton>(find.byKey(const Key('ix_confirm_itx_F0000001')))
+          .widget<FilledButton>(
+            find.byKey(const Key('ix_confirm_itx_F0000001')),
+          )
           .onPressed,
       isNull,
     );

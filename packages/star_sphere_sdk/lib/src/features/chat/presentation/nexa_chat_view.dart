@@ -272,7 +272,9 @@ class _ChatBodyState extends State<_ChatBody> {
     widget.interactions?.addListener(_onInteractions);
     _interactionCount = widget.interactions?.interactions.length ?? 0;
     if (widget.interactions case final ix?) {
-      _active = StarSphereActiveInteractionController(ix);
+      _online.value =
+          context.read<ChatBloc>().state.connection == ChatConnection.connected;
+      _active = StarSphereActiveInteractionController(ix, online: _online);
     }
     widget.toolCalls?.addListener(_onToolCalls);
   }
@@ -308,6 +310,10 @@ class _ChatBodyState extends State<_ChatBody> {
   /// The chat's single active interaction (design: one surface above the
   /// composer; the history keeps chips).
   StarSphereActiveInteractionController? _active;
+
+  /// The event stream is connected: interactions can be answered (offline,
+  /// every answer is disabled; on reconnect they are re-read first).
+  final ValueNotifier<bool> _online = ValueNotifier(true);
 
   int _interactionCount = 0;
 
@@ -362,6 +368,7 @@ class _ChatBodyState extends State<_ChatBody> {
     widget.interactions?.removeListener(_onInteractions);
     widget.toolCalls?.removeListener(_onToolCalls);
     _active?.dispose();
+    _online.dispose();
     // This view's sender goes away with it (the client's fallback takes
     // over); never clear one a newer chat view installed.
     final tc = widget.toolCalls;
@@ -664,6 +671,7 @@ class _ChatBodyState extends State<_ChatBody> {
       listener: (context, state) {
         final prev = _lastState ?? state;
         _lastState = state;
+        _online.value = state.connection == ChatConnection.connected;
         if (_prepended(prev, state)) {
           _keepPositionAfterPrepend();
         } else if (prev.conversation.messages != state.conversation.messages) {
