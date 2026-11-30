@@ -440,7 +440,17 @@ class _ChatBodyState extends State<_ChatBody> {
       final fresh =
           i.surface == NexaItemSurface.chat &&
           now.difference(i.createdAt).abs() < const Duration(minutes: 2);
-      if (docs != null && fresh) docs.present(i.uiId);
+      if (docs != null && fresh) {
+        // A fresh document takes the surface from an open list (it steps
+        // aside to its pill); a review on screen keeps it, and the
+        // document waits behind it.
+        final active = _active;
+        if (starSphereInteractionShown(active) &&
+            active!.active?.view.kind == InteractionKind.cards) {
+          active.yieldToPrompt();
+        }
+        docs.present(i.uiId);
+      }
     }
   }
 
@@ -555,6 +565,8 @@ class _ChatBodyState extends State<_ChatBody> {
         final _? when _documents != null => StarSphereUiDocumentReference(
           documents: _documents!,
           uiId: uiId,
+          interactions: _active,
+          openExternal: _openExternal,
         ),
         final tc? => NexaUiDocumentCard(
           uiId: uiId,

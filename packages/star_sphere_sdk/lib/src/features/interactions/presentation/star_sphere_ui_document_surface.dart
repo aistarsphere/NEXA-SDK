@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,42 @@ import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphe
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_ui_document.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
+
+/// Whether an interaction is on screen (active and not minimised): it
+/// wins over a `nexa.ui/1` document.
+bool starSphereInteractionShown(StarSphereActiveInteractionController? a) =>
+    a != null && a.activeId != null && !a.minimised;
+
+/// Makes room for document [uiId] in the surface: an open list steps aside
+/// to its pill (client-only, nothing sent). A review on screen never
+/// yields: the document then opens as a sheet above it (nothing about the
+/// review changes). Returns whether the surface shows it.
+bool starSphereShowUiDocument(
+  BuildContext context,
+  StarSphereActiveUiDocumentController documents,
+  String uiId, {
+  StarSphereActiveInteractionController? interactions,
+  NexaExternalOpener? openExternal,
+}) {
+  if (starSphereInteractionShown(interactions)) {
+    if (interactions!.active?.view.kind == InteractionKind.cards) {
+      interactions.yieldToPrompt();
+    } else {
+      unawaited(
+        showNexaUi(
+          context,
+          documents.toolCalls,
+          uiId,
+          openExternal: openExternal,
+          as: NexaUiPresentation.bottomSheet,
+        ),
+      );
+      return false;
+    }
+  }
+  documents.open(uiId);
+  return true;
+}
 
 String _uiTitle(BuildContext context, NexaUiDocument d) =>
     d.titleFor(Localizations.localeOf(context).languageCode) ??
@@ -228,23 +265,37 @@ class StarSphereUiDocumentReference extends StatelessWidget {
   const StarSphereUiDocumentReference({
     required this.documents,
     required this.uiId,
+    this.interactions,
+    this.openExternal,
     super.key,
   });
 
   final StarSphereActiveUiDocumentController documents;
   final String uiId;
 
+  /// The surface's interactions: an open list steps aside when the chip is
+  /// tapped; a review on screen keeps its place.
+  final StarSphereActiveInteractionController? interactions;
+  final NexaExternalOpener? openExternal;
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([documents, documents.toolCalls]),
+      listenable: Listenable.merge([
+        documents,
+        documents.toolCalls,
+        ?interactions,
+      ]),
       builder: (context, _) {
         final d = documents.toolCalls.document(uiId);
         if (d == null) return const SizedBox.shrink();
         final theme = Theme.of(context);
         final scheme = theme.colorScheme;
         final style = StarSphereInteractionTheme.of(context);
-        final live = documents.isActive(uiId);
+        // The ring only while the surface really shows it.
+        final live =
+            documents.isActive(uiId) &&
+            !starSphereInteractionShown(interactions);
         return Material(
           key: Key('ui_ref_$uiId'),
           color: style.chipColor ?? scheme.surfaceContainerHigh,
@@ -256,7 +307,13 @@ class StarSphereUiDocumentReference extends StatelessWidget {
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: () => documents.open(uiId),
+            onTap: () => starSphereShowUiDocument(
+              context,
+              documents,
+              uiId,
+              interactions: interactions,
+              openExternal: openExternal,
+            ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 52),
               child: Padding(

@@ -81,52 +81,70 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost> {
       ]),
       builder: (context, _) {
         final active = widget.active;
-        final interaction = active.activeId != null;
-        // Interactions first; a nexa.ui/1 document only when none is active.
+        // An interaction on screen (not minimised) wins; a nexa.ui/1
+        // document shows otherwise (next to a minimised list's pill).
+        final interaction = starSphereInteractionShown(active);
         final document = !interaction && docs?.activeId != null;
-        final detent = interaction
+        bool tall(StarSphereSurfaceDetent? d) =>
+            d == StarSphereSurfaceDetent.sheet ||
+            d == StarSphereSurfaceDetent.focus;
+        final ixOverlay = interaction && tall(active.detent);
+        final docOverlay = document && tall(docs!.detent);
+        final overlay = ixOverlay || docOverlay;
+        final detent = ixOverlay
             ? active.detent
-            : document
-            ? docs!.detent
+            : docOverlay
+            ? docs.detent
             : null;
-        final overlay =
-            (interaction && !active.minimised || document) &&
-            (detent == StarSphereSurfaceDetent.sheet ||
-                detent == StarSphereSurfaceDetent.focus);
         final focus = detent == StarSphereSurfaceDetent.focus;
         final isCards = active.active?.view.kind == InteractionKind.cards;
         void dismiss() {
-          if (document) {
-            docs!.expanded ? docs.collapse() : docs.close();
+          if (docOverlay) {
+            docs.expanded ? docs.collapse() : docs.close();
           } else {
             isCards ? active.collapse() : active.minimise();
           }
         }
 
-        final height = overlay ? widget.overlayHeight : widget.dockedHeight;
         final ixSurface = StarSphereInteractionSurface(
           key: _surfaceKey,
           active: active,
-          availableHeight: height,
-          overlay: overlay,
+          availableHeight: ixOverlay
+              ? widget.overlayHeight
+              : widget.dockedHeight,
+          overlay: ixOverlay,
           onOpenUrl: widget.onOpenUrl,
         );
-        final surface = docs == null
-            ? ixSurface
+        final docSurface = docs == null
+            ? null
+            : StarSphereUiDocumentSurface(
+                key: _documentKey,
+                documents: docs,
+                availableHeight: docOverlay
+                    ? widget.overlayHeight
+                    : widget.dockedHeight,
+                hidden: interaction,
+                openExternal: widget.openExternal,
+              );
+        Widget stack(List<Widget> ws) => ws.length == 1
+            ? ws.single
             : Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ixSurface,
-                  StarSphereUiDocumentSurface(
-                    key: _documentKey,
-                    documents: docs,
-                    availableHeight: height,
-                    hidden: interaction,
-                    openExternal: widget.openExternal,
-                  ),
-                ],
+                children: ws,
               );
+        // The interaction and the document each keep one element (GlobalKey)
+        // whether docked or drawn over the conversation.
+        final Widget? docked = ixOverlay
+            ? null
+            : docOverlay
+            ? ixSurface
+            : stack([ixSurface, ?docSurface]);
+        final Widget? surface = ixOverlay
+            ? stack([ixSurface, ?docSurface])
+            : docOverlay
+            ? docSurface
+            : null;
         final dark = Theme.of(context).brightness == Brightness.dark;
         // One tree in every state, so the conversation keeps its scroll
         // position and the composer its text when an overlay opens.
@@ -137,7 +155,7 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost> {
           },
           child: Stack(
             children: [
-              widget.builder(context, overlay ? null : surface),
+              widget.builder(context, docked),
               if (overlay) ...[
                 Positioned.fill(
                   child: GestureDetector(
@@ -154,7 +172,7 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost> {
                     padding: EdgeInsets.only(bottom: widget.bottomInset),
                     child: Align(
                       alignment: Alignment.bottomCenter,
-                      child: surface,
+                      child: surface!,
                     ),
                   ),
                 ),

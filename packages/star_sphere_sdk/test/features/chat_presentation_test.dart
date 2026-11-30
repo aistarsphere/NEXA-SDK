@@ -181,6 +181,20 @@ void main() {
         ix.interaction('itx_T0000001')!.view.state,
         InteractionState.presented,
       );
+
+      // Focus gained (keyboard down first) also collapses it.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('ix_surface_expand')));
+      await _settle(tester);
+      expect(find.byKey(const Key('ix_scrim')), findsOneWidget);
+      final composer = tester.widget<TextField>(
+        find.byKey(const Key('nexa_composer_field')),
+      );
+      composer.focusNode!.requestFocus();
+      await _settle(tester);
+      expect(find.byKey(const Key('ix_scrim')), findsNothing);
+      expect(find.byKey(const Key('ix_surface')), findsOneWidget);
       await close(tester);
     });
   });
@@ -379,6 +393,17 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('a denied call shows its line without a retry chip', (
+      tester,
+    ) async {
+      await open(tester);
+      client.toolCalls.ingest(_toolCall('tc_d', 'denied'));
+      await _settle(tester);
+      expect(find.byKey(const Key('labeeb_activity_tc_d')), findsOneWidget);
+      expect(find.byKey(const Key('labeeb_activity_retry_tc_d')), findsNothing);
+      await close(tester);
+    });
+
     testWidgets('a failed call shows the error line; its retry chip sends '
         'the user message again, visibly', (tester) async {
       await open(tester);
@@ -538,6 +563,85 @@ void main() {
       await _settle(tester);
       expect(find.byKey(const Key('ui_surface')), findsNothing);
       expect(find.byKey(const Key('ui_ref_ui_inline_2')), findsOneWidget);
+      await close(tester);
+    });
+    testWidgets('a document next to an open list: the list steps aside to '
+        'its pill; the chip brings the document back; a review keeps its '
+        'place and the chip opens the document as a sheet', (tester) async {
+      await open(tester);
+      ix.ingest(
+        _cards('itx_L0000009', 'tc_l', [
+          for (var i = 0; i < 3; i++) _item('p$i', 'Place $i'),
+        ]),
+      );
+      await _settle(tester);
+      expect(find.byKey(const Key('ix_surface')), findsOneWidget);
+
+      client.toolCalls.ingest(ui('ui_inline_3', 'inline_card'));
+      await _settle(tester);
+      expect(find.byKey(const Key('ui_surface')), findsOneWidget);
+      expect(find.byKey(const Key('ix_surface_pill')), findsOneWidget);
+
+      // The list's pill: the list is back, the document waits.
+      await tester.tap(find.byKey(const Key('ix_surface_pill')));
+      await _settle(tester);
+      expect(find.byKey(const Key('ui_surface')), findsNothing);
+      expect(find.byKey(const Key('ix_surface_pill')), findsNothing);
+      // The document's chip: the list steps aside again.
+      await tester.tap(find.byKey(const Key('ui_ref_ui_inline_3')));
+      await _settle(tester);
+      expect(find.byKey(const Key('ui_surface')), findsOneWidget);
+      expect(find.byKey(const Key('ix_surface_pill')), findsOneWidget);
+      expect(
+        ix.interaction('itx_L0000009')!.view.state,
+        InteractionState.presented,
+      );
+
+      // A review on screen keeps its place.
+      ix.ingest(
+        _event('interaction_presented', {
+          'interaction_id': 'itx_R0000009',
+          'tool_call_id': 'tc_r',
+          'revision': 1,
+          'kind': 'proposal',
+          'state': 'presented',
+          'payload_version': 'q1',
+          'answerable': ['approve', 'reject'],
+          'document': {
+            'schema': 'interaction/v1',
+            'kind': 'proposal',
+            'title': {'en': 'Order'},
+            'summary': {'en': 'Order 2 items.'},
+            'risk': 'normal',
+          },
+          'confirmation': {'ui': true, 'voice': false},
+        }),
+      );
+      await _settle(tester);
+      expect(find.byKey(const Key('ui_surface')), findsNothing);
+      expect(find.byKey(const Key('ix_card_itx_R0000009')), findsOneWidget);
+      // Over the scrim the chip is not reachable; minimise the review,
+      // restore it, then open the document from code as the chip would.
+      final ctx = tester.element(find.byKey(const Key('ix_surface')));
+      final docs = StarSphereActiveUiDocumentController(client.toolCalls);
+      addTearDown(docs.dispose);
+      final active = StarSphereActiveInteractionController(ix);
+      addTearDown(active.dispose);
+      expect(
+        starSphereShowUiDocument(
+          ctx,
+          docs,
+          'ui_inline_3',
+          interactions: active,
+        ),
+        isFalse,
+      );
+      await _settle(tester);
+      expect(find.byKey(const Key('nexa_ui_sheet')), findsOneWidget);
+      expect(
+        ix.interaction('itx_R0000009')!.view.state,
+        InteractionState.presented,
+      );
       await close(tester);
     });
   });

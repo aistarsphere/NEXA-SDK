@@ -519,7 +519,10 @@ class StarSphereActivityLine extends StatelessWidget {
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
-                if (failed && onRetry != null) ...[
+                // Retry only for a failure (design "Tool error"), never for
+                // a call the user denied or cancelled, or one that expired.
+                if (failedAct?.call.status == NexaToolCallStatus.failed &&
+                    onRetry != null) ...[
                   const SizedBox(width: 8),
                   ActionChip(
                     key: Key('labeeb_activity_retry_$toolCallId'),
