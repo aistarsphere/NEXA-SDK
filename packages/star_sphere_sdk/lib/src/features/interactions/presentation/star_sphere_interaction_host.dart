@@ -659,29 +659,35 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
     final bottomGap = resizing ? _gap * (1 - t) : 0.0;
     final content = _FocusClaim(
       claimed: claimed || inRoot,
-      child: Stack(
-        children: [
-          widget.builder(context, docked),
-          if (inPlace) ...[
-            Positioned.fill(
-              child: scrim(color: black, tappable: !focus && !locked),
-            ),
-            Positioned.fill(
-              child: IgnorePointer(
-                ignoring: blockTaps,
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    bottom: widget.bottomInset + bottomGap,
-                  ),
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: moving(surface!),
+      // A Sheet over the conversation blocks the semantics of this host's
+      // own area only (its own semantic container), never the page around
+      // it.
+      child: Semantics(
+        container: true,
+        child: Stack(
+          children: [
+            widget.builder(context, docked),
+            if (inPlace) ...[
+              Positioned.fill(
+                child: scrim(color: black, tappable: !focus && !locked),
+              ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: blockTaps,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      bottom: widget.bottomInset + bottomGap,
+                    ),
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: moving(surface!),
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ],
-        ],
+        ),
       ),
     );
 

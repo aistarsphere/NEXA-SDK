@@ -4,6 +4,7 @@
 // and blocks nothing.
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
@@ -70,6 +71,28 @@ void main() {
     await fxSettle(tester);
     expect(active.minimised, isTrue);
     expect(_has(tester, 'history message'), isTrue);
+    handle.dispose();
+  });
+
+  testWidgets('Sheet: the block stops at the host; the page around it '
+      'stays reachable', (tester) async {
+    final handle = tester.ensureSemantics();
+    final s = await fxStart(tester);
+    await tester.pumpWidget(
+      fxApp(
+        Column(
+          children: [
+            TextButton(onPressed: () {}, child: const Text('page action')),
+            Expanded(child: fxHost(s.active)),
+          ],
+        ),
+      ),
+    );
+    s.ix.ingest(fxPresented('itx_P1'));
+    await fxSettle(tester);
+    expect(s.active.detent, StarSphereSurfaceDetent.sheet);
+    expect(_has(tester, 'history message'), isFalse);
+    expect(_has(tester, 'page action'), isTrue);
     handle.dispose();
   });
 
