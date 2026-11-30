@@ -24,16 +24,57 @@ Full text of each finding (evidence `path:line`, proposed fix, risk) is in the a
 Rule for fixes: reproduce with a failing test first; if it cannot be reproduced the row becomes REJECTED and nothing changes.
 One commit per ID (or per tightly coupled pair). Status is updated here as work lands.
 
-### Fix now (workstreams, disjoint files)
-| Stream | Branch | IDs | Status |
-|---|---|---|---|
-| W1 chat + history reliability | `audit/chat` | QA-01, QA-02, QA-03, QA-09, QA-13, QA-18, QA-20, AUTH-08 | OPEN |
-| W2 client, network, safety | `audit/client` | ARCH-06, ARCH-10, AUTH-06, AUTH-09, AUTH-10, AUTH-11 (SDK part), AUTH-19, QA-05, QA-14 | OPEN |
-| W3 voice lifecycle | `audit/voice` | VOICE-01, VOICE-02, VOICE-03, VOICE-05, VOICE-20, QA-04 | OPEN |
-| W4 interactions UI | `audit/ui-interactions` | UI-02, UI-03, UI-04, UI-05 (surface part), UI-06, UI-08, UI-10, UI-11, UI-17, UI-18, UI-22 | OPEN |
-| W5 call / media UI | `audit/ui-call` | UI-01, UI-05 (call part), UI-14, UI-23, QA-12, QA-16 | OPEN |
-| W6 AMEER auth | `audit/ameer-auth` | AUTH-01, AUTH-02, AUTH-05(a), AUTH-07, AUTH-13, AUTH-14(a) | OPEN |
-| Coordinator (docs, hygiene) | — | ARCH-09 (descriptions), ARCH-12, ARCH-15(b), ARCH-20, UI-19 | OPEN |
+### Fix now — results (branch `audit/integration`, merged from six streams)
+Every FIXED row has a test that failed before the fix; test file names are in the commit of the ID (`git log --grep '<ID>'`).
+
+| ID | Status | Note |
+|---|---|---|
+| QA-01 | FIXED | Idle stream closes no longer use up the reconnect budget (clean close, stream lived > 5 s). A mid-flight drop still counts. |
+| QA-02 | FIXED | History cache: unchanged writes skipped, written when a message completes, writes chained. |
+| QA-03 | FIXED (partial) | "Load older" runs outside the event queue. Sending and the first resume page still wait inside it. |
+| QA-09 | FIXED (logic) | A failed first history page is retried on reconnect / "load older". The chat view still shows no visible error: OPEN (UI). |
+| QA-13 | FIXED | ±20 % jitter on the chat reconnect back-off. |
+| QA-18 | FIXED | One post-call reconcile at a time. |
+| QA-20 | FIXED | `refresh()` during `loadMore()` no longer lands a stale page. |
+| AUTH-08 | FIXED | History is not re-written after sign-out. |
+| ARCH-06 | FIXED | Shared files are named `file_<id>`. |
+| ARCH-10 | FIXED | Concurrent `initialize` refused; a half-built client is disposed. |
+| AUTH-06 | FIXED | `StarSphere.deleteTemporaryFiles()`; the app's sign-out wipe calls it. |
+| AUTH-09 | FIXED | `dispose()` always clears the static client. |
+| AUTH-10 | REJECTED | Not a defect: the 401 retry re-sends the upload body (test pins it). |
+| AUTH-11 | FIXED (SDK part) | Server-supplied error text is no longer logged. App part: owner decision. |
+| AUTH-19 | FIXED | Interaction documents above 256 kB are not parsed or stored; Confirm is refused on any document that could not be shown. The limit needs platform agreement. |
+| QA-05 | FIXED | Contract snapshot test added. It records mismatches (see Platform dependencies). |
+| QA-14 | FIXED (interim) | Upload send timeout 60 s + size at 8 kB/s (a stalled 10 MB upload fails after ~22 min). A stall watchdog is the proper fix: OPEN. |
+| VOICE-01 | FIXED | A stale `create` is deleted and never adopted by the next call. |
+| VOICE-02 | FIXED | A failed service start is reported on `NexaAssistant.callServiceFailures` (own stream; no new sealed subtype). |
+| VOICE-03 | FIXED | The call service starts only with the microphone permission. Native guard has no unit test; device check needed on Android 14+. |
+| VOICE-05 | FIXED | No SDK playback starts during a call; Play shows "Not available during a call". A host-supplied player is not gated. |
+| VOICE-20 | FIXED (partial) | Recorder asks through the host handler when the host gave one; otherwise the plugin still asks. |
+| QA-04 | FIXED | Stale skipped test rewritten to the voice-v1 end order and unskipped. |
+| UI-01 | FIXED | End-call shows the icon only when the label does not fit. |
+| UI-02 | FIXED | Sheet / Focus block the chat for screen readers; call pill stays reachable. |
+| UI-03 | FIXED (partial) | A running / failed review wins over a pinned list. A review minimised and then approved by voice still stays a pill: OPEN. |
+| UI-04 | FIXED | Price + badges no longer overflow the row. |
+| UI-05 | FIXED | Min heights on interaction pills; call pill text clamped to 130 %. Review totals row at 200 % in a ~200 dp card: OPEN. |
+| UI-06 | DEFERRED | Composer measuring is not a small change (touches detents and many layout tests). |
+| UI-08 | FIXED | One state table for pill and state chip. |
+| UI-10 | FIXED | Voice surface: failed review button says "Dismiss". |
+| UI-11 | FIXED | Generic failure text no longer promises "nothing was changed". |
+| UI-14 | FIXED | One end-call colour. |
+| UI-17 | FIXED (assigned parts) | Busy buttons named; "Expires in" shown when it fits. |
+| UI-18 | FIXED | Snapshot sheet uses the surface colour and header. |
+| UI-22 | FIXED | Neutral Arabic noun in "more items". |
+| UI-23 | FIXED | Three paddings mirror in RTL. |
+| QA-12 | FIXED | Thumbnails decode at shown size. |
+| QA-16 | FIXED (partial) | Only the playing bubble rebuilds. Recorder tick scope: DEFERRED (needs new public API). |
+| AUTH-01 | FIXED | Sign-out during connect no longer ends signed in; plus two related races (stuck second sign-in; old session signing out the new account). |
+| AUTH-02 | FIXED | A late profile answer cannot write tokens back after the wipe. |
+| AUTH-05(a) | FIXED | A signed-out start wipes leftovers. Per-account file keys: owner decision. |
+| AUTH-07 | FIXED (partial) | Sign-out clears app temp files and the image cache. Deleting import sources is SDK code: OPEN. |
+| AUTH-13 | FIXED | Dev-tools builds: QA log and records are removed on sign-out (pull evidence first). |
+| AUTH-14(a) | FIXED | No automatic retry loop on non-retryable 400/404/422. |
+| ARCH-09, ARCH-12, ARCH-20 (reference), UI-19 | see commits | Documentation corrections. ARCH-15(b): OPEN. |
 
 ### Owner decisions (no change until decided)
 | ID | Question | Recommendation |
@@ -56,7 +97,7 @@ One commit per ID (or per tightly coupled pair). Status is updated here as work 
 ### Platform dependencies (for coordination; no client change)
 ARCH-18 (interaction/v1 cannot express availability, sections, multi-select, old price, fact icons) · ARCH-19 (tool display titles) ·
 UI-21 (obsolete lists stay active until the agent supersedes them) · AUTH-15 (refresh error codes; SSE on token expiry) · AUTH-20 (gateway by IP with a short certificate) ·
-VOICE-08 (LiveKit ICE logs, TCP 7881, TURN) · QA-10 (SSE keep-alive interval, needed for an idle watchdog) · CO-03.
+VOICE-08 (LiveKit ICE logs, TCP 7881, TURN) · QA-05 mismatches (retryable flag of `token_expired`, `session_ended`, `session_expired`, `voice_session_ended`; error bodies without `retryable`; four interaction / voice-config routes missing from the 2026-10-28 snapshot) · AUTH-19 size limit · QA-10 (SSE keep-alive interval, needed for an idle watchdog) · CO-03.
 
 ### Measure first / device work (no code change proposed)
 VOICE-06, VOICE-09, VOICE-10, VOICE-11, VOICE-12, VOICE-14, VOICE-17 (Huawei mic reopen check), VOICE-18 (iPhone never measured), VOICE-19 (test sheet T3–T5),
