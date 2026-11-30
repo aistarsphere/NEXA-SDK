@@ -373,6 +373,8 @@ class _NexaCompactVoicePanelState extends State<NexaCompactVoicePanel> {
               child: StarSphereConfirmHint(
                 voiceAllowed: approval.interaction!.voice,
                 requiresTap: false,
+                inCall: true,
+                revision: approval.interaction!.revision,
               ),
             ),
           ],

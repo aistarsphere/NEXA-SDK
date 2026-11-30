@@ -177,6 +177,14 @@ class NexaAssistantView extends StatelessWidget {
 /// call under the first when either closes).
 final Expando<bool> _callRouteOpen = Expando<bool>('nexa call route open');
 
+/// Call pages mounted per client (SDK-pushed or on a host route).
+final Expando<int> _callPages = Expando<int>('nexa call pages');
+
+/// The call page handed its running call to the chat ("Chat"): only such a
+/// call ends with the chat. Calls hosted elsewhere (a compact panel, a bare
+/// `voiceView()`) are never ended by a chat page.
+final Expando<bool> _callInChat = Expando<bool>('nexa call in chat');
+
 /// Locale, direction and theme of the assistant chrome (the chat and voice
 /// views apply the same themselves).
 class _AssistantScope extends StatelessWidget {
@@ -347,6 +355,22 @@ class _ChatPageState extends State<_ChatPage> {
   /// Bumped to mount a fresh chat view after "New conversation".
   int _conversation = 0;
 
+  @override
+  void dispose() {
+    // A call the call page left running for the chat (its pill) ends with
+    // it, unless a call page shows it again: never a live microphone
+    // without any call UI.
+    final a = widget.assistant;
+    if (a.voiceEnabled &&
+        (_callInChat[a.client] ?? false) &&
+        (_callPages[a.client] ?? 0) == 0) {
+      _callInChat[a.client] = false;
+      final voice = a.client.voice;
+      if (voice.state.value.isActive) unawaited(voice.end());
+    }
+    super.dispose();
+  }
+
   Future<void> _newConversation() async {
     final l10n = NexaLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
@@ -405,6 +429,8 @@ class _ChatPageState extends State<_ChatPage> {
         key: ValueKey('conversation_$_conversation'),
         suggestions: a.features.suggestions ? a.suggestions : null,
         onVoice: voice ? () => a._openVoice(context) : null,
+        // The call pill (a call left running from its page): back to it.
+        onOpenCall: voice ? () => a._openVoice(context) : null,
       ),
     );
   }
@@ -623,10 +649,19 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
 
   void Function()? _removePresenter;
 
+  /// The user went to the chat with the call still running ("Chat"): the
+  /// page closes without ending it (the chat's call pill comes back here).
+  bool _keepCall = false;
+
   @override
   void initState() {
     super.initState();
+    final client = widget.assistant.client;
+    _callPages[client] = (_callPages[client] ?? 0) + 1;
+    _callInChat[client] = false;
     _voice.state.addListener(_onState);
+    // Re-opened on a call already live (from the chat's call pill).
+    _syncTimer();
     // Device tools requested during the call open above this page.
     final tc = widget.assistant.client.toolCalls;
     _removePresenter = tc.addPresenter(() => mounted ? context : null);
@@ -643,9 +678,50 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
     _voice.state.removeListener(_onState);
     _tick?.cancel();
     _recordVoice();
-    // Leaving the page ends the call.
-    unawaited(_voice.end());
+    final client = widget.assistant.client;
+    _callPages[client] = (_callPages[client] ?? 1) - 1;
+    if (_keepCall && _voice.state.value.isActive) {
+      _recordWhenEnded();
+    } else {
+      // Leaving the page ends the call.
+      unawaited(_voice.end());
+    }
     super.dispose();
+  }
+
+  /// The call goes on in the chat: keep it in the local history when it
+  /// ends there.
+  void _recordWhenEnded() {
+    final history = widget.assistant.client.history;
+    final voice = _voice;
+    final conversationId = widget.assistant.client.conversationId;
+    final client = widget.assistant.client;
+    void listener() {
+      if (voice.state.value.isActive) return;
+      voice.state.removeListener(listener);
+      _callInChat[client] = false;
+      final id = voice.currentGrant?.voiceSessionId ?? _voiceSessionId;
+      if (history == null || id == null) return;
+      history.recordVoice(
+        id,
+        voice.state.value.transcript,
+        conversationId: conversationId,
+      );
+    }
+
+    voice.state.addListener(listener);
+  }
+
+  /// To the chat with the call still running.
+  void _toChat() {
+    _keepCall = true;
+    _callInChat[widget.assistant.client] = true;
+    final close = widget.onClose;
+    if (close != null) {
+      close();
+    } else {
+      unawaited(Navigator.of(context).maybePop());
+    }
   }
 
   /// Keeps the call in the local history (voice session id + final
@@ -665,13 +741,21 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
     _voiceSessionId = _voice.currentGrant?.voiceSessionId ?? _voiceSessionId;
     final phase = _voice.state.value.phase;
     if (phase == VoiceState.ended || phase.isTerminal) _recordVoice();
+    _syncTimer();
+    if (mounted) setState(() {});
+  }
+
+  /// The call's time, from the controller's start (the chat's call pill
+  /// reads the same), so it does not restart when the page is reopened.
+  void _syncTimer() {
     final live = _isLive(_voice.state.value.phase);
     if (live && _since == null) {
-      _since = DateTime.now();
-      _elapsed = Duration.zero;
+      _since = _voice.callStartedAt ?? DateTime.now();
+      _elapsed = DateTime.now().difference(_since!);
       _tick = Timer.periodic(const Duration(seconds: 1), (_) {
         if (mounted) {
-          setState(() => _elapsed = DateTime.now().difference(_since!));
+          final since = _voice.callStartedAt ?? _since!;
+          setState(() => _elapsed = DateTime.now().difference(since));
         }
       });
     } else if (!live &&
@@ -680,7 +764,6 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
       _tick?.cancel();
       _since = null;
     }
-    if (mounted) setState(() {});
   }
 
   @override
@@ -771,6 +854,17 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
               ),
               icon: const Icon(Icons.add_a_photo_outlined),
             ),
+          // Design "المحادثة": the chat, with the call still running
+          // (its pill there comes back here; ✕ ends the call).
+          if (!widget.root)
+            // An icon (with its label as tooltip) so the title keeps its
+            // room at large text sizes.
+            IconButton(
+              key: const Key('live_voice_to_chat'),
+              tooltip: l10n.assistantBackToChat,
+              onPressed: _toChat,
+              icon: const Icon(Icons.chat_bubble_outline_rounded),
+            ),
           ?settings,
           if (settings != null) const SizedBox(width: 4),
         ],
@@ -844,6 +938,8 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
               key: const Key('live_voice_view'),
               autoStart: !widget.root,
               onOpenSettings: a.onOpenMicrophoneSettings,
+              // A review's form is edited in the chat, never by voice.
+              onOpenChat: widget.root ? null : _toChat,
             ),
           ),
         ],

@@ -52,8 +52,19 @@ class StarSphereInteractionHost extends StatefulWidget {
     this.onOpenUrl,
     this.documents,
     this.openExternal,
+    this.fromCall = false,
+    this.focusOverApp = true,
     super.key,
   });
+
+  /// Focus covers the whole app screen (root overlay). False keeps it over
+  /// this host's own area: e.g. while a call pill above the chat must stay
+  /// one tap away (call controls are always visible).
+  final bool focusOverApp;
+
+  /// The hosted interactions are a live call's, shown over the chat
+  /// ([StarSphereInteractionSurface.fromCall]).
+  final bool fromCall;
 
   final StarSphereActiveInteractionController active;
 
@@ -476,7 +487,14 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
     // A running review action cannot be hidden (scrim, back).
     final locked = ixOverlay && active.locked;
     final rootOverlay = Overlay.maybeOf(context, rootOverlay: true);
-    final inRoot = focus && rootOverlay != null;
+    // Hosts composed inside one another (a call's around the chat's): one
+    // Focus on the whole screen at a time; the outer one wins and an inner
+    // Focus stays over its own area, behind it.
+    final claimed =
+        context.dependOnInheritedWidgetOfExactType<_FocusClaim>()?.claimed ??
+        false;
+    final inRoot =
+        focus && rootOverlay != null && !claimed && widget.focusOverApp;
 
     // Focus: the whole window less the status bar and the keyboard.
     final view = View.maybeOf(context);
@@ -499,6 +517,7 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
           : widget.dockedHeight,
       overlay: ixOverlay,
       onOpenUrl: widget.onOpenUrl,
+      fromCall: widget.fromCall,
       gestures: this,
       dragHeight: resizing ? dragH : null,
     );
@@ -585,29 +604,32 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
     // Sheet (and Focus without a root overlay): over the conversation.
     final inPlace = overlay && !inRoot;
     final bottomGap = resizing ? _gap * (1 - t) : 0.0;
-    final content = Stack(
-      children: [
-        widget.builder(context, docked),
-        if (inPlace) ...[
-          Positioned.fill(
-            child: scrim(color: black, tappable: !focus && !locked),
-          ),
-          Positioned.fill(
-            child: IgnorePointer(
-              ignoring: blockTaps,
-              child: Padding(
-                padding: EdgeInsets.only(
-                  bottom: widget.bottomInset + bottomGap,
-                ),
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: moving(surface!),
+    final content = _FocusClaim(
+      claimed: claimed || inRoot,
+      child: Stack(
+        children: [
+          widget.builder(context, docked),
+          if (inPlace) ...[
+            Positioned.fill(
+              child: scrim(color: black, tappable: !focus && !locked),
+            ),
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: blockTaps,
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    bottom: widget.bottomInset + bottomGap,
+                  ),
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: moving(surface!),
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
         ],
-      ],
+      ),
     );
 
     // Focus: the whole app screen, painted in the root overlay.
@@ -683,6 +705,16 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
             ),
     );
   }
+}
+
+/// Marks that a host above already shows its Focus in the root overlay.
+class _FocusClaim extends InheritedWidget {
+  const _FocusClaim({required this.claimed, required super.child});
+
+  final bool claimed;
+
+  @override
+  bool updateShouldNotify(_FocusClaim old) => old.claimed != claimed;
 }
 
 enum _Target { sheet, peek, pill }

@@ -1655,4 +1655,40 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get ixUiDocument => 'لوحة';
+
+  @override
+  String get ixVoiceOffUpdate =>
+      'هذا التحديث يحتاج لمسة — التأكيد بالصوت متوقف';
+
+  @override
+  String get ixVoiceOffTap => 'هذا يحتاج لمسة — التأكيد بالصوت متوقف';
+
+  @override
+  String get ixSayYesInCall => 'قل «أكّد» أو «لا»، أو اضغط';
+
+  @override
+  String get ixFormEditOnScreen => 'عدّل من الشاشة';
+
+  @override
+  String get ixFormOpenInChat => 'افتح بالمحادثة';
+
+  @override
+  String get ixFromCall => 'من المكالمة';
+
+  @override
+  String get ixFromCallViewOnly => 'من المكالمة · للعرض فقط';
+
+  @override
+  String get ixViewOnlyAction => 'للعرض';
+
+  @override
+  String get callPillOpen => 'ارجع للمكالمة';
+
+  @override
+  String callPillLabel(String time) {
+    return 'مكالمة · $time';
+  }
+
+  @override
+  String get assistantBackToChat => 'المحادثة';
 }

@@ -293,6 +293,59 @@ void main() {
     });
   });
 
+  testWidgets('hosts composed inside one another (a call around the chat) '
+      'show one Focus over the app; focusOverApp: false keeps it in place', (
+    tester,
+  ) async {
+    ix = StarSphereInteractionController(api: api = _Api());
+    await tester.runAsync(
+      () => ix.attachSession(_sid, grantedTokens: _granted),
+    );
+    final outer = StarSphereActiveInteractionController(ix);
+    final inner = StarSphereActiveInteractionController(ix);
+    addTearDown(() {
+      outer.dispose();
+      inner.dispose();
+      ix.dispose();
+    });
+    Widget app({required bool overApp}) => MaterialApp(
+      localizationsDelegates: NexaLocale.delegates,
+      supportedLocales: NexaLocale.supported,
+      locale: const Locale('en'),
+      home: Scaffold(
+        appBar: AppBar(title: const Text('Host app')),
+        body: StarSphereInteractionHost(
+          active: outer,
+          fromCall: true,
+          focusOverApp: overApp,
+          dockedHeight: 400,
+          overlayHeight: 480,
+          builder: (context, callDocked) => StarSphereInteractionHost(
+            active: inner,
+            focusOverApp: overApp,
+            dockedHeight: 400,
+            overlayHeight: 480,
+            builder: (context, docked) => Column(
+              children: [
+                const Expanded(child: SizedBox.expand()),
+                ?callDocked,
+                ?docked,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(app(overApp: true));
+    ix.ingest(_presented('itx_N1', document: _proposalDoc(form: true)));
+    await settle(tester);
+    expect(find.byKey(const Key('ix_focus_layer')), findsOneWidget);
+    await tester.pumpWidget(app(overApp: false));
+    await settle(tester);
+    expect(find.byKey(const Key('ix_focus_layer')), findsNothing);
+    expect(find.byKey(const Key('ix_surface')), findsNWidgets(2));
+  });
+
   group('drag to resize (Peek ↔ Sheet)', () {
     Future<void> peek(WidgetTester tester, {bool reduceMotion = false}) async {
       await mount(tester, reduceMotion: reduceMotion);

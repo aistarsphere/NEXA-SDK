@@ -273,12 +273,17 @@ class StarSphereInteractionReference extends StatelessWidget {
     required this.active,
     required this.interactionId,
     this.onOpenUrl,
+    this.fromCall = false,
     super.key,
   });
 
   final StarSphereActiveInteractionController active;
   final String interactionId;
   final StarSphereInteractionUrlOpener? onOpenUrl;
+
+  /// The interaction came from a voice call: the meta line starts with
+  /// "From the call" (also for a stored snapshot marked so).
+  final bool fromCall;
 
   @override
   Widget build(BuildContext context) {
@@ -298,7 +303,13 @@ class StarSphereInteractionReference extends StatelessWidget {
           active: live,
           minimised: active.minimised,
         );
-        final meta = _meta(context, e, live: live && !active.minimised);
+        final baseMeta = _meta(context, e, live: live && !active.minimised);
+        final meta = fromCall || e.fromCall
+            ? [
+                NexaLocalizations.of(context).ixFromCall,
+                if (baseMeta.isNotEmpty) baseMeta,
+              ].join(' · ')
+            : baseMeta;
         return StarSphereChipFadeIn(
           owner: active,
           interaction: e,
@@ -606,6 +617,8 @@ class StarSphereInteractionSurface extends StatelessWidget {
     this.overlay = false,
     this.gestures,
     this.dragHeight,
+    this.fromCall = false,
+    this.onEditForm,
     super.key,
   });
 
@@ -618,6 +631,18 @@ class StarSphereInteractionSurface extends StatelessWidget {
   /// While a list is dragged between Peek and Sheet: the exact height the
   /// surface takes (laid out as the Sheet).
   final double? dragHeight;
+
+  /// The call's interaction shown over the chat (design "Compact call over
+  /// chat"): chat detents, the header says "from the call", lists are view
+  /// only (their `select` is one disabled "View" carrying that reason;
+  /// the platform would refuse it with 409), and a review's hint says when
+  /// voice confirmation is off. A review can still be tapped (a tap is
+  /// final) and its form edited here.
+  final bool fromCall;
+
+  /// Voice: a review's form is read-only with "Edit on the screen"; this
+  /// opens it where it can be edited (the chat). Null shows only the note.
+  final VoidCallback? onEditForm;
 
   /// Drawn by the host over the conversation (Sheet / Focus) rather than
   /// docked: no size animation there, so a surface moved back to the dock
@@ -648,7 +673,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
             ? StarSphereMotion.minimise
             : StarSphereMotion.open;
         final ix = active.interactions;
-        return _SurfaceHost(
+        Widget host(double bound) => _SurfaceHost(
           animate: !overlay,
           duration: duration,
           child: StarSphereSurfaceSwitcher(
@@ -658,9 +683,14 @@ class StarSphereInteractionSurface extends StatelessWidget {
             onShown: (id) => starSphereNoteListShown(active, id),
             child: e == null
                 ? const SizedBox(width: double.infinity)
-                : _surface(context, e, duration),
+                : _surface(context, e, duration, bound),
           ),
         );
+        // Voice: the call screen bounds the panel above its controls (less
+        // while the orb shrinks); the panel never asks for more than that
+        // and scrolls inside instead.
+        if (!voice) return host(double.infinity);
+        return LayoutBuilder(builder: (context, c) => host(c.maxHeight));
       },
     );
   }
@@ -669,6 +699,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
     BuildContext context,
     StarSphereInteraction e,
     Duration duration,
+    double bound,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -712,11 +743,13 @@ class StarSphereInteractionSurface extends StatelessWidget {
     final restoredPeek = !voice && !loading && active.restoredPeek;
     final baseMeta = loading
         ? l10n.ixSurfaceLoading
+        : fromCall
+        ? (cards != null ? l10n.ixFromCallViewOnly : l10n.ixFromCall)
         : voice && cards != null
         ? '${_meta(context, e, live: false)} · ${l10n.ixVoiceViewOnly}'
         : _meta(context, e, live: false);
     // Came back through a restore: the header says so until opened.
-    final meta = !e.restored || voice || loading
+    final meta = !e.restored || voice || fromCall || loading
         ? baseMeta
         : review
         ? '${l10n.ixRefRevision(v.revision)} · ${l10n.ixSurfaceRestored}'
@@ -833,7 +866,10 @@ class StarSphereInteractionSurface extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      if ((cards != null || loading || e.restored) &&
+                      if ((cards != null ||
+                              loading ||
+                              e.restored ||
+                              fromCall) &&
                           meta.isNotEmpty)
                         StarSphereBidiText(
                           meta,
@@ -913,9 +949,13 @@ class StarSphereInteractionSurface extends StatelessWidget {
             ordinals: voice,
             cardsDense: peek,
             cardsReadOnly: voice,
+            cardsViewOnly: fromCall && !voice,
             stickyActions: review,
             // Read: to its chip at once; the host plays the close.
             onDone: active.minimise,
+            inCall: voice || fromCall,
+            formReadOnly: voice,
+            onEditForm: voice ? onEditForm : null,
           );
 
     // Design "Local filter": a Sheet of a long list narrows the loaded
@@ -939,6 +979,11 @@ class StarSphereInteractionSurface extends StatelessWidget {
     // takes at most 60 % of it so the conversation stays readable.
     if (peek) {
       maxHeight = math.min(maxHeight, math.max(160, availableHeight * 0.6));
+    }
+    // Voice: within the space the call screen gives (its 10 + 2 px inset
+    // and the minimised pill's row included).
+    if (voice && bound.isFinite) {
+      maxHeight = math.max(0, math.min(maxHeight, bound - 12));
     }
     final fixed = dragging ? dragHeight : null;
     // Chat: docked to the composer, rounded at the top only. Voice: a

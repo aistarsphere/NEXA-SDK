@@ -27,7 +27,12 @@ final class StarSphereInteraction {
     this.firstSeenAt,
     this.stored = false,
     this.restored = false,
+    this.fromCall = false,
   });
+
+  /// Shown during a voice call (the call's tool session): the chat marks
+  /// its chip "from the call". Also kept on a stored snapshot.
+  final bool fromCall;
 
   /// The latest view (events, restore and answers merged).
   final InteractionView view;
@@ -167,6 +172,7 @@ final class StarSphereInteraction {
     firstSeenAt: firstSeenAt,
     stored: stored,
     restored: restored ?? this.restored,
+    fromCall: fromCall,
   );
 }
 
@@ -286,9 +292,16 @@ final class StarSphereInteractionController extends ChangeNotifier {
     NexaDiagnostics diagnostics = const NoopNexaDiagnostics(),
     this.reviewArmingDelay = const Duration(milliseconds: 1500),
     this.presentArmingDelay = const Duration(milliseconds: 1500),
+    this.fromCall = false,
   }) : _diagnostics = diagnostics;
 
   final StarSphereInteractionApi api;
+
+  /// The interactions of a voice call (`StarSphereCallInteractions`): its
+  /// snapshots are written marked "from the call", and it never draws the
+  /// conversation's stored snapshots itself (the chat's controller does,
+  /// so each stored interaction has one chip).
+  final bool fromCall;
 
   /// How long Confirm stays disabled after a revision replaced one the user
   /// had already answered ([StarSphereInteraction.reviewUpdated]).
@@ -636,7 +649,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
   Future<void> loadSnapshots([String? conversationId]) async {
     final store = snapshots;
     final cid = conversationId ?? conversation?.call();
-    if (store == null || cid == null || cid == _storedFor) return;
+    if (fromCall || store == null || cid == null || cid == _storedFor) return;
     _storedFor = cid;
     final List<InteractionSnapshot> list;
     try {
@@ -669,6 +682,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
         closedLocally: true,
         firstSeenAt: s.seenAt,
         stored: true,
+        fromCall: s.fromCall,
       );
       _storedOrder.add(id);
     }
@@ -988,6 +1002,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
             ? starSphereChangedValues(before.document, view.document)
             : const {},
         firstSeenAt: _stored[id]?.firstSeenAt ?? clock.now().toUtc(),
+        fromCall: fromCall,
       );
       _place(view);
       if (older != null && _replacesAnswered(older)) {
@@ -1572,6 +1587,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
         InteractionSnapshot(
           view: v,
           seenAt: e.firstSeenAt ?? clock.now().toUtc(),
+          fromCall: fromCall,
         ),
       );
       sig.write(

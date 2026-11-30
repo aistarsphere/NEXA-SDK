@@ -202,6 +202,12 @@ final class NexaVoiceController {
   /// Current snapshot; listen for UI binding.
   ValueListenable<NexaVoiceState> get state => _state;
 
+  /// When the current call first became live (connected, past
+  /// `connecting`), on the device clock; null outside a call. Reconnects
+  /// keep it. One source for every call timer (call page, call pill).
+  DateTime? get callStartedAt => _callStartedAt;
+  DateTime? _callStartedAt;
+
   /// Real speaking levels from the media server (a few updates per
   /// second; silent outside a call). For visualisation only.
   ValueListenable<NexaVoiceLevels> get levels => _levels;
@@ -2102,7 +2108,13 @@ final class NexaVoiceController {
   }
 
   void _set(NexaVoiceState next) {
-    if (!_disposed) _state.value = next;
+    if (_disposed) return;
+    if (!next.isActive) {
+      _callStartedAt = null;
+    } else if (_callStartedAt == null && next.phase != VoiceState.connecting) {
+      _callStartedAt = clock.now();
+    }
+    _state.value = next;
   }
 
   void _emit(NexaVoiceEvent event) {

@@ -220,35 +220,89 @@ class StarSphereInteractionStateChip extends StatelessWidget {
 /// The voice/tap indicator of a review (handoff §9): "You can also say
 /// yes" only when `confirmation.voice` is true and no tap is required;
 /// otherwise "Tap Confirm to continue".
+///
+/// In a call ([inCall]) the line says plainly when a spoken yes does not
+/// count (design "Tap-required review"): a lock and "this needs a tap —
+/// voice confirmation is off" whenever `confirmation.voice` is false, a tap
+/// is required, the review is a later [revision] or [highRisk]. Display
+/// only: what may be answered is still the platform's `answerable`.
 class StarSphereConfirmHint extends StatelessWidget {
   const StarSphereConfirmHint({
     required this.voiceAllowed,
     required this.requiresTap,
+    this.inCall = false,
+    this.revision = 1,
+    this.highRisk = false,
     super.key,
   });
 
   final bool voiceAllowed;
   final bool requiresTap;
 
+  /// A live call: say when voice confirmation is off (lock line), and the
+  /// call's own "say confirm or no, or tap" otherwise.
+  final bool inCall;
+
+  /// The review's revision: a later one always needs a tap.
+  final int revision;
+
+  /// `risk: high` always needs a tap.
+  final bool highRisk;
+
+  /// Whether a spoken yes may count for this review (never more than the
+  /// platform's `confirmation.voice`).
+  static bool voiceEligible({
+    required bool voiceAllowed,
+    required bool requiresTap,
+    int revision = 1,
+    bool highRisk = false,
+  }) => voiceAllowed && !requiresTap && revision <= 1 && !highRisk;
+
   @override
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
     final theme = Theme.of(context);
-    final voice = voiceAllowed && !requiresTap;
+    final voice = voiceEligible(
+      voiceAllowed: voiceAllowed,
+      requiresTap: requiresTap,
+      revision: revision,
+      highRisk: highRisk,
+    );
+    final off = inCall && !voice;
+    final color = off
+        ? theme.colorScheme.onSurface
+        : theme.colorScheme.onSurfaceVariant;
     return Row(
-      key: Key(voice ? 'ix_hint_voice' : 'ix_hint_tap'),
+      key: Key(
+        off
+            ? 'ix_hint_voice_off'
+            : voice
+            ? 'ix_hint_voice'
+            : 'ix_hint_tap',
+      ),
       children: [
         Icon(
-          voice ? Icons.record_voice_over_outlined : Icons.touch_app_outlined,
+          off
+              ? Icons.lock_outline_rounded
+              : voice
+              ? (inCall
+                    ? Icons.mic_none_rounded
+                    : Icons.record_voice_over_outlined)
+              : Icons.touch_app_outlined,
           size: 16,
-          color: theme.colorScheme.onSurfaceVariant,
+          color: color,
         ),
         const SizedBox(width: 6),
         Expanded(
           child: Text(
-            voice ? l10n.ixSayYes : l10n.ixTapToConfirm,
+            off
+                ? (revision > 1 ? l10n.ixVoiceOffUpdate : l10n.ixVoiceOffTap)
+                : voice
+                ? (inCall ? l10n.ixSayYesInCall : l10n.ixSayYes)
+                : l10n.ixTapToConfirm,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+              color: color,
+              fontWeight: off ? FontWeight.w600 : null,
             ),
           ),
         ),
@@ -274,8 +328,12 @@ class StarSphereInteractionCard extends StatefulWidget {
     this.cardsDense = false,
     this.cardsReadOnly = false,
     this.cardsHideActions = false,
+    this.cardsViewOnly = false,
     this.stickyActions = false,
     this.onDone,
+    this.inCall = false,
+    this.formReadOnly = false,
+    this.onEditForm,
     super.key,
   });
 
@@ -309,6 +367,25 @@ class StarSphereInteractionCard extends StatefulWidget {
   /// Cards: full rows and tiles without any action button (a read-only
   /// snapshot of a closed or stored interaction).
   final bool cardsHideActions;
+
+  /// Cards: a call's list shown in the chat ("from the call · view only"):
+  /// full rows whose actions are one disabled "View" button carrying that
+  /// reason, instead of a `select` the platform would refuse with 409.
+  final bool cardsViewOnly;
+
+  /// Reviews: shown during a live call (the call screen, or the call's
+  /// surface over the chat): the confirm hint says when voice confirmation
+  /// is off (lock line). Display only.
+  final bool inCall;
+
+  /// Reviews: the form is shown read-only with "Edit on the screen" (a
+  /// form is never edited by voice; design "Review in a call"). Approve
+  /// rules are unchanged.
+  final bool formReadOnly;
+
+  /// With [formReadOnly]: opens the review where it can be edited (the
+  /// chat's Focus). Null shows only the note.
+  final VoidCallback? onEditForm;
 
   /// Reviews: the content scrolls and the confirmation footer (hint,
   /// expiry, Reject / Confirm) stays pinned at the bottom (design: Sheet /
@@ -587,7 +664,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
     final canApprove =
         online &&
         e.canAnswer(InteractionAction.approve) &&
-        !(_formUnsent && form != null);
+        !(_formUnsent && form != null && !widget.formReadOnly);
     final canReject = online && e.canAnswer(InteractionAction.reject);
     // The Confirm hold, made visible (a fill across the button); enabling
     // stays with canAnswer and the controller's timer.
@@ -665,7 +742,26 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
             : const {},
         flashToken: '${view.interactionId}:${view.revision}',
       ),
-      if (form != null && open && !expired) ...[
+      if (form != null && open && !expired && widget.formReadOnly) ...[
+        const SizedBox(height: 12),
+        _FormEditOnScreen(
+          key: Key('ix_form_edit_on_screen_${view.interactionId}'),
+          interactionId: view.interactionId,
+          onEdit: widget.onEditForm,
+        ),
+        const SizedBox(height: 8),
+        // Shown, never edited here: no field takes input and nothing can
+        // be sent from it.
+        IgnorePointer(
+          child: StarSphereInteractionForm(
+            key: ValueKey('ix_form_ro_${view.interactionId}'),
+            form: form,
+            initialValues: e.lastValues,
+            enabled: false,
+            revisionKey: '${view.revision}:${view.payloadVersion}',
+          ),
+        ),
+      ] else if (form != null && open && !expired) ...[
         const SizedBox(height: 12),
         StarSphereInteractionForm(
           key: ValueKey('ix_form_${view.interactionId}'),
@@ -687,7 +783,11 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
       ?notice,
     ];
     final footer = <Widget>[
-      if (open && !expired && _formUnsent && form != null)
+      if (open &&
+          !expired &&
+          _formUnsent &&
+          form != null &&
+          !widget.formReadOnly)
         Padding(
           padding: const EdgeInsets.only(top: 10),
           child: Text(
@@ -703,6 +803,9 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
         StarSphereConfirmHint(
           voiceAllowed: view.confirmation?.voice ?? false,
           requiresTap: requiresTap,
+          inCall: widget.inCall,
+          revision: view.revision,
+          highRisk: high,
         ),
         if (left != null)
           Padding(
@@ -927,6 +1030,12 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
           dense: widget.cardsDense,
           readOnly: widget.cardsReadOnly,
           hideActions: widget.cardsHideActions,
+          viewOnlyLabel: widget.cardsViewOnly
+              ? NexaLocalizations.of(context).ixViewOnlyAction
+              : null,
+          viewOnlyReason: widget.cardsViewOnly
+              ? NexaLocalizations.of(context).ixFromCallViewOnly
+              : null,
           selected: view.outcome?.selected,
           selectEnabled:
               !greyed &&
@@ -1053,5 +1162,47 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
     final sec = s % 60;
     String two(int n) => n.toString().padLeft(2, '0');
     return h > 0 ? '$h:${two(m)}:${two(sec)}' : '${two(m)}:${two(sec)}';
+  }
+}
+
+/// "Edit on the screen": a review's form is never edited in a call; the
+/// optional button opens the review where it can be (the chat's Focus).
+class _FormEditOnScreen extends StatelessWidget {
+  const _FormEditOnScreen({
+    required this.interactionId,
+    this.onEdit,
+    super.key,
+  });
+
+  final String interactionId;
+  final VoidCallback? onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = NexaLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Row(
+      children: [
+        Icon(Icons.edit_note_rounded, size: 18, color: scheme.onSurfaceVariant),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            l10n.ixFormEditOnScreen,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        if (onEdit != null)
+          TextButton(
+            key: Key('ix_form_open_in_chat_$interactionId'),
+            style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+            onPressed: onEdit,
+            child: Text(l10n.ixFormOpenInChat),
+          ),
+      ],
+    );
   }
 }

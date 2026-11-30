@@ -24,6 +24,8 @@ class StarSphereCardsView extends StatelessWidget {
     this.readOnly = false,
     this.itemFilter,
     this.hideActions = false,
+    this.viewOnlyLabel,
+    this.viewOnlyReason,
     super.key,
   });
 
@@ -69,6 +71,16 @@ class StarSphereCardsView extends StatelessWidget {
   /// snapshot).
   final bool hideActions;
 
+  /// A list shown where it cannot be answered (a call's list in the chat):
+  /// each item's `select` actions become one disabled button with this
+  /// label, whose tooltip and semantics say [viewOnlyReason]. Links still
+  /// open.
+  final String? viewOnlyLabel;
+  final String? viewOnlyReason;
+
+  ({String label, String reason})? get _viewOnly =>
+      _viewOnlyOf(viewOnlyLabel, viewOnlyReason);
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -85,6 +97,7 @@ class StarSphereCardsView extends StatelessWidget {
       dense: dense,
       readOnly: readOnly,
       hideActions: hideActions,
+      viewOnly: _viewOnly,
       chosen: selected?.itemId == i.id,
       selectEnabled: enabled,
       sending: sendingItemId == i.id,
@@ -95,6 +108,7 @@ class StarSphereCardsView extends StatelessWidget {
       item: i,
       locale: loc,
       hideActions: hideActions,
+      viewOnly: _viewOnly,
       chosen: selected?.itemId == i.id,
       selectEnabled: enabled,
       sending: sendingItemId == i.id,
@@ -305,6 +319,68 @@ class _ChosenMark extends StatelessWidget {
   }
 }
 
+({String label, String reason})? _viewOnlyOf(String? label, String? reason) =>
+    label == null ? null : (label: label, reason: reason ?? label);
+
+/// The actions of [item]: as declared, or (view only) one disabled button
+/// with the reason in place of its `select` actions.
+List<Widget> _actions(
+  BuildContext context, {
+  required InteractionCardItem item,
+  required ({String label, String reason})? viewOnly,
+  required String locale,
+  required bool selectEnabled,
+  required bool sending,
+  required void Function(InteractionCardItem, InteractionCardAction)? onSelect,
+  required void Function(Uri url)? onOpenUrl,
+}) {
+  final out = <Widget>[];
+  var viewOnlyShown = false;
+  for (final a in item.actions) {
+    if (viewOnly != null && a.kind == InteractionCardActionKind.select) {
+      if (viewOnlyShown) continue;
+      viewOnlyShown = true;
+      out.add(
+        Tooltip(
+          message: viewOnly.reason,
+          child: Semantics(
+            label: viewOnly.reason,
+            child: FilledButton.tonal(
+              key: Key('ix_view_only_${item.id}'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(64, 36),
+                fixedSize: const Size.fromHeight(36),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                shape: const StadiumBorder(),
+                textStyle: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              onPressed: null,
+              child: Text(viewOnly.label),
+            ),
+          ),
+        ),
+      );
+      continue;
+    }
+    out.add(
+      _action(
+        context,
+        item: item,
+        a: a,
+        locale: locale,
+        selectEnabled: selectEnabled,
+        sending: sending,
+        onSelect: onSelect,
+        onOpenUrl: onOpenUrl,
+      ),
+    );
+  }
+  return out;
+}
+
 Widget _action(
   BuildContext context, {
   required InteractionCardItem item,
@@ -372,6 +448,7 @@ class _ItemRow extends StatelessWidget {
     this.dense = false,
     this.readOnly = false,
     this.hideActions = false,
+    this.viewOnly,
     this.onSelect,
     this.onOpenUrl,
   });
@@ -379,6 +456,7 @@ class _ItemRow extends StatelessWidget {
   final InteractionCardItem item;
   final String locale;
   final bool hideActions;
+  final ({String label, String reason})? viewOnly;
   final int? ordinal;
   final bool chosen;
   final bool selectEnabled;
@@ -523,19 +601,16 @@ class _ItemRow extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final a in i.actions)
-                  _action(
-                    context,
-                    item: i,
-                    a: a,
-                    locale: locale,
-                    selectEnabled: selectEnabled,
-                    sending: sending,
-                    onSelect: onSelect,
-                    onOpenUrl: onOpenUrl,
-                  ),
-              ],
+              children: _actions(
+                context,
+                item: i,
+                viewOnly: viewOnly,
+                locale: locale,
+                selectEnabled: selectEnabled,
+                sending: sending,
+                onSelect: onSelect,
+                onOpenUrl: onOpenUrl,
+              ),
             ),
           ],
         ],
@@ -561,8 +636,10 @@ class _Ordinal extends StatelessWidget {
         color: theme.colorScheme.surfaceContainerHighest,
         shape: BoxShape.circle,
       ),
+      // The host's digit setting (١، ٢، ٣ or 1, 2, 3).
       child: Text(
-        '$n',
+        starSphereDigits(context, '$n'),
+        textDirection: TextDirection.ltr,
         style: theme.textTheme.labelLarge?.copyWith(
           fontSize: 14,
           fontWeight: FontWeight.w700,
@@ -581,6 +658,7 @@ class _ItemTile extends StatelessWidget {
     required this.selectEnabled,
     required this.sending,
     this.hideActions = false,
+    this.viewOnly,
     this.onSelect,
     this.onOpenUrl,
   });
@@ -588,6 +666,7 @@ class _ItemTile extends StatelessWidget {
   final InteractionCardItem item;
   final String locale;
   final bool hideActions;
+  final ({String label, String reason})? viewOnly;
   final bool chosen;
   final bool selectEnabled;
   final bool sending;
@@ -649,19 +728,16 @@ class _ItemTile extends StatelessWidget {
             child: Wrap(
               spacing: 6,
               runSpacing: 4,
-              children: [
-                for (final a in i.actions)
-                  _action(
-                    context,
-                    item: i,
-                    a: a,
-                    locale: locale,
-                    selectEnabled: selectEnabled,
-                    sending: sending,
-                    onSelect: onSelect,
-                    onOpenUrl: onOpenUrl,
-                  ),
-              ],
+              children: _actions(
+                context,
+                item: i,
+                viewOnly: viewOnly,
+                locale: locale,
+                selectEnabled: selectEnabled,
+                sending: sending,
+                onSelect: onSelect,
+                onOpenUrl: onOpenUrl,
+              ),
             ),
           ),
       ],

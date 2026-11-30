@@ -507,5 +507,16 @@
   "ixFilterClear": "مسح البحث",
   "ixActivityNoResults": "ما في نتائج",
   "ixActivityRetry": "جرّب مرة ثانية",
-  "ixUiDocument": "لوحة"
+  "ixUiDocument": "لوحة",
+  "ixVoiceOffUpdate": "هذا التحديث يحتاج لمسة — التأكيد بالصوت متوقف",
+  "ixVoiceOffTap": "هذا يحتاج لمسة — التأكيد بالصوت متوقف",
+  "ixSayYesInCall": "قل «أكّد» أو «لا»، أو اضغط",
+  "ixFormEditOnScreen": "عدّل من الشاشة",
+  "ixFormOpenInChat": "افتح بالمحادثة",
+  "ixFromCall": "من المكالمة",
+  "ixFromCallViewOnly": "من المكالمة · للعرض فقط",
+  "ixViewOnlyAction": "للعرض",
+  "callPillOpen": "ارجع للمكالمة",
+  "callPillLabel": "مكالمة · {time}",
+  "assistantBackToChat": "المحادثة"
 }

@@ -849,5 +849,23 @@
   "ixFilterClear": "Clear search",
   "ixActivityNoResults": "No results",
   "ixActivityRetry": "Try again",
-  "ixUiDocument": "Panel"
+  "ixUiDocument": "Panel",
+  "ixVoiceOffUpdate": "This update needs a tap — voice confirmation is off",
+  "ixVoiceOffTap": "This needs a tap — voice confirmation is off",
+  "ixSayYesInCall": "Say “confirm” or “no”, or tap",
+  "ixFormEditOnScreen": "Edit on the screen",
+  "ixFormOpenInChat": "Open in chat",
+  "ixFromCall": "From the call",
+  "ixFromCallViewOnly": "From the call · view only",
+  "ixViewOnlyAction": "View",
+  "callPillOpen": "Back to the call",
+  "callPillLabel": "Call · {time}",
+  "@callPillLabel": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "assistantBackToChat": "Chat"
 }
