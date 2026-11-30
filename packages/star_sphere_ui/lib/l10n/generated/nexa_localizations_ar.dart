@@ -1724,4 +1724,159 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get composerMicBusy => 'المايك مشغول بالمكالمة';
+
+  @override
+  String get vmRecord => 'سجّل رسالة صوتية';
+
+  @override
+  String get vmSlideToCancel => 'اسحب للإلغاء';
+
+  @override
+  String get vmReleaseToCancel => 'اترك للإلغاء';
+
+  @override
+  String get vmLock => 'ثبّت التسجيل';
+
+  @override
+  String get vmStop => 'وقّف التسجيل';
+
+  @override
+  String get vmSend => 'أرسل الرسالة الصوتية';
+
+  @override
+  String get vmDelete => 'احذف التسجيل';
+
+  @override
+  String get vmDeleted => 'انحذف التسجيل';
+
+  @override
+  String get vmUndo => 'تراجع';
+
+  @override
+  String get vmTooShort => 'التسجيل قصير جداً — اضغط مرة للتسجيل';
+
+  @override
+  String vmSecondsLeft(int seconds) {
+    return 'باقي $seconds ثواني على الحد الأقصى';
+  }
+
+  @override
+  String get vmMicBlocked => 'الميكروفون مقفول للتطبيق';
+
+  @override
+  String get vmOpenSettings => 'الإعدادات';
+
+  @override
+  String get vmRecordFailed => 'ما گدرنا نشغّل المايك';
+
+  @override
+  String vmRecordingStatus(String time) {
+    return 'جاري التسجيل، $time';
+  }
+
+  @override
+  String vmPreviewLabel(String duration) {
+    return 'التسجيل جاهز للإرسال، $duration';
+  }
+
+  @override
+  String vmMessageLabel(String duration) {
+    return 'رسالة صوتية، المدة $duration';
+  }
+
+  @override
+  String get vmPlay => 'تشغيل';
+
+  @override
+  String get vmPause => 'إيقاف مؤقت';
+
+  @override
+  String vmPausedAt(String position) {
+    return 'متوقف عند $position';
+  }
+
+  @override
+  String get vmPosition => 'الموضع';
+
+  @override
+  String vmSpeed(String speed) {
+    return 'سرعة التشغيل $speed';
+  }
+
+  @override
+  String get vmShowText => 'عرض النص';
+
+  @override
+  String get vmHideText => 'إخفاء النص';
+
+  @override
+  String get vmTranscriptLabel => 'النص · تحويل تلقائي';
+
+  @override
+  String get vmShowAll => 'عرض الكل';
+
+  @override
+  String get vmShowLess => 'عرض أقل';
+
+  @override
+  String get vmTranscribing => 'يحوّل لنص…';
+
+  @override
+  String vmUploading(int percent) {
+    return 'يرفع $percent٪';
+  }
+
+  @override
+  String get vmCancelUpload => 'إلغاء الرفع';
+
+  @override
+  String get vmWaitingNetwork => 'بانتظار الاتصال';
+
+  @override
+  String get vmSending => 'يرسل…';
+
+  @override
+  String get vmSent => 'انرسلت';
+
+  @override
+  String get vmNotSent => 'ما انرسلت';
+
+  @override
+  String get vmTapToRetry => 'اضغط للإعادة';
+
+  @override
+  String get vmRetry => 'إعادة';
+
+  @override
+  String get vmTranscriptFailed => 'تعذّر النص';
+
+  @override
+  String get vmTranscriptEmpty => 'ما انسمع كلام — سجّل مرة ثانية';
+
+  @override
+  String get vmTranscriptUnavailable => 'تحويل الصوت لنص غير متاح';
+
+  @override
+  String get vmAudioUnavailable => 'الصوت غير متاح';
+
+  @override
+  String get vmAudioFailed => 'ما گدرنا نشغّل الصوت';
+
+  @override
+  String get vmTooLong => 'التسجيل أطول من المسموح';
+
+  @override
+  String get vmTooLarge => 'حجم التسجيل أكبر من المسموح';
+
+  @override
+  String get vmFormatUnsupported => 'صيغة التسجيل غير مدعومة';
+
+  @override
+  String get vmUnavailable => 'الرسائل الصوتية غير متاحة هسه';
+
+  @override
+  String get vmCopied => 'انتسخ النص';
+
+  @override
+  String get vmCopy => 'انسخ النص';
 }

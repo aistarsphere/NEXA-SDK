@@ -899,5 +899,101 @@
   "composerMicBusy": "Mic is in use by the call",
   "@composerMicBusy": {
     "description": "Composer hint and voice button label while a live call holds the microphone."
-  }
+  },
+  "vmRecord": "Record a voice message",
+  "vmSlideToCancel": "Slide to cancel",
+  "vmReleaseToCancel": "Release to cancel",
+  "vmLock": "Lock recording",
+  "vmStop": "Stop recording",
+  "vmSend": "Send voice message",
+  "vmDelete": "Delete recording",
+  "vmDeleted": "Recording deleted",
+  "vmUndo": "Undo",
+  "vmTooShort": "Too short — tap once to record",
+  "vmSecondsLeft": "{seconds} seconds left",
+  "@vmSecondsLeft": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "vmMicBlocked": "Microphone access is off",
+  "vmOpenSettings": "Settings",
+  "vmRecordFailed": "Couldn't start the microphone",
+  "vmRecordingStatus": "Recording, {time}",
+  "@vmRecordingStatus": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "vmPreviewLabel": "Recording ready to send, {duration}",
+  "@vmPreviewLabel": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "vmMessageLabel": "Voice message, {duration}",
+  "@vmMessageLabel": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "vmPlay": "Play",
+  "vmPause": "Pause",
+  "vmPausedAt": "Paused at {position}",
+  "@vmPausedAt": {
+    "placeholders": {
+      "position": {
+        "type": "String"
+      }
+    }
+  },
+  "vmPosition": "Position",
+  "vmSpeed": "Playback speed {speed}",
+  "@vmSpeed": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "vmShowText": "Show text",
+  "vmHideText": "Hide text",
+  "vmTranscriptLabel": "Text · automatic",
+  "vmShowAll": "Show all",
+  "vmShowLess": "Show less",
+  "vmTranscribing": "Transcribing…",
+  "vmUploading": "Uploading {percent}%",
+  "@vmUploading": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "vmCancelUpload": "Cancel upload",
+  "vmWaitingNetwork": "Waiting for connection",
+  "vmSending": "Sending…",
+  "vmSent": "Sent",
+  "vmNotSent": "Not sent",
+  "vmTapToRetry": "Tap to retry",
+  "vmRetry": "Retry",
+  "vmTranscriptFailed": "Couldn't transcribe",
+  "vmTranscriptEmpty": "No speech heard — record again",
+  "vmTranscriptUnavailable": "Speech to text isn't available",
+  "vmAudioUnavailable": "Audio unavailable",
+  "vmAudioFailed": "Couldn't play the audio",
+  "vmTooLong": "Recording is too long",
+  "vmTooLarge": "Recording is too large",
+  "vmFormatUnsupported": "Recording format isn't supported",
+  "vmUnavailable": "Voice messages aren't available now",
+  "vmCopied": "Text copied",
+  "vmCopy": "Copy text"
 }

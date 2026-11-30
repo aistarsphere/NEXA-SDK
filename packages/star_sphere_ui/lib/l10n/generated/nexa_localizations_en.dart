@@ -1738,4 +1738,159 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get composerMicBusy => 'Mic is in use by the call';
+
+  @override
+  String get vmRecord => 'Record a voice message';
+
+  @override
+  String get vmSlideToCancel => 'Slide to cancel';
+
+  @override
+  String get vmReleaseToCancel => 'Release to cancel';
+
+  @override
+  String get vmLock => 'Lock recording';
+
+  @override
+  String get vmStop => 'Stop recording';
+
+  @override
+  String get vmSend => 'Send voice message';
+
+  @override
+  String get vmDelete => 'Delete recording';
+
+  @override
+  String get vmDeleted => 'Recording deleted';
+
+  @override
+  String get vmUndo => 'Undo';
+
+  @override
+  String get vmTooShort => 'Too short — tap once to record';
+
+  @override
+  String vmSecondsLeft(int seconds) {
+    return '$seconds seconds left';
+  }
+
+  @override
+  String get vmMicBlocked => 'Microphone access is off';
+
+  @override
+  String get vmOpenSettings => 'Settings';
+
+  @override
+  String get vmRecordFailed => 'Couldn\'t start the microphone';
+
+  @override
+  String vmRecordingStatus(String time) {
+    return 'Recording, $time';
+  }
+
+  @override
+  String vmPreviewLabel(String duration) {
+    return 'Recording ready to send, $duration';
+  }
+
+  @override
+  String vmMessageLabel(String duration) {
+    return 'Voice message, $duration';
+  }
+
+  @override
+  String get vmPlay => 'Play';
+
+  @override
+  String get vmPause => 'Pause';
+
+  @override
+  String vmPausedAt(String position) {
+    return 'Paused at $position';
+  }
+
+  @override
+  String get vmPosition => 'Position';
+
+  @override
+  String vmSpeed(String speed) {
+    return 'Playback speed $speed';
+  }
+
+  @override
+  String get vmShowText => 'Show text';
+
+  @override
+  String get vmHideText => 'Hide text';
+
+  @override
+  String get vmTranscriptLabel => 'Text · automatic';
+
+  @override
+  String get vmShowAll => 'Show all';
+
+  @override
+  String get vmShowLess => 'Show less';
+
+  @override
+  String get vmTranscribing => 'Transcribing…';
+
+  @override
+  String vmUploading(int percent) {
+    return 'Uploading $percent%';
+  }
+
+  @override
+  String get vmCancelUpload => 'Cancel upload';
+
+  @override
+  String get vmWaitingNetwork => 'Waiting for connection';
+
+  @override
+  String get vmSending => 'Sending…';
+
+  @override
+  String get vmSent => 'Sent';
+
+  @override
+  String get vmNotSent => 'Not sent';
+
+  @override
+  String get vmTapToRetry => 'Tap to retry';
+
+  @override
+  String get vmRetry => 'Retry';
+
+  @override
+  String get vmTranscriptFailed => 'Couldn\'t transcribe';
+
+  @override
+  String get vmTranscriptEmpty => 'No speech heard — record again';
+
+  @override
+  String get vmTranscriptUnavailable => 'Speech to text isn\'t available';
+
+  @override
+  String get vmAudioUnavailable => 'Audio unavailable';
+
+  @override
+  String get vmAudioFailed => 'Couldn\'t play the audio';
+
+  @override
+  String get vmTooLong => 'Recording is too long';
+
+  @override
+  String get vmTooLarge => 'Recording is too large';
+
+  @override
+  String get vmFormatUnsupported => 'Recording format isn\'t supported';
+
+  @override
+  String get vmUnavailable => 'Voice messages aren\'t available now';
+
+  @override
+  String get vmCopied => 'Text copied';
+
+  @override
+  String get vmCopy => 'Copy text';
 }

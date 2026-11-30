@@ -3247,6 +3247,288 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Mic is in use by the call'**
   String get composerMicBusy;
+
+  /// No description provided for @vmRecord.
+  ///
+  /// In en, this message translates to:
+  /// **'Record a voice message'**
+  String get vmRecord;
+
+  /// No description provided for @vmSlideToCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Slide to cancel'**
+  String get vmSlideToCancel;
+
+  /// No description provided for @vmReleaseToCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Release to cancel'**
+  String get vmReleaseToCancel;
+
+  /// No description provided for @vmLock.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock recording'**
+  String get vmLock;
+
+  /// No description provided for @vmStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop recording'**
+  String get vmStop;
+
+  /// No description provided for @vmSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send voice message'**
+  String get vmSend;
+
+  /// No description provided for @vmDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete recording'**
+  String get vmDelete;
+
+  /// No description provided for @vmDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording deleted'**
+  String get vmDeleted;
+
+  /// No description provided for @vmUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get vmUndo;
+
+  /// No description provided for @vmTooShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Too short — tap once to record'**
+  String get vmTooShort;
+
+  /// No description provided for @vmSecondsLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} seconds left'**
+  String vmSecondsLeft(int seconds);
+
+  /// No description provided for @vmMicBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone access is off'**
+  String get vmMicBlocked;
+
+  /// No description provided for @vmOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get vmOpenSettings;
+
+  /// No description provided for @vmRecordFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t start the microphone'**
+  String get vmRecordFailed;
+
+  /// No description provided for @vmRecordingStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording, {time}'**
+  String vmRecordingStatus(String time);
+
+  /// No description provided for @vmPreviewLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording ready to send, {duration}'**
+  String vmPreviewLabel(String duration);
+
+  /// No description provided for @vmMessageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice message, {duration}'**
+  String vmMessageLabel(String duration);
+
+  /// No description provided for @vmPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get vmPlay;
+
+  /// No description provided for @vmPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get vmPause;
+
+  /// No description provided for @vmPausedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused at {position}'**
+  String vmPausedAt(String position);
+
+  /// No description provided for @vmPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Position'**
+  String get vmPosition;
+
+  /// No description provided for @vmSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback speed {speed}'**
+  String vmSpeed(String speed);
+
+  /// No description provided for @vmShowText.
+  ///
+  /// In en, this message translates to:
+  /// **'Show text'**
+  String get vmShowText;
+
+  /// No description provided for @vmHideText.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide text'**
+  String get vmHideText;
+
+  /// No description provided for @vmTranscriptLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Text · automatic'**
+  String get vmTranscriptLabel;
+
+  /// No description provided for @vmShowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all'**
+  String get vmShowAll;
+
+  /// No description provided for @vmShowLess.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get vmShowLess;
+
+  /// No description provided for @vmTranscribing.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcribing…'**
+  String get vmTranscribing;
+
+  /// No description provided for @vmUploading.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading {percent}%'**
+  String vmUploading(int percent);
+
+  /// No description provided for @vmCancelUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel upload'**
+  String get vmCancelUpload;
+
+  /// No description provided for @vmWaitingNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for connection'**
+  String get vmWaitingNetwork;
+
+  /// No description provided for @vmSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get vmSending;
+
+  /// No description provided for @vmSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get vmSent;
+
+  /// No description provided for @vmNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent'**
+  String get vmNotSent;
+
+  /// No description provided for @vmTapToRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to retry'**
+  String get vmTapToRetry;
+
+  /// No description provided for @vmRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get vmRetry;
+
+  /// No description provided for @vmTranscriptFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t transcribe'**
+  String get vmTranscriptFailed;
+
+  /// No description provided for @vmTranscriptEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No speech heard — record again'**
+  String get vmTranscriptEmpty;
+
+  /// No description provided for @vmTranscriptUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech to text isn\'t available'**
+  String get vmTranscriptUnavailable;
+
+  /// No description provided for @vmAudioUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio unavailable'**
+  String get vmAudioUnavailable;
+
+  /// No description provided for @vmAudioFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t play the audio'**
+  String get vmAudioFailed;
+
+  /// No description provided for @vmTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording is too long'**
+  String get vmTooLong;
+
+  /// No description provided for @vmTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording is too large'**
+  String get vmTooLarge;
+
+  /// No description provided for @vmFormatUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording format isn\'t supported'**
+  String get vmFormatUnsupported;
+
+  /// No description provided for @vmUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice messages aren\'t available now'**
+  String get vmUnavailable;
+
+  /// No description provided for @vmCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Text copied'**
+  String get vmCopied;
+
+  /// No description provided for @vmCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy text'**
+  String get vmCopy;
 }
 
 class _NexaLocalizationsDelegate
