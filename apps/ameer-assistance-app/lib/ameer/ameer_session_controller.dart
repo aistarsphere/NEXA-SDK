@@ -81,8 +81,8 @@ final class AmeerSessionController extends ChangeNotifier {
   final AmeerClientFactory createClient;
 
   /// Clears the SDK's on-device conversation data of every application
-  /// (after the client's own `signOut()`, or without a client from the
-  /// retry screen).
+  /// (after the client's own `signOut()`, without a client from the
+  /// retry screen, and at a start without a stored session).
   final Future<void> Function() wipeLocalData;
 
   /// The language sent with the token request (`ar`/`en`).
@@ -173,6 +173,9 @@ final class AmeerSessionController extends ChangeNotifier {
       '[ameer] startup: stored session ${stored == null ? 'none' : 'found'}',
     );
     if (stored == null) {
+      // Leftovers of an earlier account (a sign-out wipe that failed or
+      // never ran) are gone before anyone can sign in.
+      await _quietly('local data', wipeLocalData);
       _set(AmeerPhase.signedOut);
       return;
     }
