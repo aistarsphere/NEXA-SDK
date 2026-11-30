@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_realtime/star_sphere_realtime.dart';
 import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
+import 'package:star_sphere_sdk/src/features/voice/nexa_live_call_gate.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_effective_config.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_signals.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_state.dart';
@@ -711,6 +712,7 @@ final class NexaVoiceController {
     _configFollowUp?.cancel();
     if (_voiceSessionId != null) await _teardown();
     _disposed = true;
+    StarSphereLiveCallGate.mark(this, active: false);
     _backgroundTimer?.cancel();
     _capTimer?.cancel();
     await _subscription?.cancel();
@@ -2156,6 +2158,8 @@ final class NexaVoiceController {
     } else if (_callStartedAt == null && next.phase != VoiceState.connecting) {
       _callStartedAt = clock.now();
     }
+    // The SDK's other players stay silent while a call is active.
+    StarSphereLiveCallGate.mark(this, active: next.isActive);
     _state.value = next;
   }
 
