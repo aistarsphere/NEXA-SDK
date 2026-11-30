@@ -1,12 +1,12 @@
 # Dynamic Interactions: design-to-Flutter gap assessment (2026-11-30)
 
-Design source of truth: `~/Downloads/Star Sphere SDK — Chat & Dynamic Interactions-project.zip` (25 artboards). It is
+Design source of truth: `docs/Star Sphere SDK — Chat & Dynamic Interactions-project.zip` (uncommitted; byte-identical to the `~/Downloads` copy) (25 artboards). It is
 identical to the copy packaged earlier (`star-sphere-dynamic-interactions-design.zip`): the only body differences are
 `&amp;` escapes in three boards. Text of every board: that package's `HANDOFF.md`; rendered boards: its `screenshots/`.
 
 The component table (section 1 onwards) was produced at baseline commit `18cfc61`; its file:line references point
 there. This section lists what changed after it on `feature/dynamic-interactions` (commits `3280065`, `d7bc838`,
-`60623c3`) and the device evidence for it (`docs/qa/evidence/2026-11-30/design-audit/`).
+`60623c3`, `b86f025`) and the device evidence for it (`docs/qa/evidence/2026-11-30/design-audit/`).
 
 ## 0. Changes since the baseline
 
@@ -21,7 +21,7 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 | Typing collapses the surface to Peek | Missing | **Partial**: an expanded list collapses to Peek when a message is *sent* (`noteUserMessage`); not while typing (the composer is covered by a Sheet anyway) | unit test |
 | Lifecycle: a list stays up while another tool call asks the user something (location, approval) | Missing | **Matched (client-only)**: the list steps aside to its pill ("مفتوحة"); nothing is sent; reviews never yield | device `after-04` → `after-05`; unit + widget tests |
 | Arming on a same-id revision of an unanswered review | **Safety gap** | **Fixed**: Confirm held again for the arming delay | unit test (fails without the fix); `after-10` → `after-11` (new-id revision path) |
-| Confirm while the review's form has unsent edits | Missing (Confirm enabled) | **Matched (safety)**: Confirm unavailable + "أرسل تعديلاتك أولاً، بعدين أكّد."; the "معدّل" pill and the "حدّث السلة" relabel are still missing | `after-07`; widget test |
+| Confirm while the review's form has unsent edits | Missing (Confirm enabled) | **Matched (safety)**: Confirm unavailable + "أرسل تعديلاتك أولاً، بعدين أكّد." until the edit is *applied* (a failed or refused edit keeps it off, `b86f025`); the "معدّل" pill and the "حدّث السلة" relabel are still missing | `after-07`, `after-14`; widget test |
 | Review header vs body title | duplicated title | **Matched**: body starts with the summary sentence (17/600) | `after-06` |
 | Dev preview reaches the real surface | inline list only | "Chat layout" in the developer-only interactions preview uses the same host (sample data, local fake platform) | `after-06`…`after-12` |
 | English LTR on device | not shown | shown (dev preview) | `after-12` |
@@ -48,7 +48,7 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 | Component | Artboard | Tag | Status | Evidence | What is missing |
 |---|---|---|---|---|---|
 | One quiet line per tool call (replaces tool card) | Overview 1; History; Library "Activity line" | SDK | Partial | `srf:362-460`, `chat:424-450`, `tcc:167`; ev1/01 | Done for quiet calls. Calls that need the user (Allow, recovery, assets) keep the card by design. |
-| Line text = provider phrase, ✓ + count when finished | Searching; History | SDK | Partial | `srf:415-425`; ev1/01 reads "أداة المساعد · 4 نتائج" | The provider phrase is used only *while running*. After finishing, the line falls back to the generic tool title (`starSphereToolTitle`), not "بحث عن مطاعم · ٥ نتائج". |
+| Line text = provider phrase, ✓ + count when finished | Searching; History | SDK | Partial / owner unclear | `srf:415-425`; ev1/01 reads "أداة المساعد · 4 نتائج" | After finishing, the line shows the tool title from `GET /tools`; AMEER tools are missing there, hence "أداة المساعد" (AMEER backend). Whether AMEER sends `tool_call_progress` phrases was not verified (the SDK does not log them). |
 | Several calls in a turn merge into one line (latest phrase + count) | Overview 1; Library | SDK | Missing | `chat:424-450` renders one line per `NexaToolCallItem` | No per-turn grouping. |
 | Empty result ("ما في نتائج") as a line | ResultStates "Empty" | ST | Missing | `srf:391-396` adds a count only when a cards doc exists | No zero-result wording; the line just shows ✓ + title. |
 | Tool error line + "جرّب مرة ثانية" retry chip (sends a user message) | ResultStates "Tool error" | ST / SDK | Partial | `srf:397-422` (error glyph + `ixActivityFailed`) | No retry chip. |
@@ -75,17 +75,17 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 | ActiveInteractionController: one active; review beats cards; cards return when the review closes | StateModel | SDK | Matched | `act:57-243` (`:201-238`) | — |
 | Detent rule (cards→Peek; proposal high/requires_tap/bulk/form/>4 lines→Focus; else Sheet) | StateModel "Presentation decision" | SDK | Partial | `act:29-43` | No `bulk` condition. Contract v1 has `bulk` (docs/sdk/DYNAMIC_INTERACTIONS_UX_DISCOVERY.md:22), but no `bulk` was found in the client model (`grep -ri bulk packages/*/lib`). Unverified whether core drops it. Carousel / ≤3-item variant not distinguished. |
 | Peek: first 2 rows, ≈40 %, "عرض الكل (n)" | ResultsPeek | SDK | Matched | `srf:489,684,690-697,740-759`; vf/after-01 | Carousel is also cut to 2 tiles (`srf:684`); the design shows horizontal tiles. |
-| Sheet 78–85 % *over* the composer with a 0→36 % scrim; history visible on top | ResultsSheet | SDK | Missing (WIP) | `chat:802-806` docks the surface above the composer; vf/after-02 shows the composer, no scrim | One docked panel resized. **WIP** adds an overlay + `ix_scrim` (uncommitted). |
-| Focus: full screen, own app bar (⌄), never dragged closed | StateModel; Checkout | SDK | Partial (WIP) | `srf:534` (fraction 1.0), `:560` (no drag in Focus), `:577` (no grabber) | Only 100 % of the area above the composer. The ⌄ sits in the panel header, not an app bar. **WIP** draws it over the composer. |
+| Sheet 78–85 % *over* the composer with a 0→36 % scrim; history visible on top | ResultsSheet | SDK | **Matched** (`3280065`, `d7bc838`) | `chat:802-806` docks the surface above the composer; vf/after-02 shows the composer, no scrim | — (drag-linked scrim opacity: see motion) |
+| Focus: full screen, own app bar (⌄), never dragged closed | StateModel; Checkout | SDK | **Partial** | `srf:534` (fraction 1.0), `:560` (no drag in Focus), `:577` (no grabber) | Full height over chat + composer, square, ⌄ header, scrim tap ignored. No separate app bar: the host app's own app bar stays visible (the SDK view cannot cover it). |
 | Sticky header; list scrolls inside | ResultsSheet | SDK | Matched | `srf:725-739` | — |
-| Sticky review footer (Reject + wide Confirm + expiry + requires_tap) | Checkout; Cart | ST (+AM) | Missing (WIP) | `card:562-631` (buttons scroll with content) | **WIP** adds `stickyActions` (uncommitted). |
+| Sticky review footer (Reject + wide Confirm + expiry + requires_tap) | Checkout; Cart | ST (+AM) | **Matched** (layout) | `card:562-631` (buttons scroll with content) | Arming fill animation and the "جاهز بعد لحظة" label are still missing. |
 | Drag between Peek↔Sheet, spring, drag-linked scrim, snap > 800 px/s | StateModel; Transitions "Expand" | SDK | Partial | `srf:558-573` (header fling ±300 px/s only) | No drag-follow height, no spring, no scrim link, wrong threshold. |
 | Header: grabber 40×5, 32 px kind badge, title 15/700, meta 12.5, 40 px actions; Peek ⤢✕ · Sheet –✕ · Focus ⌄ | Library "Surface header" | SDK | Partial | `srf:577-671` | The meta line shows for cards only (`srf:623`), so reviews lack "مراجعة ٢". Reviews have no expand action (`srf:557`). |
 | ✕ / swipe → 44 px pill above the composer; chip "مفتوحة" | ResultStates "Minimised" | SDK | Matched | `act:134-144`, `srf:799-855`; ev1/04 | — |
 | Executing: swipe-dismiss disabled | ReviewStates "Executing"; Outcome | ST | Missing | `srf:560-571` allows a fling to minimise in Sheet; ✕ always shown | Block dismiss while approved/executing. |
-| Android back: Sheet→Peek, Focus→minimise | (implied by detents) | SDK | Missing (WIP) | no `PopScope` in HEAD `chat` | **WIP** adds `PopScope` (uncommitted). |
-| Keyboard: composer stays visible; surface shrinks | Searching; Overview 5 | SDK | Matched | `chat:663-675` (area − inset − 96) | WIP also caps Peek at 60 % with the keyboard up. |
-| Typing collapses the surface to Peek | Overview 5 | SDK | Missing (WIP partial) | `NexaComposer` gets no `onChanged` (`chat:807-815`) | **WIP** `noteUserMessage()` collapses on *send*, not on typing. |
+| Android back: Sheet→Peek, Focus→minimise | (implied by detents) | SDK | **Matched** | no `PopScope` in HEAD `chat` | — |
+| Keyboard: composer stays visible; surface shrinks | Searching; Overview 5 | SDK | **Matched** | `chat:663-675` (area − inset − 96) | Peek ≤ 60 % of the space above the composer with the keyboard up (device `after-03`). |
+| Typing collapses the surface to Peek | Overview 5 | SDK | **Partial** | `NexaComposer` gets no `onChanged` (`chat:807-815`) | Collapses to Peek on *send* (`noteUserMessage`), not while typing. |
 | Sending a message never cancels a review | Overview 5; Searching | SDK | Matched | nothing in `chat:_send` touches interactions | — |
 | nexa.ui/1 renderer: presentation → detent (inlineCard/expandable→Peek/Sheet, bottomSheet→Sheet, modal/fullscreen→Focus) | Implementation | SDK | Missing | `chat` `_surfaceRow` still renders `NexaSurfaceCard`/`NexaSurfaceExpandable` inline in history | Older nexa.ui/1 documents do not use the Active Interaction Surface. |
 | Server dismiss answer | StateModel | CX | Blocked-contract | `act:133` (client-only minimise) | `dismiss` → cancelled(user_dismissed). |
@@ -110,11 +110,11 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 ### Reviews & forms
 | Component | Artboard | Tag | Status | Evidence | What is missing |
 |---|---|---|---|---|---|
-| Summary first, then lines, totals, facts, warnings, images ≤4 | Checkout; Library "Review block" | ST | Partial | `body:36-169` | Order is title → summary → facts → lines → totals → warnings. Summary is `bodyMedium`, not 17/600. |
+| Summary first, then lines, totals, facts, warnings, images ≤4 | Checkout; Library "Review block" | ST | **Partial** | `body:36-169` | Inside the surface the title is not repeated and the summary comes first at 17/600 (`60623c3`); after it: facts → lines → totals → warnings (design: lines, totals, facts, warnings). |
 | Lines collapse after 4 ("+ ٣ أصناف") | Library | ST | Missing (mostly moot) | `body:102-105` | Reviews with more than 4 lines already open in Focus, so collapsing rarely applies. |
 | Warnings: warning tone + icon | Checkout | ST | Matched | `body:137-168` | — |
 | High risk: 4 px danger band + banner, never colour alone | ReviewStates "High risk" | ST | Matched | `card:403-411`, `body:59-83` | — |
-| Confirm arming: disabled with a visible 1.5 s fill ("· جاهز بعد لحظة") after present / update / restore | Library "Confirm button"; ReviewStates | ST | Partial | `ctl:232,543-573,608-619`; `card:619-621` | Hold on present, restore and a new-id supersede: yes. **Safety gap:** a same-id revision bump (`interaction_updated`, rev ↑) on a review the user has not answered gets neither hold nor notice (`ctl:543-560`: arms only if answered, or if approve newly answerable). No fill animation and no label. |
+| Confirm arming: disabled with a visible 1.5 s fill ("· جاهز بعد لحظة") after present / update / restore | Library "Confirm button"; ReviewStates | ST | **Partial** | `ctl:232,543-573,608-619`; `card:619-621` | Same-id revision hold **fixed** (`d7bc838`). `interaction_updated` never changes the revision in this contract; a same-id revision arrives via `interaction_presented` or a re-read. No fill animation / label. |
 | "تم تحديث المراجعة" notice on rev n+1 | Checkout; ReviewStates "Updated" | ST | Partial (see conflicts) | `card:538-544`; `ctl:554,569` | Shown only when the user had answered the old revision. Not shown after the user's own edit, or on a plain supersede. |
 | 409 stale_revision → re-fetch, never resend | StateModel | ST | Matched | `ctl:1018-1021` | — |
 | Submitting: spinner, all actions locked; tap is final, no dialog | Library | ST | Matched | `card:606-627`, `ctl:88-94` | — |
@@ -123,7 +123,7 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 | Cart form: quantity, note, composite address | Cart | ST | Matched (code) | `form:16-300,429,493` | — |
 | Stepper 36/40 visual, 44 targets, trash at min 0, long-press repeat, announce | Library "Quantity stepper" | ST | Partial | `form:584-642` | No trash icon, no long-press, no value announcement. |
 | "معدّل: كان ٢" pill on edited lines | Cart; CartEnglishDark | ST | Missing | `form:59` tracks `_dirty` but nothing renders it | — |
-| While edits are unsent: primary = "حدّث السلة", Confirm not offered | Cart | ST | Missing | `card:546-560` vs `:594-631`; `ctl:88` ignores a dirty form | Confirm stays visible and enabled next to the form. |
+| While edits are unsent: primary = "حدّث السلة", Confirm not offered | Cart | ST | **Matched (safety)** (`d7bc838`, `b86f025`) | `card:546-560` vs `:594-631`; `ctl:88` ignores a dirty form | Confirm unavailable until the edit is applied (a failed edit keeps it off); still no "حدّث السلة" relabel and no "معدّل" pill. |
 | Multi-select + selection bar + running total | MultiSelect; Library "Selection bar" | CX + AM | Blocked-contract | — | `selection: multiple`, `item.quantity`, `submit`. |
 
 ### Lifecycle states
@@ -190,25 +190,18 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 - **Voice expanded height:** 70 % on Voice Results, 50 % on Voice Dark. The code uses 70 % (`srf:530`).
 
 ## 3. SDK-owned, implementable without a contract change, not yet done (ranked by user impact)
-1. **Sheet/Focus as overlays with a scrim, Android back, a Focus app bar and a sticky review footer.** Uncommitted WIP exists; finish, test and commit it.
-2. **Activity line content.** Keep the provider phrase after finishing, merge several calls per turn, add the empty-result wording and the error retry chip (`srf:415-425`, `chat:424-450`).
-3. **Local snapshot store,** so chips survive a restart or a session end and closed chips open a "انتهت الجلسة — للعرض فقط" snapshot.
-4. **Review safety UX gaps:**
-   - hide or disable Confirm while form edits are unsent, and add the "معدّل" pill;
-   - show an inline executing progress row and block dismiss while executing;
-   - add a "فهمت" body button for outcome_unknown;
-   - turn the countdown warning tone on under 60 s and close at local zero.
-5. **Pending skeleton** shaped like the layout (aria-busy, static under reduced motion) instead of an empty or locked body.
-6. **Offline gating** of answers plus a re-read of open interactions after a reconnect. Also arm Confirm on a same-id revision bump (`ctl:543-560`).
-7. **Compact call over chat:** a call pill in chat hosting the call's surface and adding call chips to history.
-8. **Restore polish:** the "استُعيدت" notice (the key already exists), and reopening restored reviews in Peek with "فتح المراجعة".
-9. **Typing collapses the surface to Peek** (WIP only does it on send).
-10. **Arming fill animation and label; review header meta** ("مراجعة n") and the expand action for reviews.
-11. **Drag-follow detents** (spring, 800 px/s snap, drag-linked scrim) and the motion set: rise, FLIP fold, replace slide + notice, value flash, orb 120→64.
-12. **Voice details:** the provider phrase in the progress pill, also while speaking; forms read-only in calls ("عدّل من الشاشة"); a lock + "voice approval off" line; ordinals that respect the digit setting.
-13. **Lists:** the local filter with Arabic normalisation, a ⋯ overflow for extra actions, a lazy list, the per-row select error, and carousel tiles not cut to 2 in Peek.
-14. **nexa.ui/1 documents through the surface** (presentation → detent mapping).
-15. **Stepper polish** (trash at the minimum, long-press repeat, announce); body order and summary 17/600; drop the dark-mode outline border.
+1. **Local snapshot store** (per account + app, cleared on sign-out): chips survive restart / session end; closed chips open a "انتهت الجلسة — للعرض فقط" snapshot. Not started: a persistence feature with its own privacy rules.
+2. **Review safety polish:** block ✕ / swipe while approved / executing; inline executing row; "فهمت" body button for outcome_unknown; countdown warning tone under 60 s and close at local zero; "حدّث السلة" relabel and "معدّل" pill.
+3. **Pending skeleton** shaped like the layout (aria-busy, static under reduced motion).
+4. **Activity line:** merge the calls of one turn into one line; empty-result wording; retry chip on a tool error.
+5. **Offline gating** of answers and a re-read of open interactions after a stream reconnect.
+6. **Compact call over chat:** call pill in chat hosting the call surface; call chips in history.
+7. **Voice in-call reviews:** forms read-only in a call ("عدّل من الشاشة"); lock + "التأكيد بالصوت متوقف"; ordinals respecting the digit setting; provider phrase in the progress pill.
+8. **Restore polish:** the "استُعيدت" notice (key exists); restored reviews in Peek with "فتح المراجعة".
+9. **Motion:** drag-follow detents (spring, 800 px/s snap), drag-linked scrim, open rise, FLIP fold of a choice into its chip, replace slide + 3 s notice, value flash, orb 120→64 px, arming fill.
+10. **Lists:** local filter with Arabic normalisation, ⋯ overflow, lazy list, per-row select error, carousel not cut to 2 in Peek.
+11. **nexa.ui/1 documents through the surface** (presentation → detent).
+12. Typing (not only sending) collapses the surface; review header meta ("مراجعة n"); stepper polish; no dark-mode outline border; review body order.
 
 ## 4. Blocked
 **By contract (Star Sphere, interaction v1.1):**

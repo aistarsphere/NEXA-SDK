@@ -1,7 +1,7 @@
 # Design audit and corrections: device evidence (2026-11-30)
 
 Device: Nubia NX679J (`bf5c6761`), AMEER (`com.starsphere.ameer`). QA build: release mode, debug-signed for local
-testing only, of `feature/dynamic-interactions` at `d7bc838` (rows 1–5) and `60623c3` (rows 6–13).
+testing only, of `feature/dynamic-interactions`: rows 1–5 and 7–11 at `d7bc838` (rows 10–11 still show the review title twice, fixed in `60623c3`); rows 6, 12, 13 at `60623c3`; rows 14–15 at `b86f025`.
 Production Star Sphere + AMEER Backend for the live chat rows. "dev preview" = the developer-only Interactions preview
 → "Chat layout": SAMPLE documents and a local fake platform (nothing is sent anywhere), rendered by the same
 `StarSphereInteractionHost` / surface that `NexaChatView` uses. AMEER sends no reviews today, so reviews are shown
@@ -19,9 +19,12 @@ Gap assessment: `docs/sdk/DYNAMIC_INTERACTIONS_DESIGN_GAP.md`. Voice: `VOICE_INT
 | 7 | A quantity edit not yet sent: Confirm unavailable + "أرسل تعديلاتك أولاً، بعدين أكّد." | Cart review & edit | PASS (dev preview) | `after-07-unsent-edit-confirm-off-devpreview.jpg` |
 | 8 | ⌄ minimises the review to the pill; history chips reachable | Result states · minimised | PASS (dev preview) | `after-08-minimised-pill-chips-devpreview.jpg` |
 | 9 | Pill → back in Focus with the unsent edit kept | — (state safety) | PASS (dev preview) | `after-09-restored-draft-kept-devpreview.jpg` |
-| 10 | "تحديث المراجعة" → re-priced revision; Confirm held | Review states · updated | PASS (dev preview) | `after-10-new-revision-confirm-held-devpreview.jpg` |
+| 10 | "تحديث المراجعة" → re-priced revision; Confirm held for the arming delay. No "تم تحديث المراجعة" notice: the SDK shows it only when the user had *answered* the old revision, not after their own edit (a design conflict, see the gap doc §2) | Review states · updated | PASS for the hold; notice NOT shown by design choice (dev preview) | `after-10-new-revision-confirm-held-devpreview.jpg` |
 | 11 | …then Confirm ready | Confirm button | PASS (dev preview) | `after-11-confirm-ready-devpreview.jpg` |
 | 12 | English LTR: chip, header actions and tiles mirror | Chat · English LTR | PASS (dev preview) | `after-12-english-ltr-devpreview.jpg` |
 | 13 | Light theme, live chat Peek | Chat · results in peek | PASS (live; appearance restored to "النظام" afterwards) | `after-13-light-theme-peek.jpg` |
+| 14 | Edit refused by the platform (`invalid_values`): the values were not applied, Confirm stays unavailable with the notice | Cart review & edit (safety) | PASS (dev preview) | `after-14-refused-edit-confirm-stays-off-devpreview.jpg` |
+| 15 | Keyboard in a Focus form: the pinned footer stays above the keyboard, the field stays visible | Checkout / Cart | PASS (dev preview) | `after-15-focus-form-keyboard-footer-visible-devpreview.jpg` |
+| — | Voice panel on the current build | Voice · read-only results | NOT TESTED on device since `a6b731f` (surface code changed since; widget tests pass) | — |
 
-Tests at `60623c3`: SDK 666 passed (13 skipped), ui 86, app 238; analyze 0 issues.
+Tests at `b86f025`: SDK 666 passed (13 skipped), ui 86, app 238; analyze 0 issues.
