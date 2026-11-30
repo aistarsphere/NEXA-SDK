@@ -61,10 +61,13 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
     final scope = NotificationsScope.maybeOf(context);
     final id = widget.openId;
     if (_shownInitial || scope == null || id == null) return;
+    // A tapped push may arrive before its item is synced: this runs again
+    // when the service changes, and shows the details once it is there.
+    final n = scope.service.byId(id);
+    if (n == null) return;
     _shownInitial = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final n = scope.service.byId(id);
-      if (mounted && n != null) {
+      if (mounted) {
         unawaited(_showDetails(context, scope, n, gone: widget.gone));
       }
     });

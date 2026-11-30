@@ -2,6 +2,7 @@
 // filter, mark all read, details for destinations without a screen, stale
 // items, the bell, the in-app banner, preferences, Arabic RTL and dark
 // theme.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -240,6 +241,35 @@ void main() {
     expect(find.byKey(const Key('notification_center')), findsOneWidget);
     expect(find.byKey(const Key('notification_details')), findsOneWidget);
     expect(s.unreadCount, 0);
+  });
+
+  testWidgets('a tap before its item is synced shows it once it arrives', (
+    tester,
+  ) async {
+    remote = FakeRemote();
+    final s = await signedIn(tester);
+    await pump(tester, s, location: '/');
+    remote!.gate = Completer<void>();
+    remote!.put(sample('slow'));
+    await tester.runAsync(() => s.openNotification(pushOf('slow')));
+    // A spinner while the first sync is pending: no settle.
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const Key('notification_center')), findsOneWidget);
+    expect(find.byKey(const Key('notification_details')), findsNothing);
+    remote!.gate!.complete();
+    remote!.gate = null;
+    // The sync runs real I/O: let it and the frames alternate.
+    final details = find.byKey(const Key('notification_details'));
+    for (var i = 0; i < 40 && details.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('notification_details')), findsOneWidget);
+    expect(find.text('Title slow'), findsWidgets);
   });
 
   testWidgets('banner hides by itself', (tester) async {

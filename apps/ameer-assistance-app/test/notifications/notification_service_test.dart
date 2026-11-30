@@ -2,6 +2,7 @@
 // its rules): history, sync cursor, read state, unread badge, preferences,
 // device registration, push intake, the tap funnel, account isolation and
 // sign-out cleanup.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart' show AppLifecycleState;
@@ -51,6 +52,15 @@ void main() {
   });
 
   Future<void> settle() => pumpEventQueue();
+
+  /// Reads are sent after a disk write: wait for them (bounded).
+  Future<void> until(bool Function() done) async {
+    for (var i = 0; i < 100 && !done(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+  }
+
+  bool readSent(String id) => remote.readCalls.expand((e) => e).contains(id);
 
   Future<AmeerNotificationService> signedIn({String account = 'usr_1'}) async {
     final s = service();
@@ -162,6 +172,21 @@ void main() {
       expect(s.items.map((n) => n.id), ['recent']);
     });
 
+    test('a sync asked for during a sync runs once more after it', () async {
+      final s = await signedIn();
+      remote.gate = Completer<void>();
+      final first = s.refresh();
+      await settle();
+      remote.put(sample('late'));
+      final second = s.refresh();
+      final third = s.refresh();
+      remote.gate!.complete();
+      remote.gate = null;
+      await Future.wait([first, second, third]);
+      expect(remote.calls.where((c) => c.startsWith('sync:')), hasLength(2));
+      expect(s.byId('late'), isNotNull);
+    });
+
     test('a failed sync keeps the device copy and reports it', () async {
       remote.put(sample('a'));
       final s = await signedIn();
@@ -236,7 +261,7 @@ void main() {
       await s.refresh();
       expect(s.byId('a'), isNull, reason: 'sync does not bring it back');
       s.restore(a);
-      expect(s.byId('a'), isNotNull);
+      expect(s.byId('a')!.read, isTrue, reason: 'removing marked it read');
     });
   });
 
@@ -338,7 +363,8 @@ void main() {
       await settle();
       expect(opened.single!.id, 't');
       expect(opened.single!.titleIn('en'), 'Title t');
-      expect(remote.readCalls.expand((e) => e), contains('t'));
+      await until(() => readSent('t'));
+      expect(readSent('t'), isTrue);
     });
 
     test(
@@ -374,7 +400,8 @@ void main() {
         push.taps.add(pushFor('bg', conversationId: 'cnv_9'));
         await settle();
         expect(opened.single!.destination.conversationId, 'cnv_9');
-        expect(remote.readCalls.expand((e) => e), contains('bg'));
+        await until(() => readSent('bg'));
+        expect(readSent('bg'), isTrue);
       },
     );
 
