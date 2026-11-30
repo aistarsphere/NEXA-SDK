@@ -41,12 +41,20 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 400));
+      final context = tester.element(fxKey('ix_ref_itx_P1'));
       final (label, color, icon) = starSphereInteractionStateLabel(
-        tester.element(fxKey('ix_ref_itx_P1')),
+        context,
         view,
       )!;
+      // The pill's entry is the same one in its compact wording.
+      final (short, _, _) = starSphereInteractionStateLabel(
+        context,
+        view,
+        compact: true,
+      )!;
+      expect(short, state == 'superseded' ? 'Replaced' : label);
       final chip = fxKey('ix_ref_itx_P1');
-      final pillText = find.descendant(of: chip, matching: find.text(label));
+      final pillText = find.descendant(of: chip, matching: find.text(short));
       expect(pillText, findsOneWidget, reason: 'same label');
       expect(tester.widget<Text>(pillText).style?.color, color);
       final pillIcon = find.descendant(of: chip, matching: find.byIcon(icon));

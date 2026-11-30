@@ -114,6 +114,7 @@ String _title(InteractionView v, String loc) => switch (v.document) {
       context,
       v,
       expiredLocally: expiredLocally,
+      compact: true,
     );
     return s == null ? null : (label: s.$1, fg: s.$2, bg: bg, icon: s.$3);
   }

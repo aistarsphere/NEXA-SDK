@@ -15,11 +15,14 @@ import 'package:star_sphere_ui/star_sphere_ui.dart';
 typedef StarSphereInteractionUrlOpener = FutureOr<void> Function(Uri url);
 
 /// The user-facing state of an interaction: label, colour and icon, or
-/// null while it waits for the user.
+/// null while it waits for the user. The one table for the review's state
+/// line and for the chip / header pill; [compact] picks the short wording
+/// a pill has room for where the two differ.
 (String, Color, IconData)? starSphereInteractionStateLabel(
   BuildContext context,
   InteractionView view, {
   bool expiredLocally = false,
+  bool compact = false,
 }) {
   final l10n = NexaLocalizations.of(context);
   final scheme = Theme.of(context).colorScheme;
@@ -76,7 +79,7 @@ typedef StarSphereInteractionUrlOpener = FutureOr<void> Function(Uri url);
       Icons.cancel_outlined,
     ),
     InteractionState.superseded => (
-      l10n.ixStateSuperseded,
+      compact ? l10n.ixRefReplaced : l10n.ixStateSuperseded,
       muted,
       Icons.update_rounded,
     ),
@@ -883,11 +886,16 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
                       ),
                       const SizedBox(width: 6),
                       if (fits)
-                        Text(
-                          words,
-                          key: Key('ix_countdown_words_${view.interactionId}'),
-                          style: style,
-                          maxLines: 1,
+                        Flexible(
+                          child: Text(
+                            words,
+                            key: Key(
+                              'ix_countdown_words_${view.interactionId}',
+                            ),
+                            style: style,
+                            maxLines: 1,
+                            softWrap: false,
+                          ),
                         )
                       else
                         StarSphereNumberText(_mmss(left), style: style),
