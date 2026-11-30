@@ -1640,6 +1640,13 @@ final class StarSphereInteractionController extends ChangeNotifier {
 /// document on either side is not a change (nothing to compare).
 @visibleForTesting
 bool starSphereValuesDiffer(InteractionDocument? a, InteractionDocument? b) {
+  // A review next to a revision that could not be shown (unknown, or too
+  // large and dropped): what that revision said is not known, so the
+  // values count as changed rather than as "nothing to compare".
+  if ((a is ProposalDocument && b is UnknownInteractionDocument) ||
+      (a is UnknownInteractionDocument && b is ProposalDocument)) {
+    return true;
+  }
   if (a is! ProposalDocument || b is! ProposalDocument) return false;
   return !_deepEquals(_material(a), _material(b));
 }

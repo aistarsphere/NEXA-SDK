@@ -473,9 +473,21 @@ void main() {
       ]) {
         await _try(call);
       }
-      // `refreshToken` needs a parsed grant; its default path is pinned
-      // here as the SDK builds it.
-      recorder.calls.add('POST /v1/sdk/voice/sessions/vs_1/token');
+      await _try(
+        () => voice.refreshToken(
+          VoiceGrant(
+            voiceSessionId: 'vs_1',
+            liveKitUrl: Uri.parse('wss://lk.example'),
+            roomName: 'room',
+            participantIdentity: 'user',
+            participantToken: 'jwt',
+            tokenExpiresAt: DateTime.utc(2030),
+            eventAlgorithm: VoiceEventAlgorithm.ed25519,
+            eventKey: Uint8List(32),
+            maxSeconds: 60,
+          ),
+        ),
+      );
 
       called = recorder.calls.map(_template).toSet();
     });

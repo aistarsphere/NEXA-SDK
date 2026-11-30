@@ -17,21 +17,34 @@ const _granted = {
   'interactions.cards/1',
 };
 
-Map<String, Object?> _viewJson({required bool oversized}) => {
-  'interaction_id': _id,
+Map<String, Object?> _viewJson({
+  required bool oversized,
+  String id = _id,
+  int revision = 1,
+  String? supersedes,
+  String total = '25000',
+}) => {
+  'interaction_id': id,
   'tool_call_id': 'tc_1',
-  'revision': 1,
+  'revision': revision,
   'kind': 'proposal',
   'state': 'presented',
+  'supersedes': ?supersedes,
   'requires_tap': false,
-  'payload_version': 'q1',
+  'payload_version': 'q$revision',
   'answerable': ['approve', 'reject', 'cancel'],
   'document': {
     'schema': 'interaction/v1',
     'kind': 'proposal',
     'title': {'en': 'Order'},
-    'summary': {'en': 'Order 2 items for 25,000 IQD.'},
+    'summary': {'en': 'Order 2 items.'},
     'risk': 'normal',
+    'totals': [
+      {
+        'label': {'en': 'Total'},
+        'amount': {'amount': total, 'currency': 'IQD'},
+      },
+    ],
     if (oversized) 'x_padding': 'x' * (InteractionCaps.maxBytes + 1),
   },
   'confirmation': {'ui': true, 'voice': false},
@@ -66,15 +79,28 @@ final class _Api implements StarSphereInteractionApi {
   }
 }
 
-ConversationEvent _presented({required bool oversized}) =>
-    ConversationEvent.tryParse({
-      'type': 'interaction_presented',
-      'event_id': 'evt_1',
-      'session_id': _sid,
-      'sequence': 1,
-      'occurred_at': DateTime.utc(2026, 11, 30, 10).toIso8601String(),
-      ..._viewJson(oversized: oversized),
-    })!;
+int _seq = 0;
+
+ConversationEvent _presented({
+  required bool oversized,
+  String id = _id,
+  int revision = 1,
+  String? supersedes,
+  String total = '25000',
+}) => ConversationEvent.tryParse({
+  'type': 'interaction_presented',
+  'event_id': 'evt_${++_seq}',
+  'session_id': _sid,
+  'sequence': _seq,
+  'occurred_at': DateTime.utc(2026, 11, 30, 10).toIso8601String(),
+  ..._viewJson(
+    oversized: oversized,
+    id: id,
+    revision: revision,
+    supersedes: supersedes,
+    total: total,
+  ),
+})!;
 
 void main() {
   group('snapshot', () {
@@ -136,6 +162,87 @@ void main() {
       final r = await c.approve(_id);
       expect(r.status, StarSphereAnswerStatus.accepted);
       expect(api.answers.single.action, InteractionAction.approve);
+    });
+  });
+
+  // A dropped revision between two shown ones must not hide a change: the
+  // third revision is held and flagged exactly as if it followed the first.
+  group('a dropped revision inside a chain', () {
+    late _Api api;
+    late StarSphereInteractionController c;
+
+    setUp(() async {
+      _seq = 0;
+      api = _Api();
+      c = StarSphereInteractionController(
+        api: api,
+        presentArmingDelay: const Duration(seconds: 30),
+      );
+      await c.attachSession(_sid, grantedTokens: _granted);
+    });
+    tearDown(() => c.dispose());
+
+    Future<void> expectHeldAndFlagged(String id, int revision) async {
+      final e = c.interaction(id)!;
+      expect(e.view.revision, revision);
+      expect(e.view.proposal, isNotNull);
+      expect(e.valuesChanged, isTrue, reason: 'the total changed');
+      expect(e.isArming(), isTrue, reason: 'Confirm is held again');
+      expect(e.canAnswer(InteractionAction.approve), isFalse);
+      final r = await c.approve(id);
+      expect(r.status, isNot(StarSphereAnswerStatus.accepted));
+      expect(api.answers, isEmpty);
+    }
+
+    test('same interaction: rev 1, rev 2 dropped, rev 3 changed', () async {
+      c
+        ..ingest(_presented(oversized: false))
+        ..ingest(_presented(oversized: true, revision: 2, total: '99000'))
+        ..ingest(_presented(oversized: false, revision: 3, total: '99000'));
+      await expectHeldAndFlagged(_id, 3);
+    });
+
+    test('same interaction: rev 1 then rev 3 directly (reference)', () async {
+      c
+        ..ingest(_presented(oversized: false))
+        ..ingest(_presented(oversized: false, revision: 3, total: '99000'));
+      await expectHeldAndFlagged(_id, 3);
+    });
+
+    test('superseding chain: A, B dropped, C changed', () async {
+      c
+        ..ingest(_presented(oversized: false, id: 'itx_A0000001'))
+        ..ingest(
+          _presented(
+            oversized: true,
+            id: 'itx_B0000001',
+            supersedes: 'itx_A0000001',
+            total: '99000',
+          ),
+        )
+        ..ingest(
+          _presented(
+            oversized: false,
+            id: 'itx_C0000001',
+            supersedes: 'itx_B0000001',
+            total: '99000',
+          ),
+        );
+      await expectHeldAndFlagged('itx_C0000001', 1);
+    });
+
+    test('superseding chain: A then C directly (reference)', () async {
+      c
+        ..ingest(_presented(oversized: false, id: 'itx_A0000001'))
+        ..ingest(
+          _presented(
+            oversized: false,
+            id: 'itx_C0000001',
+            supersedes: 'itx_A0000001',
+            total: '99000',
+          ),
+        );
+      await expectHeldAndFlagged('itx_C0000001', 1);
     });
   });
 }

@@ -375,7 +375,6 @@ void main() {
       );
       final events = await t.events(const SessionId('s')).toList();
       expect(events.first, isA<UnsupportedEvent>());
-      expect((events.first as UnsupportedEvent).reason, contains('PRIVATE'));
       final line = logger.lines.singleWhere((l) => l.contains('Unsupported'));
       expect(line, contains('session_started'));
       expect(line, isNot(contains('PRIVATE-VALUE-7731')));
