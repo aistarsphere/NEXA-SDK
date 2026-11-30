@@ -283,6 +283,7 @@ final class AmeerSessionController extends ChangeNotifier {
       return;
     } on Object catch (e) {
       debugPrint('[ameer] connect: $e');
+      if (_stale(session)) return _handOver(session);
       _set(
         AmeerPhase.unavailable,
         e is AmeerApiException && e.assistantUnavailable
@@ -291,6 +292,8 @@ final class AmeerSessionController extends ChangeNotifier {
       );
       return;
     }
+    // Signed out while the mint was on the wire: the grant is dropped.
+    if (_stale(session)) return _handOver(session);
     debugPrint(
       '[ameer] grant: application_id=${grant.applicationId} '
       'base_url=${grant.baseUrl} scopes=${(grant.scopes.toList()..sort()).join(',')} '
@@ -302,8 +305,15 @@ final class AmeerSessionController extends ChangeNotifier {
     } on Object catch (e) {
       // e.g. ConfigurationException (an http gateway in production).
       debugPrint('[ameer] SDK initialisation failed: $e');
+      if (_stale(session)) return _handOver(session);
       _set(AmeerPhase.unavailable, AmeerIssue.assistantUnavailable);
       return;
+    }
+    if (_stale(session)) {
+      // Signed out while the SDK was starting: this client is never shown.
+      debugPrint('[ameer] connect dropped: signed out meanwhile');
+      await _quietly('sdk dispose', client.dispose);
+      return _handOver(session);
     }
     auth.bind(grant);
     _auth = auth;
@@ -311,6 +321,19 @@ final class AmeerSessionController extends ChangeNotifier {
     client.authState.addListener(_onAuthState);
     _set(AmeerPhase.ready);
     debugPrint('[ameer] SDK initialised');
+  }
+
+  /// A connect outlived its session: the user signed out (or another
+  /// account signed in) while a request was in flight.
+  bool _stale(AmeerAuthSession session) =>
+      session.signedOut || _session != session;
+
+  /// After a dropped connect: an account that signed in meanwhile shares
+  /// this run (see [_connect]) and is connected now.
+  Future<void> _handOver(AmeerAuthSession dropped) async {
+    final next = _session;
+    if (next == null || next == dropped || next.signedOut || _disposed) return;
+    await _doConnect();
   }
 
   /// AMEER moved this user to another application or gateway: the SDK
