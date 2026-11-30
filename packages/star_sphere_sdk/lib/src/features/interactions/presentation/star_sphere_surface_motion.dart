@@ -155,6 +155,9 @@ bool starSphereIsListReplacement(
 /// Once-only effects per conversation surface (they survive a remount of
 /// the widget showing them, e.g. a chip scrolled out and back).
 final class _Once {
+  /// The last list the surface showed (a later list may have replaced it,
+  /// even with a frame of nothing in between).
+  String? lastList;
   final Set<String> chips = {};
   final Set<String> replaced = {};
   final Set<String> replacedShown = {};
@@ -164,11 +167,25 @@ final Expando<_Once> _once = Expando('star_sphere_once');
 
 _Once _onceFor(Object owner) => _once[owner] ??= _Once();
 
-/// Records that [newId] replaced the previous list (its notice shows once).
-void starSphereNoteListReplaced(
+/// Records that list [newId] is shown in [owner]'s surface; when it
+/// replaced the list shown before it (directly, or after the old one was
+/// superseded and the new one arrived a moment later), its notice shows
+/// once.
+void starSphereNoteListShown(
   StarSphereActiveInteractionController owner,
   String newId,
-) => _onceFor(owner).replaced.add(newId);
+) {
+  final o = _onceFor(owner);
+  final ix = owner.interactions;
+  if (ix.interaction(newId)?.view.kind != InteractionKind.cards) return;
+  final last = o.lastList;
+  if (last != null &&
+      last != newId &&
+      starSphereIsListReplacement(ix, last, newId)) {
+    o.replaced.add(newId);
+  }
+  o.lastList = newId;
+}
 
 /// Whether the replace notice of [id] still has to show.
 bool starSphereReplaceNoticePending(
@@ -191,7 +208,7 @@ class StarSphereSurfaceSwitcher extends StatefulWidget {
     required this.child,
     required this.exitFor,
     this.hold = false,
-    this.onReplaced,
+    this.onShown,
     super.key,
   });
 
@@ -201,8 +218,9 @@ class StarSphereSurfaceSwitcher extends StatefulWidget {
   final StarSphereSurfaceExit Function(String oldId, String? newId) exitFor;
   final bool hold;
 
-  /// The list [newId] replaced [oldId] (decides about the notice).
-  final void Function(String oldId, String newId)? onReplaced;
+  /// [id] arrived (also on first build): decides about the replace notice
+  /// before its content is built.
+  final void Function(String id)? onShown;
 
   @override
   State<StarSphereSurfaceSwitcher> createState() =>
@@ -230,13 +248,22 @@ class _StarSphereSurfaceSwitcherState extends State<StarSphereSurfaceSwitcher>
   bool _inOpen = false;
 
   @override
+  void initState() {
+    super.initState();
+    final id = widget.id;
+    if (id != null) widget.onShown?.call(id);
+  }
+
+  @override
   void didUpdateWidget(StarSphereSurfaceSwitcher old) {
     super.didUpdateWidget(old);
     if (old.id == widget.id) return;
     final reduce = StarSphereMotion.reduce(context);
     final oldId = old.id;
     final newId = widget.id;
-    if (oldId != null) {
+    // Content built for an overlay (Sheet / Focus) never lays out in the
+    // dock: when the next interaction is docked, the old one just goes.
+    if (oldId != null && !(old.hold && !widget.hold)) {
       final exit = widget.exitFor(oldId, newId);
       _out?.controller.dispose();
       final c = AnimationController(
@@ -251,9 +278,12 @@ class _StarSphereSurfaceSwitcherState extends State<StarSphereSurfaceSwitcher>
         setState(() => _out = null);
         c.dispose();
       });
-      if (newId != null) widget.onReplaced?.call(oldId, newId);
+    } else if (oldId != null) {
+      _out?.controller.dispose();
+      _out = null;
     }
     if (newId != null) {
+      widget.onShown?.call(newId);
       _inReplace = oldId != null;
       _inOpen = oldId == null && !widget.hold;
       if (_inReplace || _inOpen) {

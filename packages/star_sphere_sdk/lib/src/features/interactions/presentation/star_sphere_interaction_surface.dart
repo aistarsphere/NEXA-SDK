@@ -655,11 +655,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
             id: e?.id,
             hold: overlay,
             exitFor: (o, n) => starSphereSurfaceExitFor(ix, o, n),
-            onReplaced: (o, n) {
-              if (starSphereIsListReplacement(ix, o, n)) {
-                starSphereNoteListReplaced(active, n);
-              }
-            },
+            onShown: (id) => starSphereNoteListShown(active, id),
             child: e == null
                 ? const SizedBox(width: double.infinity)
                 : _surface(context, e, duration),

@@ -18,13 +18,18 @@ const _granted = {
 };
 
 final class _Api implements StarSphereInteractionApi {
+  final Map<String, InteractionView> views = {};
+
   @override
   Future<List<InteractionView>> openInteractions(String sessionId) async =>
       const [];
 
   @override
   Future<InteractionView> interaction(String sessionId, String id) async =>
-      throw const StarSphereInteractionException(code: 'interaction_not_found');
+      views[id] ??
+      (throw const StarSphereInteractionException(
+        code: 'interaction_not_found',
+      ));
 
   @override
   Future<InteractionView> answerInteraction(
@@ -110,34 +115,47 @@ ConversationEvent _presented(
   int revision = 1,
   String? supersedes,
   bool requiresTap = false,
+  String state = 'presented',
+  bool noDocument = false,
 }) => _event('interaction_presented', {
   'interaction_id': id,
   'tool_call_id': 'tc_$id',
   'revision': revision,
   'kind': kind,
-  'state': 'presented',
+  'state': state,
   'requires_tap': requiresTap,
   'payload_version': kind == 'proposal' ? 'pv_$revision' : null,
-  'answerable': kind == 'cards'
+  'answerable': state == 'pending'
+      ? <String>[]
+      : kind == 'cards'
       ? ['select']
       : ['approve', 'reject', 'cancel', 'edit'],
-  'document': document ?? (kind == 'cards' ? _cardsDoc(6) : _proposalDoc()),
+  if (!noDocument)
+    'document': document ?? (kind == 'cards' ? _cardsDoc(6) : _proposalDoc()),
   'confirmation': {'ui': true, 'voice': false},
   'supersedes': ?supersedes,
 });
 
-ConversationEvent _updated(String id, String state, {String? reason}) =>
-    _event('interaction_updated', {
-      'interaction_id': id,
-      'tool_call_id': 'tc_$id',
-      'revision': 1,
-      'state': state,
-      'reason': ?reason,
-    });
+ConversationEvent _updated(
+  String id,
+  String state, {
+  String? reason,
+  Map<String, Object?>? document,
+  List<String>? answerable,
+}) => _event('interaction_updated', {
+  'interaction_id': id,
+  'tool_call_id': 'tc_$id',
+  'revision': 1,
+  'state': state,
+  'reason': ?reason,
+  'document': ?document,
+  'answerable': ?answerable,
+});
 
 void main() {
   late StarSphereInteractionController ix;
   late StarSphereActiveInteractionController active;
+  late _Api api;
 
   setUp(() => _seq = 0);
 
@@ -147,7 +165,7 @@ void main() {
     Duration arming = Duration.zero,
   }) async {
     ix = StarSphereInteractionController(
-      api: _Api(),
+      api: api = _Api(),
       presentArmingDelay: arming,
     );
     await tester.runAsync(
@@ -443,6 +461,83 @@ void main() {
       active.restore();
       await settle(tester);
       expect(byKey('ix_replaced_notice_itx_C2'), findsNothing);
+    });
+  });
+
+  group('replace (new_cards), platform order', () {
+    testWidgets('the old list superseded first, the new one pending then '
+        'presented: the notice still shows once', (tester) async {
+      await mount(tester);
+      ix.ingest(_presented('itx_D1', kind: 'cards'));
+      await settle(tester);
+      ix.ingest(_updated('itx_D1', 'superseded', reason: 'new_cards'));
+      await tester.pump(const Duration(milliseconds: 50));
+      ix.ingest(
+        _presented('itx_D2', kind: 'cards', state: 'pending', noDocument: true),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(active.activeId, 'itx_D2', reason: 'a skeleton meanwhile');
+      // Presented without a document: the SDK reads the view once.
+      api.views['itx_D2'] = InteractionView.tryParse({
+        'interaction_id': 'itx_D2',
+        'tool_call_id': 'tc_itx_D2',
+        'revision': 1,
+        'kind': 'cards',
+        'state': 'presented',
+        'requires_tap': false,
+        'answerable': ['select'],
+        'document': _cardsDoc(3, title: 'Menu'),
+        'confirmation': {'ui': true, 'voice': false},
+      })!;
+      ix.ingest(_updated('itx_D2', 'presented', answerable: ['select']));
+      await settle(tester);
+      expect(active.activeId, 'itx_D2');
+      expect(byKey('ix_replaced_notice_itx_D2'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('exits', () {
+    for (final outcome in ['rejected', 'succeeded']) {
+      testWidgets('a Focus review that closes ($outcome) while a list waits '
+          'in Peek: the list docks, nothing overflows', (tester) async {
+        await mount(tester);
+        ix.ingest(_presented('itx_E1', kind: 'cards'));
+        await settle(tester);
+        ix.ingest(_presented('itx_E2', document: _proposalDoc(form: true)));
+        await settle(tester);
+        expect(active.activeId, 'itx_E2');
+        expect(byKey('ix_focus_layer'), findsOneWidget);
+        if (outcome == 'succeeded') {
+          ix
+            ..ingest(_updated('itx_E2', 'approved'))
+            ..ingest(_updated('itx_E2', 'executing'));
+          await settle(tester);
+        }
+        ix.ingest(_updated('itx_E2', outcome));
+        for (var i = 0; i < 40; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(tester.takeException(), isNull);
+        }
+        expect(active.activeId, 'itx_E1');
+        expect(byKey('ix_focus_layer'), findsNothing);
+        expect(byKey('ix_surface'), findsOneWidget);
+      });
+    }
+
+    testWidgets('a review closing in Focus with nothing behind it plays its '
+        'exit, then the surface is gone', (tester) async {
+      await mount(tester);
+      ix.ingest(_presented('itx_X1', document: _proposalDoc(form: true)));
+      await settle(tester);
+      ix.ingest(_updated('itx_X1', 'rejected'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(byKey('ix_focus_layer'), findsOneWidget, reason: 'sliding out');
+      await settle(tester);
+      expect(byKey('ix_focus_layer'), findsNothing);
+      expect(byKey('ix_surface'), findsNothing);
+      expect(tester.takeException(), isNull);
     });
   });
 

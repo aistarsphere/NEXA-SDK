@@ -125,6 +125,10 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
   double? _lastPeekH;
   double? _lastGap;
 
+  /// Bumped by each new drag: a release spring that was interrupted (the
+  /// finger grabbed it again) does not commit its old target.
+  int _dragGeneration = 0;
+
   StarSphereActiveInteractionController get _active => widget.active;
 
   @override
@@ -267,13 +271,18 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
       return;
     }
     _dismissing = true;
+    final id = _active.activeId;
+    final doc = widget.documents?.activeId;
     setState(() {});
     _presence
         .animateBack(0, duration: StarSphereMotion.minimise)
         .whenCompleteOrCancel(() {
           if (!mounted) return;
           _dismissing = false;
-          commit();
+          // Only what the user dismissed: something else may be shown now.
+          if (_active.activeId == id && widget.documents?.activeId == doc) {
+            commit();
+          }
           // Refused (locked meanwhile): show it again.
           if (_shown().overlay) _presence.value = 1;
           setState(() {});
@@ -325,7 +334,10 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
   void _beginResize() {
     final h = _surfaceHeight();
     if (h == null) return;
+    _dragGeneration++;
     _spring.stop();
+    // Grabbed again while springing: keep the detents measured before.
+    if (_dragH != null) return;
     final fromSheet = _active.detent == StarSphereSurfaceDetent.sheet;
     _dragFromSheet = fromSheet;
     _sheetH = _sheetMax;
@@ -400,8 +412,9 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
       _Target.peek => _peekH,
       _Target.pill => math.min(52.0, _peekH),
     };
+    final generation = _dragGeneration;
     void commit() {
-      if (!mounted) return;
+      if (!mounted || generation != _dragGeneration) return;
       _spring.stop();
       _skipEnter = true;
       setState(() => _dragH = null);
