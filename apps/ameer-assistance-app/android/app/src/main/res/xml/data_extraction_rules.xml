@@ -5,10 +5,14 @@
         <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
         <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
         <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:FlutterSecureStorage.xml" />
+        <exclude domain="file" path="ameer_push_account" />
+        <exclude domain="file" path="ameer_push_inbox.jsonl" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
         <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
         <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:FlutterSecureStorage.xml" />
+        <exclude domain="file" path="ameer_push_account" />
+        <exclude domain="file" path="ameer_push_inbox.jsonl" />
     </device-transfer>
 </data-extraction-rules>

@@ -126,6 +126,10 @@ final class AmeerSessionController extends ChangeNotifier {
   AmeerUser? get user => _user;
   bool get hasSession => _session != null;
 
+  /// A sign-out is running (the phase is still [AmeerPhase.ready] until it
+  /// ends): nothing may bind to the outgoing account meanwhile.
+  bool get signingOut => _signingOut != null;
+
   /// Runs [call] with a valid AMEER access token (one refresh on 401). An
   /// ended session throws [AmeerSignedOutException].
   Future<T> authorized<T>(Future<T> Function(String accessToken) call) {

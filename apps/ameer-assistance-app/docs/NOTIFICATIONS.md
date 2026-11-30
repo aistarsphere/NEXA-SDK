@@ -29,7 +29,8 @@ until the backend contract is confirmed.
 * **Background:** `onMessageOpenedApp` → the service opens it.
 * **Closed:** `getInitialMessage` is read at startup. The tap is held until the
   session is ready and the router is mounted, for at most 5 minutes, and is
-  opened only if `recipient_id` matches the signed-in account.
+  opened unless `recipient_id` names a different account (a missing
+  `recipient_id` is accepted, so the backend should always send it).
 
 Opening a notification works like this: go to its destination with the app's
 router; with no handler, or past `expires_at`, show its details in the Center;

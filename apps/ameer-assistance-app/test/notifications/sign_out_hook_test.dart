@@ -62,6 +62,21 @@ void main() {
     ]);
   });
 
+  test('signingOut is true while the hook runs, false after', () async {
+    late AmeerSessionController c;
+    final seen = <bool>[];
+    c = controller((_) async {
+      seen.add(c.signingOut);
+      // A notify while signing out must not look like a ready session.
+      expect(c.phase == AmeerPhase.ready && !c.signingOut, isFalse);
+    });
+    await c.start();
+    expect(c.signingOut, isFalse);
+    await c.signOut();
+    expect(seen, [true]);
+    expect(c.signingOut, isFalse);
+  });
+
   test('a failing hook does not stop the sign-out', () async {
     final c = controller((_) async => throw StateError('push down'));
     await c.start();

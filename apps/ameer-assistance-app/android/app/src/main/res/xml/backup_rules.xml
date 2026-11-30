@@ -6,4 +6,8 @@
     <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
     <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
     <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:FlutterSecureStorage.xml" />
+    <!-- AMEER push: the signed-in marker and pushes received in the
+         background belong to this device's session. -->
+    <exclude domain="file" path="ameer_push_account" />
+    <exclude domain="file" path="ameer_push_inbox.jsonl" />
 </full-backup-content>

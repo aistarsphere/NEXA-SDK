@@ -287,7 +287,11 @@ Future<void> _runAmeer({
     // Bind the notifications to the account once the session is ready.
     controller.addListener(() {
       final user = controller.user;
-      if (controller.phase != AmeerPhase.ready || user == null) return;
+      if (controller.phase != AmeerPhase.ready ||
+          controller.signingOut ||
+          user == null) {
+        return;
+      }
       unawaited(
         notifications.attach(
           accountId: user.id,
