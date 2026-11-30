@@ -1,4 +1,5 @@
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_sdk/src/session/session_manager.dart';
 
 /// Inputs to [ChatBloc]. Public ones come from the UI; the underscored ones
 /// are internal (transport feedback).
@@ -15,6 +16,32 @@ final class ChatStarted extends ChatEvent {
 /// older page.
 final class ChatOlderRequested extends ChatEvent {
   const ChatOlderRequested();
+}
+
+/// The older page asked for by [ChatOlderRequested] arrived ([page]) or
+/// failed ([error]) (internal). The request runs outside the event queue,
+/// so a slow page does not hold back the live conversation.
+final class ChatOlderLoaded extends ChatEvent {
+  const ChatOlderLoaded({
+    required this.request,
+    required this.conversationId,
+    required this.before,
+    required this.first,
+    this.page,
+    this.error,
+  });
+
+  /// Number of the request (only the newest one counts).
+  final int request;
+  final String conversationId;
+
+  /// The cursor shown in the state when the page was asked for.
+  final int before;
+
+  /// The first page of a resumed conversation, asked again after a failure.
+  final bool first;
+  final ChatHistoryPage? page;
+  final Object? error;
 }
 
 /// Messages persisted by the server (e.g. the turns of a call) to merge
@@ -75,13 +102,19 @@ final class ChatTransportEventReceived extends ChatEvent {
 
 /// Transport stream failed (internal).
 final class ChatTransportFailed extends ChatEvent {
-  const ChatTransportFailed(this.error);
+  const ChatTransportFailed(this.error, {this.openFor});
   final NexaException error;
+
+  /// How long the subscription lived before it failed (null: not measured).
+  final Duration? openFor;
 }
 
 /// Transport stream closed without `sessionEnded` (internal).
 final class ChatTransportClosed extends ChatEvent {
-  const ChatTransportClosed();
+  const ChatTransportClosed({this.openFor});
+
+  /// How long the subscription lived before it closed (null: not measured).
+  final Duration? openFor;
 }
 
 /// Back-off elapsed; resubscribe to the event stream (internal).

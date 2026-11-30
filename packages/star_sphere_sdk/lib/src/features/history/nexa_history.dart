@@ -365,6 +365,26 @@ final class NexaHistoryController extends ChangeNotifier {
   bool _hasMore = false;
   Object? _error;
 
+  /// The server list being shown: a new one starts with [refresh],
+  /// [clearLocal] and [dispose]. A page asked for an older list is dropped.
+  int _listGeneration = 0;
+
+  /// The page request in flight (never fails).
+  Future<void>? _pageLoad;
+
+  /// The signed-in period: ends with [clearLocal] and [dispose]. Work that
+  /// awaited across the end must not keep or write what it fetched.
+  int _epoch = 0;
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _epoch++;
+    _listGeneration++;
+    super.dispose();
+  }
+
   /// Called after the local part of a deletion (also a conversation the
   /// server no longer knows) with the scope and the conversations removed,
   /// so other on-device data of those conversations goes too (e.g. the
@@ -403,9 +423,13 @@ final class NexaHistoryController extends ChangeNotifier {
 
   Future<void> _loadCache() async {
     if (_cacheLoaded) return;
+    final epoch = _epoch;
+    final loaded = await options.cache.load();
+    // Signed out (or loaded by another caller) during the read.
+    if (epoch != _epoch || _cacheLoaded) return;
     _cache
       ..clear()
-      ..addAll(await options.cache.load());
+      ..addAll(loaded);
     _cacheLoaded = true;
     // The server owns history: rows keyed by chat or voice sessions (old
     // client versions) can never match a server row. They are cache only.
@@ -424,6 +448,8 @@ final class NexaHistoryController extends ChangeNotifier {
   /// removed.
   Future<int> clearLocal() async {
     final removed = _cache.length;
+    _epoch++;
+    _listGeneration++;
     _cache.clear();
     _serverItems.clear();
     _cursor = null;
@@ -431,29 +457,43 @@ final class NexaHistoryController extends ChangeNotifier {
     _error = null;
     _cacheLoaded = true;
     notifyListeners();
-    await options.cache.save(const []);
+    await _write(const []);
     return removed;
   }
 
   /// First page (server) or the cache.
   Future<void> refresh() async {
+    final epoch = _epoch;
     await _loadCache();
+    if (epoch != _epoch) return;
+    _listGeneration++;
     _serverItems.clear();
     _cursor = null;
     _hasMore = serverBacked;
     notifyListeners();
-    if (serverBacked) await loadMore();
+    if (!serverBacked) return;
+    // A page asked for before this refresh is dropped when it arrives; the
+    // first page is asked for after it.
+    await _pageLoad;
+    if (epoch != _epoch) return;
+    await loadMore();
   }
 
   /// Next server page.
-  Future<void> loadMore() async {
-    if (!serverBacked || _loading || !_hasMore) return;
+  Future<void> loadMore() {
+    if (!serverBacked || _loading || !_hasMore) return Future.value();
+    return _pageLoad = _loadPage();
+  }
+
+  Future<void> _loadPage() async {
+    final generation = _listGeneration;
     _loading = true;
     _error = null;
     notifyListeners();
     try {
       final askedAt = clock.now();
       final page = await server.list(cursor: _cursor, limit: options.pageSize);
+      if (generation != _listGeneration) return;
       _serverItems.addAll(page.items.map((e) => e.copyWith(fromCache: false)));
       _cursor = page.nextCursor;
       _hasMore = page.nextCursor != null;
@@ -464,10 +504,11 @@ final class NexaHistoryController extends ChangeNotifier {
       _pruneGoneFromServer(askedAt);
       await _persist();
     } on Object catch (e) {
-      _error = e;
+      if (generation == _listGeneration) _error = e;
     } finally {
       _loading = false;
-      notifyListeners();
+      _pageLoad = null;
+      if (!_disposed) notifyListeners();
     }
   }
 
@@ -475,7 +516,9 @@ final class NexaHistoryController extends ChangeNotifier {
   /// cache), else the cached copy.
   Future<List<NexaHistoryMessage>> open(NexaHistoryEntry entry) async {
     if (!server.canOpen) return entry.messages;
+    final epoch = _epoch;
     final messages = await server.open(entry.sessionId);
+    if (epoch != _epoch) return messages;
     _upsertCache(entry.copyWith(messages: messages, fromCache: true));
     await _persist();
     return messages;
@@ -485,7 +528,9 @@ final class NexaHistoryController extends ChangeNotifier {
   Future<void> rename(NexaHistoryEntry entry, String title) async {
     final t = title.trim();
     if (!server.canRename || t.isEmpty) return;
+    final epoch = _epoch;
     await server.rename(entry.sessionId, t);
+    if (epoch != _epoch) return;
     _replaceEverywhere(entry.id, (e) => e.copyWith(title: t));
     await _persist();
   }
@@ -536,7 +581,9 @@ final class NexaHistoryController extends ChangeNotifier {
           ),
     ];
     final key = conversationId ?? voiceSessionId;
+    final epoch = _epoch;
     await _loadCache();
+    if (epoch != _epoch) return;
     final existing = _cache.where((e) => e.sessionId == key).firstOrNull;
     final merged = existing == null
         ? lines
@@ -559,9 +606,13 @@ final class NexaHistoryController extends ChangeNotifier {
     String sessionId,
     List<NexaHistoryMessage> messages,
   ) async {
+    final epoch = _epoch;
     await _loadCache();
+    if (epoch != _epoch) return;
     final now = DateTime.now().toUtc();
     final existing = _cache.where((e) => e.sessionId == sessionId).firstOrNull;
+    // Nothing new to keep (e.g. a reply still being streamed): no write.
+    if (existing != null && _sameCached(existing.messages, messages)) return;
     _upsertCache(
       existing?.copyWith(messages: messages, updatedAt: now) ??
           NexaHistoryEntry(
@@ -574,7 +625,7 @@ final class NexaHistoryController extends ChangeNotifier {
           ),
     );
     await _persist();
-    notifyListeners();
+    if (epoch == _epoch) notifyListeners();
   }
 
   /// Drops cached rows the server no longer has (data reset, retention
@@ -601,14 +652,17 @@ final class NexaHistoryController extends ChangeNotifier {
   /// Forgets a conversation the server no longer knows (stale-id recovery):
   /// its cached row goes, nothing is sent to the server.
   Future<void> forgetConversation(String conversationId) async {
+    final epoch = _epoch;
     await _loadCache();
+    if (epoch != _epoch) return;
     final before = _cache.length + _serverItems.length;
     _cache.removeWhere((e) => e.conversationId == conversationId);
     _serverItems.removeWhere((e) => e.conversationId == conversationId);
     await _afterLocalDeletion(NexaDeletionScope.conversation, {conversationId});
+    if (epoch != _epoch) return;
     if (_cache.length + _serverItems.length == before) return;
     await _persist();
-    notifyListeners();
+    if (epoch == _epoch) notifyListeners();
   }
 
   void _upsertCache(NexaHistoryEntry e, {bool keepMessages = false}) {
@@ -647,7 +701,47 @@ final class NexaHistoryController extends ChangeNotifier {
         );
       }
     }
-    await options.cache.save(_cache);
+    await _write(List.of(_cache));
+  }
+
+  /// Whether [recorded] would be cached as [cached] (the cache keeps the
+  /// newest [NexaHistoryOptions.maxCachedMessages] of a conversation).
+  bool _sameCached(
+    List<NexaHistoryMessage> cached,
+    List<NexaHistoryMessage> recorded,
+  ) {
+    List<NexaHistoryMessage> tail(List<NexaHistoryMessage> m) =>
+        m.length > options.maxCachedMessages
+        ? m.sublist(m.length - options.maxCachedMessages)
+        : m;
+    final a = tail(cached);
+    final b = tail(recorded);
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].fromUser != b[i].fromUser ||
+          a[i].text != b[i].text ||
+          !a[i].at.isAtSameMomentAs(b[i].at)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// The last write asked for (never fails: a failure stays with its
+  /// caller).
+  Future<void> _writes = Future.value();
+
+  /// Saves [entries] after every write asked for before it, so two never
+  /// overlap on the store. Skipped when the user signed out while it
+  /// waited (never the empty write of the sign-out itself).
+  Future<void> _write(List<NexaHistoryEntry> entries) {
+    final epoch = _epoch;
+    final write = _writes.then((_) async {
+      if (epoch != _epoch && entries.isNotEmpty) return;
+      await options.cache.save(entries);
+    });
+    _writes = write.then((_) {}, onError: (Object _) {});
+    return write;
   }
 
   // ------------------------------------------------------------- deletion

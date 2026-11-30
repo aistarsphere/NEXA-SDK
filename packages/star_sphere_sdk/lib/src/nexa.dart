@@ -491,6 +491,8 @@ final class StarSphereClient {
   /// fetch the newest page (at each delay of the options, the last turn is
   /// persisted around the `DELETE`) and hand it to the open chat.
   Future<void> _reconcileAfterCall(NexaVoiceOptions options) async {
+    // A newer call's reconcile replaces this one (same page, fetched once).
+    final generation = ++_reconcileGeneration;
     // Nothing to fetch without a server conversation: schedule nothing.
     if (conversations.conversationId == null ||
         _sessions.historyLoader == null) {
@@ -499,6 +501,7 @@ final class StarSphereClient {
     for (final delay in options.postCallReconcileDelays) {
       await Future<void>.delayed(delay);
       if (_disposed) return; // the injector is gone after dispose
+      if (generation != _reconcileGeneration) return;
       final cid = conversations.conversationId;
       final load = _sessions.historyLoader;
       if (cid == null || load == null) return;
@@ -513,6 +516,8 @@ final class StarSphereClient {
       }
     }
   }
+
+  int _reconcileGeneration = 0;
 
   Future<ChatHistoryPage> _earlierMessages(
     String conversationId, {

@@ -1,7 +1,9 @@
 // Reconnect policy, duplicate-submission guard and session-expiry handling,
 // exercised with a controllable transport (no sockets).
 import 'dart:async';
+import 'dart:math';
 
+import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_core/testing.dart';
 import 'package:star_sphere_sdk/src/features/chat/bloc/chat_bloc.dart';
@@ -24,6 +26,11 @@ final class _FlakyTransport implements ChatTransport {
   /// Like a disposed gateway transport: `events()` throws synchronously.
   bool disposed = false;
 
+  /// When true, every subscription after the first is a stream the test
+  /// holds open and ends itself (the last one is [held].last).
+  bool hold = false;
+  final List<StreamController<ConversationEvent>> held = [];
+
   @override
   Stream<ConversationEvent> events(
     SessionId sessionId, {
@@ -34,6 +41,10 @@ final class _FlakyTransport implements ChatTransport {
     final failure = index < scripted.length ? scripted[index] : null;
     if (failure != null) {
       return Stream<ConversationEvent>.error(failure);
+    }
+    if (hold && index > 0) {
+      held.add(StreamController<ConversationEvent>());
+      return held.last.stream;
     }
     return inner.events(sessionId, afterSequence: afterSequence);
   }
@@ -276,6 +287,183 @@ void main() {
       transport.disposed = true;
       await waitFor(() => bloc.state.connection == ChatConnection.disconnected);
       await bloc.close();
+    });
+  });
+
+  // QA-01: a stream the server closes while idle is not a failed attempt.
+  group('idle stream closes', () {
+    late DateTime now;
+
+    /// Runs [body] with a clock the test moves (stream lifetimes are read
+    /// from it; the back-off timers stay real and short).
+    Future<void> clocked(Future<void> Function() body) {
+      now = DateTime.utc(2026);
+      return withClock(Clock(() => now), body);
+    }
+
+    /// The first held subscription, after one interruption.
+    Future<ChatBloc> idle() async {
+      transport.hold = true;
+      final bloc = await start(maxReconnectAttempts: 3);
+      bloc.add(const ChatTransportClosed());
+      await waitFor(() => transport.held.length == 1, reason: 'resubscribed');
+      await waitFor(() => bloc.state.connection == ChatConnection.connected);
+      return bloc;
+    }
+
+    /// Ends the open stream after [openFor] and waits for what follows.
+    Future<void> end(
+      ChatBloc bloc,
+      Duration openFor, {
+      NexaException? error,
+    }) async {
+      final n = transport.held.length;
+      now = now.add(openFor);
+      if (error != null) transport.held.last.addError(error);
+      await transport.held.last.close();
+      await waitFor(
+        () =>
+            (transport.held.length == n + 1 &&
+                bloc.state.connection == ChatConnection.connected) ||
+            bloc.state.connection == ChatConnection.disconnected,
+        reason: 'reconnected or gave up',
+      );
+    }
+
+    test('six clean idle closes leave the chat connected', () {
+      return clocked(() async {
+        final bloc = await idle();
+        for (var i = 0; i < 6; i++) {
+          await end(bloc, const Duration(minutes: 1));
+        }
+        expect(bloc.state.connection, ChatConnection.connected);
+        expect(bloc.state.error, isNull);
+        expect(transport.held, hasLength(7));
+        await bloc.close();
+      });
+    });
+
+    test('six idle closes reported as an interruption stay connected', () {
+      return clocked(() async {
+        final bloc = await idle();
+        for (var i = 0; i < 6; i++) {
+          await end(
+            bloc,
+            const Duration(minutes: 1),
+            error: const TransportException('Event stream interrupted.'),
+          );
+        }
+        expect(bloc.state.connection, ChatConnection.connected);
+        expect(bloc.state.error, isNull);
+        await bloc.close();
+      });
+    });
+
+    test('streams that close early still exhaust the budget', () {
+      return clocked(() async {
+        final bloc = await idle();
+        for (var i = 0; i < 6; i++) {
+          if (bloc.state.connection == ChatConnection.disconnected) break;
+          // Longer than the test's 1 ms back-off, still no idle close.
+          await end(bloc, const Duration(seconds: 4));
+        }
+        expect(bloc.state.connection, ChatConnection.disconnected);
+        expect(bloc.state.error, isA<TransportException>());
+        expect(transport.subscriptions, 4, reason: 'initial + 3 attempts');
+        await bloc.close();
+      });
+    });
+
+    test('a transport failure with a cause (the stream may never have '
+        'opened) still exhausts the budget', () {
+      return clocked(() async {
+        final bloc = await idle();
+        for (var i = 0; i < 6; i++) {
+          if (bloc.state.connection == ChatConnection.disconnected) break;
+          await end(
+            bloc,
+            const Duration(seconds: 10), // e.g. a slow failed handshake
+            error: const TransportException('Transport failure', cause: 'x'),
+          );
+        }
+        expect(bloc.state.connection, ChatConnection.disconnected);
+        expect(bloc.state.error, isA<TransportException>());
+        expect(transport.subscriptions, 4, reason: 'initial + 3 attempts');
+        await bloc.close();
+      });
+    });
+
+    test('a network that keeps failing slowly still exhausts the budget', () {
+      return clocked(() async {
+        final bloc = await idle();
+        for (var i = 0; i < 6; i++) {
+          if (bloc.state.connection == ChatConnection.disconnected) break;
+          await end(
+            bloc,
+            const Duration(seconds: 10), // e.g. a connect timeout
+            error: const NetworkException(NexaErrorCode.networkTimeout, 't'),
+          );
+        }
+        expect(bloc.state.connection, ChatConnection.disconnected);
+        expect(bloc.state.error, isA<NetworkException>());
+        expect(transport.subscriptions, 4, reason: 'initial + 3 attempts');
+        await bloc.close();
+      });
+    });
+  });
+
+  // QA-13: devices must not retry in step after a gateway restart.
+  group('reconnect back-off jitter', () {
+    /// The delays (ms) of the first [attempts] reconnects, with a 10 s base
+    /// that is never waited for: the stream is failed again by hand.
+    Future<List<int>> delays(Random? random, {int attempts = 1}) async {
+      final diagnostics = MemoryNexaDiagnostics();
+      transport = _FlakyTransport(fastMock());
+      client = await StarSphere.initialize(
+        config: testConfig(
+          maxReconnectAttempts: 5,
+          eventPollInterval: const Duration(seconds: 10),
+        ),
+        auth: MockAuthProvider(),
+        overrides: NexaOverrides(
+          chatTransport: transport,
+          diagnostics: diagnostics,
+        ),
+      );
+      final bloc = client.injector<ChatBloc>();
+      if (random != null) bloc.reconnectJitter = random;
+      bloc.add(const ChatStarted());
+      await waitFor(
+        () => bloc.state.conversation.phase == ConversationPhase.active,
+      );
+      List<int> seen() => [
+        for (final (name, data) in diagnostics.records)
+          if (name == 'chat.reconnect_scheduled') data['delay_ms']! as int,
+      ];
+      for (var i = 1; i <= attempts; i++) {
+        bloc.add(const ChatTransportFailed(TransportException('drop')));
+        await waitFor(() => seen().length == i, reason: 'attempt $i');
+      }
+      await bloc.close(); // cancels the pending timer
+      await client.dispose();
+      return seen();
+    }
+
+    test('the delay is the base ±20 %, from the seeded source', () async {
+      final expected = (10000 * (0.8 + 0.4 * Random(7).nextDouble())).round();
+      expect(expected, isNot(10000));
+      expect(await delays(Random(7)), [expected]);
+      expect(await delays(Random(7)), [expected], reason: 'same seed');
+      expect(await delays(Random(8)), isNot([expected]), reason: 'other seed');
+    });
+
+    test('every delay stays within ±20 % and under the cap', () async {
+      final seen = await delays(null, attempts: 4);
+      // Base: 10 s, then the 15 s cap.
+      expect(seen[0], inInclusiveRange(8000, 12000));
+      for (final ms in seen.skip(1)) {
+        expect(ms, inInclusiveRange(12000, 15000));
+      }
     });
   });
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:bloc/bloc.dart';
@@ -26,7 +27,7 @@ import 'package:uuid/uuid.dart';
 /// retryable error (or closes before `session_ended`) the bloc enters
 /// [ChatConnection.reconnecting] and resubscribes from the sequencer's last
 /// applied sequence after an exponential back-off
-/// (`eventPollInterval × 2^attempt`, capped at 15 s), up to
+/// (`eventPollInterval × 2^attempt` ±20 % jitter, capped at 15 s), up to
 /// [StarSphereConfig.maxReconnectAttempts]. A transient failure of the host's auth
 /// provider (a retryable `AuthenticationException`) is retried the same way.
 /// Signed-out, rejected-credential, session-expiry and quota errors are never
@@ -51,6 +52,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatStarted>(_onStarted, transformer: _sequential());
     on<ChatMessageSent>(_onSent, transformer: _sequential());
     on<ChatOlderRequested>(_onOlder, transformer: _sequential());
+    on<ChatOlderLoaded>(_onOlderLoaded, transformer: _sequential());
     on<ChatHistoryMerged>(_onHistoryMerged, transformer: _sequential());
     on<ChatMessageRetried>(_onRetried, transformer: _sequential());
     on<ChatGenerationCancelled>(_onCancelled, transformer: _sequential());
@@ -91,6 +93,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     unawaited(_subscription?.cancel());
     _subscription = null;
     _sessionId = null;
+    _olderWaiting = 0;
     _deltas.clear();
     _attachments.clear();
     _diagnostics.record('chat.signed_out');
@@ -271,8 +274,17 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _diagnostics.record('chat.history_load_failed', {
         'error': e.runtimeType.toString(),
       });
+      // Still to show: "load older" (and the next start) asks again.
+      if (_sessions.conversationId == cid) {
+        _sessions.resumePending = true;
+        emit(state.copyWith(olderBefore: _firstPageRetry));
+      }
     }
   }
+
+  /// [ChatState.olderBefore] while the first page of a resumed conversation
+  /// is still to load (its request failed). Never sent as `before_seq`.
+  static const int _firstPageRetry = 0;
 
   StreamSubscription<List<ChatMessage>>? _persistedSub;
 
@@ -299,33 +311,86 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   /// Next older page of a resumed conversation (cursor kept on failure).
-  Future<void> _onOlder(
-    ChatOlderRequested event,
-    Emitter<ChatState> emit,
-  ) async {
+  /// The request itself runs outside the event queue and comes back as
+  /// [ChatOlderLoaded], so a slow page never holds back stream events,
+  /// Stop or a send.
+  void _onOlder(ChatOlderRequested event, Emitter<ChatState> emit) {
     final cid = _sessions.conversationId;
     final load = _sessions.historyLoader;
     final before = state.olderBefore;
-    if (cid == null || load == null || before == null || state.loadingOlder) {
+    // The first page failed earlier: ask for it again (no cursor).
+    final first = cid != null && _sessions.resumePending;
+    if (before == _firstPageRetry && !first) {
+      // The user left that conversation: nothing to retry.
+      emit(state.copyWith(clearOlderBefore: true));
       return;
     }
+    if (cid == null || load == null || before == null) return;
+    if (state.loadingOlder) {
+      // As when requests queued behind the one in flight: run after it.
+      _olderWaiting++;
+      return;
+    }
+    if (first) _sessions.resumePending = false;
     emit(state.copyWith(loadingOlder: true));
-    try {
-      final page = await load(cid, beforeSeq: before);
-      emit(
-        state.copyWith(
-          conversation: _withOlder(state.conversation, page.messages),
-          olderBefore: page.nextBefore,
-          clearOlderBefore: page.nextBefore == null,
-          loadingOlder: false,
+    final request = ++_olderRequest;
+    unawaited(() async {
+      ChatHistoryPage? page;
+      Object? error;
+      try {
+        page = await load(cid, beforeSeq: first ? null : before);
+      } on Object catch (e) {
+        error = e;
+      }
+      if (isClosed) return;
+      add(
+        ChatOlderLoaded(
+          request: request,
+          conversationId: cid,
+          before: before,
+          first: first,
+          page: page,
+          error: error,
         ),
       );
-    } on Object catch (e) {
+    }());
+  }
+
+  int _olderRequest = 0;
+
+  /// Requests made while a page was loading.
+  int _olderWaiting = 0;
+
+  void _onOlderLoaded(ChatOlderLoaded event, Emitter<ChatState> emit) {
+    final sameConversation = _sessions.conversationId == event.conversationId;
+    final page = event.page;
+    if (page == null) {
       _diagnostics.record('chat.history_older_failed', {
-        'error': e.runtimeType.toString(),
+        'error': event.error.runtimeType.toString(),
       });
-      emit(state.copyWith(loadingOlder: false));
+      if (event.first && sameConversation) _sessions.resumePending = true;
     }
+    // A request the chat no longer waits for (signed out meanwhile, or a
+    // newer request is out): its page is dropped.
+    if (event.request != _olderRequest || !state.loadingOlder) return;
+    if (_olderWaiting > 0) {
+      _olderWaiting--;
+      add(const ChatOlderRequested());
+    }
+    if (page == null ||
+        !sameConversation ||
+        state.olderBefore != event.before) {
+      emit(state.copyWith(loadingOlder: false));
+      return;
+    }
+    emit(
+      state.copyWith(
+        conversation: _withOlder(state.conversation, page.messages),
+        olderBefore: page.nextBefore,
+        clearOlderBefore: page.nextBefore == null,
+        loadingOlder: false,
+      ),
+    );
   }
 
   void _subscribe(SessionId sessionId, int after) {
@@ -334,6 +399,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     // onDone that follows an onError) must not feed the bloc.
     final generation = ++_subscriptionGeneration;
     bool live() => generation == _subscriptionGeneration && !isClosed;
+    final since = clock.now();
     _diagnostics.record('chat.stream_subscribe', {
       'session_id': sessionId.value,
       'after': after,
@@ -351,12 +417,17 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
                 ? e
                 : UnknownNexaException(e.toString(), cause: e);
             _diagnostics.record('chat.stream_failed', nexaErrorFields(error));
-            add(ChatTransportFailed(error));
+            add(
+              ChatTransportFailed(
+                error,
+                openFor: clock.now().difference(since),
+              ),
+            );
           },
           onDone: () {
             if (!live()) return;
             _diagnostics.record('chat.stream_closed');
-            add(const ChatTransportClosed());
+            add(ChatTransportClosed(openFor: clock.now().difference(since)));
           },
         );
   }
@@ -845,6 +916,12 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (_restartAfterExpiry(emit)) return;
     }
     if (isStaleStateError(error) && _restartAfterStale(error, emit)) return;
+    // Only the interruption the transport itself reports for a stream that
+    // had opened (it has no cause): a network or handshake failure can take
+    // long without ever connecting.
+    if (error is TransportException && error.retryable && error.cause == null) {
+      _forgiveIdleClose(event.openFor);
+    }
     // The gateway's stream for a deleted conversation closes at once with
     // no reason. On a repeated interruption, ask whether it is gone.
     if (error is TransportException &&
@@ -877,6 +954,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     // Closed without session_ended (e.g. long-poll `done` after an end the
     // reducer already saw is handled above): reconnect from the cursor.
+    _forgiveIdleClose(event.openFor);
     if (!_scheduleReconnect(emit)) {
       emit(
         state.copyWith(
@@ -889,12 +967,27 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
   }
 
+  /// A stream that stayed open longer than the back-off before it (and at
+  /// least [minIdleStream]): the server closing an idle stream, not a
+  /// failed attempt. Streams that end sooner keep counting towards the
+  /// budget.
+  void _forgiveIdleClose(Duration? openFor) {
+    if (openFor == null || _reconnectAttempts == 0) return;
+    if (openFor > minIdleStream && openFor > _backoff(_reconnectAttempts)) {
+      _reconnectAttempts = 0;
+    }
+  }
+
+  /// A stream that ends sooner than this is never taken for an idle close
+  /// (the transport's own window for an early stream failure).
+  static const Duration minIdleStream = Duration(seconds: 5);
+
   /// Returns false when the attempt budget is exhausted.
   bool _scheduleReconnect(Emitter<ChatState> emit) {
     if (_sessionId == null) return false;
     if (_reconnectAttempts >= _config.maxReconnectAttempts) return false;
     _reconnectAttempts++;
-    final delay = _backoff(_reconnectAttempts);
+    final delay = _jittered(_backoff(_reconnectAttempts));
     _diagnostics.record('chat.reconnect_scheduled', {
       'attempt': _reconnectAttempts,
       'delay_ms': delay.inMilliseconds,
@@ -940,6 +1033,19 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     // ChatTransportFailed and the attempt counter keeps climbing until an
     // event is actually received.
     emit(state.copyWith(connection: ChatConnection.connected));
+  }
+
+  /// Source of the reconnect jitter (a seam for tests: seed it).
+  Random reconnectJitter = Random();
+
+  /// [base] ±20 %, so devices do not all retry in step after an outage.
+  Duration _jittered(Duration base) {
+    final ms =
+        (base.inMilliseconds * (0.8 + 0.4 * reconnectJitter.nextDouble()))
+            .round();
+    return Duration(
+      milliseconds: ms.clamp(0, maxReconnectBackoff.inMilliseconds),
+    );
   }
 
   Duration _backoff(int attempt) {
