@@ -160,6 +160,11 @@ final class NexaVoiceController {
   StreamSubscription<RealtimeVoiceEvent>? _subscription;
   VoiceGrant? _grant;
   String? _voiceSessionId;
+
+  /// Counts accepted [start] calls. A `_connect` whose number is no longer
+  /// the current one belongs to a call that was ended and started again
+  /// (both are `connecting`, so the phase alone cannot tell them apart).
+  int _startGeneration = 0;
   Timer? _capTimer;
   DateTime? _retryNotBefore;
   String _languageTag;
@@ -350,6 +355,7 @@ final class NexaVoiceController {
       'muted': _options.startMuted,
       'chat_session_id': _sessions.current?.sessionId.value,
     });
+    _startGeneration++;
     _dispatch(const VoiceStartRequested());
   }
 
@@ -781,9 +787,19 @@ final class NexaVoiceController {
           if (granted) await _askBluetoothIfNeeded();
           _dispatch(VoicePermissionResult(granted: granted));
         case ConnectTransport():
+          final generation = _startGeneration;
           try {
             await _connect();
-          } on NexaException catch (e) {
+          } on Object catch (e) {
+            // A call that was ended and started again meanwhile: its
+            // failure is not the new call's.
+            if (generation != _startGeneration) {
+              _diagnostics.record('voice.connect_stale', {
+                'error': e.runtimeType.toString(),
+              });
+              return;
+            }
+            if (e is! NexaException) rethrow;
             // Ended while joining: the teardown deleted the room, so the
             // join fails. That is not an error for the user.
             if (_callOver) {
@@ -842,6 +858,9 @@ final class NexaVoiceController {
   }
 
   Future<void> _connect() async {
+    final generation = _startGeneration;
+    // Ended and started again while this start was waiting.
+    bool superseded() => generation != _startGeneration;
     // A call started while the previous one is still closing (DELETE and
     // room leave in flight) waits for it, so the old room's events cannot
     // reach the new call.
@@ -856,6 +875,7 @@ final class NexaVoiceController {
       }
       _retryNotBefore = null;
     }
+    if (superseded()) return;
     if (_state.value.phase != VoiceState.connecting) return; // ended meanwhile
     // Tools and saved spoken turns need the server conversation. A call
     // can start before the chat has created it (e.g. the assistant panel
@@ -870,7 +890,7 @@ final class NexaVoiceController {
           'are unavailable in this call',
         );
       }
-      if (_state.value.phase != VoiceState.connecting) return;
+      if (superseded() || _state.value.phase != VoiceState.connecting) return;
     }
     VoiceGrant grant;
     final watch = Stopwatch()..start();
@@ -910,11 +930,12 @@ final class NexaVoiceController {
             );
           }
         }
-        if (_state.value.phase != VoiceState.connecting) return;
+        if (superseded() || _state.value.phase != VoiceState.connecting) return;
         grant = await create();
         _sessions.noteStaleRecovered(stale, via: 'voice');
       }
     } on NexaException catch (e) {
+      if (superseded()) rethrow; // not this call's failure: no Retry-After wait
       _diagnostics.record('voice.create_failed', {
         'ms': watch.elapsedMilliseconds,
         ...nexaErrorFields(e),
@@ -937,6 +958,24 @@ final class NexaVoiceController {
       ' client_tools=${grant.tools.clientTools.join(',')}'
       ' server_tools=${grant.tools.tools.length}',
     );
+    if (superseded()) {
+      // The call was ended and started again while this create was in
+      // flight. The new call has its own create: release this session and
+      // touch nothing the new call owns.
+      _diagnostics.record('voice.create_stale', {
+        'ms': watch.elapsedMilliseconds,
+        'voice_session_id': grant.voiceSessionId,
+      });
+      try {
+        await _provisioner.end(grant.voiceSessionId);
+      } on Object catch (e) {
+        _logger.log(
+          NexaLogLevel.debug,
+          'voice: stale session not released (${e.runtimeType})',
+        );
+      }
+      return;
+    }
     _diagnostics.record('voice.created', {
       'ms': watch.elapsedMilliseconds,
       'voice_session_id': grant.voiceSessionId,
@@ -984,10 +1023,13 @@ final class NexaVoiceController {
     );
     _armCapBackstop(grant);
     await _subscription?.cancel();
+    if (superseded()) return; // the teardown of the ended call released it
     _subscription = _transport.events.listen(_onTransportEvent);
     await _callAudio?.beginCall();
+    if (superseded()) return;
     _callAudio?.connecting();
     await _transport.connect(grant);
+    if (superseded()) return;
     _afterConnect();
   }
 
