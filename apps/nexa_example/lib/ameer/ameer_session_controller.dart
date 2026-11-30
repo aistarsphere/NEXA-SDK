@@ -189,6 +189,17 @@ final class AmeerSessionController extends ChangeNotifier {
   /// DEBUG/QA ONLY (dev-tools builds): replaces the access token with an
   /// invalid one, so the next Bearer call gets `401` → one refresh → retry,
   /// then reconnects (proves renewal and that the rotated pair persists).
+  /// DEBUG/QA ONLY (dev-tools builds): invalidates the stored refresh
+  /// session too, so AMEER answers the refresh with 401: proves the
+  /// automatic sign-out (everything wiped, back to the sign-in screen).
+  Future<void> debugInvalidateSession() async {
+    final session = _session;
+    if (session == null) return;
+    await session.debugInvalidateSession();
+    debugPrint('[ameer] debug: refresh session invalidated');
+    await _refreshProfile();
+  }
+
   Future<void> debugDiscardAccessToken() async {
     final session = _session;
     if (session == null) return;
@@ -373,6 +384,9 @@ final class AmeerSessionController extends ChangeNotifier {
   Future<void> _signOutEverywhere(AmeerIssue? issue) async {
     final client = _client;
     final session = _session;
+    // First: no pending AMEER refresh or Star Sphere mint may bring this
+    // session back while the rest is being torn down.
+    session?.close();
     client?.authState.removeListener(_onAuthState);
     if (client != null) await _quietly('sdk sign-out', client.signOut);
     // Also with a client: caches of other applications (and older builds)

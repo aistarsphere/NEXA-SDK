@@ -378,6 +378,54 @@ void main() {
     });
   });
 
+  group('mid-session lifecycle', () {
+    test('AMEER refresh revoked mid-session (mint 401 → refresh 401) → '
+        'automatic sign-out everywhere, back to the sign-in', () async {
+      ameer = FakeAmeer(events: events)
+        ..on(
+          _mint,
+          (_) => json(200, grantBody(ttl: const Duration(seconds: 5))),
+        )
+        ..on(_mint, (_) => err(401, 'not_authenticated'))
+        ..on('/v1/auth/refresh', (_) => err(401, 'refresh_revoked'))
+        ..on('/v1/auth/logout', (_) => json(204, {}));
+      final c = controller(stored: _stored);
+      await c.start();
+      final client = c.client!;
+      await expectLater(
+        // ignore: invalid_use_of_internal_member
+        client.injector<CredentialManager>().forceRefresh(),
+        throwsA(isA<NexaException>()),
+      );
+      for (var i = 0; i < 20 && c.phase != AmeerPhase.signedOut; i++) {
+        await pumpEventQueue();
+      }
+      expect(c.phase, AmeerPhase.signedOut);
+      expect(c.issue, isNull, reason: 'an ordinary expired session');
+      expect(events, contains('storage.clear'));
+      expect(events, contains('sdk.signOut'));
+      expect(c.client, isNull);
+      expect(StarSphere.isInitialized, isFalse);
+    });
+
+    test('a rejected Star Sphere token while AMEER is valid renews quietly '
+        '(no sign-out)', () async {
+      ameer = FakeAmeer(events: events)
+        ..on(_mint, (_) => json(200, grantBody(token: 'nxs_a')))
+        ..on(_mint, (_) => json(200, grantBody(token: 'nxs_b')));
+      final c = controller(stored: _stored);
+      await c.start();
+      // ignore: invalid_use_of_internal_member
+      final creds = c.client!.injector<CredentialManager>();
+      final first = await creds.getValid();
+      final fresh = await creds.forceRefresh(rejectedToken: first.token);
+      expect(fresh.token, isNot(first.token));
+      await pumpEventQueue();
+      expect(c.phase, AmeerPhase.ready);
+      expect(events, isNot(contains('storage.clear')));
+    });
+  });
+
   group('503 not_configured (signed in, SDK not initialised yet)', () {
     test('stays signed in, no SDK client, no dev fallback; automatic retry '
         'with back-off initialises the SDK once AMEER can mint', () async {

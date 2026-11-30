@@ -483,6 +483,16 @@ class _AccountCard extends StatelessWidget {
                   ),
                   onTap: account.debugDiscardAccessToken,
                 ),
+              if (ExampleConfig.devTools)
+                ListTile(
+                  key: const Key('settings_debug_invalidate_session'),
+                  leading: const Icon(Icons.no_accounts_outlined),
+                  title: const Text('DEV: invalidate refresh session'),
+                  subtitle: const Text(
+                    'Next AMEER call: 401 → refresh 401 → automatic sign-out',
+                  ),
+                  onTap: account.debugInvalidateSession,
+                ),
               ListTile(
                 key: const Key('settings_sign_out'),
                 leading: Icon(Icons.logout_rounded, color: scheme.error),

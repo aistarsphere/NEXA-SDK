@@ -70,6 +70,17 @@ final class AmeerAuthSession {
   AmeerTokens get tokens => _tokens;
   bool get signedOut => _signedOut != null;
 
+  bool _closed = false;
+
+  /// Ends this session for good (sign-out). Every later [authorized] call
+  /// throws [AmeerSignedOutException], and a refresh still in flight cannot
+  /// write its rotated pair back: nothing restores the session after the
+  /// app wiped it.
+  void close() {
+    _closed = true;
+    _endWith('signed_out');
+  }
+
   /// Runs [call] with the current access token; on `401` refreshes once
   /// (shared) and retries. Throws [AmeerSignedOutException] when the
   /// session is over, [AmeerApiException] for everything transient.
@@ -93,6 +104,17 @@ final class AmeerAuthSession {
 
   /// DEBUG/QA ONLY: an invalid access token (memory and storage), so the
   /// next Bearer call exercises 401 → refresh → retry.
+  /// DEBUG/QA ONLY: both tokens become invalid, as after a revoked or
+  /// expired refresh session: the next call gets 401 → refresh 401.
+  Future<void> debugInvalidateSession() async {
+    _tokens = AmeerTokens(
+      accessToken: 'invalid',
+      refreshToken: 'invalid-refresh',
+      user: _tokens.user,
+    );
+    await store.write(_tokens);
+  }
+
   Future<void> debugDiscardAccessToken() async {
     _tokens = AmeerTokens(
       accessToken: 'invalid',
@@ -157,6 +179,11 @@ final class AmeerAuthSession {
         }
         rethrow;
       }
+      if (_closed) {
+        // Signed out while the refresh was on the wire: the new pair is
+        // dropped (neither kept nor stored).
+        throw _endWith('signed_out');
+      }
       await _adopt(fresh.withUser(_tokens.user));
       debugPrint(
         '[ameer] refresh ok (attempt ${attempt + 1}); rotated pair '
@@ -171,6 +198,7 @@ final class AmeerAuthSession {
   /// written, the stored (spent) pair is deleted instead, so a restart signs
   /// in again rather than replaying it.
   Future<void> _adopt(AmeerTokens next) async {
+    if (_closed) return;
     _tokens = next;
     try {
       await store.write(next);

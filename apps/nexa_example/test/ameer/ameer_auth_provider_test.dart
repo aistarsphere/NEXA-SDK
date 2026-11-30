@@ -367,6 +367,31 @@ void main() {
     expect(e, isA<AmeerSignedOutException>());
     expect((e as AmeerSignedOutException).blocked, isTrue);
   });
+  test('sign-out during a refresh in flight: the rotated pair is never '
+      'kept or stored (no silent restore)', () async {
+    final release = Completer<void>();
+    ameer
+      ..on(_mint, (_) => err(401, 'not_authenticated'))
+      ..on(_mint, (_) => json(200, grantBody(token: 'nxs_after')));
+    ameer.on(_refresh, (_) async {
+      await release.future;
+      return json(200, tokensBody('acc_1', 'amr_1'));
+    });
+    final pending = thrown(provider.fetchSessionCredential());
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    session.close();
+    await store.clear(); // the app's wipe
+    release.complete();
+    final e = await pending;
+    expect(e, isA<StarSphereSignedOutException>());
+    expect(store.tokens, isNull, reason: 'storage stays wiped');
+    expect(session.tokens.accessToken, 'acc_0', reason: 'new pair dropped');
+    expect(ameer.count(_mint), 1, reason: 'no mint after sign-out');
+    await expectLater(
+      session.authorized((a) async => a),
+      throwsA(isA<AmeerSignedOutException>()),
+    );
+  });
 }
 
 final class _FailingWriteStore extends InMemoryAmeerSessionStore {
