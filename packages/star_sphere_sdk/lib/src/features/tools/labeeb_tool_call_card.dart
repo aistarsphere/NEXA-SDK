@@ -136,6 +136,13 @@ String starSphereErrorText(
   'jira_forbidden' => l10n.tcJiraForbidden,
   'jira_not_found' => l10n.tcJiraNotFound,
   'unsupported_media_type' || 'asset_too_large' => l10n.tcUnsupportedMedia,
+  // chat.voice_messages refusals and transcript failures.
+  'voice_message_too_long' => l10n.vmTooLong,
+  'voice_message_too_large' => l10n.vmTooLarge,
+  'voice_format_unsupported' ||
+  'voice_asset_not_audio' => l10n.vmFormatUnsupported,
+  'voice_transcription_failed' => l10n.vmTranscriptFailed,
+  'voice_transcript_empty' => l10n.vmTranscriptEmpty,
   'deadline_exceeded' ||
   'internal_error' ||
   'network_error' ||
