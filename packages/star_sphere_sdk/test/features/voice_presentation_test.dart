@@ -939,6 +939,80 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('chat: the pill sits just above the surface, the surface '
+        'above the composer; the composer says the mic is busy', (
+      tester,
+    ) async {
+      await init(tester);
+      await attach(tester);
+      await chat(tester);
+      await startCall(tester);
+      expect(find.text('Mic is in use by the call'), findsOneWidget);
+      ix.ingest(_cards('itx_X5'));
+      await _settle(tester);
+      final pill = tester.getRect(
+        find.byKey(const Key('star_sphere_call_pill')),
+      );
+      final surface = tester.getRect(find.byKey(const Key('ix_surface')));
+      final composer = tester.getRect(
+        find.byKey(const Key('nexa_composer_field')),
+      );
+      expect(pill.bottom, lessThanOrEqualTo(surface.top));
+      expect(surface.top - pill.bottom, lessThan(16), reason: 'adjacent');
+      expect(surface.bottom, lessThanOrEqualTo(composer.top));
+      // Typing still works while the call holds the mic.
+      await tester.enterText(
+        find.byKey(const Key('nexa_composer_field')),
+        'hi',
+      );
+      await tester.pump();
+      expect(find.text('hi'), findsOneWidget);
+      await finish(tester);
+    });
+
+    testWidgets('chat: over a call list in Sheet the pill stays above the '
+        'scrim, clear of the sheet; mute and end work', (tester) async {
+      await init(tester);
+      await attach(tester);
+      await chat(tester);
+      await startCall(tester);
+      ix.ingest(_cards('itx_X6', items: 6));
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('ix_surface_show_all')));
+      await _settle(tester);
+      expect(find.byKey(const Key('ix_scrim')), findsOneWidget);
+      final pill = tester.getRect(
+        find.byKey(const Key('star_sphere_call_pill')),
+      );
+      final surface = tester.getRect(find.byKey(const Key('ix_surface')));
+      expect(pill.bottom, lessThanOrEqualTo(surface.top));
+      // Hit-tests above the scrim.
+      await tester.tap(find.byKey(const Key('star_sphere_call_pill_mute')));
+      await _settle(tester);
+      expect(client.voice.state.value.muted, isTrue);
+      await tester.tap(find.byKey(const Key('star_sphere_call_pill_end')));
+      await _settle(tester);
+      expect(client.voice.state.value.isActive, isFalse);
+      await finish(tester);
+    });
+
+    testWidgets('chat: over Focus the pill is clear of the surface', (
+      tester,
+    ) async {
+      await init(tester);
+      await attach(tester);
+      await chat(tester);
+      await startCall(tester);
+      ix.ingest(_review('itx_X7', form: true));
+      await _settle(tester);
+      final pill = tester.getRect(
+        find.byKey(const Key('star_sphere_call_pill')),
+      );
+      final surface = tester.getRect(find.byKey(const Key('ix_surface')));
+      expect(pill.bottom, lessThanOrEqualTo(surface.top));
+      await finish(tester);
+    });
+
     testWidgets('chat: mute and end stay one tap away over a call review in '
         'Focus', (tester) async {
       await init(tester);

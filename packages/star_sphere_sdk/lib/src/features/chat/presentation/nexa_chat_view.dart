@@ -354,6 +354,8 @@ class _ChatBodyState extends State<_ChatBody> {
     widget.callInteractions?.addListener(_onCallActive);
     _composerFocus.addListener(_onComposerFocus);
     _composerText.addListener(_onComposerText);
+    _chatOverlay.addListener(_onOverlay);
+    _callOverlay.addListener(_onOverlay);
   }
 
   /// Tool calls that already made an open list step aside.
@@ -485,6 +487,26 @@ class _ChatBodyState extends State<_ChatBody> {
   /// active interaction).
   bool _callLive = false;
 
+  /// The pill keeps one element (its timer) wherever it is placed.
+  final GlobalKey _pillKey = GlobalKey(debugLabel: 'nexa_call_pill');
+
+  /// A Sheet / Focus of the chat's or the call's host is up.
+  final ValueNotifier<bool> _chatOverlay = ValueNotifier(false);
+  final ValueNotifier<bool> _callOverlay = ValueNotifier(false);
+
+  bool get _pillFloats => _chatOverlay.value || _callOverlay.value;
+
+  void _onOverlay() => _rebuildSoon();
+
+  Widget _callPill(NexaVoiceController voice) => KeyedSubtree(
+    key: _pillKey,
+    child: StarSphereCallPill(
+      key: const ValueKey('nexa_call_pill'),
+      voice: voice,
+      onOpen: widget.onOpenCall,
+    ),
+  );
+
   void _onCall() {
     final live = widget.voice?.state.value.isActive ?? false;
     if (live == _callLive) return;
@@ -592,6 +614,8 @@ class _ChatBodyState extends State<_ChatBody> {
     widget.interactions?.removeListener(_onInteractions);
     widget.toolCalls?.removeListener(_onToolCalls);
     _active?.dispose();
+    _chatOverlay.dispose();
+    _callOverlay.dispose();
     _offlineTimer?.cancel();
     _online.dispose();
     _documents?.dispose();
@@ -1150,27 +1174,24 @@ class _ChatBodyState extends State<_ChatBody> {
             );
             final voice = widget.voice;
             if (voice == null) return content;
-            // The live call: mute and end one tap away, the pill returns to
-            // the call screen. Outside the interaction hosts, so no surface
-            // or overlay (Sheet, Focus, scrim) of this chat ever covers it.
-            // The conversation keeps its element (scroll, composer) when
-            // the pill comes and goes.
-            return ColoredBox(
-              color: Theme.of(context).colorScheme.surface,
-              child: Column(
-                children: [
-                  if (_callLive)
-                    StarSphereCallPill(
-                      key: const ValueKey('nexa_call_pill'),
-                      voice: voice,
-                      onOpen: widget.onOpenCall,
-                    ),
-                  Expanded(
-                    key: const ValueKey('nexa_chat_content'),
-                    child: content,
+            // While a Sheet / Focus is up the pill floats at the top of the
+            // chat, above the scrim (the overlays are sized to leave it that
+            // room): mute and end stay one tap away. The conversation keeps
+            // its element (scroll, composer) when the pill moves or goes.
+            return Stack(
+              children: [
+                Positioned.fill(
+                  key: const ValueKey('nexa_chat_content'),
+                  child: content,
+                ),
+                if (_callLive && _pillFloats)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: _callPill(voice),
                   ),
-                ],
-              ),
+              ],
             );
           },
         );
@@ -1205,9 +1226,10 @@ class _ChatBodyState extends State<_ChatBody> {
       }
       return StarSphereInteractionHost(
         active: active,
-        // The call pill above the chat stays reachable: no Focus over the
-        // whole app while a call is live.
+        // The call pill stays reachable: no Focus over the whole app while
+        // a call is live (Focus and Sheet leave the pill's row free).
         focusOverApp: !_callLive,
+        overlayShown: _chatOverlay,
         dockedHeight: area,
         overlayHeight: full,
         bottomInset: bottomInset,
@@ -1251,6 +1273,7 @@ class _ChatBodyState extends State<_ChatBody> {
       active: call,
       fromCall: true,
       focusOverApp: !_callLive,
+      overlayShown: _callOverlay,
       dockedHeight: area,
       overlayHeight: full,
       bottomInset: bottomInset,
@@ -1377,6 +1400,11 @@ class _ChatBodyState extends State<_ChatBody> {
                 ],
               ),
             ),
+            // Design "Compact call over chat": the call pill sits just above
+            // the surface (or the composer); it moves to the top while an
+            // overlay is up.
+            if (_callLive && !_pillFloats && widget.voice != null)
+              _callPill(widget.voice!),
             if (conv.phase == ConversationPhase.ended)
               Padding(
                 padding: const EdgeInsets.all(16),
@@ -1411,6 +1439,8 @@ class _ChatBodyState extends State<_ChatBody> {
                 onSend: (text) => _send(bloc, text),
                 onStop: () => bloc.add(const ChatGenerationCancelled()),
                 onVoice: widget.onVoice,
+                // The call holds the microphone.
+                micBusy: _callLive,
                 onAttach: widget.actions == null
                     ? null
                     : () => showNexaAttachSheet(context, widget.actions!),

@@ -145,6 +145,49 @@ void main() {
       );
       expect(find.text('اكتب رسالة'), findsOneWidget);
     });
+
+    testWidgets('mic busy (a live call): hint and a disabled voice button '
+        'with that label; typing still works', (tester) async {
+      var voice = 0;
+      String? sent;
+      await tester.pumpWidget(
+        harness(
+          NexaComposer(
+            onSend: (t) => sent = t,
+            onVoice: () => voice++,
+            micBusy: true,
+          ),
+          locale: const Locale('ar'),
+        ),
+      );
+      expect(find.text('المايك مشغول بالمكالمة'), findsOneWidget);
+      final button = tester.widget<IconButton>(
+        find.byKey(const Key('nexa_composer_voice')),
+      );
+      expect(button.onPressed, isNull);
+      expect(button.tooltip, 'المايك مشغول بالمكالمة');
+      await tester.tap(
+        find.byKey(const Key('nexa_composer_voice')),
+        warnIfMissed: false,
+      );
+      expect(voice, 0);
+      await tester.enterText(
+        find.byKey(const Key('nexa_composer_field')),
+        'hi',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('nexa_composer_send')));
+      expect(sent, 'hi');
+    });
+
+    testWidgets('without a call the voice button starts voice', (tester) async {
+      var voice = 0;
+      await tester.pumpWidget(
+        harness(NexaComposer(onSend: (_) {}, onVoice: () => voice++)),
+      );
+      await tester.tap(find.byKey(const Key('nexa_composer_voice')));
+      expect(voice, 1);
+    });
   });
 
   group('NexaToolResultCard', () {

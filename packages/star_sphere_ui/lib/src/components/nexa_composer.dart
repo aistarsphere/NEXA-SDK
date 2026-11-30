@@ -18,8 +18,14 @@ class NexaComposer extends StatefulWidget {
     this.isGenerating = false,
     this.controller,
     this.focusNode,
+    this.micBusy = false,
     super.key,
   });
+
+  /// A live call holds the microphone (design "Compact call over chat"):
+  /// the hint says so and the voice button is disabled with that label.
+  /// Typing stays available.
+  final bool micBusy;
 
   /// Called with trimmed, non-empty text.
   final ValueChanged<String> onSend;
@@ -129,7 +135,9 @@ class _NexaComposerState extends State<NexaComposer> {
                               onSubmitted: (_) => _submit(),
                               style: theme.textTheme.bodyLarge,
                               decoration: InputDecoration(
-                                hintText: l10n.composerHint,
+                                hintText: widget.micBusy
+                                    ? l10n.composerMicBusy
+                                    : l10n.composerHint,
                                 filled: false,
                                 isDense: true,
                                 border: InputBorder.none,
@@ -147,12 +155,20 @@ class _NexaComposerState extends State<NexaComposer> {
                               padding: const EdgeInsets.only(bottom: 4),
                               child: IconButton(
                                 key: const Key('nexa_composer_voice'),
-                                tooltip: l10n.composerLiveVoice,
+                                tooltip: widget.micBusy
+                                    ? l10n.composerMicBusy
+                                    : l10n.composerLiveVoice,
                                 onPressed:
-                                    widget.enabled && !widget.isGenerating
+                                    widget.enabled &&
+                                        !widget.isGenerating &&
+                                        !widget.micBusy
                                     ? widget.onVoice
                                     : null,
-                                icon: const Icon(Icons.graphic_eq_rounded),
+                                icon: Icon(
+                                  widget.micBusy
+                                      ? Icons.mic_off_rounded
+                                      : Icons.graphic_eq_rounded,
+                                ),
                                 color: scheme.onSurface,
                               ),
                             ),

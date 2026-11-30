@@ -54,8 +54,14 @@ class StarSphereInteractionHost extends StatefulWidget {
     this.openExternal,
     this.fromCall = false,
     this.focusOverApp = true,
+    this.overlayShown,
     super.key,
   });
+
+  /// Set to whether a Sheet / Focus (or its exit, or a drag) is drawn over
+  /// the conversation, after the frame that shows it. The chat moves its
+  /// call pill above the overlay with it, so mute and end stay reachable.
+  final ValueNotifier<bool>? overlayShown;
 
   /// Focus covers the whole app screen (root overlay). False keeps it over
   /// this host's own area: e.g. while a call pill above the chat must stay
@@ -135,6 +141,9 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
   double _gap = 0;
   double? _lastPeekH;
   double? _lastGap;
+
+  /// Whether the last build drew an overlay ([widget.overlayShown]).
+  bool _overlayNow = false;
 
   /// Bumped by each new drag: a release spring that was interrupted (the
   /// finger grabbed it again) does not commit its old target.
@@ -682,6 +691,14 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
         final g = _dockedGap();
         if (h != null && h > 0) _lastPeekH = h;
         if (g != null) _lastGap = g;
+      });
+    }
+
+    _overlayNow = overlay;
+    final shown = widget.overlayShown;
+    if (shown != null && shown.value != overlay) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) shown.value = _overlayNow;
       });
     }
 
