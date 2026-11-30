@@ -550,7 +550,14 @@ final class StarSphereInteractionController extends ChangeNotifier {
         awaitingOutcome: existing.awaitingOutcome && merged.state == old.state,
         localExpiresAt: _localExpiry(merged),
       );
-      if (revised) _markReviewUpdated(id, replaced: id);
+      if (revised) {
+        _markReviewUpdated(id, replaced: id);
+      } else if (merged.kind == InteractionKind.proposal &&
+          !old.answerable.contains(InteractionAction.approve) &&
+          merged.answerable.contains(InteractionAction.approve)) {
+        // First answerable now (shown while pending): the same hold.
+        _arm(id, presentArmingDelay);
+      }
     } else {
       _entries[id] = StarSphereInteraction(
         view: view,

@@ -523,7 +523,8 @@ class StarSphereInteractionSurface extends StatelessWidget {
     final cards = v.document is CardsDocument
         ? v.document! as CardsDocument
         : null;
-    final expandedVoice = voice && detent != StarSphereSurfaceDetent.peek;
+    // Voice: every kind starts at 42 %; only the user's tap expands it.
+    final expandedVoice = voice && active.expanded;
     final fraction = voice
         ? (expandedVoice ? 0.70 : 0.42)
         : switch (detent) {

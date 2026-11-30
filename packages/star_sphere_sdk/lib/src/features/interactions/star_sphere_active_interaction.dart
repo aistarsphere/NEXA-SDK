@@ -81,6 +81,7 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
   final Map<String, Timer> _holds = {};
   final Set<String> _held = {};
   final Map<String, ({InteractionState state, bool chosen})> _seen = {};
+  final Set<String> _knownReviews = {};
   bool _disposed = false;
 
   /// The active interaction's id, or null (the surface is hidden).
@@ -89,6 +90,10 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
   /// The active interaction, or null.
   StarSphereInteraction? get active =>
       _active == null ? null : interactions.interaction(_active!);
+
+  /// Whether the user expanded the active interaction (Peek → Sheet, or
+  /// the voice panel 42 % → 70 %).
+  bool get expanded => _active != null && _expanded.contains(_active);
 
   /// Whether the user minimised the active interaction to its pill.
   bool get minimised => _active != null && _minimised.contains(_active);
@@ -193,6 +198,15 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
     if (_disposed) return;
     _trackTransitions();
     final all = interactions.interactions;
+    // A review that just arrived wins over a list the user pinned.
+    for (final e in all) {
+      if (e.view.kind == InteractionKind.proposal &&
+          _eligible(e) &&
+          _knownReviews.add(e.id) &&
+          _pinned != e.id) {
+        _pinned = null;
+      }
+    }
     String? next;
     final pinned = _pinned;
     if (pinned != null) {

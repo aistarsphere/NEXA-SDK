@@ -416,6 +416,18 @@ class _ChatBodyState extends State<_ChatBody> {
           builder: (context, _) {
             final a = tc.activity(toolCallId);
             if (a == null) return const SizedBox.shrink();
+            final refs =
+                widget.interactions?.forToolCall(toolCallId) ??
+                const <StarSphereInteraction>[];
+            // A call answered by its interaction (the review is in the
+            // surface) needs nothing more from its own card.
+            final quiet =
+                StarSphereToolCallCard.isQuiet(a) ||
+                (refs.isNotEmpty &&
+                    _active != null &&
+                    a.phase == StarSphereLocalPhase.idle &&
+                    a.recovery == null &&
+                    a.assets.isEmpty);
             // A call that needs nothing from the user is one quiet line;
             // one that waits for the user keeps its card (Allow, Confirm,
             // settings recovery, job cancel, files, result lists).
@@ -423,7 +435,7 @@ class _ChatBodyState extends State<_ChatBody> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (StarSphereToolCallCard.isQuiet(a))
+                if (quiet)
                   StarSphereActivityLine(
                     controller: tc,
                     toolCallId: toolCallId,
@@ -435,9 +447,7 @@ class _ChatBodyState extends State<_ChatBody> {
                     controller: tc,
                     openExternal: _openExternal,
                   ),
-                ..._references(
-                  widget.interactions?.forToolCall(toolCallId) ?? const [],
-                ),
+                ..._references(refs),
               ],
             );
           },

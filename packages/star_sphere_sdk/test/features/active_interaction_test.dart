@@ -237,4 +237,62 @@ void main() {
     expect(active.open('itx_A1'), isFalse);
     expect(active.activeId, 'itx_P1');
   });
+
+  test('a review that arrives wins over a list the user pinned', () {
+    ix
+      ..ingest(_presented('itx_A1', kind: 'cards'))
+      ..ingest(_presented('itx_P1', kind: 'proposal', toolCallId: 'tc_2'));
+    expect(active.open('itx_A1'), isTrue);
+    expect(active.activeId, 'itx_A1');
+    ix.ingest(_presented('itx_P2', kind: 'proposal', toolCallId: 'tc_3'));
+    expect(active.activeId, 'itx_P2');
+  });
+
+  test('a review first answerable through an update is held too', () async {
+    final held = StarSphereInteractionController(
+      api: _Api(),
+      presentArmingDelay: const Duration(milliseconds: 60),
+    );
+    addTearDown(held.dispose);
+    await held.attachSession(_sid, grantedTokens: _granted);
+    final pending = ConversationEvent.tryParse({
+      'type': 'interaction_presented',
+      'event_id': 'evt_p',
+      'session_id': _sid,
+      'sequence': 1,
+      'occurred_at': DateTime.utc(2026, 11, 30, 10).toIso8601String(),
+      'interaction_id': 'itx_P9',
+      'tool_call_id': 'tc_9',
+      'revision': 1,
+      'kind': 'proposal',
+      'state': 'pending',
+      'requires_tap': false,
+      'payload_version': 'pv_1',
+      'answerable': <String>[],
+      'document': _proposal(),
+      'confirmation': {'ui': true, 'voice': false},
+    })!;
+    held.ingest(pending);
+    final now = ConversationEvent.tryParse({
+      'type': 'interaction_updated',
+      'event_id': 'evt_u',
+      'session_id': _sid,
+      'sequence': 2,
+      'occurred_at': DateTime.utc(2026, 11, 30, 10).toIso8601String(),
+      'interaction_id': 'itx_P9',
+      'tool_call_id': 'tc_9',
+      'revision': 1,
+      'state': 'presented',
+      'answerable': ['approve', 'reject', 'cancel'],
+    })!;
+    held.ingest(now);
+    final e = held.interaction('itx_P9')!;
+    expect(e.view.answerable, contains(InteractionAction.approve));
+    expect(e.canAnswer(InteractionAction.approve), isFalse);
+    await Future<void>.delayed(const Duration(milliseconds: 90));
+    expect(
+      held.interaction('itx_P9')!.canAnswer(InteractionAction.approve),
+      isTrue,
+    );
+  });
 }
