@@ -598,4 +598,212 @@ void main() {
       expect(sent.single['qty'], 3);
     });
   });
+
+  // ------------------------------------------------------------ lists
+
+  group('lists', () {
+    List<Map<String, Object?>> threeActions() => [
+      {
+        'id': 'choose',
+        'label': {'en': 'Choose'},
+        'kind': 'select',
+      },
+      {
+        'id': 'web',
+        'label': {'en': 'Website'},
+        'kind': 'open_url',
+        'url': 'https://example.com/i',
+      },
+      {
+        'id': 'alt',
+        'label': {'en': 'Pick as gift'},
+        'kind': 'select',
+      },
+    ];
+
+    testWidgets('first action a tonal pill; the rest in ⋯ (links keep ↗)', (
+      tester,
+    ) async {
+      await mount(tester);
+      api.onAnswer = (id, a) async => InteractionView.tryParse(
+        _viewJson(id, kind: 'cards', document: _cardsDoc(items: 4)),
+      )!;
+      ix.ingest(
+        _presented(
+          _viewJson(
+            'itx_C1',
+            kind: 'cards',
+            document: _cardsDoc(items: 4, actions: threeActions()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(byKey('ix_select_i1_choose'), findsOneWidget);
+      expect(byKey('ix_open_i1_web'), findsNothing);
+      expect(byKey('ix_select_i1_alt'), findsNothing);
+      await tester.tap(byKey('ix_more_i1'));
+      await tester.pumpAndSettle();
+      expect(byKey('ix_open_i1_web'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: byKey('ix_open_i1_web'),
+          matching: find.byIcon(Icons.north_east_rounded),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(byKey('ix_select_i1_alt'));
+      await tester.pumpAndSettle();
+      expect(api.answers.single.$2.toJson()['action_id'], 'alt');
+    });
+
+    testWidgets('a failed select: the error under that row; the row is back '
+        'to normal', (tester) async {
+      await mount(tester);
+      api.onAnswer = (_, _) async =>
+          throw const StarSphereInteractionException(code: 'boom', status: 500);
+      ix.ingest(
+        _presented(
+          _viewJson('itx_C1', kind: 'cards', document: _cardsDoc(items: 4)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('ix_select_i2_choose'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: byKey('ix_item_notice_i2'),
+          matching: byKey('ix_notice_itx_C1'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: byKey('ix_item_notice_i1'),
+          matching: byKey('ix_notice_itx_C1'),
+        ),
+        findsNothing,
+      );
+      final pill = tester.widget<FilledButton>(byKey('ix_select_i2_choose'));
+      expect(pill.onPressed, isNotNull);
+    });
+
+    testWidgets('a failed select of a row Peek does not show: under the list', (
+      tester,
+    ) async {
+      final doc = _cardsDoc(items: 4);
+      await tester.pumpWidget(
+        _app(
+          StarSphereCardsView(
+            document: InteractionDocument.parse(doc) as CardsDocument,
+            maxItems: 2,
+            itemNotice: (
+              itemId: 'i4',
+              notice: const Text('failed', key: Key('n')),
+            ),
+          ),
+        ),
+      );
+      expect(byKey('n'), findsOneWidget);
+      expect(
+        tester.getTopLeft(byKey('n')).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(byKey('ix_item_i2')).dy),
+      );
+    });
+
+    testWidgets('a long list builds its rows lazily in the Sheet; the filter '
+        'and choosing still work', (tester) async {
+      await mount(tester);
+      api.onAnswer = (id, a) async => InteractionView.tryParse(
+        _viewJson(id, kind: 'cards', document: _cardsDoc(items: 30)),
+      )!;
+      ix.ingest(
+        _presented(
+          _viewJson('itx_C1', kind: 'cards', document: _cardsDoc(items: 30)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // Peek: two rows of the same lazy list, "Show all (30)".
+      expect(byKey('ix_lazy_list'), findsOneWidget);
+      expect(byKey('ix_item_i3'), findsNothing);
+      expect(byKey('ix_surface_show_all'), findsOneWidget);
+      await tester.tap(byKey('ix_surface_show_all'));
+      await tester.pumpAndSettle();
+      expect(byKey('ix_lazy_list'), findsOneWidget);
+      expect(byKey('ix_item_i1'), findsOneWidget);
+      expect(byKey('ix_item_i30'), findsNothing, reason: 'not built yet');
+      await tester.scrollUntilVisible(
+        byKey('ix_item_i30'),
+        200,
+        scrollable: find.descendant(
+          of: byKey('ix_lazy_list'),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(byKey('ix_item_i30'), findsOneWidget);
+      // The local filter narrows the lazy list.
+      await tester.enterText(byKey('ix_filter_field'), 'Item i27');
+      await tester.pumpAndSettle();
+      expect(byKey('ix_item_i27'), findsOneWidget);
+      expect(byKey('ix_item_i1'), findsNothing);
+      await tester.tap(byKey('ix_select_i27_choose'));
+      await tester.pump();
+      expect(api.answers.single.$2.toJson()['item_id'], 'i27');
+    });
+
+    testWidgets('≤ 3 items in Peek: horizontal tiles, all of them', (
+      tester,
+    ) async {
+      await mount(tester);
+      ix.ingest(
+        _presented(
+          _viewJson('itx_C1', kind: 'cards', document: _cardsDoc(items: 3)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(active.detent, StarSphereSurfaceDetent.peek);
+      expect(byKey('ix_carousel'), findsOneWidget);
+      for (final id in ['i1', 'i2', 'i3']) {
+        expect(byKey('ix_item_$id'), findsOneWidget);
+      }
+      expect(byKey('ix_surface_show_all'), findsNothing);
+      // Side by side.
+      expect(
+        tester.getTopLeft(byKey('ix_item_i1')).dy,
+        tester.getTopLeft(byKey('ix_item_i2')).dy,
+      );
+    });
+
+    testWidgets('a carousel in Peek: horizontal tiles, not cut to 2', (
+      tester,
+    ) async {
+      await mount(tester);
+      ix.ingest(
+        _presented(
+          _viewJson(
+            'itx_C1',
+            kind: 'cards',
+            document: _cardsDoc(layout: 'carousel', items: 6),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(byKey('ix_carousel'), findsOneWidget);
+      expect(byKey('ix_item_i3'), findsOneWidget);
+      expect(byKey('ix_surface_show_all'), findsNothing);
+    });
+
+    testWidgets('4 items in Peek: two rows and "Show all"', (tester) async {
+      await mount(tester);
+      ix.ingest(
+        _presented(
+          _viewJson('itx_C1', kind: 'cards', document: _cardsDoc(items: 4)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(byKey('ix_carousel'), findsNothing);
+      expect(byKey('ix_item_i2'), findsOneWidget);
+      expect(byKey('ix_item_i3'), findsNothing);
+      expect(byKey('ix_surface_show_all'), findsOneWidget);
+    });
+  });
 }

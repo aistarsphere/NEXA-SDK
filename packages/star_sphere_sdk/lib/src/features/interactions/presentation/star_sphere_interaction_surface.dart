@@ -21,6 +21,13 @@ import 'package:star_sphere_ui/star_sphere_ui.dart';
 // controls) is where the user acts. Everything keys on kind, state, risk,
 // answerable and layout, never on tool names.
 
+/// Lists with at least this many items build their rows lazily in the
+/// chat surface (the contract caps a list at 50).
+const starSphereLazyListMinItems = 12;
+
+/// Lists with at most this many items show as horizontal tiles in Peek.
+const starSphereTilesInPeekMaxItems = 3;
+
 IconData _kindIcon(InteractionView v) => switch (v.document) {
   final CardsDocument d => switch (d.layout) {
     InteractionCardsLayout.grid => Icons.grid_view_rounded,
@@ -736,8 +743,29 @@ class StarSphereInteractionSurface extends StatelessWidget {
     final loading =
         !e.closedLocally &&
         (v.state == InteractionState.pending || v.document == null);
+    // Design "Presentation decision": a carousel, or a list of ≤ 3 items,
+    // shows in Peek as horizontal tiles (all of them), not cut to 2 rows.
+    final peekTiles =
+        peek &&
+        cards != null &&
+        !loading &&
+        (cards.layout == InteractionCardsLayout.carousel ||
+            cards.items.length <= starSphereTilesInPeekMaxItems);
+    // A long list (chat) builds its rows as they scroll into view; decided
+    // by size only, so Peek and Sheet share one scrollable (the card keeps
+    // its state when the detent changes).
+    final lazy =
+        !voice &&
+        cards != null &&
+        !loading &&
+        cards.layout == InteractionCardsLayout.list &&
+        cards.items.length >= starSphereLazyListMinItems;
     final more =
-        cards != null && !loading && peek && cards.items.length > _peekRows
+        cards != null &&
+            !loading &&
+            peek &&
+            !peekTiles &&
+            cards.items.length > _peekRows
         ? cards.items.length
         : null;
     final restoredPeek = !voice && !loading && active.restoredPeek;
@@ -961,7 +989,10 @@ class StarSphereInteractionSurface extends StatelessWidget {
             onOpenUrl: onOpenUrl,
             frameless: true,
             showCardsTitle: false,
-            cardsMaxItems: peek ? _peekRows : null,
+            cardsMaxItems: peek && !peekTiles ? _peekRows : null,
+            cardsHorizontalTiles: peekTiles,
+            cardsLazy: lazy,
+            cardsLazyShrinkWrap: lazy && peek,
             cardsFilter: filter,
             ordinals: voice,
             cardsDense: peek,
@@ -1096,7 +1127,21 @@ class StarSphereInteractionSurface extends StatelessWidget {
                       Flexible(
                         child: AnimatedSwitcher(
                           duration: const Duration(milliseconds: 200),
-                          child: review && !loading
+                          child: lazy
+                              // Scrolls itself (rows built lazily).
+                              ? Padding(
+                                  key: ValueKey(
+                                    'ix_surface_lazy_${v.interactionId}',
+                                  ),
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    0,
+                                    16,
+                                    12,
+                                  ),
+                                  child: body,
+                                )
+                              : review && !loading
                               ? Padding(
                                   key: ValueKey(
                                     'ix_surface_review_${v.interactionId}',

@@ -26,10 +26,30 @@ class StarSphereCardsView extends StatelessWidget {
     this.hideActions = false,
     this.viewOnlyLabel,
     this.viewOnlyReason,
+    this.lazy = false,
+    this.lazyShrinkWrap = false,
+    this.horizontalTiles = false,
+    this.itemNotice,
     super.key,
   });
 
   final CardsDocument document;
+
+  /// A long list in the surface: rows are built as they scroll into view
+  /// (a [ListView.builder]); needs a bounded height. [lazyShrinkWrap]
+  /// (Peek's two rows) sizes it to its rows instead of filling the space.
+  /// The same scrollable in both, so the card keeps its state across
+  /// detents. `list` layout only.
+  final bool lazy;
+  final bool lazyShrinkWrap;
+
+  /// Every item as a horizontal tile, whatever the layout (design
+  /// "Presentation decision": a carousel or ≤ 3 items in Peek).
+  final bool horizontalTiles;
+
+  /// A message about one item (a failed `select`): shown under that row
+  /// or tile, or under the list when the item is not shown.
+  final ({String itemId, Widget notice})? itemNotice;
 
   /// Shows only the items it accepts (the surface's local filter). Answers
   /// still carry the item's own id.
@@ -120,13 +140,67 @@ class StarSphereCardsView extends StatelessWidget {
       thickness: 1,
       color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
     );
-    final Widget items = switch (d.layout) {
+    final layout = horizontalTiles ? InteractionCardsLayout.carousel : d.layout;
+    final note = itemNotice;
+    // Under its row in a list; under the whole list for tiles (too narrow
+    // for the message and its retry) or a row that is not shown.
+    final rows = layout == InteractionCardsLayout.list;
+    final strayNotice =
+        note != null && (!rows || !shown.any((i) => i.id == note.itemId))
+        ? note.notice
+        : null;
+    Widget withNotice(InteractionCardItem i, Widget child) =>
+        rows && note != null && note.itemId == i.id
+        ? Column(
+            key: Key('ix_item_notice_${i.id}'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [child, note.notice],
+          )
+        : child;
+    if (lazy && layout == InteractionCardsLayout.list) {
+      final list = ListView.builder(
+        key: const Key('ix_lazy_list'),
+        shrinkWrap: lazyShrinkWrap,
+        physics: lazyShrinkWrap ? const NeverScrollableScrollPhysics() : null,
+        padding: EdgeInsets.zero,
+        itemCount: shown.length + (strayNotice != null ? 1 : 0),
+        itemBuilder: (context, n) {
+          if (n >= shown.length) return strayNotice;
+          final i = shown[n];
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [if (n > 0) divider, withNotice(i, row(n, i))],
+          );
+        },
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showTitle && d.title != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: StarSphereBidiText(
+                d.title!.pick(loc),
+                key: const Key('ix_cards_title'),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          if (lazyShrinkWrap) list else Flexible(child: list),
+        ],
+      );
+    }
+    final Widget items = switch (layout) {
       InteractionCardsLayout.list => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final (n, i) in shown.indexed) ...[
             if (n > 0) divider,
-            row(n, i),
+            withNotice(i, row(n, i)),
           ],
         ],
       ),
@@ -191,6 +265,7 @@ class StarSphereCardsView extends StatelessWidget {
             ),
           ),
         items,
+        ?strayNotice,
       ],
     );
   }
@@ -322,8 +397,10 @@ class _ChosenMark extends StatelessWidget {
 ({String label, String reason})? _viewOnlyOf(String? label, String? reason) =>
     label == null ? null : (label: label, reason: reason ?? label);
 
-/// The actions of [item]: as declared, or (view only) one disabled button
-/// with the reason in place of its `select` actions.
+/// The actions of [item] (design "Item row & tile"): the first one as a
+/// tonal pill, any others in a ⋯ menu; `open_url` carries ↗ in both.
+/// View only: the `select` actions become one disabled button with the
+/// reason.
 List<Widget> _actions(
   BuildContext context, {
   required InteractionCardItem item,
@@ -334,51 +411,75 @@ List<Widget> _actions(
   required void Function(InteractionCardItem, InteractionCardAction)? onSelect,
   required void Function(Uri url)? onOpenUrl,
 }) {
-  final out = <Widget>[];
+  // null = the one view-only button standing for every `select`.
+  final entries = <InteractionCardAction?>[];
   var viewOnlyShown = false;
   for (final a in item.actions) {
     if (viewOnly != null && a.kind == InteractionCardActionKind.select) {
-      if (viewOnlyShown) continue;
+      if (!viewOnlyShown) entries.add(null);
       viewOnlyShown = true;
-      out.add(
-        Tooltip(
-          message: viewOnly.reason,
-          child: Semantics(
-            label: viewOnly.reason,
-            child: FilledButton.tonal(
-              key: Key('ix_view_only_${item.id}'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(64, 36),
-                fixedSize: const Size.fromHeight(36),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                shape: const StadiumBorder(),
-                textStyle: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              onPressed: null,
-              child: Text(viewOnly.label),
-            ),
-          ),
-        ),
-      );
       continue;
     }
-    out.add(
+    entries.add(a);
+  }
+  if (entries.isEmpty) return const [];
+  final first = entries.first;
+  final rest = entries.skip(1).toList();
+  return [
+    if (first == null)
+      _viewOnlyButton(item, viewOnly!)
+    else
       _action(
         context,
         item: item,
-        a: a,
+        a: first,
         locale: locale,
         selectEnabled: selectEnabled,
         sending: sending,
         onSelect: onSelect,
         onOpenUrl: onOpenUrl,
       ),
-    );
-  }
-  return out;
+    if (rest.isNotEmpty)
+      _OverflowMenu(
+        item: item,
+        actions: rest,
+        viewOnly: viewOnly,
+        locale: locale,
+        selectEnabled: selectEnabled && !sending,
+        onSelect: onSelect,
+        onOpenUrl: onOpenUrl,
+      ),
+  ];
+}
+
+Widget _viewOnlyButton(
+  InteractionCardItem item,
+  ({String label, String reason}) viewOnly,
+) => Tooltip(
+  message: viewOnly.reason,
+  child: Semantics(
+    label: viewOnly.reason,
+    child: FilledButton.tonal(
+      key: Key('ix_view_only_${item.id}'),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(64, 36),
+        fixedSize: const Size.fromHeight(36),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      ),
+      onPressed: null,
+      child: Text(viewOnly.label),
+    ),
+  ),
+);
+
+/// An https link the host may open, or null.
+Uri? _httpsUrl(InteractionCardAction a) {
+  final uri = Uri.tryParse(a.url ?? '');
+  return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty
+      ? uri
+      : null;
 }
 
 Widget _action(
@@ -392,21 +493,22 @@ Widget _action(
   required void Function(Uri url)? onOpenUrl,
 }) {
   final label = StarSphereBidiText(a.label.pick(locale));
+  // Design: one compact tonal pill (36 px, accent tint, 48 px target).
+  final pill = FilledButton.styleFrom(
+    backgroundColor: starSphereAccentSoft(context),
+    foregroundColor: starSphereAccentInk(context),
+    minimumSize: const Size(64, 36),
+    fixedSize: const Size.fromHeight(36),
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    shape: const StadiumBorder(),
+    textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+    tapTargetSize: MaterialTapTargetSize.padded,
+  );
   switch (a.kind) {
     case InteractionCardActionKind.select:
-      // Design: one compact tonal pill (36 px, accent tint).
       return FilledButton.tonal(
         key: Key('ix_select_${item.id}_${a.id}'),
-        style: FilledButton.styleFrom(
-          backgroundColor: starSphereAccentSoft(context),
-          foregroundColor: starSphereAccentInk(context),
-          minimumSize: const Size(64, 36),
-          fixedSize: const Size.fromHeight(36),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          shape: const StadiumBorder(),
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-          tapTargetSize: MaterialTapTargetSize.padded,
-        ),
+        style: pill,
         onPressed: selectEnabled && !sending && onSelect != null
             ? () => onSelect(item, a)
             : null,
@@ -418,14 +520,89 @@ Widget _action(
             : label,
       );
     case InteractionCardActionKind.openUrl:
-      final uri = Uri.tryParse(a.url ?? '');
-      final ok = uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
-      return TextButton.icon(
+      final uri = _httpsUrl(a);
+      return FilledButton.tonalIcon(
         key: Key('ix_open_${item.id}_${a.id}'),
-        onPressed: ok && onOpenUrl != null ? () => onOpenUrl(uri) : null,
-        icon: const Icon(Icons.open_in_new_rounded, size: 16),
+        style: pill.copyWith(
+          padding: const WidgetStatePropertyAll(
+            EdgeInsetsDirectional.only(start: 12, end: 16),
+          ),
+        ),
+        onPressed: uri != null && onOpenUrl != null
+            ? () => onOpenUrl(uri)
+            : null,
+        icon: const Icon(Icons.north_east_rounded, size: 16),
         label: label,
       );
+  }
+}
+
+/// "⋯": the item's actions after the first (design "Item row & tile").
+/// Each keeps its key (`ix_select_*` / `ix_open_*`); a link shows ↗.
+class _OverflowMenu extends StatelessWidget {
+  const _OverflowMenu({
+    required this.item,
+    required this.actions,
+    required this.viewOnly,
+    required this.locale,
+    required this.selectEnabled,
+    required this.onSelect,
+    required this.onOpenUrl,
+  });
+
+  final InteractionCardItem item;
+
+  /// The actions after the first (null: the view-only button).
+  final List<InteractionCardAction?> actions;
+  final ({String label, String reason})? viewOnly;
+  final String locale;
+  final bool selectEnabled;
+  final void Function(InteractionCardItem, InteractionCardAction)? onSelect;
+  final void Function(Uri url)? onOpenUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = NexaLocalizations.of(context);
+    return PopupMenuButton<VoidCallback>(
+      key: Key('ix_more_${item.id}'),
+      tooltip: l10n.ixMoreActions,
+      icon: const Icon(Icons.more_horiz_rounded, size: 20),
+      padding: EdgeInsets.zero,
+      onSelected: (f) => f(),
+      itemBuilder: (context) => [
+        for (final a in actions)
+          if (a == null)
+            PopupMenuItem<VoidCallback>(
+              key: Key('ix_view_only_${item.id}'),
+              enabled: false,
+              child: Text(viewOnly!.reason),
+            )
+          else if (a.kind == InteractionCardActionKind.select)
+            PopupMenuItem<VoidCallback>(
+              key: Key('ix_select_${item.id}_${a.id}'),
+              enabled: selectEnabled && onSelect != null,
+              value: () => onSelect?.call(item, a),
+              child: StarSphereBidiText(a.label.pick(locale)),
+            )
+          else
+            PopupMenuItem<VoidCallback>(
+              key: Key('ix_open_${item.id}_${a.id}'),
+              enabled: _httpsUrl(a) != null && onOpenUrl != null,
+              value: () {
+                final uri = _httpsUrl(a);
+                if (uri != null) onOpenUrl?.call(uri);
+              },
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(child: StarSphereBidiText(a.label.pick(locale))),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.north_east_rounded, size: 16),
+                ],
+              ),
+            ),
+      ],
+    );
   }
 }
 
@@ -598,8 +775,7 @@ class _ItemRow extends StatelessWidget {
             _ChosenMark(itemId: i.id),
           ] else if (!readOnly && !hideActions && i.actions.isNotEmpty) ...[
             const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
+            Row(
               mainAxisSize: MainAxisSize.min,
               children: _actions(
                 context,
@@ -726,8 +902,9 @@ class _ItemTile extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Wrap(
-              spacing: 6,
+              spacing: 2,
               runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: _actions(
                 context,
                 item: i,

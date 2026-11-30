@@ -329,6 +329,9 @@ class StarSphereInteractionCard extends StatefulWidget {
     this.cardsReadOnly = false,
     this.cardsHideActions = false,
     this.cardsViewOnly = false,
+    this.cardsLazy = false,
+    this.cardsLazyShrinkWrap = false,
+    this.cardsHorizontalTiles = false,
     this.stickyActions = false,
     this.collapseReviewLines = false,
     this.onDone,
@@ -373,6 +376,14 @@ class StarSphereInteractionCard extends StatefulWidget {
   /// full rows whose actions are one disabled "View" button carrying that
   /// reason, instead of a `select` the platform would refuse with 409.
   final bool cardsViewOnly;
+
+  /// Cards: rows built lazily ([StarSphereCardsView.lazy]); the parent
+  /// gives a bounded height. [cardsLazyShrinkWrap]: sized to its rows.
+  final bool cardsLazy;
+  final bool cardsLazyShrinkWrap;
+
+  /// Cards: every item as a horizontal tile (Peek of a carousel or ≤ 3).
+  final bool cardsHorizontalTiles;
 
   /// Reviews: shown during a live call (the call screen, or the call's
   /// surface over the chat): the confirm hint says when voice confirmation
@@ -500,6 +511,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
       _notice = null;
       _retry = null;
       _sending = item;
+      _selectedItem = item;
     });
     final r = await _c.select(
       widget.interactionId,
@@ -1019,6 +1031,47 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
         e.closedLocally;
     final notice = _noticeLine(context, e);
     final opener = widget.onOpenUrl;
+    // A failed choice is said under its own row (design "Select failed");
+    // "Checking…" is about the list.
+    final rowItem = _selectedItem;
+    final rowNotice = notice != null && rowItem != null && !e.awaitingOutcome
+        ? (itemId: rowItem, notice: notice)
+        : null;
+    final lazy = widget.cardsLazy && d.layout == InteractionCardsLayout.list;
+    final cardsView = StarSphereCardsView(
+      document: d,
+      maxItems: widget.cardsMaxItems,
+      itemFilter: widget.cardsFilter,
+      showTitle: widget.showCardsTitle,
+      ordinals: widget.ordinals,
+      dense: widget.cardsDense,
+      readOnly: widget.cardsReadOnly,
+      hideActions: widget.cardsHideActions,
+      lazy: lazy,
+      lazyShrinkWrap: widget.cardsLazyShrinkWrap,
+      horizontalTiles: widget.cardsHorizontalTiles,
+      itemNotice: rowNotice,
+      viewOnlyLabel: widget.cardsViewOnly
+          ? NexaLocalizations.of(context).ixViewOnlyAction
+          : null,
+      viewOnlyReason: widget.cardsViewOnly
+          ? NexaLocalizations.of(context).ixFromCallViewOnly
+          : null,
+      selected: view.outcome?.selected,
+      selectEnabled:
+          !greyed &&
+          _c.answersAvailable &&
+          e.canAnswer(InteractionAction.select),
+      sendingItemId: e.answering == InteractionAction.select ? _sending : null,
+      onSelect: (item, action) => unawaited(_select(item.id, action.id)),
+      onOpenUrl: greyed || opener == null
+          ? null
+          : (uri) {
+              if (uri.scheme != 'https') return;
+              final r = opener(uri);
+              if (r is Future<void>) unawaited(r);
+            },
+    );
     return _frame(
       context,
       view: view,
@@ -1029,44 +1082,19 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
             padding: const EdgeInsets.only(bottom: 8),
             child: StarSphereInteractionStateChip(view: view),
           ),
-        StarSphereCardsView(
-          document: d,
-          maxItems: widget.cardsMaxItems,
-          itemFilter: widget.cardsFilter,
-          showTitle: widget.showCardsTitle,
-          ordinals: widget.ordinals,
-          dense: widget.cardsDense,
-          readOnly: widget.cardsReadOnly,
-          hideActions: widget.cardsHideActions,
-          viewOnlyLabel: widget.cardsViewOnly
-              ? NexaLocalizations.of(context).ixViewOnlyAction
-              : null,
-          viewOnlyReason: widget.cardsViewOnly
-              ? NexaLocalizations.of(context).ixFromCallViewOnly
-              : null,
-          selected: view.outcome?.selected,
-          selectEnabled:
-              !greyed &&
-              _c.answersAvailable &&
-              e.canAnswer(InteractionAction.select),
-          sendingItemId: e.answering == InteractionAction.select
-              ? _sending
-              : null,
-          onSelect: (item, action) => unawaited(_select(item.id, action.id)),
-          onOpenUrl: greyed || opener == null
-              ? null
-              : (uri) {
-                  if (uri.scheme != 'https') return;
-                  final r = opener(uri);
-                  if (r is Future<void>) unawaited(r);
-                },
-        ),
-        ?notice,
+        if (lazy && !widget.cardsLazyShrinkWrap)
+          Flexible(child: cardsView)
+        else
+          cardsView,
+        if (rowNotice == null) ?notice,
       ],
     );
   }
 
   String? _sending;
+
+  /// The item of the last `select` (its failure is shown under its row).
+  String? _selectedItem;
 
   /// "Working on it…" in place of the buttons while the approved action
   /// runs. Static under reduced motion.

@@ -367,11 +367,13 @@ void main() {
         find.byKey(const Key('ix_view_only_p0')),
       );
       expect(view.onPressed, isNull);
+      // Three items: Peek shows them all as horizontal tiles (design
+      // "Presentation decision": ≤ 3 items), each with its "View".
       expect(
         find.byWidgetPredicate(
           (w) => w is Tooltip && w.message == 'From the call · view only',
         ),
-        findsNWidgets(2),
+        findsNWidgets(3),
       );
       // Chat detents, not the call's numbered rows.
       expect(find.byKey(const Key('ix_ordinal_1')), findsNothing);
