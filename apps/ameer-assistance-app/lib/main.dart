@@ -153,7 +153,7 @@ Future<void> main() async {
   // Android: the in-call foreground service. No-op elsewhere.
   final device = DeviceAssistant(client: client);
   await device.start();
-  // macOS: the wake helper's «أمير» opens the island at the notch.
+  // macOS: a quit during a call closes the call first.
   final desktop = DesktopAssistant(client: client);
 
   runApp(
@@ -163,10 +163,8 @@ Future<void> main() async {
       qa: qa,
       theme: theme,
       device: device,
-      desktop: desktop.supported ? desktop : null,
     ),
   );
-  // After runApp: a launch by the wake opens the island in the first frames.
   await desktop.start();
 }
 
@@ -387,15 +385,13 @@ class _AmeerSignedInAppState extends State<AmeerSignedInApp> {
     super.initState();
     unawaited(Labeeb.loadProfile(widget.client));
     unawaited(_device.start());
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _desktop.supported) unawaited(_desktop.start());
-    });
+    unawaited(_desktop.start());
   }
 
   @override
   void dispose() {
     _device.dispose();
-    if (_desktop.supported) _desktop.dispose();
+    _desktop.dispose();
     super.dispose();
   }
 
@@ -408,7 +404,6 @@ class _AmeerSignedInAppState extends State<AmeerSignedInApp> {
     qa: widget.qa,
     theme: widget.theme,
     device: _device,
-    desktop: _desktop.supported ? _desktop : null,
   );
 }
 
@@ -510,8 +505,8 @@ Future<StarSphereClient> _initialize({
 }
 
 Future<QaRecorder> _openQaRecorder() async {
-  // macOS (not sandboxed): ~/Documents would trigger a privacy prompt and
-  // block a background (wake) launch; keep QA records in Application Support.
+  // macOS (not sandboxed): ~/Documents would trigger a privacy prompt;
+  // keep QA records in Application Support.
   final docs = Platform.isMacOS
       ? await getApplicationSupportDirectory()
       : await getApplicationDocumentsDirectory();
@@ -557,7 +552,6 @@ class ExampleApp extends StatelessWidget {
     this.qa,
     this.theme,
     this.device,
-    this.desktop,
     this.account,
     this.notifications,
     super.key,
@@ -579,9 +573,6 @@ class ExampleApp extends StatelessWidget {
 
   /// Android in-call foreground service; null in tests.
   final DeviceAssistant? device;
-
-  /// macOS island (wake helper); null in tests and on other platforms.
-  final DesktopAssistant? desktop;
 
   /// LABEEB's theme controller; null keeps the fixed Mocha palette and the
   /// SDK's light/dark/system setting (tests).
@@ -750,15 +741,6 @@ class ExampleApp extends StatelessWidget {
             var app = child ?? const SizedBox.shrink();
             if (CallAudioDebugOverlay.enabled) {
               app = CallAudioDebugOverlay(voice: client.voice, child: app);
-            }
-            if (desktop case final DesktopAssistant desk) {
-              desk.openConversation ??= (id) =>
-                  _router.go(id == null ? '/' : '/c/$id');
-              app = DesktopIslandHost(
-                desktop: desk,
-                islandTheme: themed(Brightness.dark),
-                child: app,
-              );
             }
             if (notifications case final n?) {
               app = NotificationsScope(

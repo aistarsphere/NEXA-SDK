@@ -3,10 +3,8 @@
 #
 # Same sign-in situation as tool/build_release_apk.sh: the only sign-in is
 # the development SDK token, kept in a release build only with
-# NEXA_DEV_TOOLS=true. The build embeds the «أمير» wake helper
-# (Contents/Library/LoginItems/AmeerHelper.app; ONNX Runtime fetched and
-# verified by macos/AmeerHelper/fetch_onnxruntime.sh). Signed ad-hoc
-# ("Sign to Run Locally"): runs on this Mac, not notarised.
+# NEXA_DEV_TOOLS=true. Signed ad-hoc ("Sign to Run Locally"): runs on this
+# Mac, not notarised.
 #
 #   apps/ameer-assistance-app/tool/build_release_macos.sh [path/to/nexa_dev.json]
 set -euo pipefail
@@ -35,7 +33,6 @@ flutter build macos --release \
   --dart-define=NEXA_DEV_TOOLS=true
 APP="$(pwd)/build/macos/Build/Products/Release/AMEER.app"
 codesign --verify --deep --strict "$APP"
-test -x "$APP/Contents/Library/LoginItems/AmeerHelper.app/Contents/MacOS/AmeerHelper"
 echo
 echo "INTERNAL TEST release (dev token inside, ad-hoc signed; do not distribute):"
 echo "$APP"

@@ -2,7 +2,7 @@ import Cocoa
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
-  /// Wake / island / helper bridge (see DesktopBridge.swift).
+  /// Microphone permission and quit-during-call bridge (see DesktopBridge.swift).
   private(set) var desktop: DesktopBridge?
 
   override func awakeFromNib() {

@@ -3,18 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>AMEER listens for «أمير» on this Mac and uses the microphone during voice conversations.</string>
-	<key>CFBundleURLTypes</key>
-	<array>
-		<dict>
-			<key>CFBundleURLName</key>
-			<string>com.nexa.ameer</string>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<string>ameer</string>
-			</array>
-		</dict>
-	</array>
+	<string>AMEER uses the microphone during voice conversations and for the voice messages you record.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleExecutable</key>
