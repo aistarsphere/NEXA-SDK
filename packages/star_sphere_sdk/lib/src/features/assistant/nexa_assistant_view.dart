@@ -844,11 +844,13 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
           // Design "المحادثة": the chat, with the call still running
           // (its pill there comes back here; ✕ ends the call).
           if (!widget.root)
-            TextButton.icon(
+            // An icon (with its label as tooltip) so the title keeps its
+            // room at large text sizes.
+            IconButton(
               key: const Key('live_voice_to_chat'),
+              tooltip: l10n.assistantBackToChat,
               onPressed: _toChat,
-              icon: const Icon(Icons.keyboard_arrow_down_rounded),
-              label: Text(l10n.assistantBackToChat),
+              icon: const Icon(Icons.chat_bubble_outline_rounded),
             ),
           ?settings,
           if (settings != null) const SizedBox(width: 4),

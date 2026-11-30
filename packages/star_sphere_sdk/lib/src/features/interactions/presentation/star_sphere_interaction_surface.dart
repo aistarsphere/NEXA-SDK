@@ -640,13 +640,18 @@ class StarSphereInteractionSurface extends StatelessWidget {
         final e = active.active;
         final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
         final duration = Duration(milliseconds: reduce ? 120 : 280);
-        return _SurfaceHost(
+        Widget host(double bound) => _SurfaceHost(
           animate: !overlay,
           duration: duration,
           child: e == null
               ? const SizedBox(width: double.infinity)
-              : _surface(context, e, duration),
+              : _surface(context, e, duration, bound),
         );
+        // Voice: the call screen bounds the panel above its controls (less
+        // while the orb shrinks); the panel never asks for more than that
+        // and scrolls inside instead.
+        if (!voice) return host(double.infinity);
+        return LayoutBuilder(builder: (context, c) => host(c.maxHeight));
       },
     );
   }
@@ -655,6 +660,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
     BuildContext context,
     StarSphereInteraction e,
     Duration duration,
+    double bound,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -907,6 +913,11 @@ class StarSphereInteractionSurface extends StatelessWidget {
     // takes at most 60 % of it so the conversation stays readable.
     if (peek) {
       maxHeight = math.min(maxHeight, math.max(160, availableHeight * 0.6));
+    }
+    // Voice: within the space the call screen gives (its 10 + 2 px inset
+    // and the minimised pill's row included).
+    if (voice && bound.isFinite) {
+      maxHeight = math.max(0, math.min(maxHeight, bound - 12));
     }
     // Chat: docked to the composer, rounded at the top only. Voice: a
     // floating card inset 10 px above the call controls (design "Results
