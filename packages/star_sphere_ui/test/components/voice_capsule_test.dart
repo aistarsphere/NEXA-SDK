@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
@@ -88,6 +89,47 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.phone_in_talk_rounded), findsOneWidget);
+    });
+
+    testWidgets('UI-01: 360 dp, Arabic, output shown: End is never a clipped '
+        'label (icon only, tooltip and label kept)', (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        capsule(
+          state: VoiceState.listening,
+          output: NexaVoiceOutput.speaker,
+          locale: const Locale('ar'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final end = find.byKey(const Key('nexa_voice_end'));
+      expect(end, findsOneWidget);
+      for (final p in tester.renderObjectList<RenderParagraph>(
+        find.descendant(of: end, matching: find.byType(RichText)),
+      )) {
+        expect(p.didExceedMaxLines, isFalse, reason: 'label cut off');
+      }
+      expect(
+        find.descendant(of: end, matching: find.byIcon(Icons.call_end_rounded)),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('إنهاء المكالمة الصوتية'), findsOneWidget);
+      expect(tester.getSemantics(end).label, 'إنهاء المكالمة');
+      handle.dispose();
+    });
+
+    testWidgets('UI-01: the End label stays when it fits (no output button)', (
+      tester,
+    ) async {
+      await tester.pumpWidget(capsule(state: VoiceState.listening));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('nexa_voice_end')),
+          matching: find.text('End call'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('no output button without call audio', (tester) async {
