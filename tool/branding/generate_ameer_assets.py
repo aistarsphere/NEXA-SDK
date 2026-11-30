@@ -23,6 +23,7 @@ APP = os.path.join(ROOT, 'apps', 'ameer-assistance-app')
 SRC = os.path.join(APP, 'assets', 'new_logo.png')
 RES = os.path.join(APP, 'android', 'app', 'src', 'main', 'res')
 IOS_ASSETS = os.path.join(APP, 'ios', 'Runner', 'Assets.xcassets')
+MACOS_ASSETS = os.path.join(APP, 'macos', 'Runner', 'Assets.xcassets')
 
 # Deep brown from the existing palette (LabeebPalette.light.onPrimaryContainer).
 ICON_BG = (0x2E, 0x1C, 0x13)
@@ -153,6 +154,7 @@ def generate(preview_dir=None):
                         os.path.join(APP, 'android', 'app', 'src', 'main', 'ic_launcher-playstore.png')))
 
     written.extend(generate_ios())
+    written.extend(generate_macos())
 
     if preview_dir:
         preview(preview_dir)
@@ -196,6 +198,33 @@ def generate_ios():
         written.append(save(place(px, px * 0.98),
                             os.path.join(launch_dir, f'LaunchImage{suffix}.png')))
     return written
+
+
+
+def macos_app_icon(px):
+    """macOS draws no mask, so the icon carries its own shape: the same brown
+    rounded square as the Android legacy icon on Apple's macOS icon grid
+    (824 of 1024 px, corner radius 185), the symbol inside 66 % of it."""
+    body = max(1, round(px * 824 / 1024))
+    tile = Image.new('RGBA', (body, body), ICON_BG + (255,))
+    tile = place(body, body * 0.66, tile)
+    tile.putalpha(rounded_mask(body, max(1, round(body * 185 / 824))))
+    out = Image.new('RGBA', (px, px), (0, 0, 0, 0))
+    out.alpha_composite(tile, ((px - body) // 2, (px - body) // 2))
+    return out
+
+
+def generate_macos():
+    # 9. macOS app icons: the files named by the existing AppIcon.appiconset.
+    icon_dir = os.path.join(MACOS_ASSETS, 'AppIcon.appiconset')
+    with open(os.path.join(icon_dir, 'Contents.json'), encoding='utf-8') as f:
+        slots = json.load(f)['images']
+    sizes = {}
+    for slot in slots:
+        points = float(slot['size'].split('x')[0])
+        sizes[slot['filename']] = round(points * int(slot['scale'].rstrip('x')))
+    return [save(macos_app_icon(px), os.path.join(icon_dir, name))
+            for name, px in sorted(sizes.items())]
 
 
 def preview(out_dir):
