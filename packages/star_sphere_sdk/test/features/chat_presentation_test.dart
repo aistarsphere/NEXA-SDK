@@ -2,6 +2,7 @@
 // "Dish search", "Component library · Activity line", "Flutter mapping"):
 // typing collapses the surface, the local list filter, one activity line
 // per turn, and nexa.ui/1 documents through the Active Interaction Surface.
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_sdk/src/features/chat/presentation/nexa_chat_view.dart';
@@ -43,7 +44,7 @@ ConversationEvent _event(String type, Map<String, Object?> f) =>
       'event_id': 'evt_${++_seq}',
       'session_id': _sid,
       'sequence': _seq,
-      'occurred_at': DateTime.now().toUtc().toIso8601String(),
+      'occurred_at': clock.now().toUtc().toIso8601String(),
       ...f,
     })!;
 
@@ -81,7 +82,6 @@ ConversationEvent _cards(
   'confirmation': {'ui': true, 'voice': false},
 });
 
-// ignore: unused_element (used by the activity line tests)
 ConversationEvent _toolCall(
   String id,
   String status, {
@@ -244,6 +244,177 @@ void main() {
       await _settle(tester);
       expect(find.byKey(const Key('ix_scrim')), findsOneWidget);
       expect(find.byKey(const Key('ix_filter_field')), findsNothing);
+      await close(tester);
+    });
+  });
+  group('activity line', () {
+    ConversationEvent progress(
+      String id,
+      String state, {
+      String? phrase,
+      String at = '2026-11-30T10:00:00Z',
+    }) => _event('tool_call_progress', {
+      'tool_call_id': id,
+      'tool': 'provider.search',
+      'state': state,
+      'message': ?(phrase == null ? null : {'en': phrase}),
+      't_ack': at,
+    });
+
+    Finder lineText(String id, String text) => find.descendant(
+      of: find.byKey(Key('labeeb_activity_$id')),
+      matching: find.textContaining(text, findRichText: true),
+    );
+
+    testWidgets('calls of one turn share one line: the latest phrase while '
+        'running, then a check, the kept phrase and the total count', (
+      tester,
+    ) async {
+      await open(tester);
+      client.toolCalls
+        ..ingest(_toolCall('tc_a', 'running'))
+        ..ingest(_toolCall('tc_b', 'running'));
+      ix
+        ..ingest(progress('tc_a', 'acknowledged', phrase: 'Finding places…'))
+        ..ingest(
+          progress(
+            'tc_b',
+            'acknowledged',
+            phrase: 'Checking menus…',
+            at: '2026-11-30T10:00:02Z',
+          ),
+        );
+      await _settle(tester);
+      expect(find.byKey(const Key('labeeb_activity_tc_a')), findsOneWidget);
+      expect(find.byKey(const Key('labeeb_activity_tc_b')), findsNothing);
+      expect(lineText('tc_a', 'Checking menus…'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsWidgets);
+
+      // tc_b finishes first: tc_a still runs, its phrase is the live one.
+      client.toolCalls.ingest(_toolCall('tc_b', 'succeeded'));
+      ix.ingest(progress('tc_b', 'finished'));
+      await _settle(tester);
+      expect(lineText('tc_a', 'Finding places…'), findsOneWidget);
+
+      client.toolCalls.ingest(_toolCall('tc_a', 'succeeded'));
+      ix
+        ..ingest(progress('tc_a', 'finished'))
+        ..ingest(
+          _cards('itx_A0000001', 'tc_a', [
+            for (var i = 0; i < 3; i++) _item('a$i', 'A $i'),
+          ]),
+        )
+        ..ingest(
+          _cards('itx_B0000001', 'tc_b', [
+            for (var i = 0; i < 2; i++) _item('b$i', 'B $i'),
+          ]),
+        );
+      await _settle(tester);
+      expect(find.byKey(const Key('labeeb_activity_tc_b')), findsNothing);
+      // The last call's phrase is kept after it finished.
+      expect(lineText('tc_a', 'Checking menus…'), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('labeeb_activity_meta_tc_a')))
+            .data,
+        contains('5 results'),
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('labeeb_activity_tc_a')),
+          matching: find.byIcon(Icons.check_rounded),
+        ),
+        findsOneWidget,
+      );
+      // Both lists keep their chips under the one line.
+      final turn = find.byKey(const Key('labeeb_turn_tc_a'));
+      for (final id in ['itx_A0000001', 'itx_B0000001']) {
+        expect(
+          find.descendant(of: turn, matching: find.byKey(Key('ix_ref_$id'))),
+          findsOneWidget,
+        );
+      }
+      await close(tester);
+    });
+
+    testWidgets('a call that needs the user keeps its own card', (
+      tester,
+    ) async {
+      await open(tester);
+      client.toolCalls
+        ..ingest(_toolCall('tc_a', 'running'))
+        ..ingest(
+          _event('tool_call_updated', {
+            'tool_call_id': 'tc_ok',
+            'tool': 'device.location.get_current',
+            'side': 'client',
+            'status': 'awaiting_approval',
+            'arguments': const <String, Object?>{},
+          }),
+        )
+        ..ingest(_toolCall('tc_c', 'running'));
+      await _settle(tester);
+      expect(find.byKey(const Key('labeeb_activity_tc_a')), findsOneWidget);
+      expect(find.byKey(const Key('labeeb_activity_tc_c')), findsNothing);
+      expect(find.byKey(const Key('labeeb_activity_tc_ok')), findsNothing);
+      expect(find.byType(StarSphereToolCallCard), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('an empty list says "No results" and opens no surface', (
+      tester,
+    ) async {
+      await open(tester);
+      client.toolCalls.ingest(_toolCall('tc_e', 'succeeded'));
+      ix.ingest(_cards('itx_E0000001', 'tc_e', const []));
+      await _settle(tester);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('labeeb_activity_meta_tc_e')))
+            .data,
+        contains('No results'),
+      );
+      expect(find.byKey(const Key('ix_surface')), findsNothing);
+      expect(find.byKey(const Key('ix_ref_itx_E0000001')), findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('a failed call shows the error line; its retry chip sends '
+        'the user message again, visibly', (tester) async {
+      await open(tester);
+      await tester.enterText(
+        find.byKey(const Key('nexa_composer_field')),
+        'find me food',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await _settle(tester);
+      Finder sent() => find.textContaining('find me food', findRichText: true);
+      final before = sent().evaluate().length;
+      expect(before, greaterThan(0));
+
+      // Tool items carry the wall clock, messages the test clock (ahead
+      // after the pumps): let the wall clock pass the message.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 1500)),
+      );
+      client.toolCalls
+        ..ingest(_toolCall('tc_x', 'running'))
+        ..ingest(_toolCall('tc_y', 'failed'));
+      await _settle(tester);
+      final retry = find.byKey(const Key('labeeb_activity_retry_tc_x'));
+      expect(retry, findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('labeeb_activity_tc_x')),
+          matching: find.byIcon(Icons.error_outline_rounded),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(retry);
+      await _settle(tester);
+      expect(sent().evaluate().length, greaterThan(before));
+      // The turn is history now: no second retry on it.
+      expect(retry, findsNothing);
       await close(tester);
     });
   });

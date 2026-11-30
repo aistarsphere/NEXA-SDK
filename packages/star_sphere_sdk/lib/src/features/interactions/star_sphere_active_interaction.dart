@@ -223,6 +223,11 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
           _ => false,
         };
       case InteractionKind.cards:
+        // An empty list is not a surface (design "Result & list states ·
+        // Empty"): the activity line says "No results".
+        if (v.document case final CardsDocument d when d.items.isEmpty) {
+          return false;
+        }
         return (v.state == InteractionState.presented ||
                 v.state == InteractionState.pending) &&
             v.outcome?.selected == null;
