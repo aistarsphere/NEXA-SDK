@@ -324,6 +324,19 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
     }
   }
 
+  /// A review the user must keep seeing: its action runs (or its approval
+  /// is on its way), it failed and was not read yet, or its outcome is
+  /// unknown and was not acknowledged.
+  bool _mustStayVisible(StarSphereInteraction e) {
+    final v = e.view;
+    if (e.closedLocally || v.kind != InteractionKind.proposal) return false;
+    return v.state == InteractionState.approved ||
+        v.state == InteractionState.executing ||
+        e.answering == InteractionAction.approve ||
+        (v.state == InteractionState.outcomeUnknown && _eligible(e)) ||
+        (v.state == InteractionState.failed && _failedShown.contains(e.id));
+  }
+
   void _recompute() {
     if (_disposed) return;
     _trackTransitions();
@@ -336,6 +349,15 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
           _pinned != e.id) {
         _pinned = null;
       }
+    }
+    // A review that runs, failed (unread) or has an unknown outcome stays
+    // visible: it wins over a list the user opened from its chip.
+    final pin = _pinned;
+    if (pin != null &&
+        interactions.interaction(pin)?.view.kind == InteractionKind.cards &&
+        all.any((e) => e.id != pin && _mustStayVisible(e))) {
+      _pinned = null;
+      _expanded.remove(pin);
     }
     String? next;
     final pinned = _pinned;

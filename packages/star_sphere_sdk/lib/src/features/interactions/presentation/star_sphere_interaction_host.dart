@@ -12,6 +12,7 @@ import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphe
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ui_document_surface.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_ui_document.dart';
+import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// Hosts the Active Interaction Surface for one conversation surface
 /// (design "Active surface state model"):
@@ -621,18 +622,33 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
       },
     );
 
+    // Modal for assistive technology too: what is painted under the scrim
+    // (the conversation; under Focus the whole app) leaves the semantics
+    // tree while it is up. A scrim that minimises says so.
     Widget scrim({required Color color, required bool tappable}) =>
-        AnimatedBuilder(
-          animation: _presence,
-          builder: (context, _) => GestureDetector(
-            key: const Key('ix_scrim'),
-            behavior: HitTestBehavior.opaque,
-            onTap: tappable && !blockTaps ? _dismiss : null,
-            child: ColoredBox(
-              color: color.withValues(
-                alpha: color.a * (resizing ? t : _presence.value),
-              ),
-            ),
+        BlockSemantics(
+          child: AnimatedBuilder(
+            animation: _presence,
+            builder: (context, _) {
+              final canTap = tappable && !blockTaps;
+              return Semantics(
+                container: true,
+                button: canTap ? true : null,
+                label: canTap
+                    ? NexaLocalizations.of(context).duiMinimize
+                    : null,
+                child: GestureDetector(
+                  key: const Key('ix_scrim'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: canTap ? _dismiss : null,
+                  child: ColoredBox(
+                    color: color.withValues(
+                      alpha: color.a * (resizing ? t : _presence.value),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         );
 
@@ -643,29 +659,35 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
     final bottomGap = resizing ? _gap * (1 - t) : 0.0;
     final content = _FocusClaim(
       claimed: claimed || inRoot,
-      child: Stack(
-        children: [
-          widget.builder(context, docked),
-          if (inPlace) ...[
-            Positioned.fill(
-              child: scrim(color: black, tappable: !focus && !locked),
-            ),
-            Positioned.fill(
-              child: IgnorePointer(
-                ignoring: blockTaps,
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    bottom: widget.bottomInset + bottomGap,
-                  ),
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: moving(surface!),
+      // A Sheet over the conversation blocks the semantics of this host's
+      // own area only (its own semantic container), never the page around
+      // it.
+      child: Semantics(
+        container: true,
+        child: Stack(
+          children: [
+            widget.builder(context, docked),
+            if (inPlace) ...[
+              Positioned.fill(
+                child: scrim(color: black, tappable: !focus && !locked),
+              ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: blockTaps,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      bottom: widget.bottomInset + bottomGap,
+                    ),
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: moving(surface!),
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ],
-        ],
+        ),
       ),
     );
 

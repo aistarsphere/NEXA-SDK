@@ -3047,7 +3047,7 @@ abstract class NexaLocalizations {
   /// Failed review without a provider reason.
   ///
   /// In en, this message translates to:
-  /// **'It didn\'t go through. Nothing was changed on your side.'**
+  /// **'It didn\'t go through.'**
   String get ixFailedGeneric;
 
   /// Closes a failed review to its chip (client-only).

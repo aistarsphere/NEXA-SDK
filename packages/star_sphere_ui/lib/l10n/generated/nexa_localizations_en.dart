@@ -1615,8 +1615,7 @@ class NexaLocalizationsEn extends NexaLocalizations {
   String get ixExecuting => 'Working on it…';
 
   @override
-  String get ixFailedGeneric =>
-      'It didn\'t go through. Nothing was changed on your side.';
+  String get ixFailedGeneric => 'It didn\'t go through.';
 
   @override
   String get ixBackToChat => 'Back to conversation';

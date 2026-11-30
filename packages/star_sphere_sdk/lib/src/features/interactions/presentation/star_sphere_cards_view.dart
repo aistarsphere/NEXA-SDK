@@ -462,8 +462,8 @@ Widget _viewOnlyButton(
     child: FilledButton.tonal(
       key: Key('ix_view_only_${item.id}'),
       style: FilledButton.styleFrom(
+        // At least 36 px; taller with large text (never cut).
         minimumSize: const Size(64, 36),
-        fixedSize: const Size.fromHeight(36),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         shape: const StadiumBorder(),
         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
@@ -492,13 +492,14 @@ Widget _action(
   required void Function(InteractionCardItem, InteractionCardAction)? onSelect,
   required void Function(Uri url)? onOpenUrl,
 }) {
-  final label = StarSphereBidiText(a.label.pick(locale));
-  // Design: one compact tonal pill (36 px, accent tint, 48 px target).
+  final name = a.label.pick(locale);
+  final label = StarSphereBidiText(name);
+  // Design: one compact tonal pill (36 px, accent tint, 48 px target);
+  // taller with large text (never cut).
   final pill = FilledButton.styleFrom(
     backgroundColor: starSphereAccentSoft(context),
     foregroundColor: starSphereAccentInk(context),
     minimumSize: const Size(64, 36),
-    fixedSize: const Size.fromHeight(36),
     padding: const EdgeInsets.symmetric(horizontal: 16),
     shape: const StadiumBorder(),
     textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
@@ -513,9 +514,13 @@ Widget _action(
             ? () => onSelect(item, a)
             : null,
         child: sending
-            ? const SizedBox.square(
+            // Sending: the spinner keeps the button's name.
+            ? SizedBox.square(
                 dimension: 14,
-                child: CircularProgressIndicator(strokeWidth: 1.6),
+                child: CircularProgressIndicator(
+                  strokeWidth: 1.6,
+                  semanticsLabel: name,
+                ),
               )
             : label,
       );
@@ -714,39 +719,72 @@ class _ItemRow extends StatelessWidget {
                 if (hasMeta)
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
-                    child: Row(
-                      children: [
-                        if (i.price != null)
-                          StarSphereMoneyText(
-                            i.price!,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontSize: 14,
-                              height: 18 / 14,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        if (inline)
-                          for (final (k, b) in i.badges.take(2).indexed)
-                            Padding(
-                              padding: EdgeInsetsDirectional.only(
-                                start: i.price == null && k == 0 ? 0 : 8,
+                    child: LayoutBuilder(
+                      builder: (context, box) {
+                        final lead =
+                            i.price != null || (inline && i.badges.isNotEmpty);
+                        final gap = lead && facts.isNotEmpty ? 10.0 : 0.0;
+                        return Row(
+                          children: [
+                            // Price and badges keep their own width up to
+                            // the line's; beyond it they are clipped (a
+                            // narrow Peek or call panel), never drawn
+                            // over the action.
+                            if (lead)
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: (box.maxWidth - gap).clamp(
+                                    0.0,
+                                    double.infinity,
+                                  ),
+                                ),
+                                child: SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (i.price != null)
+                                        StarSphereMoneyText(
+                                          i.price!,
+                                          style: theme.textTheme.titleSmall
+                                              ?.copyWith(
+                                                fontSize: 14,
+                                                height: 18 / 14,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                      if (inline)
+                                        for (final (k, b)
+                                            in i.badges.take(2).indexed)
+                                          Padding(
+                                            padding: EdgeInsetsDirectional.only(
+                                              start: i.price == null && k == 0
+                                                  ? 0
+                                                  : 8,
+                                            ),
+                                            child: _Badges(
+                                              badges: [b],
+                                              locale: locale,
+                                            ),
+                                          ),
+                                    ],
+                                  ),
+                                ),
                               ),
-                              child: _Badges(badges: [b], locale: locale),
-                            ),
-                        if ((i.price != null ||
-                                (inline && i.badges.isNotEmpty)) &&
-                            facts.isNotEmpty)
-                          const SizedBox(width: 10),
-                        if (facts.isNotEmpty)
-                          Flexible(
-                            child: StarSphereBidiText(
-                              facts,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: muted,
-                            ),
-                          ),
-                      ],
+                            if (gap > 0) SizedBox(width: gap),
+                            if (facts.isNotEmpty)
+                              Flexible(
+                                child: StarSphereBidiText(
+                                  facts,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: muted,
+                                ),
+                              ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                 if (i.badges.isNotEmpty && !inline)
@@ -805,20 +843,23 @@ class _Ordinal extends StatelessWidget {
     final theme = Theme.of(context);
     return Container(
       key: Key('ix_ordinal_$n'),
-      width: 28,
-      height: 28,
-      alignment: Alignment.center,
+      // 28 px round at the design size; grows with large text.
+      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest,
-        shape: BoxShape.circle,
+        borderRadius: BorderRadius.circular(999),
       ),
       // The host's digit setting (١، ٢، ٣ or 1, 2, 3).
-      child: Text(
-        starSphereDigits(context, '$n'),
-        textDirection: TextDirection.ltr,
-        style: theme.textTheme.labelLarge?.copyWith(
-          fontSize: 14,
-          fontWeight: FontWeight.w700,
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Text(
+          starSphereDigits(context, '$n'),
+          textDirection: TextDirection.ltr,
+          style: theme.textTheme.labelLarge?.copyWith(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
     );
