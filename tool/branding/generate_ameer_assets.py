@@ -11,6 +11,7 @@ invisible margin (alpha < 8), scale uniformly, centre on a transparent or
 solid canvas, and derive an alpha-only silhouette for monochrome uses.
 """
 import argparse
+import json
 import math
 import os
 import sys
@@ -21,6 +22,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 APP = os.path.join(ROOT, 'apps', 'ameer-assistance-app')
 SRC = os.path.join(APP, 'assets', 'new_logo.png')
 RES = os.path.join(APP, 'android', 'app', 'src', 'main', 'res')
+IOS_ASSETS = os.path.join(APP, 'ios', 'Runner', 'Assets.xcassets')
 
 # Deep brown from the existing palette (LabeebPalette.light.onPrimaryContainer).
 ICON_BG = (0x2E, 0x1C, 0x13)
@@ -150,8 +152,49 @@ def generate(preview_dir=None):
     written.append(save(place(512, 512 * 0.66, store).convert('RGB'),
                         os.path.join(APP, 'android', 'app', 'src', 'main', 'ic_launcher-playstore.png')))
 
+    written.extend(generate_ios())
+
     if preview_dir:
         preview(preview_dir)
+    return written
+
+
+def ios_app_icon(px):
+    """The launcher composition of the Android legacy and store icons (the
+    symbol inside 66 % of the side, on the same brown), full bleed with square
+    corners and no alpha channel: iOS applies its own mask and the App Store
+    rejects icons that carry transparency."""
+    base = Image.new('RGBA', (px, px), ICON_BG + (255,))
+    return place(px, px * 0.66, base).convert('RGB')
+
+
+def generate_ios():
+    written = []
+
+    # 7. iOS app icons: every slot of the existing AppIcon.appiconset
+    #    (sizes and file names are read from its Contents.json).
+    icon_dir = os.path.join(IOS_ASSETS, 'AppIcon.appiconset')
+    with open(os.path.join(icon_dir, 'Contents.json'), encoding='utf-8') as f:
+        slots = json.load(f)['images']
+    done = set()
+    for slot in slots:
+        name = slot['filename']
+        if name in done:
+            continue
+        done.add(name)
+        points = float(slot['size'].split('x')[0])
+        px = round(points * int(slot['scale'].rstrip('x')))
+        written.append(save(ios_app_icon(px), os.path.join(icon_dir, name)))
+
+    # 8. iOS launch image: the Android splash proportions (the symbol inside a
+    #    192 pt circle), transparent, centred by LaunchScreen.storyboard on the
+    #    LaunchBackground colour set (the same light / dark surfaces).
+    launch_dir = os.path.join(IOS_ASSETS, 'LaunchImage.imageset')
+    for scale in (1, 2, 3):
+        suffix = '' if scale == 1 else f'@{scale}x'
+        px = 192 * scale
+        written.append(save(place(px, px * 0.98),
+                            os.path.join(launch_dir, f'LaunchImage{suffix}.png')))
     return written
 
 

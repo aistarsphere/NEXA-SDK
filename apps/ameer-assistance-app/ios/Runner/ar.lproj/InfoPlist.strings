@@ -1,0 +1,9 @@
+/* اسم التطبيق على الشاشة الرئيسية ونصوص الأذونات بالعربية.
+   Arabic Home Screen name and the Arabic text of the permission prompts
+   (same meaning as the English texts in Info.plist: keep them in step). */
+"CFBundleDisplayName" = "أمير";
+"CFBundleName" = "أمير";
+"NSMicrophoneUsageDescription" = "يستخدم أمير الميكروفون للمحادثات الصوتية المباشرة مع المساعد، وللرسائل الصوتية التي تسجّلها في المحادثة، وعند طلبك فقط لتسجيل عيّنة صوتية قصيرة.";
+"NSCameraUsageDescription" = "يستخدم أمير الكاميرا فقط عندما تختار التقاط صورة لعرضها على المساعد.";
+"NSLocationWhenInUseUsageDescription" = "يقرأ أمير موقعك مرة واحدة، فقط عندما تطلب شيئًا قريبًا منك أو تختار مشاركته.";
+"NSPhotoLibraryUsageDescription" = "يفتح أمير مكتبة الصور فقط عندما تختار صورة لعرضها على المساعد.";
