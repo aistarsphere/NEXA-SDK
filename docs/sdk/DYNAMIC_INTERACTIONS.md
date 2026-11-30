@@ -168,6 +168,36 @@ Without a grant the call's tool session has only `toolCalling`, so it receives t
 **Limitation (fallback only):** editing is not available on this path. The confirmation card is approve / reject
 only; the user says what to change and the assistant makes a new proposal.
 
+### Replacement replies (`response_id`, handoff D232)
+
+Normative source: `docs/handoff/flutter-response-ids.md` (copy of the backend handoff). The agent can cancel a reply
+it started and publish a **replacement reply for the same user turn**. Each reply then has its own `response_id`.
+
+- **Gate:** the SDK reads `agent_ready.capabilities.response_ids` once per call (or the first `session_state` /
+  `resume` answer with `capabilities` when `agent_ready` was missed). Absent or `false`: exact v1 behaviour, no
+  sets, no `response_id` on `playback`. Today's servers do not advertise it.
+- **Where:** `VoiceEventPipeline` (`star_sphere_core`), after the `seq` dedupe and before events are mapped. It keeps
+  `cancelled` and `finished` reply ids (last 200 each) and drops any event of those replies (the closing
+  `assistant_turn_ended(interrupted)` of `interrupted(R)` is recorded, not shown). A reply-side event of an
+  interrupted turn is applied when it carries a new `response_id`. Without one, the v1 rule still ignores it.
+  Audio start, turn end and caption assembly are counted per reply, so `thinking(R2)` → `ai_speaking` →
+  `listening` works after `interrupted(R1)`.
+- **Cards:** open tool calls are tracked per (`turn_id`, `response_id`, `tool_call_id`). On `interrupted(R)` only
+  R's open calls are re-read once over HTTPS (`GET …/tool-calls/{id}`; `NexaVoiceController.cancelledReplies` →
+  `StarSphereToolCallController.recheckCancelledVoiceCalls`). Nothing is closed, answered or sent locally. Cards of
+  the replacement reply stay open and complete normally.
+- **Audio:** the SDK holds no agent audio of its own: WebRTC plays the agent's track as it arrives. So "flush R's
+  audio" means `playback stopped` is reported for R at once. The replacement reply's `assistant_thinking` changes
+  nothing.
+- **Playback signal** (only when `client_signals.client_event` is advertised): `playback` carries
+  `response_id` = the latest `assistant_audio_started.response_id`. The dedupe key includes it, so a new reply sends
+  a new `started`. On `interrupted(R)`, `stopped` with `response_id: R` is sent at once, and R's leftover energy
+  does not announce R again.
+- **Rollout:** the platform's `NEXA_VOICE_WIRE_RESPONSE_ID=1` must only be set **after this SDK version is in the
+  apps that call the platform**. An older SDK receives the replacement reply's tool and UI events (the v1 per-turn
+  rule only ignores thinking, audio start and captions of an interrupted turn) and its turn end. That behaviour is
+  pinned in `voice_event_pipeline_test.dart`.
+
 ## Chat: a selection is not a chat bubble
 
 A card `select` becomes the user's next turn on the platform (`client_message_id` `select-itx_…`; stored text

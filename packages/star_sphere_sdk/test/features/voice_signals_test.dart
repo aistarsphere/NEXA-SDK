@@ -471,6 +471,82 @@ void main() {
       expect(events('playback'), hasLength(2));
     });
 
+    group('reply identity (capabilities.response_ids, handoff §4 rule 8)', () {
+      test('playback carries the playing reply; interrupted(R) sends stopped '
+          'with R at once; its leftover energy is no new started; the '
+          'replacement reply is a new started', () async {
+        await call();
+        await waitFor(
+          () => events('aec').isNotEmpty,
+          reason: 'baseline sent',
+          timeout: const Duration(seconds: 5),
+        );
+        transport.emit(
+          const RealtimeAssistantSpeakingStarted(responseId: 'speech_r1'),
+        );
+        level(0.5);
+        await waitFor(
+          () => events('playback').isNotEmpty,
+          reason: 'started',
+          timeout: const Duration(seconds: 5),
+        );
+        expect(events('playback').single['response_id'], 'speech_r1');
+
+        transport.emit(
+          const RealtimeInterrupted(responseId: 'speech_r1', turnId: 'turn_7'),
+        );
+        await waitFor(
+          () => events('playback').length == 2,
+          reason: 'stopped at once (no hangover wait)',
+          timeout: const Duration(seconds: 5),
+        );
+        expect(events('playback').last['state'], 'stopped');
+        expect(events('playback').last['response_id'], 'speech_r1');
+
+        // The replacement's thinking changes nothing; R1's tail does not
+        // announce R1 again.
+        transport.emit(
+          const RealtimeAssistantThinking(responseId: 'speech_r2'),
+        );
+        level(0.0);
+        level(0.3);
+        await Future<void>.delayed(const Duration(milliseconds: 900));
+        expect(events('playback'), hasLength(2));
+
+        transport.emit(
+          const RealtimeAssistantSpeakingStarted(responseId: 'speech_r2'),
+        );
+        await waitFor(
+          () => events('playback').length == 3,
+          reason: 'R2 started',
+          timeout: const Duration(seconds: 5),
+        );
+        expect(events('playback').last['state'], 'started');
+        expect(events('playback').last['response_id'], 'speech_r2');
+      });
+
+      test('v1 (no response ids): playback payload unchanged and interrupted '
+          'sends nothing by itself', () async {
+        await call();
+        transport.emit(const RealtimeAssistantSpeakingStarted());
+        level(0.5);
+        await waitFor(
+          () => events('playback').isNotEmpty,
+          reason: 'started',
+          timeout: const Duration(seconds: 5),
+        );
+        expect(events('playback').single.keys.toSet(), {
+          'v',
+          'type',
+          'state',
+          'at_ms',
+        });
+        transport.emit(const RealtimeInterrupted());
+        await Future<void>.delayed(const Duration(milliseconds: 900));
+        expect(events('playback'), hasLength(1));
+      });
+    });
+
     test('the agent track going away stops playback at once', () async {
       await call();
       level(0.5);

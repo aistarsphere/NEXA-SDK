@@ -480,4 +480,338 @@ void main() {
       expect(error.retryable, isFalse);
     });
   });
+
+  // Flutter response-id handoff (docs/handoff/flutter-response-ids.md) §5
+  // and §7: a replacement reply of an interrupted turn.
+  group('reply identity (capabilities.response_ids)', () {
+    const turn = 'turn_7';
+    const r1 = 'speech_r1';
+    const r2 = 'speech_r2';
+
+    /// §5 seq 21–34. [ids]: whether reply-side events carry `response_id`.
+    Map<int, (String, Map<String, Object?>)> sequence({required bool ids}) {
+      Map<String, Object?> reply(
+        String r, [
+        Map<String, Object?> f = const {},
+      ]) => {'turn_id': turn, if (ids) 'response_id': r, ...f};
+      return {
+        21: ('user_speech_started', {'turn_id': turn}),
+        22: ('user_speech_ended', {'turn_id': turn}),
+        23: ('transcript', {'turn_id': turn, 'is_final': true, 'text': 'x'}),
+        24: ('assistant_thinking', reply(r1)),
+        25: (
+          'tool_call_requested',
+          reply(r1, {'tool_call_id': 'tc_1', 'status': 'running'}),
+        ),
+        26: (
+          'interrupted',
+          reply(r1, {
+            'cancel_id': 'cx_1',
+            'by_turn_id': null,
+            'audio_started': false,
+          }),
+        ),
+        27: (
+          'assistant_turn_ended',
+          reply(r1, {'reason': 'interrupted', 'cancel_id': 'cx_1'}),
+        ),
+        28: ('assistant_thinking', reply(r2)),
+        29: (
+          'tool_call_requested',
+          reply(r2, {'tool_call_id': 'tc_2', 'status': 'running'}),
+        ),
+        30: (
+          'tool_call_completed',
+          reply(r2, {'tool_call_id': 'tc_2', 'status': 'succeeded'}),
+        ),
+        31: (
+          'ui_presented',
+          reply(r2, {
+            'tool_call_id': 'tc_2',
+            'ui': {'kind': 'card'},
+          }),
+        ),
+        32: ('assistant_audio_started', reply(r2)),
+        33: (
+          'assistant_text',
+          reply(r2, {'text': 'ok', 'index': 0, 'final': true}),
+        ),
+        34: ('assistant_turn_ended', reply(r2, {'reason': 'completed'})),
+      };
+    }
+
+    void feed(
+      Map<int, (String, Map<String, Object?>)> events, {
+      required bool capability,
+      int from = 21,
+      int to = 34,
+    }) {
+      pipeline.onPacket(
+        signer.envelope(20, 'agent_ready', {
+          'capabilities': {if (capability) 'response_ids': true},
+        }),
+      );
+      for (var seq = from; seq <= to; seq++) {
+        final (type, fields) = events[seq]!;
+        pipeline.onPacket(signer.envelope(seq, type, fields));
+      }
+    }
+
+    setUp(() {
+      // agent_ready is seq 20 here: start the cursor at 19.
+      pipeline.guard.skipTo(19);
+    });
+
+    List<Type> applied() => [
+      for (final e in out)
+        if (e is! RealtimeConnected && e is! RealtimeAgentReady) e.runtimeType,
+    ];
+
+    test('with the capability the replacement reply R2 is applied in full', () {
+      feed(sequence(ids: true), capability: true);
+      expect(pipeline.responseIdsEnabled, isTrue);
+      expect(applied(), [
+        RealtimeUserSpeechStarted,
+        RealtimeUserSpeechEnded,
+        RealtimeTranscript,
+        RealtimeAssistantThinking, // 24 R1
+        RealtimeToolEvent, // 25 tc_1
+        RealtimeInterrupted, // 26 R1 (27 is recorded, not mapped)
+        RealtimeAssistantThinking, // 28 R2
+        RealtimeToolEvent, // 29 tc_2
+        RealtimeToolEvent, // 30
+        RealtimeToolEvent, // 31 ui_presented
+        RealtimeAssistantSpeakingStarted, // 32
+        RealtimeAssistantTranscript, // 33
+        RealtimeAssistantSpeakingEnded, // 34
+      ]);
+      final interrupted = out.whereType<RealtimeInterrupted>().single;
+      expect(interrupted.responseId, r1);
+      expect(interrupted.turnId, turn);
+      expect(interrupted.pendingToolCallIds, ['tc_1'], reason: 'R1 only');
+      expect(
+        out.whereType<RealtimeAssistantThinking>().map((e) => e.responseId),
+        [r1, r2],
+      );
+      expect(
+        out.whereType<RealtimeAssistantSpeakingStarted>().single.responseId,
+        r2,
+      );
+      final caption = out.whereType<RealtimeAssistantTranscript>().single;
+      expect(
+        (caption.text, caption.isFinal, caption.responseId),
+        ('ok', true, r2),
+      );
+      expect(
+        out.whereType<RealtimeToolEvent>().map((e) => e.fields['tool_call_id']),
+        ['tc_1', 'tc_2', 'tc_2', 'tc_2'],
+      );
+      expect(pipeline.lastApplied, 34);
+    });
+
+    test('without the capability a v1 server publishes 21–27: all applied, '
+        'exactly as before (no response ids anywhere)', () {
+      feed(sequence(ids: false), capability: false, to: 27);
+      expect(pipeline.responseIdsEnabled, isFalse);
+      expect(applied(), [
+        RealtimeUserSpeechStarted,
+        RealtimeUserSpeechEnded,
+        RealtimeTranscript,
+        RealtimeAssistantThinking,
+        RealtimeToolEvent,
+        RealtimeInterrupted,
+      ]);
+      final interrupted = out.whereType<RealtimeInterrupted>().single;
+      expect(interrupted.responseId, isNull);
+      expect(interrupted.pendingToolCallIds, isEmpty);
+      expect(
+        out.whereType<RealtimeAssistantThinking>().first.responseId,
+        isNull,
+      );
+    });
+
+    test('without the capability, response ids on the wire are ignored: the '
+        'v1 per-turn rules decide (characterization of 28–34)', () {
+      // What a capability-less client does if a server published R2 anyway
+      // (handoff §6.2): the v1 rule drops the reply-scoped events of the
+      // interrupted turn (thinking, audio, text) but NOT tool/UI events,
+      // and the turn end of R2 still maps to "speaking ended". This is
+      // today's behaviour, unchanged; the server flag must only be enabled
+      // after an SDK with the capability handling ships.
+      feed(sequence(ids: true), capability: false);
+      expect(applied().skip(6), [
+        RealtimeToolEvent, // 29
+        RealtimeToolEvent, // 30
+        RealtimeToolEvent, // 31
+        RealtimeAssistantSpeakingEnded, // 34
+      ]);
+      expect(out.whereType<RealtimeAssistantTranscript>(), isEmpty);
+      expect(out.whereType<RealtimeAssistantSpeakingStarted>(), isEmpty);
+    });
+
+    test('an event carrying speech_r1 after seq 27 is dropped', () {
+      final events = sequence(ids: true);
+      feed(events, capability: true, to: 27);
+      final before = out.length;
+      pipeline
+        ..onPacket(
+          signer.envelope(28, 'assistant_audio_started', {
+            'turn_id': turn,
+            'response_id': r1,
+          }),
+        )
+        ..onPacket(
+          signer.envelope(29, 'assistant_text', {
+            'turn_id': turn,
+            'response_id': r1,
+            'text': 'late',
+            'index': 0,
+            'final': true,
+          }),
+        )
+        ..onPacket(
+          signer.envelope(30, 'tool_call_completed', {
+            'turn_id': turn,
+            'response_id': r1,
+            'tool_call_id': 'tc_1',
+          }),
+        )
+        ..onPacket(
+          signer.envelope(31, 'error', {
+            'code': 'tts_error',
+            'component': 'tts',
+            'response_id': r1,
+          }),
+        );
+      expect(out.length, before, reason: 'all dropped before mapping');
+      expect(pipeline.lastApplied, 31, reason: 'still consumed in sequence');
+    });
+
+    test('a second assistant_audio_started for speech_r2 is dropped', () {
+      feed(sequence(ids: true), capability: true, to: 32);
+      pipeline.onPacket(
+        signer.envelope(33, 'assistant_audio_started', {
+          'turn_id': turn,
+          'response_id': r2,
+        }),
+      );
+      expect(out.whereType<RealtimeAssistantSpeakingStarted>().length, 1);
+    });
+
+    test('interrupted(speech_r2, cx_2) + turn_ended after seq 32 cancels R2 '
+        'only', () {
+      final events = sequence(ids: true);
+      feed(events, capability: true, to: 32);
+      pipeline
+        // An open card of R2 (tc_3), so the cancel has something to re-read.
+        ..onPacket(
+          signer.envelope(33, 'tool_call_requested', {
+            'turn_id': turn,
+            'response_id': r2,
+            'tool_call_id': 'tc_3',
+            'status': 'awaiting_approval',
+          }),
+        )
+        ..onPacket(
+          signer.envelope(34, 'interrupted', {
+            'turn_id': turn,
+            'response_id': r2,
+            'cancel_id': 'cx_2',
+            'by_turn_id': 'turn_8',
+            'audio_started': true,
+          }),
+        )
+        ..onPacket(
+          signer.envelope(35, 'assistant_turn_ended', {
+            'turn_id': turn,
+            'response_id': r2,
+            'reason': 'interrupted',
+            'cancel_id': 'cx_2',
+          }),
+        )
+        ..onPacket(
+          signer.envelope(36, 'assistant_text', {
+            'turn_id': turn,
+            'response_id': r2,
+            'text': 'late',
+            'index': 1,
+            'final': true,
+          }),
+        )
+        // The next turn's reply is unaffected.
+        ..onPacket(
+          signer.envelope(37, 'assistant_thinking', {
+            'turn_id': 'turn_8',
+            'response_id': 'speech_r3',
+          }),
+        );
+      final cancels = out.whereType<RealtimeInterrupted>().toList();
+      expect(cancels.map((e) => e.responseId), [r1, r2]);
+      expect(cancels.last.pendingToolCallIds, ['tc_3'], reason: 'R2 only');
+      expect(out.whereType<RealtimeAssistantSpeakingEnded>(), isEmpty);
+      expect(out.whereType<RealtimeAssistantTranscript>(), isEmpty);
+      expect(out.last, isA<RealtimeAssistantThinking>());
+      expect((out.last as RealtimeAssistantThinking).responseId, 'speech_r3');
+    });
+
+    test('a reply-side event without response_id after interrupted keeps the '
+        'v1 rule (ignored)', () {
+      feed(sequence(ids: true), capability: true, to: 27);
+      final before = out.length;
+      pipeline.onPacket(
+        signer.envelope(28, 'assistant_audio_started', {'turn_id': turn}),
+      );
+      expect(out.length, before);
+    });
+
+    test('agent_ready missed: the first session_state with capabilities '
+        'decides, once', () {
+      pipeline.guard.skipTo(29);
+      pipeline
+        ..onPacket(
+          signer.envelope(30, 'session_state', {
+            'state': 'listening',
+            'capabilities': {'response_ids': true},
+          }),
+        )
+        ..onPacket(
+          signer.envelope(31, 'session_state', {
+            'state': 'listening',
+            'capabilities': {'response_ids': false}, // cannot change
+          }),
+        );
+      expect(pipeline.responseIdsEnabled, isTrue);
+    });
+
+    test('the resume answer\'s capabilities apply to its replayed events', () {
+      pipeline.guard.skipTo(29);
+      pipeline.onResumeResponse(
+        jsonEncode({
+          'state': 'thinking',
+          'last_seq': 32,
+          'covers': true,
+          'capabilities': {'response_ids': true},
+          'events': [
+            signer.envelope(30, 'interrupted', {
+              'turn_id': turn,
+              'response_id': r1,
+              'cancel_id': 'cx_1',
+            }),
+            signer.envelope(31, 'assistant_thinking', {
+              'turn_id': turn,
+              'response_id': r2,
+            }),
+            signer.envelope(32, 'assistant_thinking', {
+              'turn_id': turn,
+              'response_id': r1,
+            }),
+          ],
+        }),
+      );
+      expect(
+        out.whereType<RealtimeAssistantThinking>().map((e) => e.responseId),
+        [r2],
+      );
+    });
+  });
 }

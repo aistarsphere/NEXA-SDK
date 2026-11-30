@@ -1567,6 +1567,41 @@ void main() {
     });
   });
 
+  group('a cancelled voice reply (response_id handoff §4 rule 5)', () {
+    const base = '/v1/sdk/sessions/ses_tools/tool-calls';
+
+    testWidgets('only the cancelled reply\'s open calls are re-read; '
+        'nothing is closed or answered locally', (tester) async {
+      for (final id in ['tc_1', 'tc_2']) {
+        c.ingestVoice(
+          'tool_call_requested',
+          _call(id, 'demo.lookup', 'running', side: 'server'),
+          toolsSessionId: 'ses_tools',
+        );
+      }
+      gw.routes['GET $base/tc_1'] = (r) =>
+          (200, _call('tc_1', 'demo.lookup', 'cancelled', side: 'server'));
+      unawaited(
+        c.recheckCancelledVoiceCalls(['tc_1'], toolsSessionId: 'ses_tools'),
+      );
+      await settle(tester);
+      expect(gw.requests.map((r) => '${r.method} ${r.path}'), [
+        'GET $base/tc_1',
+      ]);
+      NexaToolCallStatus status(String id) =>
+          c.activities.firstWhere((a) => a.call.id == id).call.status;
+      expect(status('tc_1'), NexaToolCallStatus.cancelled);
+      expect(status('tc_2'), NexaToolCallStatus.running, reason: 'R2 open');
+
+      // Already terminal: not read again.
+      unawaited(
+        c.recheckCancelledVoiceCalls(['tc_1'], toolsSessionId: 'ses_tools'),
+      );
+      await settle(tester);
+      expect(gw.requests, hasLength(1));
+    });
+  });
+
   group('pending state across a restart (D-01)', () {
     const tool = 'device.location.get_current';
     const base = '/v1/sdk/sessions/ses_tools/tool-calls/tc_9';

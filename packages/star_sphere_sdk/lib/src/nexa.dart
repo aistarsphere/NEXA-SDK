@@ -200,6 +200,14 @@ abstract final class StarSphere {
           toolsSessionId: e.toolsSessionId,
         ),
       );
+      client._voiceCancelledReplies = voice.cancelledReplies.listen(
+        (r) => unawaited(
+          client.toolCalls.recheckCancelledVoiceCalls(
+            r.toolCallIds,
+            toolsSessionId: r.toolsSessionId,
+          ),
+        ),
+      );
       if (voice.restartsOnVoiceActivation) {
         client._voiceActivation = client.toolCalls.completed
             .where((c) => c.tool == StarSphereTools.voiceProfileActivate)
@@ -313,6 +321,7 @@ final class StarSphereClient {
   NexaVoiceLifecycle? _voiceLifecycle;
   StreamSubscription<NexaVoiceEvent>? _voiceEnded;
   StreamSubscription<NexaVoiceToolEvent>? _voiceTools;
+  StreamSubscription<NexaVoiceReplyCancelled>? _voiceCancelledReplies;
   StreamSubscription<NexaToolCall>? _voiceActivation;
 
   /// Whether this client keeps server conversations (a real gateway, not a
@@ -855,6 +864,7 @@ final class StarSphereClient {
     _voiceLifecycle?.detach();
     unawaited(_voiceEnded?.cancel());
     unawaited(_voiceTools?.cancel());
+    unawaited(_voiceCancelledReplies?.cancel());
     unawaited(_voiceCall?.cancel());
     unawaited(_voiceCallEnded?.cancel());
     unawaited(_voiceActivation?.cancel());
