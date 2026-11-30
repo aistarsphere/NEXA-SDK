@@ -373,6 +373,25 @@ void main() {
       });
     });
 
+    test('a transport failure with a cause (the stream may never have '
+        'opened) still exhausts the budget', () {
+      return clocked(() async {
+        final bloc = await idle();
+        for (var i = 0; i < 6; i++) {
+          if (bloc.state.connection == ChatConnection.disconnected) break;
+          await end(
+            bloc,
+            const Duration(seconds: 10), // e.g. a slow failed handshake
+            error: const TransportException('Transport failure', cause: 'x'),
+          );
+        }
+        expect(bloc.state.connection, ChatConnection.disconnected);
+        expect(bloc.state.error, isA<TransportException>());
+        expect(transport.subscriptions, 4, reason: 'initial + 3 attempts');
+        await bloc.close();
+      });
+    });
+
     test('a network that keeps failing slowly still exhausts the budget', () {
       return clocked(() async {
         final bloc = await idle();

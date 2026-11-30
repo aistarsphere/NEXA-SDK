@@ -910,9 +910,10 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (_restartAfterExpiry(emit)) return;
     }
     if (isStaleStateError(error) && _restartAfterStale(error, emit)) return;
-    // Only the interruption the transport reports for a stream that had
-    // opened: a network failure can take long without ever connecting.
-    if (error is TransportException && error.retryable) {
+    // Only the interruption the transport itself reports for a stream that
+    // had opened (it has no cause): a network or handshake failure can take
+    // long without ever connecting.
+    if (error is TransportException && error.retryable && error.cause == null) {
       _forgiveIdleClose(event.openFor);
     }
     // The gateway's stream for a deleted conversation closes at once with
