@@ -1697,11 +1697,11 @@ class NexaLocalizationsAr extends NexaLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '+ $count صنف',
-      many: '+ $count صنف',
-      few: '+ $count أصناف',
-      two: '+ صنفين',
-      one: '+ صنف واحد',
+      other: '+ $count عنصر',
+      many: '+ $count عنصر',
+      few: '+ $count عناصر',
+      two: '+ عنصرين',
+      one: '+ عنصر واحد',
     );
     return '$_temp0';
   }
