@@ -62,6 +62,7 @@ import 'package:uuid/uuid.dart';
 /// ```
 abstract final class StarSphere {
   static StarSphereClient? _client;
+  static bool _initializing = false;
 
   /// Initialises the SDK. Call once; call [StarSphereClient.dispose] before
   /// initialising again (e.g. on logout).
@@ -77,11 +78,44 @@ abstract final class StarSphere {
     StarSpherePendingStore? pendingStore,
     InteractionSnapshotStore? interactionSnapshots,
   }) async {
-    if (_client != null) {
+    // Checked and set before the first `await`: a second call while this
+    // one is still pending is refused like a second call after it.
+    if (_client != null || _initializing) {
       throw const ConfigurationException(
         'StarSphere.initialize called twice. Dispose the existing client first.',
       );
     }
+    _initializing = true;
+    try {
+      return await _initialize(
+        config: config,
+        auth: auth,
+        overrides: overrides,
+        voiceOptions: voiceOptions,
+        clientTools: clientTools,
+        history: history,
+        installationStore: installationStore,
+        host: host,
+        pendingStore: pendingStore,
+        interactionSnapshots: interactionSnapshots,
+      );
+    } finally {
+      _initializing = false;
+    }
+  }
+
+  static Future<StarSphereClient> _initialize({
+    required StarSphereConfig config,
+    required StarSphereAuthProvider auth,
+    required NexaOverrides overrides,
+    required NexaVoiceOptions voiceOptions,
+    required NexaClientToolOptions clientTools,
+    required NexaHistoryOptions? history,
+    required NexaInstallationIdStore? installationStore,
+    required NexaHostCapabilities host,
+    required StarSpherePendingStore? pendingStore,
+    required InteractionSnapshotStore? interactionSnapshots,
+  }) async {
     config.validate();
     final injector = buildSdkInjector(
       config: config,
