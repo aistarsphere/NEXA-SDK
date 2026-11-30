@@ -687,10 +687,14 @@ class StarSphereInteractionSurface extends StatelessWidget {
       cardsReadOnly: voice,
     );
 
-    final maxHeight = (availableHeight * fraction).clamp(
-      160.0,
-      availableHeight,
-    );
+    // Peek is sized like the design (≈ 40 % of the screen, two rows), not
+    // 40 % of the space left above the composer.
+    final basis = peek
+        ? MediaQuery.sizeOf(
+            context,
+          ).height.clamp(0.0, availableHeight / fraction)
+        : availableHeight;
+    final maxHeight = (basis * fraction).clamp(160.0, availableHeight);
     // Chat: docked to the composer, rounded at the top only. Voice: a
     // floating card inset 10 px above the call controls (design "Results
     // during a call"), rounded all round.

@@ -391,7 +391,11 @@ class _ItemRow extends StatelessWidget {
           f.value.pick(locale).trim(),
         ].where((t) => t.isNotEmpty).join(' '),
     ].where((t) => t.isNotEmpty).join(' · ');
-    final hasMeta = i.price != null || facts.isNotEmpty;
+    // Peek and voice rows keep the badges on the meta line (design
+    // "Results during a call"), so a row stays ~86 px.
+    final inline = dense || readOnly;
+    final hasMeta =
+        i.price != null || facts.isNotEmpty || (inline && i.badges.isNotEmpty);
     final thumb = readOnly ? 44.0 : style.rowThumbSize;
     return Container(
       key: Key('ix_item_${i.id}'),
@@ -412,7 +416,7 @@ class _ItemRow extends StatelessWidget {
               children: [
                 StarSphereBidiText(
                   i.title.pick(locale),
-                  maxLines: 2,
+                  maxLines: inline ? 1 : 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontSize: 15,
@@ -444,7 +448,17 @@ class _ItemRow extends StatelessWidget {
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                        if (i.price != null && facts.isNotEmpty)
+                        if (inline)
+                          for (final (k, b) in i.badges.take(2).indexed)
+                            Padding(
+                              padding: EdgeInsetsDirectional.only(
+                                start: i.price == null && k == 0 ? 0 : 8,
+                              ),
+                              child: _Badges(badges: [b], locale: locale),
+                            ),
+                        if ((i.price != null ||
+                                (inline && i.badges.isNotEmpty)) &&
+                            facts.isNotEmpty)
                           const SizedBox(width: 10),
                         if (facts.isNotEmpty)
                           Flexible(
@@ -458,7 +472,7 @@ class _ItemRow extends StatelessWidget {
                       ],
                     ),
                   ),
-                if (i.badges.isNotEmpty)
+                if (i.badges.isNotEmpty && !inline)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: _Badges(
@@ -472,7 +486,7 @@ class _ItemRow extends StatelessWidget {
                     child: StarSphereBidiText(
                       i.body!.pick(locale),
                       style: muted,
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
