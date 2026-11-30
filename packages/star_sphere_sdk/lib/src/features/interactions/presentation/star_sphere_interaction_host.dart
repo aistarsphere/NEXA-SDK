@@ -635,9 +635,7 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
     // Focus: the whole app screen, painted in the root overlay.
     final Widget focusLayer;
     if (inRoot) {
-      final style = StarSphereInteractionTheme.of(context);
-      final scheme = Theme.of(context).colorScheme;
-      final bg = style.surfaceColor ?? scheme.surfaceContainerLow;
+      final bg = starSphereSurfaceColor(context);
       final dark = ThemeData.estimateBrightnessForColor(bg) == Brightness.dark;
       focusLayer = AnnotatedRegion<SystemUiOverlayStyle>(
         value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,

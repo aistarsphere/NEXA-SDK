@@ -1691,4 +1691,37 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get assistantBackToChat => 'المحادثة';
+
+  @override
+  String ixMoreLines(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '+ $count صنف',
+      many: '+ $count صنف',
+      few: '+ $count أصناف',
+      two: '+ صنفين',
+      one: '+ صنف واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ixSessionEndedAt(String time) {
+    return 'انتهت الجلسة · $time';
+  }
+
+  @override
+  String ixYesterdayAt(String time) {
+    return 'أمس $time';
+  }
+
+  @override
+  String get ixRemove => 'إزالة';
+
+  @override
+  String get ixMoreActions => 'خيارات أكثر';
+
+  @override
+  String get composerMicBusy => 'المايك مشغول بالمكالمة';
 }

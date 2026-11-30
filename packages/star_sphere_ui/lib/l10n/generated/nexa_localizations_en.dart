@@ -1708,4 +1708,34 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get assistantBackToChat => 'Chat';
+
+  @override
+  String ixMoreLines(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '+ $count more items',
+      one: '+ 1 more item',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ixSessionEndedAt(String time) {
+    return 'Session ended · $time';
+  }
+
+  @override
+  String ixYesterdayAt(String time) {
+    return 'Yesterday $time';
+  }
+
+  @override
+  String get ixRemove => 'Remove';
+
+  @override
+  String get ixMoreActions => 'More actions';
+
+  @override
+  String get composerMicBusy => 'Mic is in use by the call';
 }

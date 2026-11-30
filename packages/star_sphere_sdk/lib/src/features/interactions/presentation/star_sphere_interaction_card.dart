@@ -330,6 +330,7 @@ class StarSphereInteractionCard extends StatefulWidget {
     this.cardsHideActions = false,
     this.cardsViewOnly = false,
     this.stickyActions = false,
+    this.collapseReviewLines = false,
     this.onDone,
     this.inCall = false,
     this.formReadOnly = false,
@@ -391,6 +392,10 @@ class StarSphereInteractionCard extends StatefulWidget {
   /// expiry, Reject / Confirm) stays pinned at the bottom (design: Sheet /
   /// Focus "sticky Confirm"). Needs a bounded height from the parent.
   final bool stickyActions;
+
+  /// Reviews: lines collapse after 4 with "+ n items" (design "Review
+  /// block"; outside Focus). A line changed in this revision always shows.
+  final bool collapseReviewLines;
 
   /// A review that failed or whose outcome is unknown: the user read it
   /// ("Back to conversation" / "Got it"). The surface passes its minimise;
@@ -741,6 +746,9 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
             ? e.changedValues
             : const {},
         flashToken: '${view.interactionId}:${view.revision}',
+        collapseLinesAfter: widget.collapseReviewLines
+            ? StarSphereProposalBody.linesBeforeCollapse
+            : null,
       ),
       if (form != null && open && !expired && widget.formReadOnly) ...[
         const SizedBox(height: 12),

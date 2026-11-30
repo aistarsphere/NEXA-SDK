@@ -116,7 +116,7 @@ String _title(InteractionView v, String loc) => switch (v.document) {
 }
 
 class _Pill extends StatelessWidget {
-  const _Pill(this.pill);
+  const _Pill(this.pill, {super.key});
   final ({String label, Color fg, Color bg, IconData? icon}) pill;
 
   @override
@@ -741,12 +741,25 @@ class StarSphereInteractionSurface extends StatelessWidget {
         ? cards.items.length
         : null;
     final restoredPeek = !voice && !loading && active.restoredPeek;
+    // A review's header meta is its revision from the second one on
+    // (design "Surface header": "مراجعة ٢"); the summary is the body's
+    // first line, so it is not repeated here.
+    final reviewMeta = review && v.revision > 1
+        ? l10n.ixRefRevision(v.revision)
+        : '';
     final baseMeta = loading
         ? l10n.ixSurfaceLoading
         : fromCall
-        ? (cards != null ? l10n.ixFromCallViewOnly : l10n.ixFromCall)
+        ? (cards != null
+              ? l10n.ixFromCallViewOnly
+              : [
+                  l10n.ixFromCall,
+                  if (reviewMeta.isNotEmpty) reviewMeta,
+                ].join(' · '))
         : voice && cards != null
         ? '${_meta(context, e, live: false)} · ${l10n.ixVoiceViewOnly}'
+        : review
+        ? reviewMeta
         : _meta(context, e, live: false);
     // Came back through a restore: the header says so until opened.
     final meta = !e.restored || voice || fromCall || loading
@@ -867,6 +880,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
                         ),
                       ),
                       if ((cards != null ||
+                              review ||
                               loading ||
                               e.restored ||
                               fromCall) &&
@@ -885,7 +899,10 @@ class StarSphereInteractionSurface extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (pill != null) ...[_Pill(pill), const SizedBox(width: 6)],
+                if (pill != null) ...[
+                  _Pill(pill, key: const Key('ix_surface_state')),
+                  const SizedBox(width: 6),
+                ],
                 if (canExpand && (peek || (voice && !expandedVoice))) ...[
                   iconButton(
                     'ix_surface_expand',
@@ -951,6 +968,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
             cardsReadOnly: voice,
             cardsViewOnly: fromCall && !voice,
             stickyActions: review,
+            collapseReviewLines: !focus,
             // Read: to its chip at once; the host plays the close.
             onDone: active.minimise,
             inCall: voice || fromCall,
@@ -991,7 +1009,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
     // during a call"), rounded all round.
     final panel = Material(
       key: const Key('ix_surface'),
-      color: style.surfaceColor ?? scheme.surfaceContainerLow,
+      color: starSphereSurfaceColor(context),
       elevation: voice ? 4 : 8,
       shadowColor: Colors.black.withValues(alpha: 0.25),
       shape: RoundedRectangleBorder(
@@ -1002,9 +1020,9 @@ class StarSphereInteractionSurface extends StatelessWidget {
             // focused review").
             ? BorderRadius.zero
             : BorderRadius.vertical(top: Radius.circular(style.surfaceRadius)),
-        // Separates the surface from the history also in dark themes,
-        // where the shadow does not show.
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.7)),
+        // Light: a hairline under the soft shadow. Dark: separated by tone
+        // (design: tone, not borders).
+        side: starSphereSurfaceSide(context),
       ),
       clipBehavior: Clip.antiAlias,
       child: Semantics(

@@ -87,7 +87,7 @@ final class StarSphereInteractionStyle {
   /// Reference chip fill (default: `colorScheme.surfaceContainerHigh`).
   final Color? chipColor;
 
-  /// Surface fill (default: `colorScheme.surfaceContainerLowest`).
+  /// Surface fill (default: see [starSphereSurfaceColor]).
   final Color? surfaceColor;
 
   StarSphereInteractionStyle copyWith({
@@ -152,4 +152,27 @@ class StarSphereInteractionTheme extends InheritedWidget {
   @override
   bool updateShouldNotify(StarSphereInteractionTheme oldWidget) =>
       style != oldWidget.style;
+}
+
+/// The Active Interaction Surface's fill: [StarSphereInteractionStyle
+/// .surfaceColor], else one tone above the conversation. Dark themes are
+/// separated by tone, never by an outline (design "EnglishDark": tone, not
+/// borders), so the dark default sits a step higher than the light one.
+Color starSphereSurfaceColor(BuildContext context) {
+  final style = StarSphereInteractionTheme.of(context);
+  final theme = Theme.of(context);
+  return style.surfaceColor ??
+      (theme.brightness == Brightness.dark
+          ? theme.colorScheme.surfaceContainer
+          : theme.colorScheme.surfaceContainerLow);
+}
+
+/// The surface's outline: light themes only (a hairline the soft shadow
+/// needs on a light page); dark themes separate by tone.
+BorderSide starSphereSurfaceSide(BuildContext context) {
+  final theme = Theme.of(context);
+  if (theme.brightness == Brightness.dark) return BorderSide.none;
+  return BorderSide(
+    color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
+  );
 }

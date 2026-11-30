@@ -3211,6 +3211,42 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Chat'**
   String get assistantBackToChat;
+
+  /// A review's collapsed lines (design "Review block").
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{+ 1 more item} other{+ {count} more items}}'**
+  String ixMoreLines(int count);
+
+  /// Divider in the history where the session ended.
+  ///
+  /// In en, this message translates to:
+  /// **'Session ended · {time}'**
+  String ixSessionEndedAt(String time);
+
+  /// No description provided for @ixYesterdayAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday {time}'**
+  String ixYesterdayAt(String time);
+
+  /// No description provided for @ixRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get ixRemove;
+
+  /// No description provided for @ixMoreActions.
+  ///
+  /// In en, this message translates to:
+  /// **'More actions'**
+  String get ixMoreActions;
+
+  /// Composer hint and voice button label while a live call holds the microphone.
+  ///
+  /// In en, this message translates to:
+  /// **'Mic is in use by the call'**
+  String get composerMicBusy;
 }
 
 class _NexaLocalizationsDelegate

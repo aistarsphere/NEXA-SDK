@@ -867,5 +867,37 @@
       }
     }
   },
-  "assistantBackToChat": "Chat"
+  "assistantBackToChat": "Chat",
+  "ixMoreLines": "{count, plural, =1{+ 1 more item} other{+ {count} more items}}",
+  "@ixMoreLines": {
+    "description": "A review's collapsed lines (design \"Review block\").",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ixSessionEndedAt": "Session ended · {time}",
+  "@ixSessionEndedAt": {
+    "description": "Divider in the history where the session ended.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ixYesterdayAt": "Yesterday {time}",
+  "@ixYesterdayAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ixRemove": "Remove",
+  "ixMoreActions": "More actions",
+  "composerMicBusy": "Mic is in use by the call",
+  "@composerMicBusy": {
+    "description": "Composer hint and voice button label while a live call holds the microphone."
+  }
 }

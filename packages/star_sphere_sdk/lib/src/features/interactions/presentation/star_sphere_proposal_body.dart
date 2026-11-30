@@ -5,18 +5,24 @@ import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphe
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_surface_motion.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
-/// The read-only part of a proposal (handoff §5.1), top to bottom: images
-/// (≤ 4), title, summary, facts, lines, totals (the emphasised one larger)
-/// and warnings. The form and the buttons are added by the card. Every
-/// string is its own bidi isolate; amounts are the provider's, never
-/// computed.
-class StarSphereProposalBody extends StatelessWidget {
+/// The read-only part of a proposal (design "Review block"), top to
+/// bottom: the high-risk banner, title (off in the surface), the summary
+/// sentence first, then lines, totals (the emphasised one larger), facts,
+/// warnings and images (≤ 4). The form and the buttons are added by the
+/// card. Every string is its own bidi isolate; amounts are the provider's,
+/// never computed.
+///
+/// With [collapseLinesAfter] (outside Focus) only that many lines show,
+/// followed by "+ n items", which shows the rest. A line that changed in
+/// this revision is never hidden: the block opens by itself.
+class StarSphereProposalBody extends StatefulWidget {
   const StarSphereProposalBody({
     required this.document,
     this.compact = false,
     this.showTitle = true,
     this.changed = const {},
     this.flashToken,
+    this.collapseLinesAfter,
     super.key,
   });
 
@@ -36,6 +42,22 @@ class StarSphereProposalBody extends StatelessWidget {
   /// Voice panel: smaller header images.
   final bool compact;
 
+  /// Show at most this many lines until "+ n" is tapped (null: all).
+  final int? collapseLinesAfter;
+
+  /// The design's line limit outside Focus.
+  static const linesBeforeCollapse = 4;
+
+  @override
+  State<StarSphereProposalBody> createState() => _StarSphereProposalBodyState();
+}
+
+class _StarSphereProposalBodyState extends State<StarSphereProposalBody> {
+  bool _allLines = false;
+
+  static String _lineKey(InteractionLine l, int i) =>
+      l.id.isEmpty ? 'line:#$i' : 'line:${l.id}';
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -43,7 +65,12 @@ class StarSphereProposalBody extends StatelessWidget {
     final colors = NexaColors.of(context);
     final style = StarSphereInteractionTheme.of(context);
     final loc = starSphereInteractionLocale(context);
-    final d = document;
+    final l10n = NexaLocalizations.of(context);
+    final d = widget.document;
+    final changed = widget.changed;
+    final flashToken = widget.flashToken;
+    final showTitle = widget.showTitle;
+    final compact = widget.compact;
     final high = d.risk == InteractionRisk.high;
     final riskColor = style.highRiskColor ?? scheme.error;
     const gap = SizedBox(height: 10);
@@ -51,33 +78,22 @@ class StarSphereProposalBody extends StatelessWidget {
     Widget flash(String key, Widget child) =>
         reduce || flashToken == null || !changed.contains(key)
         ? child
-        : StarSphereValueFlash(on: true, token: flashToken!, child: child);
-    String lineKey(InteractionLine l, int i) =>
-        l.id.isEmpty ? 'line:#$i' : 'line:${l.id}';
+        : StarSphereValueFlash(on: true, token: flashToken, child: child);
+    String lineKey(InteractionLine l, int i) => _lineKey(l, i);
+
+    // Lines beyond the limit stay hidden unless one of them changed in
+    // this revision (never confirm a value the user cannot see).
+    final limit = widget.collapseLinesAfter;
+    final hiddenChanged =
+        limit != null &&
+        d.lines.indexed
+            .skip(limit)
+            .any((e) => changed.contains(lineKey(e.$2, e.$1)));
+    final collapsed =
+        limit != null && !_allLines && !hiddenChanged && d.lines.length > limit;
+    final lines = collapsed ? d.lines.take(limit).toList() : d.lines;
 
     final children = <Widget>[
-      if (d.images.isNotEmpty) ...[
-        SizedBox(
-          height: compact
-              ? style.headerImageHeight * 0.6
-              : style.headerImageHeight,
-          child: Row(
-            children: [
-              for (final (i, img) in d.images.take(4).indexed) ...[
-                if (i > 0) const SizedBox(width: 6),
-                Expanded(
-                  child: StarSphereInteractionImage(
-                    img,
-                    key: Key('ix_image_$i'),
-                    height: double.infinity,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        gap,
-      ],
       if (high)
         Container(
           key: const Key('ix_high_risk'),
@@ -127,15 +143,23 @@ class StarSphereProposalBody extends StatelessWidget {
                 ),
         ),
       ),
-      if (d.facts.isNotEmpty) ...[
+      if (lines.isNotEmpty) ...[
         gap,
-        for (final (i, f) in d.facts.indexed)
-          _FactRow(key: Key('ix_fact_$i'), fact: f, locale: loc),
-      ],
-      if (d.lines.isNotEmpty) ...[
-        gap,
-        for (final (i, l) in d.lines.indexed)
+        for (final (i, l) in lines.indexed)
           flash(lineKey(l, i), _LineRow(line: l, locale: loc)),
+        if (collapsed)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              key: const Key('ix_lines_more'),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              onPressed: () => setState(() => _allLines = true),
+              child: Text(l10n.ixMoreLines(d.lines.length - limit)),
+            ),
+          ),
       ],
       if (d.totals.isNotEmpty) ...[
         Divider(height: 20, color: scheme.outlineVariant),
@@ -171,6 +195,11 @@ class StarSphereProposalBody extends StatelessWidget {
             ),
           ),
       ],
+      if (d.facts.isNotEmpty) ...[
+        gap,
+        for (final (i, f) in d.facts.indexed)
+          _FactRow(key: Key('ix_fact_$i'), fact: f, locale: loc),
+      ],
       if (d.warnings.isNotEmpty) ...[
         gap,
         for (final (i, w) in d.warnings.indexed)
@@ -202,6 +231,28 @@ class StarSphereProposalBody extends StatelessWidget {
               ],
             ),
           ),
+      ],
+      if (d.images.isNotEmpty) ...[
+        gap,
+        SizedBox(
+          height: compact
+              ? style.headerImageHeight * 0.6
+              : style.headerImageHeight,
+          child: Row(
+            children: [
+              for (final (i, img) in d.images.take(4).indexed) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: StarSphereInteractionImage(
+                    img,
+                    key: Key('ix_image_$i'),
+                    height: double.infinity,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ],
     ];
     return Column(

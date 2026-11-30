@@ -214,14 +214,14 @@ class StarSphereUiDocumentSurface extends StatelessWidget {
 
     return Material(
       key: const Key('ui_surface'),
-      color: style.surfaceColor ?? scheme.surfaceContainerLow,
+      color: starSphereSurfaceColor(context),
       elevation: 8,
       shadowColor: Colors.black.withValues(alpha: 0.25),
       shape: RoundedRectangleBorder(
         borderRadius: focus
             ? BorderRadius.zero
             : BorderRadius.vertical(top: Radius.circular(style.surfaceRadius)),
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.7)),
+        side: starSphereSurfaceSide(context),
       ),
       clipBehavior: Clip.antiAlias,
       child: Semantics(
