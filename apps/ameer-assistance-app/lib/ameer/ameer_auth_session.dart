@@ -124,8 +124,10 @@ final class AmeerAuthSession {
     await store.write(_tokens);
   }
 
-  /// Updates the stored user basics (from `/v1/me`).
+  /// Updates the stored user basics (from `/v1/me`). Nothing is kept or
+  /// stored once the session is closed (a late answer after sign-out).
   Future<void> updateUser(AmeerUser user) async {
+    if (_closed) return;
     _tokens = _tokens.withUser(user);
     await store.write(_tokens);
   }

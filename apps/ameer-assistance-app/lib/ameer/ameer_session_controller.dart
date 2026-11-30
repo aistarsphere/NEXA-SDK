@@ -386,7 +386,7 @@ final class AmeerSessionController extends ChangeNotifier {
     if (session == null) return;
     try {
       final me = await session.authorized(api.me);
-      if (_session != session || _disposed) return;
+      if (_session != session || session.signedOut || _disposed) return;
       await session.updateUser(me);
       _user = me;
       notifyListeners();

@@ -129,6 +129,9 @@ final class RecordingStore extends InMemoryAmeerSessionStore {
   final List<String> events;
   Object? readError;
 
+  /// Runs inside [clear], after the storage is empty (race tests).
+  Future<void> Function()? afterClear;
+
   @override
   Future<AmeerTokens?> read() async {
     if (readError case final e?) throw e;
@@ -139,6 +142,7 @@ final class RecordingStore extends InMemoryAmeerSessionStore {
   Future<void> clear() async {
     events.add('storage.clear');
     await super.clear();
+    await afterClear?.call();
   }
 }
 
