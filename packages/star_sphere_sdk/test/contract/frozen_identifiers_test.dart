@@ -194,6 +194,16 @@ void main() {
     test('on-device storage keys and persistent ids', () {
       _expectSomewhere("/nexa_media'", 'lib', ['.dart']);
       _expectSomewhere(r'/history_$h.json', 'lib', ['.dart']);
+      // Storage of the removed wake / assistant feature: the one-time
+      // cleanup must keep deleting exactly these names.
+      for (final legacy in [
+        'listOf("nexa_assistant", "nexa_voice_setup")',
+        'PROFILE_DIR = "nexa_assistant"',
+        'KEY_ALIAS = "nexa_assistant_voice_profile"',
+        'listOf("voice_setup", "wake_bench", "wake_dry_run", "models")',
+      ]) {
+        _expectSomewhere(legacy, 'android', ['.kt']);
+      }
       // Android notification channel id (renaming creates a second channel).
       _expectSomewhere('CHANNEL = "nexa_call"', 'android', ['.kt']);
       // Voice client_info `sdk` value on the wire.

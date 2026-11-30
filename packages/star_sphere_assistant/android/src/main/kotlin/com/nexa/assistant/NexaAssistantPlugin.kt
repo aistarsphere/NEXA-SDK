@@ -35,6 +35,8 @@ class NexaAssistantPlugin :
 
     override fun onAttachedToEngine(b: FlutterPlugin.FlutterPluginBinding) {
         context = b.applicationContext
+        // Updated installs: delete what the removed wake / assistant feature stored.
+        LegacyAssistantCleanup.start(context)
         methods = MethodChannel(b.binaryMessenger, "nexa_assistant/methods")
         methods.setMethodCallHandler(this)
         events = EventChannel(b.binaryMessenger, "nexa_assistant/events")
