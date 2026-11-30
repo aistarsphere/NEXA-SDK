@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:bloc/bloc.dart';
@@ -26,7 +27,7 @@ import 'package:uuid/uuid.dart';
 /// retryable error (or closes before `session_ended`) the bloc enters
 /// [ChatConnection.reconnecting] and resubscribes from the sequencer's last
 /// applied sequence after an exponential back-off
-/// (`eventPollInterval × 2^attempt`, capped at 15 s), up to
+/// (`eventPollInterval × 2^attempt` ±20 % jitter, capped at 15 s), up to
 /// [StarSphereConfig.maxReconnectAttempts]. A transient failure of the host's auth
 /// provider (a retryable `AuthenticationException`) is retried the same way.
 /// Signed-out, rejected-credential, session-expiry and quota errors are never
@@ -928,7 +929,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (_sessionId == null) return false;
     if (_reconnectAttempts >= _config.maxReconnectAttempts) return false;
     _reconnectAttempts++;
-    final delay = _backoff(_reconnectAttempts);
+    final delay = _jittered(_backoff(_reconnectAttempts));
     _diagnostics.record('chat.reconnect_scheduled', {
       'attempt': _reconnectAttempts,
       'delay_ms': delay.inMilliseconds,
@@ -974,6 +975,19 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     // ChatTransportFailed and the attempt counter keeps climbing until an
     // event is actually received.
     emit(state.copyWith(connection: ChatConnection.connected));
+  }
+
+  /// Source of the reconnect jitter (a seam for tests: seed it).
+  Random reconnectJitter = Random();
+
+  /// [base] ±20 %, so devices do not all retry in step after an outage.
+  Duration _jittered(Duration base) {
+    final ms =
+        (base.inMilliseconds * (0.8 + 0.4 * reconnectJitter.nextDouble()))
+            .round();
+    return Duration(
+      milliseconds: ms.clamp(0, maxReconnectBackoff.inMilliseconds),
+    );
   }
 
   Duration _backoff(int attempt) {
