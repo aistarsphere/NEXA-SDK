@@ -33,6 +33,9 @@ import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_call_card.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_controller.dart';
 import 'package:star_sphere_sdk/src/features/voice/presentation/star_sphere_call_pill.dart';
+import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_message_options.dart';
+import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_playback.dart';
+import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_recorder_port.dart';
 import 'package:star_sphere_sdk/src/nexa_ui_settings.dart' as sdk;
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
@@ -58,8 +61,18 @@ class NexaChatView extends StatefulWidget {
     this.voice,
     this.callInteractions,
     this.onOpenCall,
+    this.voiceMessages,
+    this.voiceNotes,
     super.key,
   });
+
+  /// Voice messages (`chat.voice_messages`): the composer's microphone,
+  /// shown only while the session is granted `voiceMessages` (null: off).
+  /// Voice messages already in the conversation are drawn either way.
+  final StarSphereVoiceMessageOptions? voiceMessages;
+
+  /// Local details of voice messages sent from this device (peaks, files).
+  final StarSphereVoiceNotes? voiceNotes;
 
   /// The client's live voice (null: no call UI here). While a call is
   /// active the chat shows the call pill (state, time, mute, end; design
@@ -162,6 +175,8 @@ class _NexaChatViewState extends State<NexaChatView> {
                   voice: widget.voice,
                   callInteractions: widget.callInteractions,
                   onOpenCall: widget.onOpenCall,
+                  voiceMessages: widget.voiceMessages,
+                  voiceNotes: widget.voiceNotes,
                 ),
               ),
             ),
@@ -187,7 +202,11 @@ class _ChatBody extends StatefulWidget {
     this.voice,
     this.callInteractions,
     this.onOpenCall,
+    this.voiceMessages,
+    this.voiceNotes,
   });
+  final StarSphereVoiceMessageOptions? voiceMessages;
+  final StarSphereVoiceNotes? voiceNotes;
   final NexaVoiceController? voice;
   final StarSphereActiveInteractionController? callInteractions;
   final VoidCallback? onOpenCall;
@@ -265,6 +284,108 @@ class _ChatBodyState extends State<_ChatBody> {
         ..presenter = (() => mounted ? context : null)
         ..uiEventSink = bloc.sendUiEvent;
       _toolEvents = bloc.toolEvents.listen(tc.ingest);
+    }
+    if (tc != null && bloc.voiceApi == null) {
+      bloc
+        ..voiceApi = tc.api
+        ..voiceLimits =
+            widget.voiceMessages?.limits ?? const VoiceRecordingLimits();
+    }
+  }
+
+  // ------------------------------------------------------ voice messages
+
+  NexaVoiceRecorderController? _recorder;
+  NexaVoicePlayback? _playback;
+  bool _ownsPlayback = false;
+
+  /// The chat's single voice player (created on first use).
+  NexaVoicePlayback? get _voicePlayback {
+    final existing = _playback;
+    if (existing != null) return existing;
+    final tc = widget.toolCalls;
+    final custom = widget.voiceMessages?.playback;
+    if (custom == null && tc == null) return null;
+    _ownsPlayback = custom == null;
+    return _playback =
+        custom?.call() ??
+        StarSphereVoicePlaybackController(content: tc!.api.voiceContent);
+  }
+
+  /// The composer's voice mode, or null (exactly the text composer) unless
+  /// the host asked for voice messages and the session was granted them.
+  NexaComposerVoice? _composerVoice(ChatBloc bloc) {
+    final options = widget.voiceMessages;
+    final cid = bloc.conversationId;
+    if (options == null ||
+        widget.toolCalls == null ||
+        cid == null ||
+        !bloc.voiceMessagesGranted) {
+      return null;
+    }
+    final recorder = _recorder ??= NexaVoiceRecorderController(
+      port: (options.recorder ?? StarSphereVoiceRecorderPort.new)(),
+      limits: options.limits,
+      warnBefore: (options.style ?? const NexaVoiceMessageStyle()).warnBefore,
+    );
+    recorder.onSend = (rec) {
+      _active?.noteUserMessage();
+      _documents?.noteUserTyping();
+      bloc.add(ChatVoiceMessageSent(rec));
+    };
+    unawaited(recorder.attach(cid));
+    return NexaComposerVoice(
+      controller: recorder,
+      playback: _voicePlayback,
+      style: options.style,
+      onOpenSettings:
+          options.onOpenSettings ?? widget.actions?.options.onOpenSettings,
+    );
+  }
+
+  /// ✕ on an uploading bubble: the upload stops, the bubble goes, and the
+  /// recording returns to the preview (nothing is lost).
+  void _cancelVoiceUpload(ChatBloc bloc, ChatMessage m) {
+    final v = m.voice;
+    final local = v?.localId;
+    if (v == null || local == null) return;
+    bloc.add(ChatVoiceMessageDiscarded(local));
+    final path = v.localPath;
+    if (path != null) {
+      unawaited(
+        _recorder?.restore(
+          VoiceRecording(
+            path: path,
+            duration: v.duration,
+            sizeBytes: v.sizeBytes ?? 0,
+            peaks: v.peaks,
+          ),
+        ),
+      );
+    }
+  }
+
+  /// Long press → delete on an unsent (failed) voice message.
+  void _deleteUnsentVoice(ChatBloc bloc, ChatMessage m) {
+    final v = m.voice;
+    final local = v?.localId;
+    if (v == null || local == null) return;
+    unawaited(_playback?.release(local));
+    bloc.add(ChatVoiceMessageDiscarded(local));
+    final path = v.localPath;
+    if (path != null) {
+      final f = File(path);
+      if (f.existsSync()) unawaited(f.delete().then((_) {}, onError: (_) {}));
+    }
+  }
+
+  /// Voice messages the server knows: their peaks and files are kept on
+  /// this device for history.
+  void _rememberVoice(ConversationState conversation) {
+    final notes = widget.voiceNotes;
+    if (notes == null) return;
+    for (final m in conversation.messages) {
+      if (m.isVoice && m.role == MessageRole.user) unawaited(notes.remember(m));
     }
   }
 
@@ -511,6 +632,12 @@ class _ChatBodyState extends State<_ChatBody> {
     final live = widget.voice?.state.value.isActive ?? false;
     if (live == _callLive) return;
     _callLive = live;
+    if (live) {
+      // The call owns the microphone and the audio: a recording stops into
+      // its preview (nothing sent or lost), playback pauses.
+      unawaited(_recorder?.interrupt());
+      unawaited(_playback?.pause());
+    }
     _rebuildSoon();
   }
 
@@ -607,6 +734,11 @@ class _ChatBodyState extends State<_ChatBody> {
 
   @override
   void dispose() {
+    _recorder?.dispose();
+    final playback = _playback;
+    if (_ownsPlayback && playback is StarSphereVoicePlaybackController) {
+      playback.dispose();
+    }
     widget.voice?.state.removeListener(_onCall);
     widget.callInteractions?.interactions.removeListener(_onCallInteractions);
     widget.callInteractions?.removeListener(_onCallActive);
@@ -1131,10 +1263,13 @@ class _ChatBodyState extends State<_ChatBody> {
           _keepPositionAfterPrepend();
         } else if (prev.conversation.messages != state.conversation.messages) {
           final last = state.conversation.messages.lastOrNull;
+          // A voice message enters from the composer; the list follows
+          // only when the user was at the bottom (design).
           final ownNew =
               last != null &&
               last.role == MessageRole.user &&
               last.status == MessageStatus.pending &&
+              !last.isVoice &&
               prev.conversation.messages.length <
                   state.conversation.messages.length;
           _scrollToEnd(force: ownNew);
@@ -1143,6 +1278,9 @@ class _ChatBodyState extends State<_ChatBody> {
           _promptPermission(context, p);
         }
         _announce(prev, state, l10n);
+        if (prev.conversation.messages != state.conversation.messages) {
+          _rememberVoice(state.conversation);
+        }
         final history = widget.history;
         if (history != null &&
             prev.conversation.messages != state.conversation.messages) {
@@ -1334,6 +1472,9 @@ class _ChatBodyState extends State<_ChatBody> {
                       itemCount: timeline.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 12),
                       itemBuilder: (context, i) => switch (timeline[i]) {
+                        final ChatMessage m
+                            when m.isVoice && m.role == MessageRole.user =>
+                          _voiceRow(context, bloc, state, m),
                         final ChatMessage m => _MessageRow(
                           message: m,
                           state: state,
@@ -1449,6 +1590,7 @@ class _ChatBodyState extends State<_ChatBody> {
                 onVoice: widget.onVoice,
                 // The call holds the microphone.
                 micBusy: _callLive,
+                voiceMessage: _composerVoice(bloc),
                 onAttach: widget.actions == null
                     ? null
                     : () => showNexaAttachSheet(context, widget.actions!),
@@ -1470,6 +1612,37 @@ class _ChatBodyState extends State<_ChatBody> {
   }
 
   ChatState? _lastState;
+
+  /// A user's voice message (`VoiceMessageBubble`), with the same retry
+  /// gate as a typed message.
+  Widget _voiceRow(
+    BuildContext context,
+    ChatBloc bloc,
+    ChatState state,
+    ChatMessage m,
+  ) {
+    final v = m.voice!;
+    final local = v.localId;
+    final transcriptRetry =
+        v.status == VoiceTranscriptStatus.failed &&
+        v.transcriptRetryable &&
+        v.assetId != null;
+    final canRetry =
+        local != null &&
+        !state.hasPendingUserMessage &&
+        state.connection == ChatConnection.connected &&
+        ((m.status == MessageStatus.failed && m.retryable) || transcriptRetry);
+    return NexaVoiceMessageBubble(
+      key: ValueKey('nexa_voice_row_${local ?? m.id.value}'),
+      message: m,
+      playback: _voicePlayback,
+      style: widget.voiceMessages?.style,
+      animateIn: m.id.value.startsWith('local:'),
+      onRetry: canRetry ? () => bloc.add(ChatVoiceMessageRetried(local)) : null,
+      onCancelUpload: local == null ? null : () => _cancelVoiceUpload(bloc, m),
+      onDelete: local == null ? null : () => _deleteUnsentVoice(bloc, m),
+    );
+  }
 }
 
 /// Timeline entry: the tool calls of one assistant turn (adjacent in the

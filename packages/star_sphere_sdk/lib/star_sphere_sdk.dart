@@ -30,7 +30,20 @@ export 'package:star_sphere_ui/star_sphere_ui.dart'
         NexaTheme,
         NexaThemeOverrides,
         NexaVoiceHold,
-        NexaVoiceOutput;
+        NexaVoiceOutput,
+        // Voice messages (chat.voice_messages).
+        NexaComposer,
+        NexaComposerVoice,
+        NexaVoiceMessageBubble,
+        NexaVoiceMessageStyle,
+        NexaVoiceNotice,
+        NexaVoicePlayback,
+        NexaVoicePlaybackState,
+        NexaVoiceRecorderController,
+        NexaVoiceRecorderPhase,
+        NexaVoiceRecorderPort,
+        NexaVoiceSource,
+        nexaVoiceSpeeds;
 
 export 'src/compat/labeeb_names.dart';
 export 'src/compat/legacy_names.dart';
@@ -92,6 +105,10 @@ export 'src/features/voice/presentation/nexa_compact_voice_panel.dart';
 export 'src/features/voice/presentation/nexa_voice_identity_note.dart';
 export 'src/features/voice/presentation/nexa_voice_orb.dart';
 export 'src/features/voice/presentation/star_sphere_call_pill.dart';
+export 'src/features/voice_messages/star_sphere_voice_message_api.dart';
+export 'src/features/voice_messages/star_sphere_voice_message_options.dart';
+export 'src/features/voice_messages/star_sphere_voice_playback.dart';
+export 'src/features/voice_messages/star_sphere_voice_recorder_port.dart';
 export 'src/identity/nexa_installation.dart';
 export 'src/nexa.dart';
 export 'src/nexa_overrides.dart';

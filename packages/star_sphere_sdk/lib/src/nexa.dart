@@ -35,6 +35,8 @@ import 'package:star_sphere_sdk/src/features/voice/nexa_voice_controller.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_lifecycle.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_state.dart';
 import 'package:star_sphere_sdk/src/features/voice/presentation/nexa_voice_view.dart';
+import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_message_options.dart';
+import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_recorder_port.dart';
 import 'package:star_sphere_sdk/src/identity/nexa_installation.dart';
 import 'package:star_sphere_sdk/src/nexa_overrides.dart';
 import 'package:star_sphere_sdk/src/nexa_ui_settings.dart';
@@ -472,8 +474,9 @@ final class StarSphereClient {
       await interactions.loadSnapshots(conversationId);
     }
     toolCalls.restore(page.items);
+    await voiceNotes.load();
     return ChatHistoryPage([
-      for (final m in page.items) ?historyRow(m),
+      for (final m in page.items) ?historyRow(m, voiceNote: voiceNotes.lookup),
     ], nextBefore: page.nextBefore);
   }
 
@@ -599,6 +602,16 @@ final class StarSphereClient {
   /// chat and live voice views.
   late final NexaConversationMedia media = NexaConversationMedia();
 
+  /// Voice messages in the chat (`chat.voice_messages`): the composer's
+  /// microphone appears only when this is set, `NexaCapability
+  /// .voiceMessages` is requested in the configuration and the session was
+  /// granted it. Null (the default): text composer only. Voice messages
+  /// already in a conversation are always drawn and playable.
+  StarSphereVoiceMessageOptions? voiceMessages;
+
+  /// Local details (peaks, files) of voice messages sent from this device.
+  final StarSphereVoiceNotes voiceNotes = StarSphereVoiceNotes();
+
   /// Device actions (camera, photo library, location) and the client tool
   /// registry.
   late final NexaDeviceActions deviceActions = NexaDeviceActions(
@@ -703,6 +716,7 @@ final class StarSphereClient {
     interactions.reset();
     _resetCallInteractions();
     surfaces.clear();
+    voiceNotes.clear();
     Object? failure;
     StackTrace? failureStack;
     Future<void> wipe(String step, Future<Object?> Function() run) async {
@@ -840,6 +854,8 @@ final class StarSphereClient {
       voice: voiceOn ? voice : null,
       callInteractions: voiceOn ? callInteractions.active : null,
       onOpenCall: onOpenCall,
+      voiceMessages: voiceMessages,
+      voiceNotes: voiceNotes,
     );
   }
 

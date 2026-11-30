@@ -12,7 +12,6 @@ import 'package:star_sphere_sdk/src/data/gateway/gateway_dtos.dart';
 import 'package:star_sphere_sdk/src/data/gateway/nexa_gateway_api.dart';
 import 'package:star_sphere_sdk/src/features/chat/bloc/chat_bloc.dart';
 import 'package:star_sphere_sdk/src/features/chat/bloc/chat_event.dart';
-import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_message_api.dart';
 import 'package:star_sphere_sdk/src/session/session_manager.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
