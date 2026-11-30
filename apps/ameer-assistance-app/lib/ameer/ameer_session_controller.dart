@@ -81,8 +81,8 @@ final class AmeerSessionController extends ChangeNotifier {
   final AmeerClientFactory createClient;
 
   /// Clears the SDK's on-device conversation data of every application
-  /// (after the client's own `signOut()`, or without a client from the
-  /// retry screen).
+  /// (after the client's own `signOut()`, without a client from the
+  /// retry screen, and at a start without a stored session).
   final Future<void> Function() wipeLocalData;
 
   /// The language sent with the token request (`ar`/`en`).
@@ -120,14 +120,14 @@ final class AmeerSessionController extends ChangeNotifier {
   AmeerUser? get user => _user;
   bool get hasSession => _session != null;
 
-  void _set(AmeerPhase phase, [AmeerIssue? issue]) {
+  void _set(AmeerPhase phase, [AmeerIssue? issue, bool autoRetry = true]) {
     if (_disposed) return;
     _phase = phase;
     _issue = issue;
     _retryTimer?.cancel();
     _retryTimer = null;
     if (phase == AmeerPhase.unavailable) {
-      _scheduleRetry();
+      if (autoRetry) _scheduleRetry();
     } else if (phase != AmeerPhase.starting) {
       _retryAttempt = 0;
     }
@@ -173,6 +173,9 @@ final class AmeerSessionController extends ChangeNotifier {
       '[ameer] startup: stored session ${stored == null ? 'none' : 'found'}',
     );
     if (stored == null) {
+      // Leftovers of an earlier account (a sign-out wipe that failed or
+      // never ran) are gone before anyone can sign in.
+      await _quietly('local data', wipeLocalData);
       _set(AmeerPhase.signedOut);
       return;
     }
@@ -277,20 +280,27 @@ final class AmeerSessionController extends ChangeNotifier {
     try {
       grant = await auth.prefetch();
     } on StarSphereSignedOutException catch (e) {
+      // Only the current session's end signs out: a session that was
+      // already replaced must not take the new account down with it.
+      if (_session != session) return _handOver(session);
       await signOut(
         issue: _blocked(e.reason) ? AmeerIssue.accountDisabled : null,
       );
       return;
     } on Object catch (e) {
       debugPrint('[ameer] connect: $e');
+      if (_stale(session)) return _handOver(session);
       _set(
         AmeerPhase.unavailable,
         e is AmeerApiException && e.assistantUnavailable
             ? AmeerIssue.assistantUnavailable
             : AmeerIssue.temporarilyUnavailable,
+        !_wontImprove(e),
       );
       return;
     }
+    // Signed out while the mint was on the wire: the grant is dropped.
+    if (_stale(session)) return _handOver(session);
     debugPrint(
       '[ameer] grant: application_id=${grant.applicationId} '
       'base_url=${grant.baseUrl} scopes=${(grant.scopes.toList()..sort()).join(',')} '
@@ -302,8 +312,15 @@ final class AmeerSessionController extends ChangeNotifier {
     } on Object catch (e) {
       // e.g. ConfigurationException (an http gateway in production).
       debugPrint('[ameer] SDK initialisation failed: $e');
+      if (_stale(session)) return _handOver(session);
       _set(AmeerPhase.unavailable, AmeerIssue.assistantUnavailable);
       return;
+    }
+    if (_stale(session)) {
+      // Signed out while the SDK was starting: this client is never shown.
+      debugPrint('[ameer] connect dropped: signed out meanwhile');
+      await _quietly('sdk dispose', client.dispose);
+      return _handOver(session);
     }
     auth.bind(grant);
     _auth = auth;
@@ -311,6 +328,19 @@ final class AmeerSessionController extends ChangeNotifier {
     client.authState.addListener(_onAuthState);
     _set(AmeerPhase.ready);
     debugPrint('[ameer] SDK initialised');
+  }
+
+  /// A connect outlived its session: the user signed out (or another
+  /// account signed in) while a request was in flight.
+  bool _stale(AmeerAuthSession session) =>
+      session.signedOut || _session != session;
+
+  /// After a dropped connect: an account that signed in meanwhile shares
+  /// this run (see [_connect]) and is connected now.
+  Future<void> _handOver(AmeerAuthSession dropped) async {
+    final next = _session;
+    if (next == null || next == dropped || next.signedOut || _disposed) return;
+    await _doConnect();
   }
 
   /// AMEER moved this user to another application or gateway: the SDK
@@ -341,6 +371,14 @@ final class AmeerSessionController extends ChangeNotifier {
     await _connect();
   }
 
+  /// An answer that repeating the request cannot change (an app bug or a
+  /// deployment mistake): the session is kept and the retry screen stays,
+  /// with "Try again" and "Sign out", but no automatic retry runs.
+  static bool _wontImprove(Object e) =>
+      e is AmeerApiException &&
+      !e.retryable &&
+      (e.status == 400 || e.status == 404 || e.status == 422);
+
   static bool _blocked(String? code) =>
       code == 'account_disabled' || code == 'subject_blocked';
 
@@ -363,7 +401,7 @@ final class AmeerSessionController extends ChangeNotifier {
     if (session == null) return;
     try {
       final me = await session.authorized(api.me);
-      if (_session != session || _disposed) return;
+      if (_session != session || session.signedOut || _disposed) return;
       await session.updateUser(me);
       _user = me;
       notifyListeners();

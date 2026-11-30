@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:nexa_example/ameer/ameer_api.dart';
 import 'package:nexa_example/ameer/ameer_config.dart';
 import 'package:nexa_example/ameer/ameer_gate.dart';
+import 'package:nexa_example/ameer/ameer_local_files.dart';
 import 'package:nexa_example/ameer/ameer_session_controller.dart';
 import 'package:nexa_example/ameer/ameer_session_store.dart';
 import 'package:nexa_example/ameer/google_id_tokens.dart';
@@ -251,6 +252,12 @@ void _runAmeer({
     // On every sign-out: the SDK's
     // cached conversation data is removed directly.
     wipeLocalData: () async {
+      // First (it never throws): temp files and the image cache.
+      await wipeAmeerAppFiles();
+      // Dev-tools builds: the QA evidence is per account too.
+      if (ExampleConfig.devTools) {
+        await wipeAmeerQaFiles(support: support, qa: qa);
+      }
       for (final f in support.listSync().whereType<File>()) {
         final name = f.uri.pathSegments.last;
         if (RegExp(
