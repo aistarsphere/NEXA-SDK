@@ -50,3 +50,21 @@ expired token renewed before sending). Existing AMEER tests cover login refresh 
     when the publisher stays `checking` with `no_stun_responses` while the subscriber is connected, trigger one ICE
     restart / LiveKit reconnect before ending the call with "Microphone audio is not reaching the voice server".
     Server-side check for the Star Sphere/LiveKit owner: publisher STUN handling on UDP 7882 and ICE-TCP 7881 availability.
+
+## Authentication lifecycle and automatic logout (build `f89bbab`, Nubia, ~18:40–18:55 device time)
+Root cause of the remaining gap: an AMEER refresh already in flight when sign-out started could finish afterwards
+and write the rotated tokens back, quietly restoring the session after the wipe. Fix `f89bbab`: `AmeerAuthSession.close()`
+runs first in sign-out; a refresh that lands after it is discarded and ends as `signed_out`. Also a dev-only Settings
+action, "DEV: invalidate refresh session", to make AMEER refuse the refresh on purpose.
+
+| Check | Result |
+|---|---|
+| Expired AMEER access token (DEV discard access): `/v1/me 401 → refresh 200 → rotated pair stored → /v1/me 200`; chat then started and the assistant replied | PASS |
+| Revoked AMEER refresh (DEV invalidate refresh session): `/v1/me 401 → refresh 401 → SDK chat session DELETE 204 → session.ended signed_out → auth.signed_out {local_data_cleared: true} → logout (401 ignored) → "signed out everywhere (sdk, logout, google, storage)"` → sign-in screen | PASS (`03-…`) |
+| Cold restart after the logout: `startup: stored session none`, sign-in screen, nothing restored | PASS (`04-…`) |
+| Sign in again: `auth/google 200 → session stored → new grant fp=bce804ab` (before the logout `75c1febe`) → SDK and requests use `bce804ab`; no earlier credential reused | PASS |
+| Voice call after sign-in: publisher ICE `srflx/udp`, uplink packets flowing, `listening`; hang-up → `voice.ended {reason: user, rejected_events: 0}`, `DELETE /v1/sdk/voice/sessions/… 200`, no "Unsupported event", audio mode back to NORMAL | PASS |
+| Invalid Star Sphere token renewed once / replacement refused → terminal, no repeat sends / concurrent chat + voice 401s share one renewal | Unit/integration tests only (`token_lifecycle_test.dart`, `credential_manager_test.dart`); NOT TESTED on device (the platform can't be made to refuse a token on demand) |
+| Signing in as a *different* Google account | NOT TESTED (only one account on the Nubia); the same wipe path is covered by `ameer_session_controller_test.dart` |
+
+Tests at `f89bbab`: core 278, sdk 852, app 244; `flutter analyze` 0 issues.
