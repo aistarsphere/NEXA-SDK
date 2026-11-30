@@ -1,7 +1,7 @@
 // AUTH-11: the "voice failed" log command names the error code or type,
 // never the exception text (it can hold server-supplied text).
-import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:test/test.dart';
 
 void main() {
   const text = 'SERVER-SUPPLIED-TEXT-4471';

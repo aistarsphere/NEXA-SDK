@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_sdk/src/features/tools/sdk_temp_files.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
-import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 final class _FakeShare implements NexaShareSheet {
   final shared = <String>[];

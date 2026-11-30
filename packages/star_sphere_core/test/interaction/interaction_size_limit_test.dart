@@ -3,8 +3,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:test/test.dart';
 
 Map<String, Object?> _proposal({Object? padding}) => {
   'schema': 'interaction/v1',
@@ -30,7 +30,7 @@ void main() {
 
   test('the limit is in bytes, not characters', () {
     // Arabic letters are two bytes each in UTF-8.
-    final chars = InteractionCaps.maxBytes ~/ 2 + 1000;
+    const chars = InteractionCaps.maxBytes ~/ 2 + 1000;
     final json = _proposal(padding: 'ط' * chars);
     expect(jsonEncode(json).length, lessThan(InteractionCaps.maxBytes));
     expect(_bytes(json), greaterThan(InteractionCaps.maxBytes));
