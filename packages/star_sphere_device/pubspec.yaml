@@ -1,5 +1,5 @@
 name: star_sphere_device
-description: Star Sphere SDK - client device tools (location, camera, photo library) and their capture UI. Separate from star_sphere_core so hosts that disable device tools do not pay for the native plugins.
+description: Star Sphere SDK - client device tools (location, camera, photo library) and their capture UI. Separate from star_sphere_core so the core stays pure Dart. star_sphere_sdk depends on this package, so every SDK host links the native plugins, also with device tools disabled.
 version: 0.2.0
 publish_to: none
 resolution: workspace

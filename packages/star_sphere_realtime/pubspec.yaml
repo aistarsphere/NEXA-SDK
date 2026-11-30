@@ -1,5 +1,5 @@
 name: star_sphere_realtime
-description: Star Sphere SDK - realtime voice transport over the official LiveKit Flutter SDK (WebRTC). Separate from star_sphere_core so text-only consumers do not pay for native WebRTC dependencies.
+description: Star Sphere SDK - realtime voice transport over the official LiveKit Flutter SDK (WebRTC). Separate from star_sphere_core so the core stays pure Dart. star_sphere_sdk depends on this package, so every SDK host links the native WebRTC dependencies, also a text-only host.
 version: 0.2.0
 publish_to: none
 resolution: workspace
