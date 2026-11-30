@@ -2,6 +2,7 @@
 // docs/mobile/AMEER_BRANDING.md): the bundled logo, the Android launcher /
 // adaptive / monochrome / splash / notification resources, and where the app
 // shows its own brand.
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -243,6 +244,143 @@ void main() {
         }
         expect(farthest, lessThanOrEqualTo(96 * scale + 2), reason: d);
       }
+    });
+  });
+
+  group('ios identity', () {
+    const runner = 'ios/Runner';
+    const icons = '$runner/Assets.xcassets/AppIcon.appiconset';
+    const launch = '$runner/Assets.xcassets/LaunchImage.imageset';
+
+    /// Width, height and colour type straight from the PNG header (colour
+    /// type 2 = RGB without an alpha channel, 6 = RGBA).
+    ({int w, int h, int colorType}) header(File f) {
+      final b = ByteData.sublistView(f.readAsBytesSync());
+      return (
+        w: b.getUint32(16),
+        h: b.getUint32(20),
+        colorType: b.getUint8(25),
+      );
+    }
+
+    test('the Home Screen name is AMEER and no old name is left', () {
+      final plist = File('$runner/Info.plist').readAsStringSync();
+      for (final key in ['CFBundleDisplayName', 'CFBundleName']) {
+        expect(
+          plist,
+          matches(RegExp('<key>$key</key>\\s*<string>AMEER</string>')),
+        );
+      }
+      expect(plist, isNot(contains(RegExp('LABEEB|Labeeb|Labib|لبيب'))));
+      expect(
+        plist,
+        matches(
+          RegExp(
+            r'<key>CFBundleLocalizations</key>\s*<array>\s*'
+            r'<string>en</string>\s*<string>ar</string>',
+          ),
+        ),
+      );
+    });
+
+    test('the Arabic name is أمير and the strings files are in the build', () {
+      final en = File('$runner/en.lproj/InfoPlist.strings').readAsStringSync();
+      final ar = File('$runner/ar.lproj/InfoPlist.strings').readAsStringSync();
+      for (final key in ['CFBundleDisplayName', 'CFBundleName']) {
+        expect(en, contains('"$key" = "AMEER";'));
+        expect(ar, contains('"$key" = "أمير";'));
+      }
+      expect(en + ar, isNot(contains(RegExp('LABEEB|Labeeb|Labib|لبيب'))));
+      // The English file only carries the name: usage texts stay in Info.plist.
+      expect(en, isNot(contains('UsageDescription')));
+
+      final project = File(
+        'ios/Runner.xcodeproj/project.pbxproj',
+      ).readAsStringSync();
+      expect(project, contains('InfoPlist.strings in Resources */,'));
+      expect(project, contains('path = en.lproj/InfoPlist.strings;'));
+      expect(project, contains('path = ar.lproj/InfoPlist.strings;'));
+      expect(
+        project,
+        matches(RegExp(r'knownRegions = \(\s*en,\s*ar,\s*Base,\s*\);')),
+      );
+      expect(
+        project,
+        contains('PRODUCT_BUNDLE_IDENTIFIER = com.starsphere.ameer;'),
+      );
+    });
+
+    test('every app icon is the AMEER symbol on the brown, opaque', () async {
+      final contents =
+          jsonDecode(File('$icons/Contents.json').readAsStringSync())
+              as Map<String, dynamic>;
+      final images = (contents['images'] as List).cast<Map<String, dynamic>>();
+      expect(images, isNotEmpty);
+      var marketing = false;
+      for (final image in images) {
+        final name = image['filename'] as String;
+        final points = double.parse((image['size'] as String).split('x').first);
+        final scale = int.parse((image['scale'] as String).replaceAll('x', ''));
+        final px = (points * scale).round();
+        final file = File('$icons/$name');
+        expect(file.existsSync(), isTrue, reason: name);
+        final head = header(file);
+        expect((head.w, head.h), (px, px), reason: name);
+        expect(head.colorType, 2, reason: '$name must have no alpha channel');
+        if (px == 1024) marketing = true;
+
+        final im = await decode(file.readAsBytesSync());
+        // Square corners in the launcher brown (iOS applies its own mask).
+        for (final (x, y) in [
+          (0, 0),
+          (px - 1, 0),
+          (0, px - 1),
+          (px - 1, px - 1),
+        ]) {
+          final i = (y * px + x) * 4;
+          expect(im.rgba.sublist(i, i + 4), [
+            0x2E,
+            0x1C,
+            0x13,
+            0xFF,
+          ], reason: name);
+        }
+        // The copper symbol is in the middle: clearly brighter than the brown.
+        var bright = 0;
+        for (var y = px ~/ 4; y < px * 3 ~/ 4; y++) {
+          for (var x = px ~/ 4; x < px * 3 ~/ 4; x++) {
+            if (im.rgba[(y * px + x) * 4] > 0x80) bright++;
+          }
+        }
+        expect(bright, greaterThan(px * px ~/ 100), reason: name);
+      }
+      expect(marketing, isTrue, reason: '1024 px App Store icon');
+    });
+
+    test('the launch screen shows the symbol on the brand surface', () async {
+      for (final (name, scale) in [
+        ('LaunchImage.png', 1),
+        ('LaunchImage@2x.png', 2),
+        ('LaunchImage@3x.png', 3),
+      ]) {
+        final im = await decode(File('$launch/$name').readAsBytesSync());
+        expect((im.w, im.h), (192 * scale, 192 * scale), reason: name);
+        expect(alphaAt(im, 0, 0), 0, reason: '$name transparent corner');
+        // The symbol's apex: solid in the upper middle of the canvas.
+        expect(alphaAt(im, im.w ~/ 2, im.h ~/ 4), greaterThan(200));
+      }
+      final board = File(
+        '$runner/Base.lproj/LaunchScreen.storyboard',
+      ).readAsStringSync();
+      expect(board, contains('image="LaunchImage"'));
+      expect(board, contains('name="LaunchBackground"'));
+      final color = File(
+        '$runner/Assets.xcassets/LaunchBackground.colorset/Contents.json',
+      ).readAsStringSync();
+      // Same surfaces as the Android splash (values / values-night colors.xml).
+      expect(color, contains('"red" : "0xF7"'));
+      expect(color, contains('"red" : "0x11"'));
+      expect(color, contains('"value" : "dark"'));
     });
   });
 
