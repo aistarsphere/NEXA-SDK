@@ -18,8 +18,14 @@ final class NotificationStrings {
   String get open => _t('Open notifications', 'فتح الإشعارات');
   String unreadBadge(int n) => _t(
     n == 1 ? '1 unread notification' : '$n unread notifications',
-    n == 1 ? 'إشعار واحد غير مقروء' : '$n إشعارات غير مقروءة',
+    switch (n) {
+      1 => 'إشعار واحد غير مقروء',
+      2 => 'إشعاران غير مقروءين',
+      >= 3 && <= 10 => '$n إشعارات غير مقروءة',
+      _ => '$n إشعارًا غير مقروء',
+    },
   );
+  String get center => _t('Notification Center', 'مركز الإشعارات');
   String get all => _t('All', 'الكل');
   String get unread => _t('Unread', 'غير المقروءة');
   String get markAllRead => _t('Mark all as read', 'تعليم الكل كمقروء');
@@ -79,6 +85,8 @@ final class NotificationStrings {
   // Settings.
   String get settingsOn => _t('On', 'مفعّلة');
   String get settingsOff => _t('Off', 'متوقفة');
-  String get settingsUnavailable =>
-      _t('Not available in this build', 'غير متاحة في هذه النسخة');
+  String get settingsUnavailable => _t(
+    'Alerts not set up in this build',
+    'التنبيهات غير مهيّأة في هذه النسخة',
+  );
 }

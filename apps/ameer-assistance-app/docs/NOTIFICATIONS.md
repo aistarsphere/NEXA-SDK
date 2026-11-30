@@ -14,7 +14,7 @@ shows what this device received by push. Read state stays on the device.
 | Push (FCM) | `lib/notifications/firebase_push_messaging.dart` | Starts only when `lib/firebase_options.dart` has a project. If not, `DisabledPushMessaging` is used and the app runs normally |
 | Destinations | `lib/notifications/notification_destinations.dart` | Kind → handler on the app's `go_router`. Built in: `conversation`, `chat`, `route` (allowlist: `/settings`, `/notifications`), `center`. A service adds its own handler with `registerResource('<type>', …)` once the app has a page for it |
 | Notification Center | `lib/notifications/ui/notification_center_page.dart`, route `/notifications` | Grouped by day, All/Unread filter, mark all read, swipe to delete with undo, a details sheet, a "notifications are off" card, loading/empty/error states, Arabic RTL, light/dark |
-| Bell + banner | `lib/notifications/ui/notification_widgets.dart` | The bell (with unread count) sits in the SDK's `headerBadge` slot. The SDK header has no actions slot for host apps; see "SDK gap" below. Pushes that arrive while the app is open show as an in-app banner (`low` priority: badge only) |
+| Bell + banner | `lib/notifications/ui/notification_widgets.dart` | The bell (with unread count) sits in the SDK's `headerBadge` slot on the conversation list. The chat and call headers are too narrow for it: it overflowed on the Nubia. The SDK header has no actions slot for host apps; see "SDK gap" below. Pushes that arrive while the app is open show as an in-app banner (`low` priority: badge only) |
 | Settings | Settings → Notifications | Shows On/Off and the unread count; opens the Center |
 | Android | `MainActivity.kt`, `AmeerPushChannels.kt`, manifest | Channels `ameer_updates` (default, also the FCM default) and `ameer_important` (heads-up). `POST_NOTIFICATIONS` permission. Default icon and colour. Sign-out clears only the app's push notifications from the tray; the SDK's call and wake notifications are left alone |
 
@@ -114,6 +114,29 @@ The proposal the app is built against is in
 brand name) but no trailing header actions for the host app. The bell uses
 `headerBadge`. A `headerActions` slot in the SDK would let it sit with the
 history and settings buttons.
+
+## Verified on the Nubia NX679J (Android 13), 2026-11-30
+
+Debug build, AMEER mode, signed in, **no Firebase project**:
+
+* The app starts and logs `push: not configured in this build`; the session
+  restores normally.
+* The bell appears on the list header. The Center opens. The empty state shows
+  in Arabic and dark.
+* Sample data: day groups, unread dots, urgent and status chips, resource labels.
+  Tapping an order (no page in this app) opens the details sheet and marks it
+  read. Tapping an AMEER reply opens the chat.
+* History and unread count survive an app restart.
+* The in-app banner appears on a simulated foreground push.
+* The chat header no longer overflows (the bell is on the list only).
+* Channels `ameer_updates` (importance 3) and `ameer_important` (4) are created
+  with Arabic names.
+
+**Not verified** (needs Firebase and/or backend): real FCM delivery, system
+notifications in the background or closed state, taps from the tray (`onMessageOpenedApp` /
+`getInitialMessage`), token registration, and the tray cleanup on sign-out.
+Sign-out cleanup is covered by unit tests only; it was not run on the phone, so
+the signed-in session there was kept. Nothing on iOS was verified.
 
 ## Verify
 

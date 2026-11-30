@@ -15,6 +15,7 @@ NexaAssistantView labeebAssistantView(
   BuildContext context,
   StarSphereClient client, {
   Stream<void>? voiceRequests,
+  bool notificationsBell = false,
 }) => client.assistantView(
   brand: Labeeb.brand,
   launchMode: ExampleConfig.launchMode,
@@ -22,7 +23,7 @@ NexaAssistantView labeebAssistantView(
   suggestions: AppStrings.suggestionsFor,
   onOpenSettings: () => context.push('/settings'),
   onOpenMicrophoneSettings: HostPermissionHandler.openSettings,
-  headerBadge: _headerBadge(context),
+  headerBadge: _headerBadge(context, bell: notificationsBell),
   voiceRequests: voiceRequests,
   onOpenCall: (ctx, {required fromHome}) =>
       unawaited(openLabeebCall(ctx, client, fromHome: fromHome)),
@@ -35,7 +36,12 @@ Widget labeebListPage(
   StarSphereClient client, {
   Stream<void>? voiceRequests,
 }) =>
-    labeebAssistantView(context, client, voiceRequests: voiceRequests).listPage(
+    labeebAssistantView(
+      context,
+      client,
+      voiceRequests: voiceRequests,
+      notificationsBell: true,
+    ).listPage(
       onNew: (ctx) => unawaited(_startNew(ctx, client)),
       onOpen: (ctx, entry) =>
           unawaited(ctx.push<void>('/c/${entry.conversationId}')),
@@ -146,12 +152,16 @@ class _RouteConversationState extends State<RouteConversation> {
   );
 }
 
-/// The header's trailing marks: the notification bell (signed-in AMEER
-/// builds with notifications) and the development badge. The SDK's header
-/// has no actions slot for host apps, so the bell sits in `headerBadge`.
-Widget? _headerBadge(BuildContext context) {
+/// The header's trailing marks: the development badge and, on the
+/// conversation list only, the notification bell (signed-in AMEER builds
+/// with notifications). The SDK's header has no actions slot for host
+/// apps, so the bell sits in `headerBadge`, next to the name; the chat and
+/// call headers are too narrow for it (the Center stays reachable from
+/// Settings, and new pushes show the in-app banner there).
+Widget? _headerBadge(BuildContext context, {required bool bell}) {
   // Presence only (no dependency): the bell rebuilds itself on changes.
-  final bell =
+  bell =
+      bell &&
       context.getInheritedWidgetOfExactType<NotificationsScope>() != null;
   if (!bell && !ExampleConfig.devTools) return null;
   return Row(

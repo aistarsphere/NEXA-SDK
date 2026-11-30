@@ -756,7 +756,7 @@ class _NotificationsTile extends StatelessWidget {
       child: ListTile(
         key: const Key('settings_notifications'),
         leading: Icon(Icons.notifications_outlined, color: scheme.primary),
-        title: Text(s.title),
+        title: Text(s.center),
         subtitle: Text(
           unread == 0 ? state : '$state · ${s.unreadBadge(unread)}',
         ),
