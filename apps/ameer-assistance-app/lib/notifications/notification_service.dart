@@ -16,8 +16,9 @@ typedef NotificationOpener = Future<void> Function(AmeerNotification? n);
 enum NotificationsLoad { idle, loading, ready, failed }
 
 /// AMEER notifications for the signed-in account, independent of chat and
-/// voice: push intake (open / background / closed), the on-device history,
-/// read state, device registration and sign-out cleanup.
+/// voice: history and sync with AMEER Backend (`ameer.notification/1`),
+/// read state, push preferences, push intake and taps (open, background,
+/// closed), device registration and sign-out cleanup.
 ///
 /// Lives for the whole app (above the sign-in gate): [attach] binds it to
 /// an account when the AMEER session is ready, [detach] runs at sign-out
@@ -30,27 +31,30 @@ final class AmeerNotificationService extends ChangeNotifier
     this.tray = const PushTray(),
     this.remote,
     this.registrar,
-    this.appVersion = '',
-    this.locale,
-    this.installationId,
+    this.appId,
+    String? language,
     DateTime Function()? now,
     this.pendingTapLifetime = const Duration(minutes: 5),
     this.unregisterTimeout = const Duration(seconds: 5),
-  }) : _now = now ?? DateTime.now;
+    this.retention = const Duration(days: 180),
+  }) : _language = language,
+       _now = now ?? DateTime.now;
 
   final PushMessaging push;
   final NotificationFiles files;
   final PushTray tray;
 
-  /// BACKEND-DEPENDENT: null until AMEER Backend has notification routes.
+  /// AMEER Backend. Null: the Center shows what is on the device only.
   final NotificationsRemote? remote;
   final PushDeviceRegistrar? registrar;
 
-  final String appVersion;
-  final String? Function()? locale;
-  final Future<String?> Function()? installationId;
+  /// Package / bundle id sent with the registration (informational).
+  final String? appId;
   final Duration pendingTapLifetime;
   final Duration unregisterTimeout;
+
+  /// The server deletes items older than this without a tombstone.
+  final Duration retention;
   final DateTime Function() _now;
 
   final _subs = <StreamSubscription<Object?>>[];
@@ -63,32 +67,46 @@ final class AmeerNotificationService extends ChangeNotifier
   NotificationInboxStore? _store;
   List<AmeerNotification> _items = const [];
   Set<String> _pendingReads = {};
+  Set<String> _hidden = {};
+  int? _cursor;
+  int? _nextBefore;
+  int? _serverUnread;
   bool _permissionAsked = false;
   PushPermission _permission = PushPermission.notDetermined;
   NotificationsLoad _load = NotificationsLoad.idle;
-  String? _cursor;
+  NotificationPreferences? _preferences;
+  String? _language;
   String? _token;
+  String? _registered;
   int _generation = 0;
+  Future<void>? _syncing;
 
   NotificationOpener? _opener;
-  ({AmeerNotification? n, DateTime at})? _pendingTap;
+
+  /// A tap waiting for the session or the router. [verify]: a launch tap,
+  /// opened only if its item is in the signed-in account's notifications.
+  ({AmeerNotification? n, DateTime at, bool verify})? _pendingTap;
 
   /// The signed-in account this history belongs to (null signed out).
   String? get account => _account;
 
-  /// Newest first.
+  /// Newest first (by `occurred_at`), without the ones the user removed.
   List<AmeerNotification> get items => _items;
-  int get unreadCount => _items.where((n) => !n.isRead).length;
+
+  /// The server's count when known (pushes carry no badge), else the
+  /// unread non-stale items on the device.
+  int get unreadCount =>
+      _serverUnread ?? _items.where((n) => n.isUnread).length;
   NotificationsLoad get load => _load;
   PushPermission get permission => _permission;
   bool get pushAvailable => push.available;
   bool get syncsWithBackend => remote != null;
+  NotificationPreferences? get preferences => _preferences;
 
   /// Older history exists on the backend ([loadMore]).
-  bool get hasMore => remote != null && _cursor != null;
+  bool get hasMore => remote != null && _nextBefore != null;
 
-  /// Pushes received while the app is open, for the in-app banner (low
-  /// priority excluded).
+  /// Pushes received while the app is open, for the in-app banner.
   Stream<AmeerNotification> get banners => _banners.stream;
 
   /// Once, at app start (before sign-in): the push streams and the tap
@@ -100,17 +118,19 @@ final class AmeerNotificationService extends ChangeNotifier
     if (!push.available) return;
     _subs
       ..add(push.foreground.listen(_onForeground))
-      ..add(push.opened.listen(_onTap))
+      ..add(push.opened.listen((m) => _onTap(m, launched: false)))
       ..add(push.tokenRefresh.listen(_onTokenRefresh));
     final initial = await push.initialMessage();
-    if (initial != null) _onTap(initial);
+    if (initial != null) _onTap(initial, launched: true);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _account != null) {
-      unawaited(_drainBackground());
+      unawaited(refresh());
       unawaited(refreshPermission());
+      // Recovers a registration that failed or that the server dropped.
+      unawaited(_registerCurrent());
     }
   }
 
@@ -134,64 +154,65 @@ final class AmeerNotificationService extends ChangeNotifier
     _authorized = authorized;
     _store = files.storeFor(accountId);
     _load = NotificationsLoad.loading;
-    notifyListeners();
-    await files.setAccount(accountId);
+    _notify();
     final snap = await _store!.read();
     if (gen != _generation) return;
-    _items = _sorted(snap.items);
+    _hidden = {...snap.hidden};
+    _items = _visible(snap.items);
     _pendingReads = {...snap.pendingReads};
+    _cursor = snap.cursor;
+    _nextBefore = snap.nextBefore;
+    _serverUnread = snap.unreadCount;
     _permissionAsked = snap.permissionAsked;
-    await _drainBackground();
-    if (gen != _generation) return;
     await refresh();
+    if (gen != _generation) return;
     _consumePendingTap();
-    // Completes after the permission prompt and token registration (the
-    // app does not wait for it; tests do).
+    // Completes after the permission prompt and the registration (the app
+    // does not wait for it; tests do).
     await _setUpPush(gen);
   }
 
-  /// Sign-out (and account switch), before AMEER logout: the device is
-  /// unregistered with the last access token, the push token is deleted,
-  /// the app's notifications leave the tray and every account's history is
-  /// removed from the device. Each step runs even if an earlier one fails.
+  /// Sign-out (and account switch), before AMEER logout: pushes to this
+  /// device stop on the server (with the last access token), the push
+  /// token is deleted, the app's notifications leave the tray and every
+  /// account's notifications are removed from the device. Each step runs
+  /// even if an earlier one fails.
   Future<void> detach({String? accessToken}) async {
-    final token = _token;
     final hadAccount = _account != null;
     _generation++;
     _account = null;
     _authorized = null;
     if (registrar case final r? when accessToken != null && hadAccount) {
-      await _quietly('unregister', () async {
-        await r
-            .unregister(
-              accessToken: accessToken,
-              installationId: await installationId?.call() ?? '',
-              token: token,
-            )
-            .timeout(unregisterTimeout);
-      });
+      await _quietly(
+        'unregister',
+        () => r.unregister(accessToken: accessToken).timeout(unregisterTimeout),
+      );
     }
     if (push.available) await _quietly('delete token', push.deleteToken);
     await _quietly('tray', tray.clearPushNotifications);
-    await files.setAccount(null);
     // No queued write may recreate the history after the wipe.
     await _store?.close();
     await files.wipe();
     await _clearState();
     _pendingTap = null;
-    debugPrint('[notifications] signed out: token, tray and history cleared');
+    debugPrint('[notifications] signed out: device, tray and history cleared');
   }
 
   Future<void> _clearState() async {
     _store = null;
     _items = const [];
     _pendingReads = {};
-    _permissionAsked = false;
+    _hidden = {};
     _cursor = null;
+    _nextBefore = null;
+    _serverUnread = null;
+    _permissionAsked = false;
+    _preferences = null;
     _token = null;
-    _registeredToken = null;
+    _registered = null;
+    _syncing = null;
     _load = NotificationsLoad.idle;
-    if (!_disposed) notifyListeners();
+    _notify();
   }
 
   // ---- push --------------------------------------------------------------
@@ -199,7 +220,7 @@ final class AmeerNotificationService extends ChangeNotifier
   Future<void> _setUpPush(int gen) async {
     if (!push.available) {
       _permission = PushPermission.denied;
-      if (!_disposed) notifyListeners();
+      _notify();
       return;
     }
     await refreshPermission();
@@ -212,10 +233,7 @@ final class AmeerNotificationService extends ChangeNotifier
       await requestPermission();
     }
     if (gen != _generation) return;
-    final token = await push.token();
-    if (gen != _generation || token == null) return;
-    _token = token;
-    await _register(token);
+    await _registerCurrent();
   }
 
   Future<void> refreshPermission() async {
@@ -223,15 +241,22 @@ final class AmeerNotificationService extends ChangeNotifier
     final p = await push.permission();
     if (p != _permission) {
       _permission = p;
-      if (!_disposed) notifyListeners();
+      _notify();
     }
   }
 
   Future<PushPermission> requestPermission() async {
     if (!push.available) return PushPermission.denied;
     _permission = await push.requestPermission();
-    if (!_disposed) notifyListeners();
+    _notify();
     return _permission;
+  }
+
+  /// The app language changed: the push text follows it.
+  void setLanguage(String languageTag) {
+    if (languageTag == _language) return;
+    _language = languageTag;
+    if (_account != null) unawaited(_registerCurrent());
   }
 
   void _onTokenRefresh(String token) {
@@ -240,62 +265,65 @@ final class AmeerNotificationService extends ChangeNotifier
     unawaited(_register(token));
   }
 
-  String? _registeredToken;
+  Future<void> _registerCurrent() async {
+    if (!push.available || _account == null) return;
+    final token = _token ?? await push.token();
+    if (token == null || _account == null) return;
+    _token = token;
+    await _register(token);
+  }
 
+  /// `POST /v1/push/devices` once per token and language in this process
+  /// (so on every cold start), again after a failure.
   Future<void> _register(String token) async {
-    // onTokenRefresh also reports the first token: register it once.
-    if (token == _registeredToken) return;
-    _registeredToken = token;
     final r = registrar;
     final authorized = _authorized;
-    if (r == null || authorized == null) {
-      debugPrint(
-        '[notifications] push token ready; not registered (no AMEER '
-        'device route yet)',
-      );
-      return;
-    }
-    await _quietly('register', () async {
+    final account = _account;
+    if (r == null || authorized == null || account == null) return;
+    final locale = _language;
+    final key = '$account|$token|$locale';
+    if (key == _registered) return;
+    _registered = key;
+    try {
       await r.register(
         authorized: authorized,
         registration: PushDeviceRegistration(
-          token: token,
           platform: Platform.isIOS ? 'ios' : 'android',
-          installationId: await installationId?.call() ?? '',
-          appVersion: appVersion,
-          locale: locale?.call(),
-          timeZone: _now().timeZoneName,
+          token: token,
+          locale: locale,
+          appId: appId,
         ),
       );
       debugPrint('[notifications] device registered');
-    });
+    } on Object catch (e) {
+      if (_registered == key) _registered = null;
+      debugPrint('[notifications] register failed: ${e.runtimeType}');
+    }
   }
 
-  bool _forThisAccount(AmeerNotification n) =>
-      n.recipientId == null || n.recipientId == _account;
-
+  /// App open: the OS shows nothing. Banner from the push's own text, then
+  /// sync (the push is never stored: the full item comes from sync).
   void _onForeground(PushMessage m) {
+    if (_account == null) return;
     final n = m.toNotification();
-    if (n == null || _account == null) return;
-    if (!_forThisAccount(n)) {
-      debugPrint('[notifications] push for another account dropped');
-      return;
+    if (n != null && !_banners.isClosed && !_hidden.contains(n.id)) {
+      _banners.add(n);
     }
-    _upsert([n]);
-    if (n.priority.showsBanner && !_banners.isClosed) _banners.add(n);
+    unawaited(refresh());
   }
 
-  /// Every tap path ends here (background, closed, in-app banner).
-  void _onTap(PushMessage m) {
+  /// Taps from the tray. [launched]: the tap started the app.
+  void _onTap(PushMessage m, {required bool launched}) {
     final n = m.toNotification();
-    if (_account == null) {
-      // Startup: the session is not ready yet. Held briefly; [attach]
-      // opens it only for the account it was sent to.
-      _pendingTap = (n: n, at: _now());
-      return;
-    }
-    if (n != null && !_forThisAccount(n)) {
-      debugPrint('[notifications] tap for another account ignored');
+    if (_account == null || launched) {
+      // Startup: opened after [attach] has synced, and only when the item
+      // is in that account's notifications (pushes carry no recipient).
+      _pendingTap = (n: n, at: _now(), verify: true);
+      if (_account != null &&
+          _opener != null &&
+          _load != NotificationsLoad.loading) {
+        _consumePendingTap();
+      }
       return;
     }
     unawaited(openNotification(n));
@@ -303,184 +331,197 @@ final class AmeerNotificationService extends ChangeNotifier
 
   void _consumePendingTap() {
     final p = _pendingTap;
+    if (p == null || _opener == null || _account == null) return;
     _pendingTap = null;
-    if (p == null) return;
     if (_now().difference(p.at) > pendingTapLifetime) return;
     final n = p.n;
-    if (n != null && !_forThisAccount(n)) return;
-    unawaited(openNotification(n));
+    if (n == null || !p.verify) {
+      unawaited(openNotification(n));
+      return;
+    }
+    // Not (or no longer) this account's: the Center, never its target.
+    unawaited(openNotification(byId(n.id)));
   }
 
   /// Opens [n] (null: the Notification Center) once the signed-in app has
-  /// registered its opener; marks it read.
+  /// registered its opener, marks it read and syncs.
   Future<void> openNotification(AmeerNotification? n) async {
-    if (n != null) {
-      _upsert([n]);
-      // Navigation never waits for the disk or the backend.
-      unawaited(markRead(n.id));
-    }
+    // Navigation never waits for the disk or the backend.
+    if (n != null) unawaited(markRead(n.id));
     final opener = _opener;
     if (opener == null) {
-      _pendingTap = (n: n, at: _now());
+      _pendingTap = (n: n, at: _now(), verify: false);
       return;
     }
-    await opener(n);
+    await opener(byId(n?.id ?? '') ?? n);
   }
 
   /// The signed-in app's router is mounted. A waiting tap is opened now.
   void setOpener(NotificationOpener opener) {
     _opener = opener;
-    if (_account != null) _consumePendingTap();
+    if (_account != null && _load != NotificationsLoad.loading) {
+      _consumePendingTap();
+    }
   }
 
   void clearOpener(NotificationOpener opener) {
     if (identical(_opener, opener)) _opener = null;
   }
 
-  // ---- history ------------------------------------------------------------
+  // ---- history and sync ---------------------------------------------------
 
-  Future<void> _drainBackground() async {
-    final account = _account;
-    if (account == null) return;
-    final got = await files.drainBackground(account);
-    if (got.isNotEmpty && _account == account) _upsert(got);
-  }
+  /// Sync (first load, resume, a push, the Center opening, pull to
+  /// refresh). Concurrent calls share one run.
+  Future<void> refresh() =>
+      _syncing ??= _refresh().whenComplete(() => _syncing = null);
 
-  /// Pull-to-refresh / first load. Without a backend this re-reads what
-  /// arrived by push.
-  Future<void> refresh() async {
+  Future<void> _refresh() async {
     final account = _account;
-    if (account == null) return;
     final r = remote;
     final authorized = _authorized;
-    await _drainBackground();
+    if (account == null) return;
     if (r == null || authorized == null) {
       _load = NotificationsLoad.ready;
-      if (!_disposed) notifyListeners();
+      _notify();
       return;
     }
-    _load = NotificationsLoad.loading;
-    notifyListeners();
+    if (_items.isEmpty) {
+      _load = NotificationsLoad.loading;
+      _notify();
+    }
     try {
       await _flushReads();
-      final page = await r.list(authorized: authorized);
       if (_account != account) return;
-      _cursor = page.nextCursor;
-      _items = _mergeServer(page.items, replace: true);
+      final cursor = _cursor;
+      if (cursor == null) {
+        final page = await r.history(authorized: authorized);
+        if (_account != account) return;
+        _cursor = page.cursor;
+        _nextBefore = page.nextBefore;
+        _serverUnread = page.unreadCount;
+        _merge(page.items);
+      } else {
+        var after = cursor;
+        // Bounded: a stuck `has_more` cannot spin.
+        for (var i = 0; i < 50; i++) {
+          final page = await r.sync(authorized: authorized, after: after);
+          if (_account != account) return;
+          _merge(page.items);
+          _cursor = after = page.cursor;
+          _serverUnread = page.unreadCount;
+          if (!page.hasMore) break;
+        }
+      }
       _load = NotificationsLoad.ready;
       await _persist();
     } on Object catch (e) {
-      debugPrint('[notifications] refresh: ${e.runtimeType}');
+      debugPrint('[notifications] sync: ${e.runtimeType}');
       if (_account != account) return;
       _load = NotificationsLoad.failed;
     }
-    if (!_disposed) notifyListeners();
+    _notify();
+    if (_pendingTap != null) _consumePendingTap();
   }
 
   Future<void> loadMore() async {
     final r = remote;
     final authorized = _authorized;
-    final cursor = _cursor;
+    final before = _nextBefore;
     final account = _account;
-    if (r == null || authorized == null || cursor == null) return;
+    if (r == null || authorized == null || before == null) return;
     try {
-      final page = await r.list(authorized: authorized, cursor: cursor);
+      final page = await r.history(authorized: authorized, before: before);
       if (_account != account) return;
-      _cursor = page.nextCursor;
-      _items = _mergeServer(page.items, replace: false);
+      _nextBefore = page.nextBefore;
+      _merge(page.items);
       await _persist();
-      notifyListeners();
+      _notify();
     } on Object catch (e) {
       debugPrint('[notifications] load more: ${e.runtimeType}');
     }
   }
 
-  /// The server's page is the truth for what it covers; reads not yet
-  /// confirmed stay read; pushes newer than the page are kept.
-  List<AmeerNotification> _mergeServer(
-    List<AmeerNotification> server, {
-    required bool replace,
-  }) {
-    final byId = <String, AmeerNotification>{};
-    final newestServer = server.isEmpty
-        ? null
-        : server.map((n) => n.createdAt).reduce((a, b) => a.isAfter(b) ? a : b);
-    for (final n in _items) {
-      final keep =
-          !replace || newestServer == null || n.createdAt.isAfter(newestServer);
-      if (keep) byId[n.id] = n;
-    }
-    for (final s in server) {
-      final local = byId[s.id] ?? _items.where((n) => n.id == s.id).firstOrNull;
-      final read = _pendingReads.contains(s.id) || (local?.isRead ?? false);
-      byId[s.id] = read && !s.isRead
-          ? s.copyWith(readAt: local?.readAt ?? _now().toUtc())
-          : s;
-    }
-    return _sorted(byId.values);
-  }
-
-  void _upsert(Iterable<AmeerNotification> incoming) {
+  /// Upsert by id: the server's copy wins, except that a read not yet sent
+  /// stays read.
+  void _merge(List<AmeerNotification> incoming) {
     final byId = {for (final n in _items) n.id: n};
     for (final n in incoming) {
-      final old = byId[n.id];
-      byId[n.id] = old != null && old.isRead && !n.isRead
-          ? n.copyWith(readAt: old.readAt)
+      byId[n.id] = _pendingReads.contains(n.id) && !n.read
+          ? n.copyWith(read: true)
           : n;
     }
-    _items = _sorted(byId.values);
-    unawaited(_persist());
-    if (!_disposed) notifyListeners();
+    _items = _visible(byId.values);
+  }
+
+  List<AmeerNotification> _visible(Iterable<AmeerNotification> it) {
+    final oldest = _now().toUtc().subtract(retention);
+    return it
+        .where((n) => !_hidden.contains(n.id) && n.createdAt.isAfter(oldest))
+        .toList()
+      ..sort(AmeerNotification.newestFirst);
   }
 
   Future<void> markRead(String id) async {
     final i = _items.indexWhere((n) => n.id == id);
-    if (i < 0 || _items[i].isRead) return;
-    _items = [..._items]..[i] = _items[i].copyWith(readAt: _now().toUtc());
+    if (i >= 0) {
+      final n = _items[i];
+      if (n.read) return;
+      _items = [..._items]..[i] = n.copyWith(read: true);
+      final u = _serverUnread;
+      if (n.isUnread && u != null && u > 0) _serverUnread = u - 1;
+    }
+    // Also an item not synced yet (a tap from the tray): the server
+    // ignores ids it does not know.
     if (remote != null) _pendingReads.add(id);
-    notifyListeners();
+    _notify();
     await _persist();
     await _flushReads();
+    unawaited(refresh());
   }
 
   Future<void> markAllRead() async {
-    final now = _now().toUtc();
-    final unread = [
-      for (final n in _items)
-        if (!n.isRead) n.id,
-    ];
-    if (unread.isEmpty) return;
-    _items = [for (final n in _items) n.isRead ? n : n.copyWith(readAt: now)];
-    notifyListeners();
+    if (unreadCount == 0) return;
+    _items = [for (final n in _items) n.read ? n : n.copyWith(read: true)];
+    _serverUnread = 0;
+    _notify();
     await _persist();
     final r = remote;
     final authorized = _authorized;
     if (r == null || authorized == null) return;
     try {
-      await r.markAllRead(authorized: authorized);
-    } on Object {
-      _pendingReads.addAll(unread);
+      _serverUnread = await r.markRead(authorized: authorized, all: true);
+      _pendingReads.clear();
+    } on Object catch (e) {
+      debugPrint('[notifications] read all: ${e.runtimeType}');
+      _pendingReads.addAll(_items.map((n) => n.id));
+    }
+    await _persist();
+    _notify();
+    unawaited(refresh());
+  }
+
+  /// Hides [id] on this device (the backend keeps history; it has no
+  /// delete). An unread item is marked read so the badge agrees.
+  Future<void> remove(String id) async {
+    final n = byId(id);
+    _hidden.add(id);
+    _items = _visible(_items);
+    if (n != null && n.isUnread) {
+      await markRead(id);
+    } else {
+      _notify();
       await _persist();
     }
   }
 
-  /// Removes [id] from the history (and on the backend, when it has one).
-  Future<void> remove(String id) async {
-    _items = [
-      for (final n in _items)
-        if (n.id != id) n,
-    ];
-    _pendingReads.remove(id);
-    notifyListeners();
-    await _persist();
-    final r = remote;
-    final authorized = _authorized;
-    if (r == null || authorized == null) return;
-    await _quietly('delete', () => r.delete(authorized: authorized, id: id));
-  }
-
   /// Restores an item removed by mistake (Undo).
-  void restore(AmeerNotification n) => _upsert([n]);
+  void restore(AmeerNotification n) {
+    _hidden.remove(n.id);
+    final byId = {for (final m in _items) m.id: m, n.id: n};
+    _items = _visible(byId.values);
+    unawaited(_persist());
+    _notify();
+  }
 
   AmeerNotification? byId(String id) =>
       _items.where((n) => n.id == id).firstOrNull;
@@ -489,13 +530,53 @@ final class AmeerNotificationService extends ChangeNotifier
     final r = remote;
     final authorized = _authorized;
     if (r == null || authorized == null || _pendingReads.isEmpty) return;
-    final ids = _pendingReads.toList();
+    final ids = _pendingReads.take(500).toList();
     try {
-      await r.markRead(authorized: authorized, ids: ids);
+      _serverUnread = await r.markRead(authorized: authorized, ids: ids);
       _pendingReads.removeAll(ids);
       await _persist();
     } on Object catch (e) {
       debugPrint('[notifications] read sync: ${e.runtimeType}');
+    }
+  }
+
+  // ---- preferences --------------------------------------------------------
+
+  Future<NotificationPreferences?> loadPreferences() async {
+    final r = remote;
+    final authorized = _authorized;
+    if (r == null || authorized == null) return null;
+    final account = _account;
+    final p = await r.preferences(authorized: authorized);
+    if (_account != account) return null;
+    _preferences = p;
+    _notify();
+    return p;
+  }
+
+  /// Optimistic; restored (and rethrown) when the server refuses.
+  Future<void> setCategoryPush(String category, bool on) async {
+    final r = remote;
+    final authorized = _authorized;
+    if (r == null || authorized == null) return;
+    final before = _preferences;
+    final account = _account;
+    _preferences = (before ?? const NotificationPreferences({})).withPush(
+      category,
+      on,
+    );
+    _notify();
+    try {
+      final p = await r.setPreferences(
+        authorized: authorized,
+        push: {category: on},
+      );
+      if (_account == account) _preferences = p;
+    } on Object {
+      if (_account == account) _preferences = before;
+      rethrow;
+    } finally {
+      _notify();
     }
   }
 
@@ -505,17 +586,23 @@ final class AmeerNotificationService extends ChangeNotifier
     await store.write(
       NotificationInboxSnapshot(
         items: _items,
+        cursor: _cursor,
+        nextBefore: _nextBefore,
+        unreadCount: _serverUnread,
         pendingReads: _pendingReads,
+        hidden: _hidden,
         permissionAsked: _permissionAsked,
       ),
     );
   }
 
   /// DEVELOPMENT BUILDS ONLY (the caller checks): files sample
-  /// notifications as if they had arrived by push.
+  /// notifications on this device.
   void debugAdd(List<AmeerNotification> samples) {
     if (_account == null) return;
-    _upsert(samples);
+    _merge(samples);
+    unawaited(_persist());
+    _notify();
   }
 
   /// DEVELOPMENT BUILDS ONLY: prints this device's push token so a test
@@ -525,16 +612,8 @@ final class AmeerNotificationService extends ChangeNotifier
     debugPrint('[notifications] DEV push token: ${t ?? 'none'}');
   }
 
-  /// DEVELOPMENT BUILDS ONLY: shows [n] as if it had arrived by push while
-  /// the app is open.
-  void debugSimulateForeground(AmeerNotification n) {
-    if (_account == null) return;
-    _upsert([n]);
-    if (n.priority.showsBanner) _banners.add(n);
-  }
-
-  static List<AmeerNotification> _sorted(Iterable<AmeerNotification> it) =>
-      it.toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  /// DEVELOPMENT BUILDS ONLY: a push that arrives while the app is open.
+  void debugSimulateForeground(PushMessage m) => _onForeground(m);
 
   Future<void> _quietly(String step, Future<void> Function() run) async {
     try {
@@ -542,6 +621,10 @@ final class AmeerNotificationService extends ChangeNotifier
     } on Object catch (e) {
       debugPrint('[notifications] $step failed: ${e.runtimeType}');
     }
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
   }
 
   @override

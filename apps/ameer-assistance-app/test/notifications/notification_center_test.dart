@@ -1,6 +1,7 @@
 // Notification Center: loading/empty/caught-up states, grouping, unread
-// filter, mark all read, details for undeliverable destinations, the bell,
-// the in-app banner, Arabic RTL and dark theme.
+// filter, mark all read, details for destinations without a screen, stale
+// items, the bell, the in-app banner, preferences, Arabic RTL and dark
+// theme.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ import 'package:nexa_example/notifications/notification_service.dart';
 import 'package:nexa_example/notifications/notification_store.dart';
 import 'package:nexa_example/notifications/push_messaging.dart';
 import 'package:nexa_example/notifications/ui/notification_center_page.dart';
+import 'package:nexa_example/notifications/ui/notification_preferences_page.dart';
 import 'package:nexa_example/notifications/ui/notification_widgets.dart';
 
 import 'fakes.dart';
@@ -22,10 +24,12 @@ void main() {
 
   late Directory dir;
   late FakePush push;
+  FakeRemote? remote;
 
   setUp(() {
     dir = Directory.systemTemp.createTempSync('ameer_center_');
     push = FakePush()..current = PushPermission.granted;
+    remote = null;
   });
   tearDown(() => dir.deleteSync(recursive: true));
 
@@ -34,6 +38,7 @@ void main() {
       push: push,
       files: NotificationFiles(dir),
       tray: FakeTray([]),
+      remote: remote,
       now: () => now,
     );
     addTearDown(s.dispose);
@@ -50,7 +55,7 @@ void main() {
     Locale locale = const Locale('en'),
     Brightness brightness = Brightness.light,
   }) async {
-    final destinations = NotificationDestinations.standard(now: () => now);
+    final destinations = NotificationDestinations.standard();
     final router = GoRouter(
       initialLocation: location,
       routes: [
@@ -66,6 +71,12 @@ void main() {
                 gone: state.uri.queryParameters['gone'] == '1',
                 now: () => now,
               ),
+              routes: [
+                GoRoute(
+                  path: 'settings',
+                  builder: (_, _) => const NotificationPreferencesPage(),
+                ),
+              ],
             ),
             GoRoute(
               path: 'settings',
@@ -157,9 +168,7 @@ void main() {
 
   testWidgets('tap opens the destination with the app router', (tester) async {
     final s = await signedIn(tester);
-    s.debugAdd([
-      sample('c', destination: {'kind': 'conversation', 'id': 'conv_1'}),
-    ]);
+    s.debugAdd([sample('c', conversationId: 'conv_1')]);
     await pump(tester, s);
     await tester.tap(find.text('Title c'));
     await tester.pumpAndSettle();
@@ -167,19 +176,22 @@ void main() {
     expect(s.byId('c')!.isRead, isTrue);
   });
 
-  testWidgets('no handler: details sheet; expired: note, no Open', (
+  testWidgets('no screen: details sheet; stale: dimmed note, no dot', (
     tester,
   ) async {
     final s = await signedIn(tester);
     s.debugAdd([
-      sample('order', resource: {'type': 'order', 'id': '1'}),
-      sample(
-        'exp',
-        destination: {'kind': 'chat'},
-        expiresAt: now.subtract(const Duration(hours: 1)),
-      ),
+      sample('order', number: 'R-000260'),
+      sample('old', stale: true, conversationId: 'cnv_1'),
     ]);
     await pump(tester, s);
+    expect(find.text('R-000260'), findsOneWidget, reason: 'number chip');
+    expect(find.text('Earlier update'), findsOneWidget);
+    expect(
+      find.byKey(const Key('notification_unread_dot')),
+      findsOneWidget,
+      reason: 'the stale item has none',
+    );
     await tester.tap(find.text('Title order'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('notification_details')), findsOneWidget);
@@ -187,19 +199,16 @@ void main() {
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Title exp'));
+    await tester.runAsync(() => s.openNotification(s.byId('old')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('notification_expired')), findsOneWidget);
-    expect(find.byKey(const Key('notification_open')), findsNothing);
+    expect(find.text('chat /c/cnv_1'), findsOneWidget);
   });
 
   testWidgets('a tap whose destination is gone lands on its details', (
     tester,
   ) async {
     final s = await signedIn(tester);
-    s.debugAdd([
-      sample('bad', destination: {'kind': 'conversation', 'id': '../x'}),
-    ]);
+    s.debugAdd([sample('bad', conversationId: '../x')]);
     await pump(tester, s, location: '/');
     await tester.runAsync(() => s.openNotification(s.byId('bad')));
     await tester.pumpAndSettle();
@@ -210,18 +219,24 @@ void main() {
   testWidgets('bell shows the unread count; banner on foreground push', (
     tester,
   ) async {
+    remote = FakeRemote();
     final s = await signedIn(tester);
     await pump(tester, s, location: '/');
     expect(find.byKey(const Key('notifications_bell')), findsOneWidget);
     expect(find.text('1'), findsNothing);
 
-    s.debugSimulateForeground(sample('fg', priority: 'high'));
+    remote!.put(sample('fg'));
+    s.debugSimulateForeground(pushFor('fg', title: 'Order accepted'));
+    await tester.runAsync(pumpEventQueue);
     await tester.pumpAndSettle();
-    expect(find.text('1'), findsOneWidget, reason: 'badge');
+    expect(find.text('1'), findsOneWidget, reason: 'badge after sync');
     expect(find.byKey(const Key('notification_banner')), findsOneWidget);
+    expect(find.text('Order accepted'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('notification_banner')));
+    await tester.runAsync(pumpEventQueue);
     await tester.pumpAndSettle();
+    // An order without conversation: its details in the Center.
     expect(find.byKey(const Key('notification_center')), findsOneWidget);
     expect(find.byKey(const Key('notification_details')), findsOneWidget);
     expect(s.unreadCount, 0);
@@ -230,12 +245,37 @@ void main() {
   testWidgets('banner hides by itself', (tester) async {
     final s = await signedIn(tester);
     await pump(tester, s, location: '/');
-    s.debugSimulateForeground(sample('fg2'));
+    s.debugSimulateForeground(pushFor('fg2', title: 'Hello'));
     await tester.pump();
     expect(find.byKey(const Key('notification_banner')), findsOneWidget);
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('notification_banner')), findsNothing);
+  });
+
+  testWidgets('preferences: one switch per known category', (tester) async {
+    remote = FakeRemote();
+    final s = await signedIn(tester);
+    final r = await pump(tester, s);
+    await tester.tap(find.byKey(const Key('notifications_preferences')));
+    await tester.runAsync(pumpEventQueue);
+    await tester.pumpAndSettle();
+    expect(r.state.uri.toString(), '/notifications/settings');
+    for (final c in ['orders', 'reservations', 'assistant', 'account']) {
+      expect(find.byKey(Key('notification_pref_$c')), findsOneWidget);
+    }
+    await tester.tap(find.byKey(const Key('notification_pref_orders')));
+    await tester.runAsync(pumpEventQueue);
+    await tester.pumpAndSettle();
+    expect(remote!.prefs.push['orders'], isFalse);
+    expect(
+      tester
+          .widget<SwitchListTile>(
+            find.byKey(const Key('notification_pref_orders')),
+          )
+          .value,
+      isFalse,
+    );
   });
 
   testWidgets('Arabic, RTL, dark theme', (tester) async {
@@ -248,12 +288,13 @@ void main() {
       brightness: Brightness.dark,
     );
     expect(find.text('الإشعارات'), findsOneWidget);
+    expect(find.text('عنوان ar'), findsOneWidget, reason: 'Arabic text');
     expect(find.text('اليوم'), findsOneWidget);
     expect(find.text('منذ 2 د'), findsOneWidget);
-    final dir = Directionality.of(tester.element(find.text('Title ar')));
+    final dir = Directionality.of(tester.element(find.text('عنوان ar')));
     expect(dir, TextDirection.rtl);
     expect(
-      Theme.of(tester.element(find.text('Title ar'))).brightness,
+      Theme.of(tester.element(find.text('عنوان ar'))).brightness,
       Brightness.dark,
     );
     expect(tester.takeException(), isNull);

@@ -1,8 +1,10 @@
-// AmeerNotificationService: account binding and isolation, push intake,
-// the tap funnel (before/after sign-in), read state, sign-out cleanup,
-// background drain and the (future) backend merge.
+// AmeerNotificationService against the AMEER contract (fake server with
+// its rules): history, sync cursor, read state, unread badge, preferences,
+// device registration, push intake, the tap funnel, account isolation and
+// sign-out cleanup.
 import 'dart:io';
 
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa_example/notifications/notification_models.dart';
 import 'package:nexa_example/notifications/notification_service.dart';
@@ -17,21 +19,20 @@ void main() {
   late Directory dir;
   late NotificationFiles files;
   late FakePush push;
+  late FakeRemote remote;
+  late FakeRegistrar registrar;
   late List<String> events;
   late DateTime now;
 
-  AmeerNotificationService service({
-    FakeRemote? remote,
-    FakeRegistrar? registrar,
-  }) {
+  AmeerNotificationService service({bool backend = true}) {
     final s = AmeerNotificationService(
       push: push,
       files: files,
       tray: FakeTray(events),
-      remote: remote,
-      registrar: registrar,
-      appVersion: '1.1.0',
-      installationId: () async => 'inst_1',
+      remote: backend ? remote : null,
+      registrar: backend ? registrar : null,
+      appId: 'com.starsphere.ameer',
+      language: 'ar',
       now: () => now,
     );
     addTearDown(s.dispose);
@@ -42,287 +43,420 @@ void main() {
     dir = Directory.systemTemp.createTempSync('ameer_notif_');
     addTearDown(() => dir.deleteSync(recursive: true));
     files = NotificationFiles(dir);
-    push = FakePush();
+    push = FakePush()..current = PushPermission.granted;
     events = [];
+    remote = FakeRemote();
+    registrar = FakeRegistrar(events);
     now = DateTime.utc(2026, 11, 30, 12);
   });
 
   Future<void> settle() => pumpEventQueue();
 
-  test('foreground push for this account is filed and bannered', () async {
+  Future<AmeerNotificationService> signedIn({String account = 'usr_1'}) async {
     final s = service();
     await s.start();
-    await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
-    final banners = <AmeerNotification>[];
-    s.banners.listen(banners.add);
-
-    push.fg.add(pushOf(sample('a', recipient: 'usr_1').toJson()));
-    push.fg.add(pushOf(sample('low', priority: 'low').toJson()));
+    await s.attach(accountId: account, authorized: fakeAuthorized);
     await settle();
+    return s;
+  }
 
-    expect(s.items.map((n) => n.id), containsAll(['a', 'low']));
-    expect(s.unreadCount, 2);
-    expect(banners.map((n) => n.id), ['a'], reason: 'low has no banner');
+  group('history and sync', () {
+    test('first load is history; later loads sync from the cursor', () async {
+      remote
+        ..put(sample('a', at: DateTime.utc(2026, 11, 30, 9)))
+        ..put(sample('b', at: DateTime.utc(2026, 11, 30, 10)));
+      final s = await signedIn();
+      expect(remote.calls, ['history:-']);
+      expect(s.items.map((n) => n.id), ['b', 'a']);
+      expect(s.unreadCount, 2);
+
+      remote.put(sample('c', at: DateTime.utc(2026, 11, 30, 11)));
+      remote.readElsewhere('a');
+      await s.refresh();
+      expect(remote.calls.last, 'sync:2');
+      expect(s.items.map((n) => n.id), ['c', 'b', 'a']);
+      expect(s.byId('a')!.read, isTrue, reason: 'read on another device');
+      expect(s.unreadCount, 2);
+    });
+
+    test('sync follows has_more and stores the cursor per account', () async {
+      remote.syncLimit = 1;
+      final s = await signedIn();
+      for (final id in ['x', 'y', 'z']) {
+        remote.put(sample(id));
+      }
+      await s.refresh();
+      expect(remote.calls, ['history:-', 'sync:0', 'sync:1', 'sync:2']);
+      expect(s.items, hasLength(3));
+
+      // A new process for the same account resumes from the stored cursor.
+      await settle();
+      remote.calls.clear();
+      final again = service();
+      await again.attach(accountId: 'usr_1', authorized: fakeAuthorized);
+      expect(remote.calls, ['sync:3']);
+      expect(again.items, hasLength(3));
+    });
+
+    test('sorted by occurred_at as an instant, ties by id', () async {
+      remote
+        ..put(
+          AmeerNotification.fromJson({
+            ...sample('frac').toJson(),
+            'occurred_at': '2026-11-30T10:00:00.500Z',
+          })!,
+        )
+        ..put(
+          AmeerNotification.fromJson({
+            ...sample('whole').toJson(),
+            'occurred_at': '2026-11-30T10:00:00Z',
+          })!,
+        )
+        ..put(sample('tie_a', at: DateTime.utc(2026, 11, 30, 8)))
+        ..put(sample('tie_b', at: DateTime.utc(2026, 11, 30, 8)));
+      final s = await signedIn();
+      expect(s.items.map((n) => n.id), ['frac', 'whole', 'tie_b', 'tie_a']);
+    });
+
+    test('older pages with before=next_before', () async {
+      for (var i = 0; i < 60; i++) {
+        remote.put(
+          sample('n$i', at: DateTime.utc(2026, 11, 1).add(Duration(hours: i))),
+        );
+      }
+      final s = await signedIn();
+      expect(s.items, hasLength(50));
+      expect(s.hasMore, isTrue);
+      await s.loadMore();
+      expect(s.items, hasLength(60));
+      expect(s.hasMore, isFalse);
+      expect(remote.calls, ['history:-', 'history:11']);
+    });
+
+    test('stale items: not unread, kept as history', () async {
+      remote
+        ..put(sample('new'))
+        ..put(sample('old', stale: true));
+      final s = await signedIn();
+      expect(s.items, hasLength(2));
+      expect(s.unreadCount, 1);
+      expect(s.byId('old')!.isUnread, isFalse);
+    });
+
+    test('items of another schema are skipped', () async {
+      remote.put(sample('ok'));
+      final s = await signedIn();
+      final v2 = AmeerNotification.fromJson({
+        ...sample('v2').toJson(),
+        'schema': 'ameer.notification/2',
+      });
+      expect(v2, isNull);
+      expect(s.items.map((n) => n.id), ['ok']);
+    });
+
+    test('items past the 180-day retention are dropped', () async {
+      remote
+        ..put(sample('recent'))
+        ..put(sample('ancient', at: now.subtract(const Duration(days: 200))));
+      final s = await signedIn();
+      expect(s.items.map((n) => n.id), ['recent']);
+    });
+
+    test('a failed sync keeps the device copy and reports it', () async {
+      remote.put(sample('a'));
+      final s = await signedIn();
+      remote.failList = const SocketException('offline');
+      await s.refresh();
+      expect(s.load, NotificationsLoad.failed);
+      expect(s.items.map((n) => n.id), ['a']);
+    });
   });
 
-  test('push addressed to another account is dropped', () async {
-    final s = service();
-    await s.start();
-    await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
-    push.fg.add(pushOf(sample('x', recipient: 'usr_2').toJson()));
-    await settle();
-    expect(s.items, isEmpty);
+  group('read state', () {
+    test('open marks read on the server, then syncs', () async {
+      remote
+        ..put(sample('a'))
+        ..put(sample('b'));
+      final s = await signedIn();
+      await s.markRead('a');
+      await settle();
+      expect(remote.readCalls, [
+        ['a'],
+      ]);
+      expect(s.byId('a')!.read, isTrue);
+      expect(s.unreadCount, 1);
+    });
+
+    test('a read that could not be sent is retried and stays read', () async {
+      remote.put(sample('a'));
+      final s = await signedIn();
+      remote.failRead = const SocketException('offline');
+      await s.markRead('a');
+      await settle();
+      expect(s.byId('a')!.read, isTrue);
+      // Sync from the server still says unread: the local read wins.
+      await s.refresh();
+      expect(s.byId('a')!.read, isTrue);
+      remote.failRead = null;
+      await s.refresh();
+      expect(remote.readCalls.single, ['a']);
+    });
+
+    test('mark all read sends all=true', () async {
+      remote
+        ..put(sample('a'))
+        ..put(sample('b'));
+      final s = await signedIn();
+      await s.markAllRead();
+      await settle();
+      expect(remote.allReadCalls, 1);
+      expect(s.unreadCount, 0);
+      expect(s.items.every((n) => n.read), isTrue);
+    });
+
+    test('the badge follows the server count', () async {
+      remote.put(sample('a'));
+      final s = await signedIn();
+      expect(s.unreadCount, 1);
+      remote.put(sample('only_on_server_page_2'));
+      await s.refresh();
+      expect(s.unreadCount, remote.unread);
+    });
+
+    test('remove hides on this device and marks read; undo restores', () async {
+      remote
+        ..put(sample('a'))
+        ..put(sample('b'));
+      final s = await signedIn();
+      final a = s.byId('a')!;
+      await s.remove('a');
+      await settle();
+      expect(s.items.map((n) => n.id), ['b']);
+      expect(remote.readCalls.single, ['a']);
+      await s.refresh();
+      expect(s.byId('a'), isNull, reason: 'sync does not bring it back');
+      s.restore(a);
+      expect(s.byId('a'), isNotNull);
+    });
   });
 
-  test('push permission is asked once after sign-in, then the token', () async {
-    final reg = FakeRegistrar(events);
-    final s = service(registrar: reg);
-    await s.start();
-    await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
-    await settle();
-    expect(push.requests, 1);
-    expect(s.permission, PushPermission.granted);
-    expect(reg.registered.single.token, 'fcm_token_1');
-    expect(reg.registered.single.installationId, 'inst_1');
-    expect(events, contains('register:acc_test'));
+  group('registration', () {
+    test('permission once after sign-in, then POST /v1/push/devices', () async {
+      push.current = PushPermission.notDetermined;
+      await signedIn();
+      expect(push.requests, 1);
+      final r = registrar.registered.single;
+      expect(r.toJson(), {
+        'platform': Platform.isIOS ? 'ios' : 'android',
+        'token': 'fcm_token_1_abcdefghijklmnop',
+        'locale': 'ar',
+        'app_id': 'com.starsphere.ameer',
+      });
+      expect(events, contains('register:acc_test'));
+    });
 
-    // Next sign-in of the same account on this device: no second prompt.
-    await s.detach(accessToken: 'acc_test');
-    push.current = PushPermission.notDetermined;
-    final again = service(registrar: reg);
-    await again.attach(accountId: 'usr_1', authorized: fakeAuthorized);
-    await settle();
-    expect(
-      push.requests,
-      2,
-      reason: 'sign-out wipes the history, so the prompt flag goes too',
-    );
+    test('again on token refresh and on a language change', () async {
+      final s = await signedIn();
+      push.refreshes.add('fcm_token_2_abcdefghijklmnop');
+      await settle();
+      s.setLanguage('en');
+      await settle();
+      s.setLanguage('en');
+      await settle();
+      expect(
+        [
+          for (final r in registrar.registered)
+            '${r.token.substring(0, 11)}:${r.locale}',
+        ],
+        ['fcm_token_1:ar', 'fcm_token_2:ar', 'fcm_token_2:en'],
+      );
+    });
+
+    test('again on every cold start (a new process)', () async {
+      await signedIn();
+      final next = service();
+      await next.attach(accountId: 'usr_1', authorized: fakeAuthorized);
+      await settle();
+      expect(registrar.registered, hasLength(2));
+    });
+
+    test('a failed registration is retried on resume', () async {
+      registrar.fail = const SocketException('offline');
+      final s = await signedIn();
+      expect(registrar.registered, isEmpty);
+      registrar.fail = null;
+      s.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await settle();
+      expect(registrar.registered, hasLength(1));
+    });
+
+    test('without push configured nothing is asked or registered', () async {
+      push = FakePush(available: false);
+      final s = await signedIn();
+      expect(push.requests, 0);
+      expect(registrar.registered, isEmpty);
+      expect(s.permission, PushPermission.denied);
+    });
   });
 
-  test('token refresh re-registers while signed in', () async {
-    final reg = FakeRegistrar(events);
-    final s = service(registrar: reg);
-    await s.start();
-    await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
-    await settle();
-    push.refreshes.add('fcm_token_2');
-    await settle();
-    expect(reg.registered.map((r) => r.token), ['fcm_token_1', 'fcm_token_2']);
+  group('push', () {
+    test('foreground: banner from the push text, then sync', () async {
+      final s = await signedIn();
+      final banners = <AmeerNotification>[];
+      s.banners.listen(banners.add);
+      remote.put(sample('p1'));
+      push.fg.add(pushFor('p1', title: 'Order accepted'));
+      await settle();
+      expect(banners.single.titleIn('ar'), 'Order accepted');
+      expect(s.byId('p1')!.titleIn('ar'), 'عنوان p1', reason: 'synced item');
+      expect(remote.calls.last, startsWith('sync:'));
+    });
+
+    test('a push is never stored by itself (sync brings the item)', () async {
+      final s = await signedIn();
+      push.fg.add(pushFor('not_synced', title: 'x'));
+      await settle();
+      expect(s.byId('not_synced'), isNull);
+    });
   });
 
   group('taps', () {
-    test('a launch tap waits for the session and the router', () async {
-      push.initial = pushOf(
-        sample('t', recipient: 'usr_1', destination: {'kind': 'chat'}).toJson(),
-      );
+    Future<List<AmeerNotification?>> opener(AmeerNotificationService s) async {
+      final opened = <AmeerNotification?>[];
+      s.setOpener((n) async => opened.add(n));
+      return opened;
+    }
+
+    test('launch tap: opened after sync, with the synced item', () async {
+      remote.put(sample('t', conversationId: 'cnv_1'));
+      push.initial = pushFor('t', conversationId: 'cnv_1');
       final s = service();
       await s.start();
-      final opened = <String?>[];
+      final opened = await opener(s);
+      expect(opened, isEmpty, reason: 'no session yet');
       await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
+      await settle();
+      expect(opened.single!.id, 't');
+      expect(opened.single!.titleIn('en'), 'Title t');
+      expect(remote.readCalls.expand((e) => e), contains('t'));
+    });
+
+    test(
+      'launch tap not in this account: the Center, not its target',
+      () async {
+        push.initial = pushFor('someone_elses');
+        final s = service();
+        await s.start();
+        final opened = await opener(s);
+        await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
+        await settle();
+        expect(opened, [null]);
+      },
+    );
+
+    test('a launch tap older than 5 minutes is dropped', () async {
+      remote.put(sample('t'));
+      push.initial = pushFor('t');
+      final s = service();
+      await s.start();
+      final opened = await opener(s);
+      now = now.add(const Duration(minutes: 6));
+      await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
+      await settle();
       expect(opened, isEmpty);
-      s.setOpener((n) async => opened.add(n?.id));
-      await settle();
-      expect(opened, ['t']);
-      expect(s.byId('t')!.isRead, isTrue);
     });
 
-    test('a launch tap for another account is not opened', () async {
-      push.initial = pushOf(sample('t', recipient: 'usr_2').toJson());
-      final s = service();
-      await s.start();
-      final opened = <String?>[];
-      s.setOpener((n) async => opened.add(n?.id));
-      await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
-      await settle();
-      expect(opened, isEmpty);
-      expect(s.items, isEmpty);
-    });
+    test(
+      'background tap while signed in opens at once and marks read',
+      () async {
+        final s = await signedIn();
+        final opened = await opener(s);
+        push.taps.add(pushFor('bg', conversationId: 'cnv_9'));
+        await settle();
+        expect(opened.single!.destination.conversationId, 'cnv_9');
+        expect(remote.readCalls.expand((e) => e), contains('bg'));
+      },
+    );
 
-    test('a stale pending tap is discarded', () async {
-      push.initial = pushOf(sample('t').toJson());
-      final s = service();
-      await s.start();
-      now = now.add(const Duration(minutes: 10));
-      final opened = <String?>[];
-      s.setOpener((n) async => opened.add(n?.id));
-      await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
+    test('a tap that waits for the router is opened when it mounts', () async {
+      final s = await signedIn();
+      await s.openNotification(sample('w'));
+      final opened = await opener(s);
       await settle();
-      expect(opened, isEmpty);
-    });
-
-    test('background tap while signed in opens immediately', () async {
-      final s = service();
-      await s.start();
-      await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
-      final opened = <String?>[];
-      s.setOpener((n) async => opened.add(n?.id));
-      push.taps.add(pushOf(sample('b').toJson()));
-      await settle();
-      expect(opened, ['b']);
-    });
-
-    test('an unparseable tap opens the Notification Center', () async {
-      final s = service();
-      await s.start();
-      await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
-      final opened = <String?>[];
-      s.setOpener((n) async => opened.add(n?.id ?? 'center'));
-      push.taps.add(const PushMessage(data: {}));
-      await settle();
-      expect(opened, ['center']);
+      expect(opened.single!.id, 'w');
     });
   });
 
-  group('history', () {
-    test('read state, mark all, remove + restore persist', () async {
-      final s = service();
-      await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
-      s.debugAdd([
-        sample('1', at: DateTime.utc(2026, 11, 30, 9)),
-        sample('2', at: DateTime.utc(2026, 11, 30, 10)),
-        sample('3', at: DateTime.utc(2026, 11, 30, 11)),
-      ]);
-      expect(s.items.map((n) => n.id), ['3', '2', '1'], reason: 'newest first');
-      await s.markRead('2');
-      expect(s.unreadCount, 2);
-      await s.markAllRead();
-      expect(s.unreadCount, 0);
-      final removed = s.byId('1')!;
-      await s.remove('1');
-      expect(s.byId('1'), isNull);
-      s.restore(removed);
-      await settle();
-
-      final snap = await files.storeFor('usr_1').read();
-      expect(snap.items.map((n) => n.id), ['3', '2', '1']);
-      expect(snap.items.every((n) => n.isRead), isTrue);
+  group('preferences', () {
+    test('load and change one category', () async {
+      final s = await signedIn();
+      await s.loadPreferences();
+      expect(s.preferences!.push['orders'], isTrue);
+      await s.setCategoryPush('orders', false);
+      expect(s.preferences!.push['orders'], isFalse);
+      expect(remote.prefs.push['orders'], isFalse);
+      expect(remote.prefs.push['reservations'], isTrue);
     });
 
-    test('accounts are isolated; sign-out clears everything', () async {
-      final s = service();
-      await s.start();
-      await s.attach(accountId: 'usr_a', authorized: fakeAuthorized);
-      s.debugAdd([sample('a1')]);
-      await settle();
-      final fileA = files.storeFor('usr_a').file;
-      expect(fileA.existsSync(), isTrue);
-      expect(
-        fileA.path.contains('usr_a'),
-        isFalse,
-        reason: 'file names never contain the account id',
-      );
+    test('a refused change is rolled back', () async {
+      final s = await signedIn();
+      await s.loadPreferences();
+      remote.failPrefs = const SocketException('offline');
+      await expectLater(s.setCategoryPush('orders', false), throwsA(anything));
+      expect(s.preferences!.push['orders'], isTrue);
+    });
+  });
 
-      await s.detach(accessToken: 'acc_a');
+  group('accounts and sign-out', () {
+    test('accounts are isolated; sign-out clears everything', () async {
+      remote.put(sample('a'));
+      final s = await signedIn();
+      expect(s.items, hasLength(1));
+      await s.detach(accessToken: 'acc_last');
       expect(s.items, isEmpty);
       expect(s.account, isNull);
-      expect(fileA.existsSync(), isFalse);
-      expect(files.accountMarker.existsSync(), isFalse);
-      expect(push.deletes, 1);
-      expect(events, contains('tray.clear'));
+      expect(
+        dir.listSync().where((f) => f.path.contains('ameer_notifications_')),
+        isEmpty,
+      );
 
-      await s.attach(accountId: 'usr_b', authorized: fakeAuthorized);
-      expect(s.items, isEmpty, reason: 'B never sees A');
+      // B on the same phone: A's list and cursor are never shown or used.
+      final b = FakeRemote();
+      remote = b;
+      final s2 = await signedIn(account: 'usr_2');
+      expect(s2.items, isEmpty);
+      expect(b.calls, ['history:-']);
     });
 
-    test('sign-out order: unregister, delete token, tray', () async {
-      final s = service(registrar: FakeRegistrar(events));
-      await s.start();
-      await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
-      await settle();
-      push.events.clear();
+    test('order: unregister (last token), delete token, tray', () async {
+      final s = await signedIn();
       events.clear();
+      push.events.clear();
       await s.detach(accessToken: 'acc_last');
-      expect(events, ['unregister:acc_last:fcm_token_1', 'tray.clear']);
-      expect(push.events, ['push.deleteToken']);
+      expect(events, ['unregister:acc_last', 'tray.clear']);
+      expect(push.deletes, 1);
     });
 
-    test('background pushes are filed for the marked account only', () async {
-      await files.setAccount('usr_1');
-      expect(
-        await files.appendFromBackground(sample('bg1', recipient: 'usr_1')),
-        isTrue,
-      );
-      expect(await files.appendFromBackground(sample('bg2')), isTrue);
-      expect(
-        await files.appendFromBackground(sample('bg3', recipient: 'usr_9')),
-        isFalse,
-      );
-      final s = service();
-      await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
-      expect(s.items.map((n) => n.id).toSet(), {'bg1', 'bg2'});
-      expect(files.pushInbox.existsSync(), isFalse, reason: 'drained');
-
-      await files.setAccount(null);
-      expect(
-        await files.appendFromBackground(sample('bg4')),
-        isFalse,
-        reason: 'signed out: dropped',
-      );
+    test('an account switch never uses the previous list or cursor', () async {
+      remote.put(sample('a'));
+      final s = await signedIn();
+      remote.calls.clear();
+      await s.attach(accountId: 'usr_2', authorized: fakeAuthorized);
+      expect(remote.calls, ['history:-'], reason: "A's cursor is not used");
     });
 
-    test('drained lines of another account are discarded', () async {
-      await files.setAccount('usr_old');
-      await files.appendFromBackground(sample('old'));
-      final s = service();
-      await s.attach(accountId: 'usr_new', authorized: fakeAuthorized);
-      expect(s.items, isEmpty);
+    test('earlier builds\' files are ignored and wiped', () async {
+      File('${dir.path}/ameer_push_inbox.jsonl').writeAsStringSync('x');
+      files
+          .storeFor('usr_1')
+          .file
+          .writeAsStringSync(
+            '{"version":1,"items":[{"id":"old","title":"t"}]}',
+          );
+      final s = await signedIn();
+      expect(s.byId('old'), isNull);
+      await s.detach(accessToken: 'acc');
+      expect(File('${dir.path}/ameer_push_inbox.jsonl').existsSync(), isFalse);
     });
-  });
-
-  group('with a backend (contract pending; fake remote)', () {
-    test('server page replaces history; unconfirmed reads stay read', () async {
-      final remote = FakeRemote()
-        ..failRead = Exception('offline')
-        ..page = [sample('s1'), sample('s2')];
-      final s = service(remote: remote);
-      await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
-      expect(s.items.map((n) => n.id).toSet(), {'s1', 's2'});
-      await s.markRead('s1');
-      expect(s.byId('s1')!.isRead, isTrue);
-
-      remote.failRead = null;
-      await s.refresh();
-      expect(s.byId('s1')!.isRead, isTrue, reason: 'pending read kept');
-      expect(remote.readCalls.last, ['s1'], reason: 'flushed on refresh');
-      expect(s.load, NotificationsLoad.ready);
-    });
-
-    test('a failed refresh keeps the device history', () async {
-      final remote = FakeRemote()..page = [sample('s1')];
-      final s = service(remote: remote);
-      await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
-      remote.failList = Exception('500');
-      await s.refresh();
-      expect(s.load, NotificationsLoad.failed);
-      expect(s.items.map((n) => n.id), ['s1']);
-    });
-
-    test('pushes newer than the server page are kept', () async {
-      final remote = FakeRemote()
-        ..page = [sample('s1', at: DateTime.utc(2026, 11, 30, 8))];
-      final s = service(remote: remote);
-      await s.start();
-      await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
-      push.fg.add(
-        pushOf(sample('p1', at: DateTime.utc(2026, 11, 30, 11)).toJson()),
-      );
-      await settle();
-      await s.refresh();
-      expect(s.items.map((n) => n.id), ['p1', 's1']);
-    });
-  });
-
-  test('without push configured nothing is asked or registered', () async {
-    push = FakePush(available: false);
-    final reg = FakeRegistrar(events);
-    final s = service(registrar: reg);
-    await s.start();
-    await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
-    await settle();
-    expect(push.requests, 0);
-    expect(reg.registered, isEmpty);
-    expect(s.pushAvailable, isFalse);
-    await s.detach(accessToken: 'acc');
-    expect(push.deletes, 0);
   });
 }

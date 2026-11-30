@@ -45,6 +45,17 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
   DateTime _now() => (widget.now ?? DateTime.now)();
 
   @override
+  void initState() {
+    super.initState();
+    // Opening the Center syncs.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final scope = NotificationsScope.maybeOf(context);
+      if (scope != null) unawaited(scope.service.refresh());
+    });
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final scope = NotificationsScope.maybeOf(context);
@@ -71,7 +82,7 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
     final shown = _unreadOnly
         ? [
             for (final n in all)
-              if (!n.isRead) n,
+              if (n.isUnread) n,
           ]
         : all;
     final debug = widget.debugActions?.call(service);
@@ -86,6 +97,14 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
               tooltip: s.markAllRead,
               onPressed: () => unawaited(service.markAllRead()),
               icon: const Icon(Icons.done_all_rounded),
+            ),
+          if (service.syncsWithBackend)
+            IconButton(
+              key: const Key('notifications_preferences'),
+              tooltip: s.preferences,
+              onPressed: () =>
+                  unawaited(context.push<void>(notificationPreferencesPath)),
+              icon: const Icon(Icons.tune_rounded),
             ),
           if (debug != null && debug.isNotEmpty)
             PopupMenuButton<int>(
@@ -216,7 +235,7 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
     }
     final groups = <String, List<AmeerNotification>>{};
     for (final n in shown) {
-      groups.putIfAbsent(_group(s, n.createdAt), () => []).add(n);
+      groups.putIfAbsent(_group(s, n.occurredAt), () => []).add(n);
     }
     return [
       for (final e in groups.entries) ...[
@@ -430,10 +449,11 @@ class _NotificationTile extends StatelessWidget {
     final cs = theme.colorScheme;
     final s = NotificationStrings.of(context);
     final n = notification;
-    final expired = n.isExpired(now.toUtc());
-    final unread = !n.isRead;
+    final lang = Localizations.localeOf(context).languageCode;
+    final title = n.titleIn(lang);
+    final body = n.bodyIn(lang);
+    final unread = n.isUnread;
     final (bg, fg) = NotificationVisuals.iconColors(context, n);
-    final urgent = n.priority == NotificationPriority.urgent;
     final tile = Material(
       color: unread
           ? cs.primaryContainer.withValues(alpha: 0.35)
@@ -461,7 +481,7 @@ class _NotificationTile extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            n.title.isEmpty ? n.body : n.title,
+                            title.isEmpty ? body : title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.titleSmall?.copyWith(
@@ -473,17 +493,17 @@ class _NotificationTile extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          _relative(context, s, n.createdAt, now),
+                          _relative(context, s, n.occurredAt, now),
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: unread ? cs.primary : cs.onSurfaceVariant,
                           ),
                         ),
                       ],
                     ),
-                    if (n.title.isNotEmpty && n.body.isNotEmpty) ...[
+                    if (title.isNotEmpty && body.isNotEmpty) ...[
                       const SizedBox(height: 2),
                       Text(
-                        n.body,
+                        body,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyMedium?.copyWith(
@@ -491,7 +511,7 @@ class _NotificationTile extends StatelessWidget {
                         ),
                       ),
                     ],
-                    if (_chips(context, s, n, expired: expired) case final chips
+                    if (_chips(s, n) case final chips
                         when chips.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Wrap(spacing: 6, runSpacing: 6, children: chips),
@@ -511,7 +531,7 @@ class _NotificationTile extends StatelessWidget {
                           width: 9,
                           height: 9,
                           decoration: BoxDecoration(
-                            color: urgent ? cs.error : cs.primary,
+                            color: cs.primary,
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -546,48 +566,33 @@ class _NotificationTile extends StatelessWidget {
           padding: const EdgeInsetsDirectional.only(end: 24),
           child: Icon(Icons.delete_outline_rounded, color: cs.onErrorContainer),
         ),
-        child: Opacity(opacity: expired ? 0.6 : 1, child: tile),
+        // Stale: history only, never the latest status.
+        child: Opacity(opacity: n.stale ? 0.6 : 1, child: tile),
       ),
     );
   }
 }
 
-List<Widget> _chips(
-  BuildContext context,
-  NotificationStrings s,
-  AmeerNotification n, {
-  required bool expired,
-}) {
-  final out = <Widget>[];
-  if (n.priority == NotificationPriority.urgent) {
-    out.add(_Chip(s.urgent, NotificationTone.error));
-  }
-  if (n.status case final st?) out.add(_Chip(st.display, st.tone));
-  if (n.resource?.label case final label?) {
-    out.add(_Chip(label, NotificationTone.neutral, outlined: true));
-  }
-  if (expired) out.add(_Chip(s.expired, NotificationTone.neutral));
-  return out;
-}
+List<Widget> _chips(NotificationStrings s, AmeerNotification n) => [
+  if (n.resource?.number case final number?) _Chip(number, outlined: true),
+  if (n.stale) _Chip(s.stale),
+];
 
 class _Chip extends StatelessWidget {
-  const _Chip(this.text, this.tone, {this.outlined = false});
+  const _Chip(this.text, {this.outlined = false});
 
   final String text;
-  final NotificationTone tone;
   final bool outlined;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final (bg, fg) = NotificationVisuals.toneColors(context, tone);
+    final cs = theme.colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: outlined ? null : bg,
-        border: outlined
-            ? Border.all(color: theme.colorScheme.outlineVariant)
-            : null,
+        color: outlined ? null : cs.surfaceContainerHighest,
+        border: outlined ? Border.all(color: cs.outlineVariant) : null,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
@@ -595,7 +600,7 @@ class _Chip extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: theme.textTheme.labelSmall?.copyWith(
-          color: outlined ? theme.colorScheme.onSurfaceVariant : fg,
+          color: cs.onSurfaceVariant,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -715,14 +720,16 @@ class _DetailsSheet extends StatelessWidget {
     final cs = theme.colorScheme;
     final s = NotificationStrings.of(context);
     final n = notification;
-    final expired = n.isExpired(now.toUtc());
+    final lang = Localizations.localeOf(context).languageCode;
+    final title = n.titleIn(lang);
+    final body = n.bodyIn(lang);
     final (bg, fg) = NotificationVisuals.iconColors(context, n);
-    final local = n.createdAt.toLocal();
+    final local = n.occurredAt.toLocal();
     final ml = MaterialLocalizations.of(context);
     final when =
         '${ml.formatFullDate(local)} · '
         '${ml.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
-    final chips = _chips(context, s, n, expired: expired);
+    final chips = _chips(s, n);
     return SafeArea(
       child: SingleChildScrollView(
         key: const Key('notification_details'),
@@ -751,25 +758,25 @@ class _DetailsSheet extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
-            if (n.title.isNotEmpty)
+            if (title.isNotEmpty)
               Text(
-                n.title,
+                title,
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
               ),
-            if (n.body.isNotEmpty) ...[
+            if (body.isNotEmpty) ...[
               const SizedBox(height: 8),
-              SelectableText(n.body, style: theme.textTheme.bodyLarge),
+              SelectableText(body, style: theme.textTheme.bodyLarge),
             ],
             if (chips.isNotEmpty) ...[
               const SizedBox(height: 14),
               Wrap(spacing: 6, runSpacing: 6, children: chips),
             ],
-            if (gone || expired) ...[
+            if (gone || n.stale) ...[
               const SizedBox(height: 16),
               Container(
-                key: Key(gone ? 'notification_gone' : 'notification_expired'),
+                key: Key(gone ? 'notification_gone' : 'notification_stale'),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: cs.surfaceContainerHigh,
@@ -785,7 +792,7 @@ class _DetailsSheet extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        gone ? s.unavailable : s.expiredNote,
+                        gone ? s.unavailable : s.staleNote,
                         style: theme.textTheme.bodyMedium,
                       ),
                     ),

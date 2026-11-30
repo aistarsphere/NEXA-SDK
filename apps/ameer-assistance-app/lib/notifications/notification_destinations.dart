@@ -8,11 +8,11 @@ enum NotificationOpenResult {
   /// Navigated to the destination.
   opened,
 
-  /// No handler for it (or none needed): show the notification's details.
+  /// No screen for it in this app: show it in the Notification Center.
   details,
 
-  /// The destination no longer exists or can't be opened now: show the
-  /// details with a "no longer available" note.
+  /// The destination can't be opened (bad id): show it in the Center with
+  /// "no longer available".
   unavailable,
 }
 
@@ -24,127 +24,70 @@ typedef NotificationDestinationHandler =
       NotificationDestination destination,
     );
 
-/// Maps destination kinds (and, for `resource`, resource types) to the
-/// app's own navigation. Nothing here is service-specific: a new service
-/// (orders, reservations, tickets, …) registers a handler for its resource
-/// type when the app has a page for it; until then those notifications
-/// open their details in the Notification Center.
+/// Maps destination kinds (`ameer.notification/1`) to this app's screens:
+///
+/// * `order`, `reservation`: the AMEER conversation where it was made
+///   (`conversation_id`; the assistant shows the live status there), else
+///   a registered handler for the kind, else the Center.
+/// * `conversation`: that conversation.
+/// * `restaurant`, `none`, unknown kinds: a registered handler, else the
+///   Center.
+///
+/// Nothing is service-specific: when the app gets an order or restaurant
+/// screen, it [register]s a handler for that kind.
 final class NotificationDestinations {
-  NotificationDestinations({
-    Map<String, NotificationDestinationHandler>? kinds,
-    Map<String, NotificationDestinationHandler>? resources,
-    this.allowedRoutes = const [],
-    DateTime Function()? now,
-  }) : _kinds = {...?kinds},
-       _resources = {...?resources},
-       _now = now ?? DateTime.now;
+  NotificationDestinations({Map<String, NotificationDestinationHandler>? kinds})
+    : _kinds = {...?kinds};
 
-  /// The handlers this app ships: a conversation, a new chat, an
-  /// allowlisted app route. [allowedRoutes] are path prefixes a `route`
-  /// destination may open (anything else shows the details).
-  factory NotificationDestinations.standard({
-    List<String> allowedRoutes = const ['/settings', '/notifications'],
-    DateTime Function()? now,
-  }) => NotificationDestinations(
-    allowedRoutes: allowedRoutes,
-    now: now,
-    kinds: {
-      'conversation': (router, _, d) {
-        final id = d.id ?? d.params['conversation_id'];
-        if (id == null || !_safeSegment.hasMatch(id)) {
-          return NotificationOpenResult.unavailable;
-        }
-        // The SDK recovers a conversation that is gone on the server.
-        unawaited(router.push<void>('/c/$id'));
-        return NotificationOpenResult.opened;
-      },
-      'chat': (router, _, _) {
-        unawaited(router.push<void>('/c/new'));
-        return NotificationOpenResult.opened;
-      },
-      'center': (_, _, _) => NotificationOpenResult.details,
-    },
-  );
+  factory NotificationDestinations.standard() => NotificationDestinations();
 
   static final _safeSegment = RegExp(r'^[A-Za-z0-9_\-:.]{1,128}$');
 
+  /// Kinds whose `conversation_id` is opened first.
+  static const _viaConversation = {'order', 'reservation'};
+
   final Map<String, NotificationDestinationHandler> _kinds;
-  final Map<String, NotificationDestinationHandler> _resources;
-  final List<String> allowedRoutes;
-  final DateTime Function() _now;
 
   void register(String kind, NotificationDestinationHandler handler) =>
       _kinds[kind] = handler;
 
-  /// For `{kind: resource}` destinations (and notifications with only a
-  /// resource): [resourceType] is `NotificationResource.type`.
-  void registerResource(
-    String resourceType,
-    NotificationDestinationHandler handler,
-  ) => _resources[resourceType] = handler;
+  static String? _conversationOf(NotificationDestination d) => switch (d.kind) {
+    'conversation' => d.conversationId ?? d.id,
+    final k when _viaConversation.contains(k) => d.conversationId,
+    _ => null,
+  };
 
-  /// Whether [n] has a destination this app can open (the list shows a
+  /// Whether [n] leads somewhere other than the Center (the list shows a
   /// chevron only then).
   bool canOpen(AmeerNotification n) {
-    if (n.isExpired(_now().toUtc())) return false;
-    final d = _destinationOf(n);
-    if (d == null) return false;
-    return switch (d.kind) {
-      'route' => _routeAllowed(d.path),
-      'resource' => _resources.containsKey(n.resource?.type),
-      'center' => false,
-      final k => _kinds.containsKey(k),
-    };
+    final d = n.destination;
+    final conv = _conversationOf(d);
+    if (conv != null) return _safeSegment.hasMatch(conv);
+    return _kinds.containsKey(d.kind);
   }
 
   Future<NotificationOpenResult> open(
     GoRouter router,
     AmeerNotification n,
   ) async {
-    // Outdated: never navigate to something that may have changed since.
-    if (n.isExpired(_now().toUtc())) return NotificationOpenResult.details;
-    final d = _destinationOf(n);
-    if (d == null) return NotificationOpenResult.details;
+    final d = n.destination;
     try {
-      switch (d.kind) {
-        case 'route':
-          final path = d.path;
-          if (path == null || !_routeAllowed(path)) {
-            return NotificationOpenResult.details;
-          }
-          unawaited(router.push<void>(path));
-          return NotificationOpenResult.opened;
-        case 'resource':
-          final handler = _resources[n.resource?.type];
-          return handler == null
-              ? NotificationOpenResult.details
-              : await handler(router, n, d);
-        default:
-          final handler = _kinds[d.kind];
-          return handler == null
-              ? NotificationOpenResult.details
-              : await handler(router, n, d);
+      final conv = _conversationOf(d);
+      if (conv != null) {
+        if (!_safeSegment.hasMatch(conv)) {
+          return NotificationOpenResult.unavailable;
+        }
+        // The SDK recovers a conversation that is gone on the server.
+        unawaited(router.push<void>('/c/$conv'));
+        return NotificationOpenResult.opened;
       }
+      if (d.kind == 'conversation') return NotificationOpenResult.unavailable;
+      final handler = _kinds[d.kind];
+      return handler == null
+          ? NotificationOpenResult.details
+          : await handler(router, n, d);
     } on Object {
       return NotificationOpenResult.unavailable;
     }
-  }
-
-  /// The explicit destination, else the resource (if any).
-  static NotificationDestination? _destinationOf(AmeerNotification n) =>
-      n.destination ??
-      (n.resource == null
-          ? null
-          : const NotificationDestination(kind: 'resource'));
-
-  bool _routeAllowed(String? path) {
-    if (path == null || !path.startsWith('/') || path.contains('..')) {
-      return false;
-    }
-    final uri = Uri.tryParse(path);
-    if (uri == null || uri.hasScheme || uri.hasAuthority) return false;
-    return allowedRoutes.any(
-      (p) => uri.path == p || uri.path.startsWith('$p/'),
-    );
   }
 }

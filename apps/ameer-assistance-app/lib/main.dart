@@ -31,11 +31,13 @@ import 'package:nexa_example/host_auth_provider.dart';
 import 'package:nexa_example/host_permission_handler.dart';
 import 'package:nexa_example/notifications/dev_sample_notifications.dart';
 import 'package:nexa_example/notifications/firebase_push_messaging.dart';
+import 'package:nexa_example/notifications/notification_backend.dart';
 import 'package:nexa_example/notifications/notification_destinations.dart';
 import 'package:nexa_example/notifications/notification_service.dart';
 import 'package:nexa_example/notifications/notification_store.dart';
 import 'package:nexa_example/notifications/push_messaging.dart';
 import 'package:nexa_example/notifications/ui/notification_center_page.dart';
+import 'package:nexa_example/notifications/ui/notification_preferences_page.dart';
 import 'package:nexa_example/notifications/ui/notification_widgets.dart';
 import 'package:nexa_example/playground/embedded_chat_page.dart';
 import 'package:nexa_example/playground/home_page.dart';
@@ -216,8 +218,9 @@ Future<void> _runAmeer({
 }) async {
   // Notifications live above the sign-in gate: a tap that launched the app
   // waits for the session, and sign-out cleans up before AMEER logout.
+  final api = AmeerApi(baseUri: AmeerConfig.baseUri);
   final notifications = AmeerConfig.notifications
-      ? await _startNotifications(support)
+      ? await _startNotifications(support, AmeerNotificationsApi(api))
       : null;
   // Per application (AMEER can move a user to another Star Sphere
   // application): conversations cached for one application are never shown
@@ -230,7 +233,7 @@ Future<void> _runAmeer({
   File pendingFile(String app) =>
       File('${support.path}/star_sphere_pending_${safe(app)}.json');
   final controller = AmeerSessionController(
-    api: AmeerApi(baseUri: AmeerConfig.baseUri),
+    api: api,
     store: SecureAmeerSessionStore(),
     google: GoogleSignInIdTokens(serverClientId: AmeerConfig.googleWebClientId),
     locale: () => StarSphere.isInitialized
@@ -330,18 +333,18 @@ Future<void> _runAmeer({
 
 /// Firebase (when this build has a project), the notification service and
 /// the Android notification channels.
-Future<AmeerNotificationService> _startNotifications(Directory support) async {
+Future<AmeerNotificationService> _startNotifications(
+  Directory support,
+  AmeerNotificationsApi backend,
+) async {
   final service = AmeerNotificationService(
     push: await AmeerFirebase.start(),
     files: NotificationFiles(support),
-    appVersion: ExampleConfig.appVersion,
-    locale: () => StarSphere.isInitialized
-        ? StarSphere.instance.uiSettings.value.languageTag
-        : ExampleConfig.initialLanguage,
-    // The SDK's anonymous installation id (same file as the SDK's store).
-    installationId: () => FileInstallationIdStore(
-      File('${support.path}/star_sphere_installation_id'),
-    ).read(),
+    remote: backend,
+    registrar: backend,
+    appId: AmeerConfig.appId,
+    // Until the signed-in app reports the SDK's language.
+    language: ExampleConfig.initialLanguage,
   );
   await const PushTray().ensureChannels(
     arabic: ExampleConfig.initialLanguage.startsWith('ar'),
@@ -680,6 +683,13 @@ class ExampleApp extends StatelessWidget {
                       )
                     : null,
               ),
+              routes: [
+                GoRoute(
+                  path: 'settings',
+                  builder: (context, state) =>
+                      const NotificationPreferencesPage(),
+                ),
+              ],
             ),
           if (ExampleConfig.devTools)
             GoRoute(
@@ -774,6 +784,7 @@ class ExampleApp extends StatelessWidget {
                   service: n,
                   destinations: notificationDestinations,
                   router: _router,
+                  languageTag: settings.languageTag,
                   child: NotificationBannerHost(service: n, child: app),
                 ),
               );

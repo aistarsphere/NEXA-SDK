@@ -14,7 +14,7 @@ final class FakePush implements PushMessaging {
   PushMessage? initial;
   PushPermission current = PushPermission.notDetermined;
   PushPermission onRequest = PushPermission.granted;
-  String? tokenValue = 'fcm_token_1';
+  String? tokenValue = 'fcm_token_1_abcdefghijklmnop';
   int requests = 0;
   int deletes = 0;
   final events = <String>[];
@@ -69,6 +69,7 @@ final class FakeRegistrar implements PushDeviceRegistrar {
   FakeRegistrar(this.events);
   final List<String> events;
   final registered = <PushDeviceRegistration>[];
+  Object? fail;
 
   @override
   Future<void> register({
@@ -76,80 +77,188 @@ final class FakeRegistrar implements PushDeviceRegistrar {
     required PushDeviceRegistration registration,
   }) async {
     await authorized((token) async => events.add('register:$token'));
+    if (fail case final e?) throw e;
     registered.add(registration);
   }
 
   @override
-  Future<void> unregister({
-    required String accessToken,
-    required String installationId,
-    String? token,
-  }) async => events.add('unregister:$accessToken:$token');
+  Future<void> unregister({required String accessToken}) async =>
+      events.add('unregister:$accessToken');
 }
 
+/// An in-memory AMEER notification store with the server's rules: a
+/// change bumps the item's cursor; history is newest first by creation;
+/// sync returns changes after a cursor, oldest first.
 final class FakeRemote implements NotificationsRemote {
-  List<AmeerNotification> page = [];
-  String? next;
+  final _items = <String, Map<String, Object?>>{};
+  final _order = <String>[];
+  int _cursor = 0;
   Object? failList;
   Object? failRead;
+  final calls = <String>[];
   final readCalls = <List<String>>[];
   int allReadCalls = 0;
-  final deleted = <String>[];
+  NotificationPreferences prefs = const NotificationPreferences({
+    'orders': true,
+    'reservations': true,
+    'assistant': true,
+    'account': true,
+  });
+  Object? failPrefs;
+  int syncLimit = 50;
+
+  /// Adds (or changes) an item, as an event or a read on another device.
+  void put(AmeerNotification n) {
+    final j = n.toJson()..['cursor'] = ++_cursor;
+    if (!_items.containsKey(n.id)) _order.add(n.id);
+    _items[n.id] = j;
+  }
+
+  void readElsewhere(String id) =>
+      put(AmeerNotification.fromJson(_items[id]!)!.copyWith(read: true));
+
+  int get unread => _items.values
+      .where((j) => j['read'] != true && j['stale'] != true)
+      .length;
 
   @override
-  Future<NotificationPage> list({
+  Future<NotificationHistoryPage> history({
     required AmeerAuthorizedCall authorized,
-    String? cursor,
-    int limit = 30,
+    int? before,
+    int limit = 50,
   }) async {
+    calls.add('history:${before ?? '-'}');
     if (failList case final e?) throw e;
-    return NotificationPage(items: page, nextCursor: next);
+    final ids = _order.reversed.toList();
+    final start = before == null ? 0 : ids.length - before + 1;
+    final page = ids.skip(start).take(limit).toList();
+    final end = start + page.length;
+    return NotificationHistoryPage(
+      items: [for (final id in page) AmeerNotification.fromJson(_items[id]!)!],
+      cursor: _cursor,
+      // Creation-order key of the next older item (1-based).
+      nextBefore: end < ids.length ? ids.length - end + 1 : null,
+      unreadCount: unread,
+    );
   }
 
   @override
-  Future<void> markRead({
+  Future<NotificationSyncPage> sync({
     required AmeerAuthorizedCall authorized,
-    required List<String> ids,
+    required int after,
+    int limit = 50,
+  }) async {
+    calls.add('sync:$after');
+    if (failList case final e?) throw e;
+    final changed =
+        _items.values.where((j) => (j['cursor']! as int) > after).toList()
+          ..sort(
+            (a, b) => (a['cursor']! as int).compareTo(b['cursor']! as int),
+          );
+    final page = changed.take(syncLimit).toList();
+    return NotificationSyncPage(
+      items: [for (final j in page) AmeerNotification.fromJson(j)!],
+      cursor: page.isEmpty ? after : page.last['cursor']! as int,
+      hasMore: changed.length > page.length,
+      unreadCount: unread,
+    );
+  }
+
+  @override
+  Future<int> markRead({
+    required AmeerAuthorizedCall authorized,
+    List<String> ids = const [],
+    bool all = false,
   }) async {
     if (failRead case final e?) throw e;
-    readCalls.add(ids);
+    if (all) {
+      allReadCalls++;
+      for (final id in [..._items.keys]) {
+        if (_items[id]!['read'] != true) readElsewhere(id);
+      }
+    } else {
+      readCalls.add(ids);
+      for (final id in ids) {
+        if (_items[id] case final j? when j['read'] != true) {
+          readElsewhere(id);
+        }
+      }
+    }
+    return unread;
   }
 
   @override
-  Future<void> markAllRead({required AmeerAuthorizedCall authorized}) async =>
-      allReadCalls++;
+  Future<NotificationPreferences> preferences({
+    required AmeerAuthorizedCall authorized,
+  }) async {
+    if (failPrefs case final e?) throw e;
+    return prefs;
+  }
 
   @override
-  Future<void> delete({
+  Future<NotificationPreferences> setPreferences({
     required AmeerAuthorizedCall authorized,
-    required String id,
-  }) async => deleted.add(id);
+    required Map<String, bool> push,
+  }) async {
+    if (failPrefs case final e?) throw e;
+    return prefs = NotificationPreferences({...prefs.push, ...push});
+  }
 }
 
 Future<T> fakeAuthorized<T>(Future<T> Function(String accessToken) call) =>
     call('acc_test');
 
-PushMessage pushOf(Map<String, Object?> payload, {String? title}) =>
-    PushMessage(data: payload, title: title);
+/// What AMEER Backend puts in an FCM message's `data` (all strings).
+PushMessage pushFor(
+  String id, {
+  String kind = 'order',
+  String destinationId = 'ord_1',
+  String conversationId = '',
+  String? title,
+}) => PushMessage(
+  data: {
+    'schema': ameerNotificationSchema,
+    'notification_id': id,
+    'type': 'order.accepted',
+    'category': 'orders',
+    'cursor': '7',
+    'destination_kind': kind,
+    'destination_id': destinationId,
+    'conversation_id': conversationId,
+  },
+  title: title,
+  body: title == null ? null : 'Body of $title',
+);
 
+/// A server item (`ameer.notification/1`).
 AmeerNotification sample(
   String id, {
   DateTime? at,
-  String priority = 'normal',
   bool read = false,
-  String? recipient,
-  Map<String, Object?>? destination,
-  Map<String, Object?>? resource,
-  DateTime? expiresAt,
+  bool stale = false,
+  String kind = 'order',
+  String? destinationId = 'ord_1',
+  String? conversationId,
+  String? number,
 }) => AmeerNotification.fromJson({
+  'schema': ameerNotificationSchema,
   'id': id,
-  'title': 'Title $id',
-  'body': 'Body $id',
-  'priority': priority,
+  'type': 'order.accepted',
+  'category': 'orders',
+  'source': 'maida',
+  'title': {'en': 'Title $id', 'ar': 'عنوان $id'},
+  'body': {'en': 'Body $id', 'ar': 'نص $id'},
+  'resource': number == null
+      ? null
+      : {'type': 'order', 'id': 'ord_1', 'version': 2, 'number': number},
+  'destination': {
+    'kind': kind,
+    'id': ?destinationId,
+    'conversation_id': ?conversationId,
+  },
+  'data': {'actor': 'RESTAURANT'},
+  'occurred_at': (at ?? DateTime.utc(2026, 11, 30, 10)).toIso8601String(),
   'created_at': (at ?? DateTime.utc(2026, 11, 30, 10)).toIso8601String(),
-  'read_at': read ? DateTime.utc(2026, 11, 30, 11).toIso8601String() : null,
-  'recipient_id': recipient,
-  'destination': destination,
-  'resource': resource,
-  'expires_at': expiresAt?.toIso8601String(),
+  'read': read,
+  'stale': stale,
 })!;

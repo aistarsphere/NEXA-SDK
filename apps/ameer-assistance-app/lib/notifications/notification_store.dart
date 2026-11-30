@@ -4,18 +4,35 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:nexa_example/notifications/notification_models.dart';
 
-/// The on-device notification history of one account: what arrived by push
-/// (and, once AMEER Backend has history, the last synced page), plus reads
-/// not yet confirmed by the backend.
+/// One account's notifications on this device: the synced items, the sync
+/// state, and what the user did that the server does not know yet.
 final class NotificationInboxSnapshot {
   const NotificationInboxSnapshot({
     this.items = const [],
+    this.cursor,
+    this.nextBefore,
+    this.unreadCount,
     this.pendingReads = const {},
+    this.hidden = const {},
     this.permissionAsked = false,
   });
 
   final List<AmeerNotification> items;
+
+  /// The sync cursor (from history and sync responses only).
+  final int? cursor;
+
+  /// The next older history page (`before`); null: none, or not loaded.
+  final int? nextBefore;
+
+  /// The server's unread count from the last response.
+  final int? unreadCount;
+
+  /// Opened while the read could not be sent.
   final Set<String> pendingReads;
+
+  /// Removed by the user. The backend has no delete: hidden on this device.
+  final Set<String> hidden;
 
   /// The one automatic permission prompt after sign-in was shown.
   final bool permissionAsked;
@@ -30,26 +47,16 @@ abstract interface class NotificationInboxStore {
   Future<void> close();
 }
 
-/// File layout in the app support directory (app-private):
-///
-/// * `ameer_notifications_<fnv64(user id)>.json`: one account's history.
-/// * `ameer_push_account`: the signed-in account a push may be filed under
-///   (written at sign-in, deleted at sign-out).
-/// * `ameer_push_inbox.jsonl`: pushes received while the app was in the
-///   background or closed (written by the background isolate), moved into
-///   the account's history when the app is next active.
-///
-/// [wipe] deletes all three kinds (sign-out, account switch).
+/// File layout in the app support directory (app-private): one
+/// `ameer_notifications_<fnv64(user id)>.json` per account. [wipe] deletes
+/// every account's file (sign-out, account switch).
 final class NotificationFiles {
   NotificationFiles(this.directory);
 
   final Directory directory;
 
-  /// History kept per account (newest first).
+  /// Items kept per account (newest first).
   static const maxItems = 200;
-
-  File get accountMarker => File('${directory.path}/ameer_push_account');
-  File get pushInbox => File('${directory.path}/ameer_push_inbox.jsonl');
 
   JsonFileNotificationInboxStore storeFor(
     String accountId,
@@ -69,69 +76,7 @@ final class NotificationFiles {
     return h.toUnsigned(64).toRadixString(16).padLeft(16, '0');
   }
 
-  Future<void> setAccount(String? accountId) async {
-    try {
-      if (accountId == null) {
-        if (accountMarker.existsSync()) await accountMarker.delete();
-      } else {
-        await accountMarker.writeAsString(accountId, flush: true);
-      }
-    } on FileSystemException catch (e) {
-      debugPrint('[notifications] account marker: ${e.runtimeType}');
-    }
-  }
-
-  /// Background isolate: files [n] for the signed-in account, or drops it
-  /// (signed out, or addressed to another account). Returns whether kept.
-  Future<bool> appendFromBackground(AmeerNotification n) async {
-    final String account;
-    try {
-      if (!accountMarker.existsSync()) return false;
-      account = (await accountMarker.readAsString()).trim();
-    } on FileSystemException {
-      return false;
-    }
-    if (account.isEmpty) return false;
-    if (n.recipientId != null && n.recipientId != account) return false;
-    try {
-      await pushInbox.writeAsString(
-        '${jsonEncode({'account': account, 'n': n.toJson()})}\n',
-        mode: FileMode.append,
-        flush: true,
-      );
-      return true;
-    } on FileSystemException {
-      return false;
-    }
-  }
-
-  /// Main isolate: takes the background pushes for [accountId] and empties
-  /// the file. Lines of any other account are discarded.
-  Future<List<AmeerNotification>> drainBackground(String accountId) async {
-    final f = pushInbox;
-    final List<String> lines;
-    try {
-      if (!f.existsSync()) return const [];
-      lines = await f.readAsLines();
-      await f.delete();
-    } on FileSystemException {
-      return const [];
-    }
-    final out = <AmeerNotification>[];
-    for (final line in lines) {
-      try {
-        final j = jsonDecode(line) as Map<String, Object?>;
-        if (j['account'] != accountId) continue;
-        final n = AmeerNotification.fromJson(j['n']! as Map<String, Object?>);
-        if (n != null) out.add(n);
-      } on Object {
-        // A torn or foreign line: skip.
-      }
-    }
-    return out;
-  }
-
-  /// Sign-out / account switch: every account's history and the push files.
+  /// Every account's notifications (and the push files of earlier builds).
   Future<void> wipe() async {
     try {
       for (final f in directory.listSync().whereType<File>()) {
@@ -151,6 +96,10 @@ final class NotificationFiles {
 final class JsonFileNotificationInboxStore implements NotificationInboxStore {
   JsonFileNotificationInboxStore(this.file);
 
+  /// Files of another version (earlier builds' sample data) are ignored and
+  /// rebuilt from the backend.
+  static const version = 2;
+
   final File file;
 
   @override
@@ -158,19 +107,26 @@ final class JsonFileNotificationInboxStore implements NotificationInboxStore {
     try {
       if (!file.existsSync()) return const NotificationInboxSnapshot();
       final j = jsonDecode(await file.readAsString()) as Map<String, Object?>;
+      if (j['version'] != version) return const NotificationInboxSnapshot();
+      Set<String> ids(Object? v) => {
+        if (v is List)
+          for (final e in v)
+            if (e is String) e,
+      };
       return NotificationInboxSnapshot(
         items: [
           for (final e in (j['items'] as List?) ?? const [])
             if (e is Map<String, Object?>) ?AmeerNotification.fromJson(e),
         ],
-        pendingReads: {
-          for (final e in (j['pending_reads'] as List?) ?? const [])
-            if (e is String) e,
-        },
+        cursor: j['cursor'] as int?,
+        nextBefore: j['next_before'] as int?,
+        unreadCount: j['unread_count'] as int?,
+        pendingReads: ids(j['pending_reads']),
+        hidden: ids(j['hidden']),
         permissionAsked: j['permission_asked'] == true,
       );
     } on Object catch (e) {
-      // A corrupt cache is rebuilt from pushes / the backend.
+      // A corrupt cache is rebuilt from the backend.
       debugPrint('[notifications] inbox read: ${e.runtimeType}');
       return const NotificationInboxSnapshot();
     }
@@ -199,9 +155,13 @@ final class JsonFileNotificationInboxStore implements NotificationInboxStore {
     try {
       await tmp.writeAsString(
         jsonEncode({
-          'version': 1,
+          'version': version,
           'items': [for (final n in items) n.toJson()],
+          'cursor': s.cursor,
+          'next_before': s.nextBefore,
+          'unread_count': s.unreadCount,
           'pending_reads': s.pendingReads.toList(),
+          'hidden': s.hidden.toList(),
           'permission_asked': s.permissionAsked,
         }),
         flush: true,

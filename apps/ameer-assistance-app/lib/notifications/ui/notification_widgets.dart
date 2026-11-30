@@ -6,7 +6,6 @@ import 'package:nexa_example/notifications/notification_destinations.dart';
 import 'package:nexa_example/notifications/notification_models.dart';
 import 'package:nexa_example/notifications/notification_service.dart';
 import 'package:nexa_example/notifications/ui/notification_strings.dart';
-import 'package:star_sphere_sdk/star_sphere_sdk.dart' show NexaColors;
 
 /// Makes the notification service and the app's destinations available to
 /// the signed-in app (bell, Notification Center, Settings).
@@ -30,6 +29,9 @@ class NotificationsScope extends InheritedNotifier<AmeerNotificationService> {
 /// details; `gone=1` adds "no longer available".
 const notificationsPath = '/notifications';
 
+/// Push on/off per category (`/v1/notifications/preferences`).
+const notificationPreferencesPath = '/notifications/settings';
+
 String notificationsLocation({String? openId, bool gone = false}) => Uri(
   path: notificationsPath,
   queryParameters: {'open': ?openId, if (gone) 'gone': '1'},
@@ -43,6 +45,7 @@ class NotificationOpenerHost extends StatefulWidget {
     required this.destinations,
     required this.router,
     required this.child,
+    this.languageTag,
     super.key,
   });
 
@@ -50,6 +53,10 @@ class NotificationOpenerHost extends StatefulWidget {
   final NotificationDestinations destinations;
   final GoRouter router;
   final Widget child;
+
+  /// The app language: the device is registered again when it changes, so
+  /// pushes arrive in it.
+  final String? languageTag;
 
   @override
   State<NotificationOpenerHost> createState() => _NotificationOpenerHostState();
@@ -61,10 +68,19 @@ class _NotificationOpenerHostState extends State<NotificationOpenerHost> {
   @override
   void initState() {
     super.initState();
+    if (widget.languageTag case final tag?) widget.service.setLanguage(tag);
     // After the first frame: the router has its initial route.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.service.setOpener(_opener);
     });
+  }
+
+  @override
+  void didUpdateWidget(NotificationOpenerHost old) {
+    super.didUpdateWidget(old);
+    if (widget.languageTag case final tag? when tag != old.languageTag) {
+      widget.service.setLanguage(tag);
+    }
   }
 
   @override
@@ -129,58 +145,35 @@ class NotificationBell extends StatelessWidget {
   }
 }
 
-/// Icon and colours of a notification (generic: by the backend's `icon`,
-/// else its `category`; urgent uses the error roles).
+/// Icon and colours of a notification (generic: by its `category`, else
+/// its resource type, else its destination kind).
 abstract final class NotificationVisuals {
   static const _icons = <String, IconData>{
-    'chat': Icons.chat_bubble_outline_rounded,
-    'message': Icons.chat_bubble_outline_rounded,
+    'orders': Icons.receipt_long_outlined,
     'order': Icons.receipt_long_outlined,
+    'reservations': Icons.event_available_outlined,
     'reservation': Icons.event_available_outlined,
-    'booking': Icons.event_available_outlined,
     'delivery': Icons.local_shipping_outlined,
     'payment': Icons.payments_outlined,
+    'assistant': Icons.chat_bubble_outline_rounded,
+    'conversation': Icons.chat_bubble_outline_rounded,
+    'restaurant': Icons.storefront_outlined,
     'account': Icons.person_outline_rounded,
-    'security': Icons.shield_outlined,
-    'reminder': Icons.alarm_rounded,
-    'promotion': Icons.local_offer_outlined,
-    'offer': Icons.local_offer_outlined,
-    'system': Icons.info_outline_rounded,
-    'alert': Icons.warning_amber_rounded,
   };
 
   static IconData icon(AmeerNotification n) =>
-      _icons[n.icon] ??
+      _icons[n.type.split('.').first] ??
       _icons[n.category] ??
       _icons[n.resource?.type] ??
-      (n.priority == NotificationPriority.urgent
-          ? Icons.warning_amber_rounded
-          : Icons.notifications_none_rounded);
+      _icons[n.destination.kind] ??
+      Icons.notifications_none_rounded;
 
-  /// (background, foreground) of the leading icon.
+  /// (background, foreground) of the leading icon. Stale items are muted.
   static (Color, Color) iconColors(BuildContext context, AmeerNotification n) {
     final cs = Theme.of(context).colorScheme;
-    return switch (n.priority) {
-      NotificationPriority.urgent => (cs.errorContainer, cs.onErrorContainer),
-      NotificationPriority.high => (cs.primaryContainer, cs.onPrimaryContainer),
-      _ => (cs.surfaceContainerHighest, cs.onSurfaceVariant),
-    };
-  }
-
-  /// (background, foreground) of a status chip.
-  static (Color, Color) toneColors(BuildContext context, NotificationTone t) {
-    final cs = Theme.of(context).colorScheme;
-    final roles = NexaColors.of(context);
-    return switch (t) {
-      NotificationTone.success => (roles.successContainer, roles.success),
-      NotificationTone.warning => (roles.warningContainer, roles.warning),
-      NotificationTone.error => (cs.errorContainer, cs.onErrorContainer),
-      NotificationTone.info => (roles.infoContainer, roles.info),
-      NotificationTone.neutral => (
-        cs.surfaceContainerHighest,
-        cs.onSurfaceVariant,
-      ),
-    };
+    return n.stale
+        ? (cs.surfaceContainerHighest, cs.onSurfaceVariant)
+        : (cs.primaryContainer, cs.onPrimaryContainer);
   }
 }
 
@@ -288,6 +281,9 @@ class _Banner extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final n = notification;
+    final lang = Localizations.localeOf(context).languageCode;
+    final title = n.titleIn(lang);
+    final body = n.bodyIn(lang);
     final (bg, fg) = NotificationVisuals.iconColors(context, n);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -322,18 +318,18 @@ class _Banner extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (n.title.isNotEmpty)
+                          if (title.isNotEmpty)
                             Text(
-                              n.title,
+                              title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleSmall?.copyWith(
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                          if (n.body.isNotEmpty)
+                          if (body.isNotEmpty)
                             Text(
-                              n.body,
+                              body,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodyMedium?.copyWith(

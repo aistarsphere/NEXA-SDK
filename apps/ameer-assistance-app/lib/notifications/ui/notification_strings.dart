@@ -70,17 +70,47 @@ final class NotificationStrings {
   String get turnOn => _t('Turn on', 'تفعيل');
   String get openSettings => _t('Open settings', 'فتح الإعدادات');
 
-  String get expired => _t('Expired', 'منتهي');
   String get unavailable =>
       _t('This item is no longer available.', 'هذا العنصر لم يعد متاحًا.');
-  String get expiredNote => _t(
-    'This notification is out of date. Ask AMEER for the latest status.',
-    'هذا الإشعار قديم. اسأل أمير عن آخر حالة.',
+  String get stale => _t('Earlier update', 'تحديث سابق');
+  String get staleNote => _t(
+    'A newer update replaced this one. Ask AMEER for the current status.',
+    'وصل تحديث أحدث بعد هذا. اسأل أمير عن الحالة الحالية.',
   );
   String get openAction => _t('Open', 'فتح');
   String get close => _t('Close', 'إغلاق');
-  String get important => _t('Important', 'مهم');
-  String get urgent => _t('Urgent', 'عاجل');
+
+  // Preferences.
+  String get preferences => _t('Notification settings', 'إعدادات الإشعارات');
+  String get preferencesIntro => _t(
+    'Choose what AMEER sends to your phone. Everything still appears in '
+        'your notification list.',
+    'اختر ما يرسله أمير إلى هاتفك. تبقى كل الإشعارات في قائمة الإشعارات.',
+  );
+  String get preferencesLoadFailed =>
+      _t("Couldn't load your settings.", 'تعذّر تحميل الإعدادات.');
+  String get preferencesSaveFailed =>
+      _t("Couldn't save. Try again.", 'تعذّر الحفظ. حاول مرة أخرى.');
+  String? categoryTitle(String c) => switch (c) {
+    'orders' => _t('Orders', 'الطلبات'),
+    'reservations' => _t('Reservations', 'الحجوزات'),
+    'assistant' => _t('Assistant', 'المساعد'),
+    'account' => _t('Account', 'الحساب'),
+    _ => null,
+  };
+  String? categoryBody(String c) => switch (c) {
+    'orders' => _t(
+      'Order status and delivery updates',
+      'حالة الطلبات وتحديثات التوصيل',
+    ),
+    'reservations' => _t(
+      'Booking confirmations and changes',
+      'تأكيد الحجوزات وتغييراتها',
+    ),
+    'assistant' => _t('Messages from AMEER', 'رسائل من أمير'),
+    'account' => _t('Your account and security', 'حسابك والأمان'),
+    _ => null,
+  };
 
   // Settings.
   String get settingsOn => _t('On', 'مفعّلة');

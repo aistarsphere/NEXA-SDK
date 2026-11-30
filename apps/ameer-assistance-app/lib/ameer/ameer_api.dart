@@ -202,6 +202,16 @@ final class AmeerApi {
     return _decode(() => AmeerStarSphereGrant.fromJson(body!));
   }
 
+  /// Any other AMEER route (notifications, push devices): the JSON object
+  /// of a 2xx answer (null when empty), else [AmeerApiException].
+  Future<Map<String, Object?>?> send(
+    String method,
+    String path, {
+    String? bearer,
+    Map<String, Object?>? body,
+    Map<String, String>? query,
+  }) => _send(method, path, bearer: bearer, body: body, query: query);
+
   void close() => _http.close();
 
   AmeerTokens _tokens(Map<String, Object?>? body) =>
@@ -220,11 +230,14 @@ final class AmeerApi {
     }
   }
 
-  Uri _uri(String path) {
+  Uri _uri(String path, [Map<String, String>? query]) {
     final base = baseUri.path.endsWith('/')
         ? baseUri.path.substring(0, baseUri.path.length - 1)
         : baseUri.path;
-    return baseUri.replace(path: '$base$path');
+    return baseUri.replace(
+      path: '$base$path',
+      queryParameters: query == null || query.isEmpty ? null : query,
+    );
   }
 
   Future<Map<String, Object?>?> _send(
@@ -232,8 +245,9 @@ final class AmeerApi {
     String path, {
     String? bearer,
     Map<String, Object?>? body,
+    Map<String, String>? query,
   }) async {
-    final request = http.Request(method, _uri(path))
+    final request = http.Request(method, _uri(path, query))
       ..headers['Accept'] = 'application/json';
     if (bearer != null) request.headers['Authorization'] = 'Bearer $bearer';
     if (body != null) {

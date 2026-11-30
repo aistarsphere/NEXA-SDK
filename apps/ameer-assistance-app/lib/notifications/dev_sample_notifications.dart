@@ -2,11 +2,12 @@ import 'dart:async';
 
 import 'package:nexa_example/notifications/notification_models.dart';
 import 'package:nexa_example/notifications/notification_service.dart';
+import 'package:nexa_example/notifications/push_messaging.dart';
 
-/// DEVELOPMENT BUILDS ONLY: sample `ameer.notification/1` items (several
-/// services, priorities, destinations, an expired one), for the Center's
-/// debug menu. Sample data, not real records; never in production builds
-/// (the caller checks `ExampleConfig.devTools`).
+/// DEVELOPMENT BUILDS ONLY: sample `ameer.notification/1` items for the
+/// Center's debug menu. Sample data, not real records: kept on this device
+/// only (the backend ignores their ids); never in production builds (the
+/// caller checks `ExampleConfig.devTools`).
 List<(String, void Function())> devNotificationActions(
   AmeerNotificationService service, {
   required bool arabic,
@@ -14,28 +15,28 @@ List<(String, void Function())> devNotificationActions(
 }) => [
   (
     arabic ? 'إضافة إشعارات تجريبية' : 'Add sample notifications',
-    () => service.debugAdd(
-      devSampleNotifications(arabic: arabic, conversationId: conversationId),
-    ),
+    () => service.debugAdd(devSampleNotifications(conversationId)),
   ),
   (
     arabic ? 'محاكاة إشعار أثناء فتح التطبيق' : 'Simulate push while open',
     () => service.debugSimulateForeground(
-      _sample(
-        id: 'dev_fg_${DateTime.now().millisecondsSinceEpoch}',
-        at: DateTime.now().toUtc(),
-        priority: 'high',
-        category: 'order',
-        title: arabic ? 'طلبك جاهز' : 'Your order is ready',
-        body: arabic
-            ? 'يمكنك استلام الطلب الآن (بيانات تجريبية).'
-            : 'You can pick it up now (sample data).',
-        status: {
-          'code': 'ready',
-          'label': arabic ? 'جاهز' : 'Ready',
-          'tone': 'success',
+      PushMessage(
+        // The data keys AMEER Backend sends (all strings).
+        data: {
+          'schema': ameerNotificationSchema,
+          'notification_id': 'dev_fg_${DateTime.now().millisecondsSinceEpoch}',
+          'type': 'order.ready',
+          'category': 'orders',
+          'cursor': '0',
+          'destination_kind': 'order',
+          'destination_id': 'dev-order-1',
+          'conversation_id': conversationId ?? '',
         },
-        resource: {'type': 'order', 'id': 'dev-1042', 'service': 'restaurant'},
+        title: arabic ? 'طلبك جاهز (تجريبي)' : 'Your order is ready (sample)',
+        body: arabic
+            ? 'يمكنك استلام الطلب الآن. بيانات تجريبية.'
+            : 'You can pick it up now. Sample data.',
+        sentAt: DateTime.now().toUtc(),
       ),
     ),
   ),
@@ -45,115 +46,79 @@ List<(String, void Function())> devNotificationActions(
   ),
 ];
 
-List<AmeerNotification> devSampleNotifications({
-  required bool arabic,
-  String? conversationId,
-}) {
+List<AmeerNotification> devSampleNotifications(String? conversationId) {
   final now = DateTime.now().toUtc();
-  String t(String en, String ar) => arabic ? ar : en;
   return [
     _sample(
-      id: 'dev_order_status',
+      id: 'dev_order_accepted',
       at: now.subtract(const Duration(minutes: 3)),
-      priority: 'high',
-      category: 'order',
-      title: t('Order #1042 is on its way', 'الطلب رقم 1042 في الطريق'),
-      body: t(
-        'The driver left the restaurant. Estimated arrival in 20 minutes.',
-        'غادر السائق المطعم. الوصول المتوقع خلال 20 دقيقة.',
+      type: 'order.accepted',
+      category: 'orders',
+      title: (
+        'Order R-000001 accepted (sample)',
+        'المطعم قبل طلبك R-000001 (تجريبي)',
       ),
-      status: {
-        'code': 'out_for_delivery',
-        'label': t('On the way', 'في الطريق'),
-        'tone': 'info',
-      },
-      resource: {
-        'type': 'order',
-        'id': 'dev-1042',
-        'service': 'restaurant',
-        'label': t('Order #1042', 'الطلب 1042'),
+      body: (
+        'The restaurant accepted your order.',
+        'المطعم قبل طلبك وراح يبدي يحضّره.',
+      ),
+      resource: {'type': 'order', 'id': 'dev-order-1', 'number': 'R-000001'},
+      destination: {
+        'kind': 'order',
+        'id': 'dev-order-1',
+        'conversation_id': ?conversationId,
       },
     ),
     _sample(
-      id: 'dev_reply',
-      at: now.subtract(const Duration(minutes: 40)),
-      category: 'chat',
-      title: t('AMEER replied', 'ردّ أمير'),
-      body: t(
-        'I found three tables for four tonight. Want me to book one?',
-        'وجدت ثلاث طاولات لأربعة أشخاص الليلة. هل أحجز واحدة؟',
+      id: 'dev_order_preparing_stale',
+      at: now.subtract(const Duration(minutes: 5)),
+      type: 'order.preparing',
+      category: 'orders',
+      title: (
+        'Order R-000001 is being prepared (sample)',
+        'طلبك R-000001 قيد التحضير (تجريبي)',
       ),
-      destination: conversationId == null
-          ? {'kind': 'chat'}
-          : {'kind': 'conversation', 'id': conversationId},
+      body: ('The restaurant is preparing your order.', 'المطعم يحضّر طلبك.'),
+      resource: {'type': 'order', 'id': 'dev-order-1', 'number': 'R-000001'},
+      destination: {'kind': 'order', 'id': 'dev-order-1'},
+      stale: true,
     ),
     _sample(
-      id: 'dev_payment',
-      at: now.subtract(const Duration(hours: 3)),
-      priority: 'urgent',
-      category: 'payment',
-      title: t('Payment failed', 'فشل الدفع'),
-      body: t(
-        'We could not charge your card for the clinic appointment.',
-        'تعذّر خصم المبلغ من بطاقتك لموعد العيادة.',
-      ),
-      status: {
-        'code': 'payment_failed',
-        'label': t('Action needed', 'يتطلب إجراء'),
-        'tone': 'error',
-      },
-      resource: {
-        'type': 'appointment',
-        'id': 'dev-77',
-        'service': 'clinic',
-        'label': t('Appointment', 'موعد'),
-      },
-    ),
-    _sample(
-      id: 'dev_reservation',
+      id: 'dev_reservation_modified',
       at: now.subtract(const Duration(days: 1, hours: 2)),
-      category: 'reservation',
-      title: t('Reservation confirmed', 'تم تأكيد الحجز'),
-      body: t(
-        'Friday 8:30 PM, table for 4.',
-        'الجمعة 8:30 مساءً، طاولة لأربعة أشخاص.',
+      type: 'reservation.modified',
+      category: 'reservations',
+      title: (
+        'Booking RSV-000001 changed (sample)',
+        'تغيّر حجزك RSV-000001 (تجريبي)',
       ),
-      status: {
-        'code': 'confirmed',
-        'label': t('Confirmed', 'مؤكد'),
-        'tone': 'success',
-      },
+      body: (
+        'The restaurant changed your booking: now 20:30.',
+        'المطعم غيّر حجزك: صار الساعة 20:30.',
+      ),
       resource: {
         'type': 'reservation',
-        'id': 'dev-r-9',
-        'service': 'restaurant',
+        'id': 'dev-rsv-1',
+        'number': 'RSV-000001',
       },
+      destination: {'kind': 'reservation', 'id': 'dev-rsv-1'},
       read: true,
     ),
     _sample(
-      id: 'dev_settings',
+      id: 'dev_restaurant',
       at: now.subtract(const Duration(days: 3)),
-      priority: 'low',
+      type: 'restaurant.sample',
       category: 'account',
-      title: t('Choose your assistant voice', 'اختر صوت مساعدك'),
-      body: t(
-        'You can change how AMEER sounds in Settings.',
-        'يمكنك تغيير صوت أمير من الإعدادات.',
+      title: (
+        'A restaurant you like is open (sample)',
+        'مطعم تحبه مفتوح الآن (تجريبي)',
       ),
-      destination: {'kind': 'route', 'path': '/settings'},
+      body: (
+        'No screen for restaurants yet: this opens here.',
+        'لا توجد شاشة للمطاعم بعد: يُفتح هنا.',
+      ),
+      destination: {'kind': 'restaurant', 'id': 'dev-restaurant-1'},
       read: true,
-    ),
-    _sample(
-      id: 'dev_expired',
-      at: now.subtract(const Duration(days: 9)),
-      category: 'promotion',
-      title: t('Weekend offer', 'عرض نهاية الأسبوع'),
-      body: t(
-        '20% off delivery this weekend.',
-        'خصم 20٪ على التوصيل في نهاية هذا الأسبوع.',
-      ),
-      expiresAt: now.subtract(const Duration(days: 2)),
-      destination: {'kind': 'chat'},
     ),
   ];
 }
@@ -161,26 +126,26 @@ List<AmeerNotification> devSampleNotifications({
 AmeerNotification _sample({
   required String id,
   required DateTime at,
-  required String title,
-  required String body,
-  String priority = 'normal',
-  String? category,
-  Map<String, Object?>? status,
+  required String type,
+  required String category,
+  required (String, String) title,
+  required (String, String) body,
+  required Map<String, Object?> destination,
   Map<String, Object?>? resource,
-  Map<String, Object?>? destination,
-  DateTime? expiresAt,
   bool read = false,
+  bool stale = false,
 }) => AmeerNotification.fromJson({
+  'schema': ameerNotificationSchema,
   'id': id,
-  'type': '${category ?? 'general'}.sample',
+  'type': type,
   'category': category,
-  'priority': priority,
-  'title': title,
-  'body': body,
-  'status': status,
+  'source': 'dev',
+  'title': {'en': title.$1, 'ar': title.$2},
+  'body': {'en': body.$1, 'ar': body.$2},
   'resource': resource,
   'destination': destination,
+  'occurred_at': at.toIso8601String(),
   'created_at': at.toIso8601String(),
-  'expires_at': expiresAt?.toIso8601String(),
-  'read_at': read ? at.toIso8601String() : null,
+  'read': read,
+  'stale': stale,
 })!;

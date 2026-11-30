@@ -38,11 +38,10 @@ abstract final class AmeerConfig {
       enabled &&
       bool.fromEnvironment('STAR_SPHERE_INTERACTIONS', defaultValue: true);
 
-  /// AMEER notifications (Notification Center, push). On by default in
-  /// development builds; a store build opts in with
-  /// `--dart-define=AMEER_NOTIFICATIONS=true` until AMEER Backend's
-  /// notification contract is confirmed (docs/NOTIFICATIONS.md). Push
-  /// additionally needs a Firebase project (`lib/firebase_options.dart`).
+  /// AMEER notifications (Notification Center, sync, push). On by default
+  /// in development builds; a store build opts in with
+  /// `--dart-define=AMEER_NOTIFICATIONS=true` until real-device push is
+  /// signed off (docs/NOTIFICATIONS.md; iOS also needs the APNs key).
   static const bool notifications =
       enabled &&
       bool.fromEnvironment(
@@ -51,6 +50,10 @@ abstract final class AmeerConfig {
       );
 
   static Uri get baseUri => Uri.parse(baseUrl);
+
+  /// Sent with the push registration (informational). QA builds add a
+  /// suffix on Android that this constant does not know about.
+  static const appId = 'com.starsphere.ameer';
 
   /// https → production policies; http (debug/profile only, enforced by
   /// [problem]) → development, which allows http/ws.
