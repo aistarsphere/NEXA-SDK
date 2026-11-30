@@ -1030,11 +1030,11 @@ void main() {
       );
       // The server turns out to be 60 s ahead.
       c.ingest(
-        _event(
-          'assistant_text_delta',
-          {'message_id': 'm1', 'delta_index': 0, 'text': 'x'},
-          occurredAt: local.add(const Duration(seconds: 60)),
-        ),
+        _event('assistant_text_delta', {
+          'message_id': 'm1',
+          'delta_index': 0,
+          'text': 'x',
+        }, occurredAt: local.add(const Duration(seconds: 60))),
       );
     });
     expect(

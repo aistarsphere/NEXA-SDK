@@ -3,8 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 echo "== format"
-# apps/*/build holds iOS SwiftPM checkouts (third-party Dart); format only sources.
-dart format --output=none --set-exit-if-changed packages tools apps/*/lib apps/*/test apps/*/integration_test
+# build/ folders hold iOS / macOS SwiftPM checkouts (third-party Dart); format only sources.
+dart format --output=none --set-exit-if-changed packages/*/lib packages/*/test tools apps/*/lib apps/*/test apps/*/integration_test
 echo "== analyze"
 flutter analyze packages apps tools
 for pkg in packages/star_sphere_core tools/nexa_reference_gateway; do

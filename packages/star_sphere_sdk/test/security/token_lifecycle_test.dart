@@ -125,10 +125,7 @@ void main() {
     expect(gateway.sent, ['fixed-dev-token'], reason: 'sent once, not retried');
     // Later chat / voice requests fail locally; the gateway sees nothing.
     for (final path in ['/v1/sdk/sessions', '/v1/sdk/voice/sessions']) {
-      await expectLater(
-        dio.post<Object?>(path),
-        throwsA(isA<DioException>()),
-      );
+      await expectLater(dio.post<Object?>(path), throwsA(isA<DioException>()));
     }
     expect(gateway.sent, hasLength(1));
   });
