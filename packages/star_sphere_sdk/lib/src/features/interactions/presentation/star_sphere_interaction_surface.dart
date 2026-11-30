@@ -226,11 +226,16 @@ Future<void> showStarSphereInteractionSnapshot(
   StarSphereInteractionUrlOpener? onOpenUrl,
 }) {
   final style = StarSphereInteractionTheme.of(context);
+  // Resolved here: the sheet's route sits above the host's interaction
+  // theme.
+  final surface = starSphereSurfaceColor(context);
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
+    // The same fill as the surface the chip opened while it was live.
+    backgroundColor: surface,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(
         top: Radius.circular(style.surfaceRadius),
@@ -243,6 +248,9 @@ Future<void> showStarSphereInteractionSnapshot(
       final l10n = NexaLocalizations.of(context);
       // A stored snapshot, or one closed by the end of its session.
       final ended = e != null && (e.stored || e.closedLocally);
+      final pill = e == null
+          ? null
+          : _pill(context, e, active: false, minimised: false);
       return ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * style.sheetMaxHeight,
@@ -254,21 +262,63 @@ Future<void> showStarSphereInteractionSnapshot(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (e != null)
-                StarSphereBidiText(
-                  _title(e.view, loc),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+              // The surface's header row: kind badge, title, meta, state.
               Padding(
-                padding: const EdgeInsets.only(top: 2, bottom: 12),
-                child: Text(
-                  ended ? l10n.ixSnapshotSessionEnded : l10n.ixSnapshotReadOnly,
-                  key: const Key('ix_snapshot_label'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+                key: const Key('ix_snapshot_header'),
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(
+                  children: [
+                    if (e != null) ...[
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: starSphereAccentSoft(context),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          _kindIcon(e.view),
+                          size: 17,
+                          color: starSphereAccentInk(context),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (e != null)
+                            StarSphereBidiText(
+                              _title(e.view, loc),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontSize: 15,
+                                height: 21 / 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          Text(
+                            ended
+                                ? l10n.ixSnapshotSessionEnded
+                                : l10n.ixSnapshotReadOnly,
+                            key: const Key('ix_snapshot_label'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 12.5,
+                              height: 17 / 12.5,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (pill != null) ...[
+                      const SizedBox(width: 8),
+                      _Pill(pill, key: const Key('ix_snapshot_state')),
+                    ],
+                  ],
                 ),
               ),
               StarSphereInteractionCard(
