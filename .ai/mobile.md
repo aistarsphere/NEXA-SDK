@@ -14,7 +14,7 @@ This file is not a log. Record decisions and conventions here; record progress i
 
 ## 1. Product mission
 
-AMEER (أمير; the app's earlier name LABEEB / لبيب survives in identifiers and in the wake phrase «يا لبيب», see `AMEER_BRANDING.md` §6) is an Arabic-first assistant with one persistent, server-owned conversation history. Text chat and live voice are modes of the same conversation. Android first (Xiaomi 25010PN30G / Android 16, Nubia NX679J / Android 13). Beta is a technical implementation against the AWS gateway; company admins and the app never select AI models (M-16).
+AMEER (أمير; the app's earlier name LABEEB / لبيب survives in identifiers, see `AMEER_BRANDING.md` §6; the wake phrase and the device-assistant role were removed on 2026-12-01, `MIGRATION.md` §8) is an Arabic-first assistant with one persistent, server-owned conversation history. Text chat and live voice are modes of the same conversation. Android first (Xiaomi 25010PN30G / Android 16, Nubia NX679J / Android 13). Beta is a technical implementation against the AWS gateway; company admins and the app never select AI models (M-16).
 
 ## 2. Baseline
 
@@ -22,16 +22,16 @@ Flutter 3.44.4 stable, Dart 3.12.2; Gradle 9.1, AGP 9.0.1, Kotlin 2.3.20, compil
 
 ## 3. Architecture: current and intended
 
-Current: `apps/ameer-assistance-app` (LABEEB app: branding, auth provider, permissions, Android assistant bridge, dev tools) → `nexa_sdk` (client facade, DI per client, `SessionManager`, `ChatBloc`, `NexaVoiceController`, `LabeebToolCallController`, `NexaHistoryController`, views) → `nexa_ui`, `nexa_realtime`, `nexa_device`, `nexa_assistant` → `nexa_core` (pure contracts, reducers, voice machine, verifier, nexa.ui/1 parser). Dependency direction is enforced by pubspecs; `nexa_core` has no Flutter; `livekit_client` only in `nexa_realtime`; Kotlin only in `nexa_assistant`.
+Current: `apps/ameer-assistance-app` (LABEEB app: branding, auth provider, permissions, Android call-service bridge, dev tools) → `nexa_sdk` (client facade, DI per client, `SessionManager`, `ChatBloc`, `NexaVoiceController`, `LabeebToolCallController`, `NexaHistoryController`, views) → `nexa_ui`, `nexa_realtime`, `nexa_device`, `nexa_assistant` → `nexa_core` (pure contracts, reducers, voice machine, verifier, nexa.ui/1 parser). Dependency direction is enforced by pubspecs; `nexa_core` has no Flutter; `livekit_client` only in `nexa_realtime`; Kotlin only in `nexa_assistant`.
 
-Intended (plan Phase A/B): add `ConversationCoordinator` (nexa_sdk) as the single owner of the conversation id; the app owns the route graph with go_router (`/`, `/c/:id`, `/c/:id/call`, `/settings`, `/settings/assistant`, dev `/dev/*`); the SDK exposes pages and callbacks, pushes only sheets/dialogs; an in-call foreground service lives in `nexa_assistant`; the legacy `NexaSurfaceController` renderer is removed after the theme picker moves to `nexa.ui/1`.
+Intended (plan Phase A/B): add `ConversationCoordinator` (nexa_sdk) as the single owner of the conversation id; the app owns the route graph with go_router (`/`, `/c/:id`, `/c/:id/call`, `/settings`, dev `/dev/*`); the SDK exposes pages and callbacks, pushes only sheets/dialogs; an in-call foreground service lives in `nexa_assistant`; the legacy `NexaSurfaceController` renderer is removed after the theme picker moves to `nexa.ui/1`.
 
 ## 4. Coding conventions
 
 * Lints: root `analysis_options.yaml` (strict casts/inference/raw types, `always_use_package_imports`, `require_trailing_commas`, `unawaited_futures`, `cancel_subscriptions`, `close_sinks`). `flutter analyze packages apps tools` must stay at zero issues.
 * Errors reach UI/hosts only as sealed `NexaException`; map transport errors with `mapError`; switch on gateway `error.code` via `gatewayErrorCode`, never on messages.
 * Time via `package:clock`, ids via `uuid`; both injectable in tests.
-* Strings in `packages/nexa_ui/lib/l10n/nexa_{en,ar}.arb` only (`flutter gen-l10n`); app-only strings in `app_strings.dart` / `device_assistant_strings.dart`.
+* Strings in `packages/nexa_ui/lib/l10n/nexa_{en,ar}.arb` only (`flutter gen-l10n`); app-only strings in `app_strings.dart`.
 * Layout: `AlignmentDirectional`, `EdgeInsetsDirectional`, `BorderRadiusDirectional`; never `left/right`. Motion through `NexaMotion.of`. Touch targets ≥ 48 dp. Semantics labels on every control; live regions for state changes.
 * Logging: never tokens, join tokens, keys, audio or message text. Diagnostics through `NexaDiagnostics` (`QaRecorder` in dev builds); content capture is per-session opt-in.
 * Secrets: only `--dart-define-from-file=~/.nexa/nexa_dev.json`; no in-app token entry (owner decision).
@@ -39,7 +39,7 @@ Intended (plan Phase A/B): add `ConversationCoordinator` (nexa_sdk) as the singl
 
 ## 5. Navigation conventions
 
-Routes (app, `labeeb_router.dart`): `/` the conversation list (`NexaLaunchMode.list`, `NexaAssistantView.listPage`; chat when no history is configured), `/c/:id` chat (resumes `id`; `new` = current/next), `/c/:id/call` full-screen call; the SDK is told through `onOpenCall` and exposes `callPage`/`chatPage`; use `router.state.uri` (not `currentConfiguration.uri`) for the top route. One conversation id per route; at most one `/call` route; closing the call route ends the call and lands on `/c/:id`; history resume navigates to `/c/:id` and remounts the chat; the Android system panel is an overlay over the router (`DeviceAssistantPanelHost`) that drives the same `NexaVoiceController`; the lock gate covers everything until Android unlocks.
+Routes (app, `labeeb_router.dart`): `/` the conversation list (`NexaLaunchMode.list`, `NexaAssistantView.listPage`; chat when no history is configured), `/c/:id` chat (resumes `id`; `new` = current/next), `/c/:id/call` full-screen call; the SDK is told through `onOpenCall` and exposes `callPage`/`chatPage`; use `router.state.uri` (not `currentConfiguration.uri`) for the top route. One conversation id per route; at most one `/call` route; closing the call route ends the call and lands on `/c/:id`; history resume navigates to `/c/:id` and remounts the chat.
 
 ## 6. State management rules
 
@@ -62,7 +62,6 @@ Background behaviour of a call (A-03/A-04, `NexaVoiceController.notePaused/noteR
 |---|---|---|
 | foreground | — | normal |
 | `paused`, call service running (`callServiceHeld`) | foreground service | call continues |
-| `paused`, system panel showing | panel surface (`DeviceAssistant`) | call continues |
 | `paused`, nothing holds it (service refused: Android 14+ `not_foreground`/`fgs_blocked`) | — | after `NexaVoiceOptions.backgroundGrace` (25 s) the call ends: `DELETE`, `endReason: background` |
 | `resumed` before the grace | — | timer cancelled, call continues |
 | `resumed` while `reconnecting` | — | `_recover()` runs at once |
@@ -78,9 +77,9 @@ Background behaviour of a call (A-03/A-04, `NexaVoiceController.notePaused/noteR
 ./tool/bootstrap.sh && ./tool/gen.sh && ./tool/check.sh
 cd apps/ameer-assistance-app && flutter run -d <device> --profile --dart-define-from-file=$HOME/.nexa/nexa_dev.json --dart-define=NEXA_DEV_TOOLS=true
 make gateway   # local reference gateway; make e2e for device journeys
-cd apps/ameer-assistance-app/android && ./gradlew :nexa_assistant:testDebugUnitTest   # Kotlin tests
+cd apps/ameer-assistance-app/android && ./gradlew :star_sphere_assistant:testDebugUnitTest   # Kotlin tests
 ```
-Defines: `NEXA_REAL_BACKEND`, `NEXA_GATEWAY_URL`, `NEXA_APP_ID`, `NEXA_LANGUAGE`, `NEXA_DEV_SDK_TOKEN(_EXPIRES_AT)`, `NEXA_USE_MOCK`, `NEXA_DEV_TOOLS`, `NEXA_LAUNCH_MODE`, `NEXA_SHOW_*`. Speaker model: `packages/nexa_assistant/tool/fetch_models.sh` (not committed). Release builds: `docs/mobile/RELEASE.md` (signing from `android/key.properties`, refused otherwise; `NEXA_DEBUG_SIGN=1` for local non-distributable builds; cleartext only in debug/profile manifests; R8 on).
+Defines: `NEXA_REAL_BACKEND`, `NEXA_GATEWAY_URL`, `NEXA_APP_ID`, `NEXA_LANGUAGE`, `NEXA_DEV_SDK_TOKEN(_EXPIRES_AT)`, `NEXA_USE_MOCK`, `NEXA_DEV_TOOLS`, `NEXA_LAUNCH_MODE`, `NEXA_SHOW_*`. Release builds: `docs/mobile/RELEASE.md` (signing from `android/key.properties`, refused otherwise; `NEXA_DEBUG_SIGN=1` for local non-distributable builds; cleartext only in debug/profile manifests; R8 on).
 
 ## 11. QA commands and gates
 
@@ -88,10 +87,8 @@ Q1 `flutter analyze packages apps tools`; Q3 `tool/check.sh` or the touched pack
 
 ## 12. Known exceptions and platform facts
 
-* Android 14+: a microphone foreground service cannot be created from the background; start it while an activity is visible (wake listener and `CallForegroundService`, which the plugin starts only while resumed and reports `not_foreground`/`fgs_blocked` otherwise; `DeviceAssistant.callServiceHeld` tells A-04 whether the call is held). Reboot/force-stop stop the wake listener; the app posts a notification.
+* Android 14+: a microphone foreground service cannot be created from the background; start it while an activity is visible (`CallForegroundService`, which the plugin starts only while resumed and reports `not_foreground`/`fgs_blocked` otherwise; `DeviceAssistant.callServiceHeld` tells A-04 whether the call is held).
 * Hardware always-on hotword is privileged (preinstalled apps only); the software listener is the only option.
-* The MFCC+DTW wake detector fails on real voices (5/5 rejected, 2026-10-30); it remains the fallback behind the `WakeDetector` interface until a trained Arabic model (Porcupine or self-trained) passes the benchmark.
-* Speaker verification is a wake-gating convenience, never authorisation; no liveness.
 * iOS: `inputMixer` mute mode after join; simulator CoreAudio aborts with WebRTC; physical iPhone acceptance is a separate phase.
 * NetBird-connected networks break ICE after ~19 s (backend B10); test on normal networks.
 * The reference gateway is dev infrastructure; "validated against the reference gateway" is not a backend claim.
@@ -101,9 +98,10 @@ Q1 `flutter analyze packages apps tools`; Q3 `tool/check.sh` or the touched pack
 * 2026-11-03 Keep the SDK/app split; add a coordinator rather than moving logic into the app (audit §1.2).
 * 2026-11-03 Mute: client-side bounded grace (E-01) unless T-M07-01 shows the agent already commits on mute; request G-02 regardless.
 * 2026-11-03 Barge-in: no client gating of call audio; honest label; evidence to AWS (G-03).
-* 2026-11-03 Wake word: evaluate Porcupine Arabic custom keyword first (licence check), then a self-owned speech-embedding classifier; DTW stays as fallback.
+* 2026-12-01 Wake word, owner voice and the default-assistant role: removed from the product (owner decision).
 
 ## Assistant platform decisions (2026-11-04)
+REMOVED 2026-12-01: the assistant role, wake phrase and lock-screen session no longer exist; the points below are history.
 - ROLE_ASSISTANT is not requestable by apps (Android 13 logs "Role is not requestable"): open the assistant picker (`Settings$ManageAssistActivity`) only if it resolves; never mark a step done from "returned from Settings" — read RoleManager/permissions on every resume.
 - A wake model is "validated" only after consented real-device measurements; synthetic-only heads ship as `experimental`.
 - A background microphone start is not possible on Android 14+; after a force-stop or reboot the listener restarts only when the user opens AMEER.

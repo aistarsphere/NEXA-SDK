@@ -1,3 +1,5 @@
+> **REMOVED 2026-12-01.** The feature this document describes (Android default-assistant role, wake phrase, owner voice, macOS wake helper) was removed from the product and the code. Kept as history only; see `MIGRATION.md` §8.
+
 # Quick voice setup (default journey) — design, evidence, limits (2026-11-04)
 
 ## Journey

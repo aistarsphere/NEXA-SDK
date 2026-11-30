@@ -13,14 +13,14 @@ packages/star_sphere_core        pure Dart contracts and models (no Flutter impo
 packages/star_sphere_ui          theme, localisation (en/ar), chat and voice widgets
 packages/star_sphere_realtime    LiveKit (WebRTC) voice transport, call-audio plugin (Android/iOS)
 packages/star_sphere_device      device tools: camera, location, pickers, share, recorder, media store
-packages/star_sphere_assistant   Android assistant role, wake-word engine, speaker check (Dart + Kotlin)
+packages/star_sphere_assistant   Android in-call foreground service (Dart + Kotlin)
 packages/star_sphere_sdk         the public SDK: facade, DI, session, gateway, chat, tools, interactions, voice, history
 packages/nexa_*                  six deprecated shims; each re-exports its star_sphere_* package (MIGRATION.md)
 apps/ameer-assistance-app        the AMEER product app (Dart package name `nexa_example`)
 apps/star_sphere_example         generic host sample (mock chat and voice, a company token provider)
 tools/nexa_reference_gateway     local scripted gateway (shelf); dev and test only, never deployed
 tools/legacy_consumer            compiles against the nexa_* shims to keep them working
-tools/aec_lab, tools/wake_training   audio lab server and wake-word training (not in the pub workspace)
+tools/aec_lab                    audio lab server (not in the pub workspace)
 tool/                            bootstrap.sh, gen.sh, check.sh, ci.sh, e2e.sh, gateway.sh
 ```
 
@@ -47,7 +47,7 @@ Rules:
 ## 3. Public API (`packages/star_sphere_sdk/lib/star_sphere_sdk.dart`)
 
 * The barrel re-exports all of core and device, a `show` list of ui and realtime, and the SDK's own public `src/` files. Anything not exported is private.
-* Hosts depend on `star_sphere_sdk` only (plus `star_sphere_assistant` when they want the Android assistant role).
+* Hosts depend on `star_sphere_sdk` only (plus `star_sphere_assistant` when they want the Android in-call foreground service).
 * Lifecycle: `StarSphere.initialize(config, auth, …) → StarSphereClient` → `startSession()` / `openChat(context)` / `chatView()` → `endSession()` → `dispose()` (`lib/src/nexa.dart`). A second `initialize`, also while one is pending, throws `ConfigurationException`. A late failure releases the half-built client.
 * Names: `StarSphere*` is current. Many types are still named `Nexa*`. `Labeeb*` names are deprecated typedefs (`lib/src/compat/`).
 * Errors reach hosts only as `NexaException` subtypes (sealed; `star_sphere_core/lib/src/errors/nexa_exception.dart`). `mapError` hides Dio (`lib/src/data/network/error_mapper.dart`). Gateway error codes are kept as strings.
@@ -144,9 +144,9 @@ Do not add a fifth. New server-driven UI goes through interaction/v1.
 | SDK (`packages/`) | AMEER app (`apps/ameer-assistance-app/lib`) |
 |---|---|
 | Chat, voice, tools, interactions, history, their widgets and strings | `ameer/`: sign-in, AMEER Backend API, session store |
-| Generic contracts; no tenant, provider or brand names | `assistant/`: shell, router (go_router), settings, Android assistant, wake and voice setup |
+| Generic contracts; no tenant, provider or brand names | `assistant/`: shell, router (go_router), settings, Android call-service bridge |
 | Theme tokens and the approved override knobs | `brand/`: AMEER logo, palette, theme controller |
-| | `desktop/`: macOS island |
+| | `desktop/`: macOS microphone permission and quit-during-call guard |
 | | `dev/`, `playground/`: developer tooling only |
 
 The app uses `star_sphere_sdk` and `star_sphere_assistant`. It imports `star_sphere_core` directly only for mocks and dev samples, and `star_sphere_realtime` only in the audio lab. Nothing depends on an app.

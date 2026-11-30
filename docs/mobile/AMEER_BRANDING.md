@@ -78,8 +78,8 @@ below.
 ## 5. Notification icon
 
 * The plugin (`nexa_assistant`) asks `Notifications.smallIcon(context)` for the
-  small icon of **every** notification (wake listener, in-call service,
-  activation, reboot notice). It uses `drawable/nexa_notification_icon` when the
+  small icon of its notification (the in-call service; the wake listener,
+  activation and reboot notices were removed on 2026-12-01). It uses `drawable/nexa_notification_icon` when the
   host app ships one and falls back to the plugin's microphone glyph.
 * AMEER ships `nexa_notification_icon` (24 dp, white silhouette with crisp
   alpha, derived from the logo; centred in an ≈ 21 dp box).
@@ -103,7 +103,8 @@ below.
   `@string/app_name` = AMEER, `values-ar` = أمير). The class `Labeeb`, packages
   (`nexa_*`), `com.nexa.nexa_example`, API paths, backend ids and migration files
   keep their names on purpose.
-* **Wake phrase**: it remains **«يا لبيب»**. It is a setting of the on-device
+* **Wake phrase** (REMOVED 2026-12-01 with the whole wake feature; the rest
+  of this point is history): it remains **«يا لبيب»**. It is a setting of the on-device
   detector and the owner's enrolled samples (`DeviceAssistant.wakePhrase`,
   `AssistantPrefs.phraseLabel`, the enrolment screen, the benchmark page); the
   words the user is told to say must match what the detector was trained and
@@ -185,7 +186,7 @@ applications, companies or tenants.
 * The icon uses a dark-brown background for contrast; a light background would
   make the glow disappear and was not chosen.
 * The logo symbol is about 43 % of the launcher icon width (safe-area rule).
-* The wake phrase, iOS, the dashboard and the playground screens are unchanged
+* iOS, the dashboard and the playground screens are unchanged
   (see §6, §7).
 * Preparing the source needs Pillow; the generator is a script, not a Flutter
   package.

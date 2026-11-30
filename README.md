@@ -30,7 +30,7 @@ Monorepo (pub workspace):
 | `packages/star_sphere_ui` | Material 3 Expressive theme, Noto Sans / Tajawal, en+ar localisation, chat components |
 | `packages/star_sphere_realtime` | LiveKit (WebRTC) voice transport and call-audio plugin; the only package with native media dependencies |
 | `packages/star_sphere_device` | Client device tools (location, camera, photo library, files) and their capture UI |
-| `packages/star_sphere_assistant` | Android default-assistant integration (system role, on-device wake phrase) |
+| `packages/star_sphere_assistant` | Android in-call foreground service (keeps a voice call alive in the background) |
 | `packages/star_sphere_sdk` | Public API (`StarSphere`, `StarSphereClient`), session, chat engine (SSE and long-poll), headless chat, voice controller, conversations, chat and voice views |
 | `packages/nexa_*` | **Deprecated** re-export shims of the packages above (old import paths keep working) |
 | `apps/star_sphere_example` | **Generic example**: minimal host for any company (config, credential provider, managed and headless chat, voice, conversations, sign-out, user switch); offline demo mode |
@@ -81,10 +81,9 @@ resolving through the shims.
 - The SDK never asks for OS permissions itself: pass a `NexaPermissionHandler` in `NexaOverrides` (the default denies
   everything, so voice needs one). Device tools are on by default; turn off what you do not ship with
   `NexaClientToolOptions` and leave out its permissions.
-- `star_sphere_assistant` (optional, Android only) merges `RECORD_AUDIO`, `FOREGROUND_SERVICE_MICROPHONE`,
-  `POST_NOTIFICATIONS` and `RECEIVE_BOOT_COMPLETED`, an exported voice-interaction service (bound only by the
-  system, `BIND_VOICE_INTERACTION`) and an exported `RecognitionService` that relays to the device's recogniser. Its
-  wake phrases are AMEER's ("أمير", default `amir`); a different product needs its own phrase models.
+- `star_sphere_assistant` (optional, Android only) merges `RECORD_AUDIO`, `FOREGROUND_SERVICE`,
+  `FOREGROUND_SERVICE_MICROPHONE` and `POST_NOTIFICATIONS` and one non-exported service: the in-call foreground
+  service. The default-assistant role and the wake phrase were removed on 2026-12-01 (MIGRATION.md §8).
 - Plain http is accepted only to `localhost`, `127.0.0.0/8`, `::1` and `10.0.2.2` with
   `NexaEnvironment.development`. The bearer token is sent only to the configured gateway (same scheme, host, port,
   under its base path; ids are encoded path segments), and LiveKit URLs must be `wss://`.

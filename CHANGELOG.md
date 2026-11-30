@@ -4,6 +4,14 @@
 
 Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier changed.
 
+### Removed (breaking, owner decision 2026-12-01)
+- The standalone device voice assistant: the Android default-assistant role (assist gesture, assistant panel,
+  lock-screen session), the on-device wake phrase, the owner-voice check and its setup, and the AMEER macOS wake
+  helper and island. `star_sphere_assistant` keeps only the in-call foreground service (`callStarted`, `callEnded`,
+  `events`, `callServiceFailures`). ONNX Runtime, the bundled wake and VAD models, `RECEIVE_BOOT_COMPLETED` and the
+  voice-interaction / recognition services are gone from the Android build. Updated installs delete the stored voice
+  profile, recordings and settings once. Removed symbols: [MIGRATION.md §8](MIGRATION.md).
+
 ### Deprecated (compatible)
 - Every public `Labeeb*` type and `labeeb*` function has a client-neutral `StarSphere*` / `starSphere*` name; the old
   names are deprecated aliases. See [MIGRATION.md §6](MIGRATION.md).

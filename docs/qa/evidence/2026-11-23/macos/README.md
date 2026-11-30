@@ -1,3 +1,5 @@
+> **REMOVED 2026-12-01.** The feature this document describes (Android default-assistant role, wake phrase, owner voice, macOS wake helper) was removed from the product and the code. Kept as history only; see `MIGRATION.md` §8.
+
 # macOS live run — 2026-11-23 (MacBook Pro M4 Max, built-in notch + external display)
 
 Release AMEER.app (internal test build), helper started by the app, microphone allowed.

@@ -77,8 +77,8 @@ Generated `copyWith` helper types follow the config rename (`$NexaConfigCopyWith
 `nexa.ui/1`, `nexa.voice.v1`, `nexa.voice.events`, `nexa.voice.resume`, `nexa.client_tool.v1`, `nexa.places.v1`, the
 `/nexa/api/` base path and the `/v1/sdk/*` routes, native channels (`nexa_assistant/methods`, `nexa_assistant/events`,
 `nexa_realtime/call_audio`), Android namespaces `com.nexa.*`, plugin class names, and every on-device storage key
-(`nexa_media/`, history and pending file names, SharedPreferences `nexa_assistant` / `nexa_voice_setup`, the
-`nexa_call` notification channel). Upgrading keeps stored state. `packages/star_sphere_sdk/test/contract/frozen_identifiers_test.dart`
+(`nexa_media/`, history and pending file names, the `nexa_call` notification channel). The SharedPreferences
+`nexa_assistant` / `nexa_voice_setup` belonged to the removed assistant features and are deleted on upgrade (§8). Upgrading keeps stored state. `packages/star_sphere_sdk/test/contract/frozen_identifiers_test.dart`
 pins them.
 
 ## 6. Client-neutral names (`Labeeb*` → `StarSphere*`)
@@ -162,3 +162,59 @@ perl -pi -e 's/\bLabeeb(AssetView|AssistantProfile|AudioAssetTile|CameraTool|Con
 - **Voice end.** From "end" until the room is left (the `DELETE` runs first), the microphone track sends silence. A
   voice join that was still starting when the call ended is abandoned instead of completing.
 - **Mocks.** `package:star_sphere_sdk/testing.dart` re-exports the core mocks.
+
+## 8. Removed: default assistant, wake phrase and owner voice (2026-12-01)
+
+The standalone device voice assistant is not part of the product. It was removed, not deprecated: the Android
+default-assistant role (assist gesture, assistant panel, lock-screen session), the on-device wake phrase, the
+owner-voice check with its setup and benchmark, and the macOS wake helper of the AMEER app. In-app voice calls, the
+Android in-call foreground service and voice messages are unchanged.
+
+`star_sphere_assistant` (and the `nexa_assistant` shim, which re-exports it) keeps only the call service:
+`NexaAssistant.callStarted`, `callEnded`, `events` (`NexaCallEndRequested`), `callServiceFailures`
+(`NexaCallServiceStartFailed`), `supported`, and `NexaCallServiceStart`. Channel names, the plugin class, the Android
+namespace and the `nexa_call` notification channel did not change.
+
+**What a host must do**
+
+- Delete code that uses a removed symbol. There is no replacement.
+- Remove the `ASSIST` and `VOICE_COMMAND` intent filters from the launcher activity.
+- `NexaAssistantEngine` is gone. An activity that returned `NexaAssistantEngine.obtain(context)` from
+  `provideFlutterEngine` now creates and caches its own engine (see the AMEER app's `MainActivity.kt`), or uses the
+  default `FlutterActivity` engine.
+- The plugin no longer merges `RECEIVE_BOOT_COMPLETED`, the voice-interaction and recognition services, the wake
+  listener service, the boot receiver or the `RecognitionService` query. `onnxruntime-android` is no longer a
+  dependency; remove R8 keep rules for `ai.onnxruntime`.
+- Nothing to do for stored data: on the first start after the update the plugin deletes the voice profile and its
+  Keystore key, voice-setup and benchmark recordings, the preferences `nexa_assistant` and `nexa_voice_setup` and the
+  two old notification channels (`packages/star_sphere_assistant/README.md`, "Upgrade cleanup").
+
+**Removed Dart symbols** (`package:star_sphere_assistant/star_sphere_assistant.dart`)
+
+- `NexaAssistant` members: `status`, `configure`, `activations`, `takePendingActivation`, `surface`, `closePanel`,
+  `expandPanel`, `setPanelPosition`, `setIdleTimeout`, `reportSessionEnd`, `openAssistantSettings`,
+  `openBatterySettings`, `openBackgroundSettings`, `openAppSettings`, `openSetting`, `capabilities`,
+  `requestAssistantRole`, `requestUnlock`, `endLockScreenSession`, `setWakeEnabled`, `setRequireOwnerVoice`,
+  `setWakePhrase`, `setSensitivity`, `suspendListening`, `resumeListening`, `followMicrophoneUse`, `wakeTest`,
+  `wakeTestEvents`, `testListen`, `startEnrollment`, `recordEnrollmentSample`, `finishEnrollment`,
+  `cancelEnrollment`, `deleteVoiceProfile`, `voiceSetupConsent`, `voiceSetupStatus`, `voiceSetupBegin`,
+  `voiceSetupEnd`, `voiceSetupRecord`, `voiceSetupCancel`, `voiceSetupFinish`, `voiceSetupDelete`, `setupEvents`,
+  `enrollStatus`, `enrollRecord`, `voiceTest`, `benchRecord`, `benchModelSpeed`, `benchClear`, `benchCount`.
+- Events (subtypes of `NexaAssistantEvent`): `NexaAssistantActivation`, `NexaAssistantSurface`,
+  `NexaWakeListenerChanged`, `NexaWakeDecision`, `NexaRecordingChanged`, `NexaWakeTestEvent`, `NexaSetupEvent`.
+  `NexaCallEndRequested` is now the only subtype.
+- Models and enums: `NexaAssistantStatus`, `NexaAssistantToggle`, `NexaUnlockResult`, `NexaPanelPosition`,
+  `NexaWakeSensitivity`, `NexaWakePhrase`, `NexaWakeTest`, `NexaEnrollmentSample`, `NexaEnrollmentResult`,
+  `NexaAssistantCapabilities`, `NexaRoleRequest`, `NexaSetupStep`, `NexaStepId`, `NexaStepState`, `NexaStepAction`,
+  `NexaSetupOverall`, `NexaVoiceSetupStatus`, `NexaSetupTake`, `NexaSetupFinish`, `NexaClipMetrics`,
+  `NexaSpeakerCalibration`, `NexaEnrollState`, `NexaEnrollStatus`, `NexaEnrollTake`, `NexaPhraseValidation`,
+  `NexaPhraseIssue`, `NexaPhraseWarning`, `NexaPhraseReadiness`.
+- Functions and constants: `buildAssistantChecklist`, `overallOf`, `validateCustomPhrase`, `maxPhraseGraphemes`,
+  `maxPhraseWords`, `minPhraseGraphemes`, `minPhraseSyllables`.
+
+**Removed Android classes** (`com.nexa.assistant`): `NexaAssistantEngine`, `NexaVoiceInteractionService`,
+`NexaVoiceInteractionSessionService`, `NexaRecognitionService`, `WakeListenerService`, `NexaAssistantBootReceiver`.
+
+**Not removed.** In `star_sphere_sdk`, `NexaAssistantView.voiceRequests`, `NexaCompactVoicePanel` (with
+`voiceVerified` and `activationSource`) and `NexaOrbMode.wake` are generic call UI and stay; the SDK never listened
+to the microphone for them.

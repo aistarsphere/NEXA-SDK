@@ -65,9 +65,8 @@ G-01/h6.
 ## Not done / not verified
 
 * **Not run on a device.** R8 can remove code reached only by JNI or
-  reflection (WebRTC, ONNX Runtime). The keep rules are a first version; a
-  release smoke run on the Xiaomi and the Nubia (call, wake phrase, assistant
-  panel) is required before distribution (T-M12-06).
+  reflection (WebRTC). The keep rules are a first version; a
+  release smoke run on the Xiaomi and the Nubia (call) is required before distribution (T-M12-06).
 * No release key exists yet; no `appbundle` was built (it needs the key).
 * `NexaEnvironment`: real-backend builds still use `staging` policies; a
   `production` policy for the Beta build is a product decision (certificate
