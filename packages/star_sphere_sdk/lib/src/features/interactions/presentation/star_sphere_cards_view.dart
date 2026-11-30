@@ -416,7 +416,8 @@ class _ItemRow extends StatelessWidget {
               children: [
                 StarSphereBidiText(
                   i.title.pick(locale),
-                  maxLines: inline ? 1 : 2,
+                  // Design rows: one title line; the subtitle carries the rest.
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontSize: 15,
