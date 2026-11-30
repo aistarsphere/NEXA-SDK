@@ -18,7 +18,9 @@ import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
 import 'package:star_sphere_sdk/src/features/history/nexa_history.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_host.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ui_document_surface.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_ui_document.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_conversation_media.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_device_actions.dart';
@@ -211,6 +213,7 @@ class _ChatBodyState extends State<_ChatBody> {
 
   void _noteTyping() {
     _active?.noteUserTyping();
+    _documents?.noteUserTyping();
   }
 
   @override
@@ -240,6 +243,7 @@ class _ChatBodyState extends State<_ChatBody> {
   Future<void> _send(ChatBloc bloc, String text) async {
     // An expanded list goes back to Peek; nothing is cancelled.
     _active?.noteUserMessage();
+    _documents?.noteUserTyping();
     final media = widget.media;
     final ref = media?.reference.value;
     final tc = widget.toolCalls;
@@ -295,7 +299,11 @@ class _ChatBodyState extends State<_ChatBody> {
     _interactionCount = widget.interactions?.interactions.length ?? 0;
     if (widget.interactions case final ix?) {
       _active = StarSphereActiveInteractionController(ix);
+      if (widget.toolCalls case final tc?) {
+        _documents = StarSphereActiveUiDocumentController(tc);
+      }
     }
+    _seenDocuments.addAll(_documentIds());
     widget.toolCalls?.addListener(_onToolCalls);
     _composerFocus.addListener(_onComposerFocus);
     _composerText.addListener(_onComposerText);
@@ -391,6 +399,7 @@ class _ChatBodyState extends State<_ChatBody> {
     widget.interactions?.removeListener(_onInteractions);
     widget.toolCalls?.removeListener(_onToolCalls);
     _active?.dispose();
+    _documents?.dispose();
     _composerFocus
       ..removeListener(_onComposerFocus)
       ..dispose();
@@ -410,8 +419,34 @@ class _ChatBodyState extends State<_ChatBody> {
     super.dispose();
   }
 
+  /// `nexa.ui/1` documents through the Active Interaction Surface (null:
+  /// no surface here; they stay inline cards).
+  StarSphereActiveUiDocumentController? _documents;
+
+  /// Documents already on screen: only a fresh one opens the surface (a
+  /// restored history never does).
+  final Set<String> _seenDocuments = {};
+
+  Iterable<String> _documentIds() => [
+    for (final i in widget.media?.items ?? const <NexaConversationItem>[])
+      if (i is NexaUiDocumentItem) i.uiId,
+  ];
+
+  void _presentFreshDocuments() {
+    final docs = _documents;
+    final now = DateTime.now().toUtc();
+    for (final i in widget.media?.items ?? const <NexaConversationItem>[]) {
+      if (i is! NexaUiDocumentItem || !_seenDocuments.add(i.uiId)) continue;
+      final fresh =
+          i.surface == NexaItemSurface.chat &&
+          now.difference(i.createdAt).abs() < const Duration(minutes: 2);
+      if (docs != null && fresh) docs.present(i.uiId);
+    }
+  }
+
   void _onMedia() {
     if (!mounted) return;
+    _presentFreshDocuments();
     final n = widget.media!.items.length;
     final added = n > _mediaCount;
     _mediaCount = n;
@@ -516,6 +551,11 @@ class _ChatBodyState extends State<_ChatBody> {
         _ToolTurn([toolCallId]),
       ),
       NexaUiDocumentItem(:final uiId) => switch (widget.toolCalls) {
+        // Through the surface: the history keeps a chip.
+        final _? when _documents != null => StarSphereUiDocumentReference(
+          documents: _documents!,
+          uiId: uiId,
+        ),
         final tc? => NexaUiDocumentCard(
           uiId: uiId,
           controller: tc,
@@ -842,6 +882,8 @@ class _ChatBodyState extends State<_ChatBody> {
       overlayHeight: full,
       bottomInset: bottomInset,
       onOpenUrl: _openExternal,
+      documents: _documents,
+      openExternal: _openExternal,
       builder: (context, docked) => _layout(
         context,
         state,

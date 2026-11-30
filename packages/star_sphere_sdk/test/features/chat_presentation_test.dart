@@ -418,4 +418,127 @@ void main() {
       await close(tester);
     });
   });
+  group('nexa.ui/1 documents through the surface', () {
+    ConversationEvent ui(String id, String presentation) =>
+        _event('ui_presented', {
+          'tool_call_id': 'tc_ui_$id',
+          'ui': {
+            'schema': 'nexa.ui/1',
+            'id': id,
+            'category': 'places_maps',
+            'presentation': presentation,
+            'title': {'en': 'Doc $id'},
+            'root': {
+              'id': 'list',
+              'type': 'choice',
+              'options': [
+                {'id': 'o1', 'label': 'First', 'ordinal': 1},
+                {'id': 'o2', 'label': 'Second', 'ordinal': 2},
+              ],
+              'on_select': {'type': 'send_ui_event', 'event': 'select'},
+            },
+          },
+        });
+
+    testWidgets('inline_card opens in Peek with a chip in history; expand '
+        'to Sheet; ✕ back to the chip; the chip re-opens it', (tester) async {
+      await open(tester);
+      client.toolCalls.ingest(ui('ui_inline_1', 'inline_card'));
+      await _settle(tester);
+      expect(find.byKey(const Key('ui_surface')), findsOneWidget);
+      expect(find.byKey(const Key('ix_scrim')), findsNothing);
+      expect(find.byKey(const Key('ui_ref_ui_inline_1')), findsOneWidget);
+      expect(find.byType(NexaUiDocumentCard), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('ui_surface')),
+          matching: find.text('Second'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('ui_surface_expand')));
+      await _settle(tester);
+      expect(find.byKey(const Key('ix_scrim')), findsOneWidget);
+      // Typing collapses it back to Peek, as a list.
+      await tester.tap(find.byKey(const Key('ui_surface_collapse')));
+      await _settle(tester);
+      expect(find.byKey(const Key('ix_scrim')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('ui_surface_close')));
+      await _settle(tester);
+      expect(find.byKey(const Key('ui_surface')), findsNothing);
+      expect(find.byKey(const Key('ui_ref_ui_inline_1')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('ui_ref_ui_inline_1')));
+      await _settle(tester);
+      expect(find.byKey(const Key('ui_surface')), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('modal → Focus over the whole chat (back '
+        'closes); bottom_sheet → Sheet', (tester) async {
+      await open(tester);
+      client.toolCalls.ingest(ui('ui_modal_1', 'modal'));
+      await _settle(tester);
+      expect(find.byKey(const Key('ix_scrim')), findsOneWidget);
+      expect(find.byKey(const Key('ui_surface_expand')), findsNothing);
+      await tester.tapAt(const Offset(5, 5));
+      await _settle(tester);
+      expect(find.byKey(const Key('ui_surface')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await _settle(tester);
+      expect(find.byKey(const Key('ui_surface')), findsNothing);
+      expect(find.byKey(const Key('ui_ref_ui_modal_1')), findsOneWidget);
+
+      client.toolCalls.ingest(ui('ui_sheet_1', 'bottom_sheet'));
+      await _settle(tester);
+      expect(find.byKey(const Key('ix_scrim')), findsOneWidget);
+      expect(find.byKey(const Key('ui_surface_title')), findsOneWidget);
+      expect(find.text('Doc ui_sheet_1'), findsWidgets);
+      // A scrim tap closes a Sheet document to its chip.
+      await tester.tapAt(const Offset(5, 5));
+      await _settle(tester);
+      expect(find.byKey(const Key('ui_surface')), findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('an active interaction wins; a device approval makes the '
+        'document step aside', (tester) async {
+      await open(tester);
+      client.toolCalls.ingest(ui('ui_inline_2', 'inline_card'));
+      await _settle(tester);
+      expect(find.byKey(const Key('ui_surface')), findsOneWidget);
+
+      ix.ingest(_cards('itx_W0000001', 'tc_w', [_item('p1', 'Place 1')]));
+      await _settle(tester);
+      expect(find.byKey(const Key('ix_surface')), findsOneWidget);
+      expect(find.byKey(const Key('ui_surface')), findsNothing);
+
+      // The list is chosen elsewhere / closes: the document is back.
+      ix.ingest(
+        _event('interaction_updated', {
+          'interaction_id': 'itx_W0000001',
+          'tool_call_id': 'tc_w',
+          'revision': 1,
+          'state': 'cancelled',
+        }),
+      );
+      await _settle(tester);
+      expect(find.byKey(const Key('ui_surface')), findsOneWidget);
+
+      client.toolCalls.ingest(
+        _event('tool_call_updated', {
+          'tool_call_id': 'tc_loc',
+          'tool': 'device.location.get_current',
+          'side': 'client',
+          'status': 'awaiting_approval',
+          'arguments': const <String, Object?>{},
+        }),
+      );
+      await _settle(tester);
+      expect(find.byKey(const Key('ui_surface')), findsNothing);
+      expect(find.byKey(const Key('ui_ref_ui_inline_2')), findsOneWidget);
+      await close(tester);
+    });
+  });
 }
