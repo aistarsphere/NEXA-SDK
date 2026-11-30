@@ -1311,6 +1311,12 @@ final class StarSphereInteractionController extends ChangeNotifier {
     if (entry.isExpired()) return _refuse('expired');
     if (!entry.canAnswer(action)) return _refuse('not_answerable');
     final view = entry.view;
+    if (action == InteractionAction.approve &&
+        view.document is UnknownInteractionDocument) {
+      // The document could not be shown (unknown, or too large and
+      // dropped): there is nothing the user saw to approve.
+      return _refuse('unsupported_document');
+    }
     if (action != InteractionAction.select && view.payloadVersion == null) {
       // Without it the platform could not check what the user saw.
       return _refuse('no_payload_version');
