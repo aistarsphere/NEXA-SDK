@@ -1,4 +1,5 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:star_sphere_core/src/conversation/voice_message.dart';
 import 'package:star_sphere_core/src/ids/ids.dart';
 
 part 'chat_message.freezed.dart';
@@ -70,7 +71,17 @@ abstract class ChatMessage with _$ChatMessage {
 
     /// Typed or spoken (shown with a small microphone mark).
     @Default(MessageOrigin.text) MessageOrigin origin,
+
+    /// A voice message (`labeeb.sdk/1` part `voice_message`): the audio is
+    /// the message; [text] is its transcript once there is one.
+    VoiceMessagePart? voice,
+
+    /// The user message an assistant reply answers (`in_reply_to`).
+    MessageId? inReplyTo,
   }) = _ChatMessage;
+
+  /// A voice message (recorded in the chat, not a live call turn).
+  bool get isVoice => voice != null;
 
   /// True while the assistant is still producing this message.
   bool get isInProgress => status == MessageStatus.streaming;

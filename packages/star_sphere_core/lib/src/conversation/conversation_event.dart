@@ -95,6 +95,13 @@ final Map<String, bool Function(Object?)> _progressOptional = {
   'waited_s': (v) => v is int,
 };
 
+/// Optional voice-message members, typed loosely (dropped when malformed).
+final Map<String, bool Function(Object?)> _voiceOptional = {
+  'voice_message': (v) => v is Map && v.keys.every((k) => k is String),
+  'text': _isString,
+  'client_message_id': _isString,
+};
+
 @Freezed(unionKey: 'type', unionValueCase: FreezedUnionCase.snake)
 sealed class ConversationEvent with _$ConversationEvent {
   const ConversationEvent._();
@@ -125,7 +132,27 @@ sealed class ConversationEvent with _$ConversationEvent {
     required DateTime occurredAt,
     @MessageIdConverter() required MessageId messageId,
     @ClientMessageIdConverter() required ClientMessageId clientMessageId,
+
+    /// `chat.voice_messages`: the recording of a voice message
+    /// (`{"type": "voice_message", "asset_id", ..., "status": "pending"}`;
+    /// parse with `VoiceMessagePart.tryParse`). Absent for typed messages
+    /// and from gateways without the feature.
+    Map<String, Object?>? voiceMessage,
   }) = UserMessageAcceptedEvent;
+
+  /// `chat.voice_messages`: the platform transcribed a voice message;
+  /// [text] is the transcript (the message's text from now on) and
+  /// [voiceMessage] the updated part (`status: transcribed`).
+  const factory ConversationEvent.userMessageTranscribed({
+    @EventIdConverter() required EventId eventId,
+    @SessionIdConverter() required SessionId sessionId,
+    required int sequence,
+    required DateTime occurredAt,
+    @MessageIdConverter() required MessageId messageId,
+    @ClientMessageIdConverter() ClientMessageId? clientMessageId,
+    @Default('') String text,
+    Map<String, Object?>? voiceMessage,
+  }) = UserMessageTranscribedEvent;
 
   /// Gateway rejected a user message (policy, quota, validation).
   const factory ConversationEvent.userMessageRejected({
@@ -423,6 +450,16 @@ sealed class ConversationEvent with _$ConversationEvent {
                 revision: revision is int ? revision : 0,
                 payload: json,
               );
+      }
+      if (type == 'user_message_accepted' ||
+          type == 'user_message_transcribed') {
+        // Voice members of a newer gateway: a malformed one is dropped
+        // instead of losing the acceptance (the bubble would stay pending).
+        return ConversationEvent.fromJson({
+          for (final MapEntry(:key, :value) in json.entries)
+            if (!_voiceOptional.containsKey(key) || _voiceOptional[key]!(value))
+              key: value,
+        });
       }
       if (type == 'tool_call_progress') {
         // Optional members of a newer contract: a malformed one is

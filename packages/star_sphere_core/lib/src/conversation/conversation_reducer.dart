@@ -1,6 +1,7 @@
 import 'package:star_sphere_core/src/conversation/chat_message.dart';
 import 'package:star_sphere_core/src/conversation/conversation_event.dart';
 import 'package:star_sphere_core/src/conversation/conversation_state.dart';
+import 'package:star_sphere_core/src/conversation/voice_message.dart';
 import 'package:star_sphere_core/src/ids/ids.dart';
 import 'package:star_sphere_core/src/interaction/interaction_view.dart';
 import 'package:star_sphere_core/src/tools/tool_call.dart';
@@ -40,11 +41,16 @@ final class ConversationReducer {
       final i = out.indexWhere((x) => x.id == f.id);
       if (i >= 0) {
         if (out[i].status != MessageStatus.streaming) {
+          final local = out[i].voice;
+          final server = f.voice;
           out[i] = out[i].copyWith(
             text: f.text,
             status: f.status,
             createdAt: f.createdAt,
             origin: f.origin,
+            voice: local == null || server == null
+                ? local ?? server
+                : local.mergeServer(server),
           );
         }
         continue;
@@ -77,6 +83,7 @@ final class ConversationReducer {
       ),
       SessionEndedEvent(:final reason) => _endSession(state, reason),
       UserMessageAcceptedEvent() => _userAccepted(state, event),
+      UserMessageTranscribedEvent() => _userTranscribed(state, event),
       UserMessageRejectedEvent() => _userRejected(state, event),
       AssistantMessageStartedEvent() => _assistantStarted(state, event),
       AssistantTextDeltaEvent() => _delta(state, event),
@@ -118,6 +125,9 @@ final class ConversationReducer {
     required ClientMessageId clientMessageId,
     required String text,
     required DateTime now,
+
+    /// A voice message recorded on this device (its local part).
+    VoiceMessagePart? voice,
   }) {
     final existingIndex = state.messages.indexWhere(
       (m) => m.clientMessageId == clientMessageId,
@@ -129,6 +139,9 @@ final class ConversationReducer {
       createdAt: now,
       text: text,
       clientMessageId: clientMessageId,
+      voice:
+          voice ??
+          (existingIndex < 0 ? null : state.messages[existingIndex].voice),
     );
     if (existingIndex >= 0) {
       // Retry: keep position, reset status.
@@ -179,7 +192,9 @@ final class ConversationReducer {
                   errorCode: 'session_ended',
                   errorMessage:
                       'Session ended before the message was accepted.',
-                  retryable: false,
+                  // A recording is still on the device: it can be sent
+                  // again in the next session.
+                  retryable: m.voice?.localPath != null,
                 )
               : m,
         )
@@ -218,17 +233,88 @@ final class ConversationReducer {
             status: MessageStatus.sent,
             createdAt: event.occurredAt,
             clientMessageId: event.clientMessageId,
+            voice: VoiceMessagePart.tryParse(event.voiceMessage),
           ),
         ],
       );
     }
     final messages = [...state.messages];
-    messages[index] = messages[index].copyWith(
+    final existing = messages[index];
+    messages[index] = existing.copyWith(
       id: event.messageId,
       status: MessageStatus.sent,
       errorCode: null,
       errorMessage: null,
       retryable: false,
+      voice: _voiceFrom(existing.voice, event.voiceMessage),
+    );
+    return state.copyWith(messages: messages);
+  }
+
+  /// [wire] applied over [local] (either may be absent).
+  static VoiceMessagePart? _voiceFrom(
+    VoiceMessagePart? local,
+    Map<String, Object?>? wire,
+  ) {
+    final server = VoiceMessagePart.tryParse(wire);
+    if (server == null) {
+      // Accepted without the member (older gateway): the upload is over.
+      return local?.copyWith(uploadPhase: VoiceUploadPhase.none);
+    }
+    return local == null ? server : local.mergeServer(server);
+  }
+
+  ConversationState _userTranscribed(
+    ConversationState state,
+    UserMessageTranscribedEvent event,
+  ) {
+    var index = state.messages.indexWhere((m) => m.id == event.messageId);
+    final cid = event.clientMessageId;
+    if (index < 0 && cid != null) {
+      index = state.messages.indexWhere((m) => m.clientMessageId == cid);
+    }
+    final server = VoiceMessagePart.tryParse(event.voiceMessage);
+    final transcript = event.text.isNotEmpty
+        ? event.text
+        : server?.transcript ?? '';
+    VoiceMessagePart transcribed(VoiceMessagePart? v) =>
+        (v == null || server == null ? v ?? server : v.mergeServer(server))
+            ?.copyWith(
+              status: VoiceTranscriptStatus.transcribed,
+              transcript: transcript,
+              errorCode: null,
+              uploadPhase: VoiceUploadPhase.none,
+            ) ??
+        VoiceMessagePart(
+          status: VoiceTranscriptStatus.transcribed,
+          transcript: transcript,
+        );
+    if (index < 0) {
+      // Transcribed message we never saw (e.g. resumed session).
+      return state.copyWith(
+        messages: [
+          ...state.messages,
+          ChatMessage(
+            id: event.messageId,
+            role: MessageRole.user,
+            status: MessageStatus.sent,
+            createdAt: event.occurredAt,
+            clientMessageId: cid,
+            text: transcript,
+            voice: transcribed(null),
+          ),
+        ],
+      );
+    }
+    final messages = [...state.messages];
+    final existing = messages[index];
+    messages[index] = existing.copyWith(
+      id: event.messageId,
+      status: existing.status == MessageStatus.pending
+          ? MessageStatus.sent
+          : existing.status,
+      text: transcript.isEmpty ? existing.text : transcript,
+      voice: transcribed(existing.voice),
     );
     return state.copyWith(messages: messages);
   }
@@ -260,6 +346,7 @@ final class ConversationReducer {
           role: MessageRole.assistant,
           status: MessageStatus.streaming,
           createdAt: event.occurredAt,
+          inReplyTo: event.inReplyTo,
         ),
       ],
     );
@@ -332,6 +419,10 @@ final class ConversationReducer {
   }
 
   ConversationState _failed(ConversationState state, MessageFailedEvent event) {
+    if (VoiceMessageErrorCodes.transcript.contains(event.error.code)) {
+      final voiced = _transcriptFailed(state, event);
+      if (voiced != null) return voiced;
+    }
     final existing = state.messageById(event.messageId);
     if (existing == null) return state;
     return _replace(
@@ -344,6 +435,127 @@ final class ConversationReducer {
       ),
     );
   }
+
+  /// A voice message's transcript failed (`message_failed` with
+  /// `voice_transcription_failed` / `voice_transcript_empty`). The event's
+  /// `message_id` may name the user message itself or the reply that
+  /// failed (then its `in_reply_to`, else the newest voice message still
+  /// waiting for its transcript). The audio stays delivered: the user
+  /// message keeps `sent`; its part turns `failed`. A reply that never got
+  /// any content is dropped (the voice bubble shows the failure). Null when
+  /// no voice message matches (the generic failure applies).
+  ConversationState? _transcriptFailed(
+    ConversationState state,
+    MessageFailedEvent event,
+  ) {
+    final named = state.messageById(event.messageId);
+    ChatMessage? user;
+    if (named != null && named.role == MessageRole.user && named.isVoice) {
+      user = named;
+    } else if (named?.inReplyTo case final id?) {
+      final m = state.messageById(id);
+      if (m != null && m.isVoice) user = m;
+    }
+    if (user == null) {
+      for (final m in state.messages.reversed) {
+        if (m.role == MessageRole.user &&
+            m.voice?.status == VoiceTranscriptStatus.pending) {
+          user = m;
+          break;
+        }
+      }
+    }
+    final voice = user?.voice;
+    if (user == null || voice == null) return null;
+    final empty = event.error.code == VoiceMessageErrorCodes.transcriptEmpty;
+    var messages = [
+      for (final m in state.messages)
+        if (m.id == user.id)
+          m.copyWith(
+            status: m.status == MessageStatus.pending
+                ? MessageStatus.sent
+                : m.status,
+            voice: voice.copyWith(
+              status: VoiceTranscriptStatus.failed,
+              errorCode: event.error.code,
+              // `voice_transcript_empty` is always retryable (guide §4).
+              transcriptRetryable: empty || event.error.retryable,
+              uploadPhase: VoiceUploadPhase.none,
+            ),
+          )
+        else
+          m,
+    ];
+    if (named != null &&
+        named.role == MessageRole.assistant &&
+        named.text.isEmpty &&
+        named.toolCallIds.isEmpty) {
+      messages = [
+        for (final m in messages)
+          if (m.id != named.id) m,
+      ];
+    } else if (named != null && named.role == MessageRole.assistant) {
+      return _replace(
+        state.copyWith(messages: messages),
+        named.copyWith(
+          status: MessageStatus.failed,
+          errorCode: event.error.code,
+          errorMessage: event.error.message,
+          retryable: false,
+        ),
+      );
+    }
+    return state.copyWith(messages: messages);
+  }
+
+  /// Applies [update] to the message carrying the local recording
+  /// [localId] (a voice message made on this device).
+  ConversationState updateVoiceMessage(
+    ConversationState state,
+    String localId,
+    ChatMessage Function(ChatMessage message, VoiceMessagePart voice) update,
+  ) => _updateWhere(
+    state,
+    (m) => m.voice?.localId == localId,
+    (m) => update(m, m.voice!),
+  );
+
+  /// Removes the not yet accepted voice message [localId] (the user
+  /// cancelled its upload or deleted a failed one). Accepted messages stay.
+  ConversationState removeLocalVoiceMessage(
+    ConversationState state,
+    String localId,
+  ) => state.copyWith(
+    messages: [
+      for (final m in state.messages)
+        if (!(m.voice?.localId == localId && m.id.value.startsWith('local:')))
+          m,
+    ],
+  );
+
+  /// A transcript retry: the same recording is sent again under the new
+  /// idempotency key [clientMessageId] (Engine guide §4). The bubble keeps
+  /// its place; the acceptance of the new key reconciles it.
+  ConversationState rekeyVoiceMessage(
+    ConversationState state,
+    String localId,
+    ClientMessageId clientMessageId,
+  ) => updateVoiceMessage(
+    state,
+    localId,
+    (m, v) => m.copyWith(
+      clientMessageId: clientMessageId,
+      status: MessageStatus.pending,
+      errorCode: null,
+      errorMessage: null,
+      retryable: false,
+      voice: v.copyWith(
+        status: VoiceTranscriptStatus.pending,
+        errorCode: null,
+        uploadPhase: VoiceUploadPhase.none,
+      ),
+    ),
+  );
 
   ConversationState _cancelled(ConversationState state, MessageId id) {
     final existing = state.messageById(id);

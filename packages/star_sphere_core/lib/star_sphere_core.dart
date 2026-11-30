@@ -23,6 +23,8 @@ export 'src/conversation/conversation_items.dart';
 export 'src/conversation/conversation_reducer.dart';
 export 'src/conversation/conversation_state.dart';
 export 'src/conversation/event_sequencer.dart';
+export 'src/conversation/voice_message.dart';
+export 'src/conversation/voice_wav.dart';
 export 'src/dynamic_ui/dynamic_surface.dart';
 export 'src/errors/nexa_exception.dart';
 export 'src/ids/ids.dart';

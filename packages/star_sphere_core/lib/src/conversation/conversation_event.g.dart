@@ -100,6 +100,7 @@ UserMessageAcceptedEvent _$UserMessageAcceptedEventFromJson(
   clientMessageId: const ClientMessageIdConverter().fromJson(
     json['client_message_id'] as String,
   ),
+  voiceMessage: json['voice_message'] as Map<String, dynamic>?,
   $type: json['type'] as String?,
 );
 
@@ -114,8 +115,53 @@ Map<String, dynamic> _$UserMessageAcceptedEventToJson(
   'client_message_id': const ClientMessageIdConverter().toJson(
     instance.clientMessageId,
   ),
+  'voice_message': ?instance.voiceMessage,
   'type': instance.$type,
 };
+
+UserMessageTranscribedEvent _$UserMessageTranscribedEventFromJson(
+  Map<String, dynamic> json,
+) => UserMessageTranscribedEvent(
+  eventId: const EventIdConverter().fromJson(json['event_id'] as String),
+  sessionId: const SessionIdConverter().fromJson(json['session_id'] as String),
+  sequence: (json['sequence'] as num).toInt(),
+  occurredAt: DateTime.parse(json['occurred_at'] as String),
+  messageId: const MessageIdConverter().fromJson(json['message_id'] as String),
+  clientMessageId: _$JsonConverterFromJson<String, ClientMessageId>(
+    json['client_message_id'],
+    const ClientMessageIdConverter().fromJson,
+  ),
+  text: json['text'] as String? ?? '',
+  voiceMessage: json['voice_message'] as Map<String, dynamic>?,
+  $type: json['type'] as String?,
+);
+
+Map<String, dynamic> _$UserMessageTranscribedEventToJson(
+  UserMessageTranscribedEvent instance,
+) => <String, dynamic>{
+  'event_id': const EventIdConverter().toJson(instance.eventId),
+  'session_id': const SessionIdConverter().toJson(instance.sessionId),
+  'sequence': instance.sequence,
+  'occurred_at': instance.occurredAt.toIso8601String(),
+  'message_id': const MessageIdConverter().toJson(instance.messageId),
+  'client_message_id': ?_$JsonConverterToJson<String, ClientMessageId>(
+    instance.clientMessageId,
+    const ClientMessageIdConverter().toJson,
+  ),
+  'text': instance.text,
+  'voice_message': ?instance.voiceMessage,
+  'type': instance.$type,
+};
+
+Value? _$JsonConverterFromJson<Json, Value>(
+  Object? json,
+  Value? Function(Json json) fromJson,
+) => json == null ? null : fromJson(json as Json);
+
+Json? _$JsonConverterToJson<Json, Value>(
+  Value? value,
+  Json? Function(Value value) toJson,
+) => value == null ? null : toJson(value);
 
 UserMessageRejectedEvent _$UserMessageRejectedEventFromJson(
   Map<String, dynamic> json,
@@ -174,16 +220,6 @@ Map<String, dynamic> _$AssistantMessageStartedEventToJson(
   ),
   'type': instance.$type,
 };
-
-Value? _$JsonConverterFromJson<Json, Value>(
-  Object? json,
-  Value? Function(Json json) fromJson,
-) => json == null ? null : fromJson(json as Json);
-
-Json? _$JsonConverterToJson<Json, Value>(
-  Value? value,
-  Json? Function(Value value) toJson,
-) => value == null ? null : toJson(value);
 
 AssistantTextDeltaEvent _$AssistantTextDeltaEventFromJson(
   Map<String, dynamic> json,

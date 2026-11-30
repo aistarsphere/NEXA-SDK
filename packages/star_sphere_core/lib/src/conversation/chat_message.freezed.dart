@@ -21,7 +21,10 @@ mixin _$ChatMessage {
  String? get errorCode;/// Developer-facing error message when failed.
  String? get errorMessage;/// Whether the user may retry this message (user role, failed/pending).
  bool get retryable;/// Typed or spoken (shown with a small microphone mark).
- MessageOrigin get origin;
+ MessageOrigin get origin;/// A voice message (`labeeb.sdk/1` part `voice_message`): the audio is
+/// the message; [text] is its transcript once there is one.
+ VoiceMessagePart? get voice;/// The user message an assistant reply answers (`in_reply_to`).
+ MessageId? get inReplyTo;
 /// Create a copy of ChatMessage
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -32,16 +35,16 @@ $ChatMessageCopyWith<ChatMessage> get copyWith => _$ChatMessageCopyWithImpl<Chat
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChatMessage&&(identical(other.id, id) || other.id == id)&&(identical(other.role, role) || other.role == role)&&(identical(other.status, status) || other.status == status)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.text, text) || other.text == text)&&(identical(other.clientMessageId, clientMessageId) || other.clientMessageId == clientMessageId)&&const DeepCollectionEquality().equals(other.toolCallIds, toolCallIds)&&(identical(other.lastDeltaIndex, lastDeltaIndex) || other.lastDeltaIndex == lastDeltaIndex)&&(identical(other.errorCode, errorCode) || other.errorCode == errorCode)&&(identical(other.errorMessage, errorMessage) || other.errorMessage == errorMessage)&&(identical(other.retryable, retryable) || other.retryable == retryable)&&(identical(other.origin, origin) || other.origin == origin));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChatMessage&&(identical(other.id, id) || other.id == id)&&(identical(other.role, role) || other.role == role)&&(identical(other.status, status) || other.status == status)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.text, text) || other.text == text)&&(identical(other.clientMessageId, clientMessageId) || other.clientMessageId == clientMessageId)&&const DeepCollectionEquality().equals(other.toolCallIds, toolCallIds)&&(identical(other.lastDeltaIndex, lastDeltaIndex) || other.lastDeltaIndex == lastDeltaIndex)&&(identical(other.errorCode, errorCode) || other.errorCode == errorCode)&&(identical(other.errorMessage, errorMessage) || other.errorMessage == errorMessage)&&(identical(other.retryable, retryable) || other.retryable == retryable)&&(identical(other.origin, origin) || other.origin == origin)&&(identical(other.voice, voice) || other.voice == voice)&&(identical(other.inReplyTo, inReplyTo) || other.inReplyTo == inReplyTo));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,id,role,status,createdAt,text,clientMessageId,const DeepCollectionEquality().hash(toolCallIds),lastDeltaIndex,errorCode,errorMessage,retryable,origin);
+int get hashCode => Object.hash(runtimeType,id,role,status,createdAt,text,clientMessageId,const DeepCollectionEquality().hash(toolCallIds),lastDeltaIndex,errorCode,errorMessage,retryable,origin,voice,inReplyTo);
 
 @override
 String toString() {
-  return 'ChatMessage(id: $id, role: $role, status: $status, createdAt: $createdAt, text: $text, clientMessageId: $clientMessageId, toolCallIds: $toolCallIds, lastDeltaIndex: $lastDeltaIndex, errorCode: $errorCode, errorMessage: $errorMessage, retryable: $retryable, origin: $origin)';
+  return 'ChatMessage(id: $id, role: $role, status: $status, createdAt: $createdAt, text: $text, clientMessageId: $clientMessageId, toolCallIds: $toolCallIds, lastDeltaIndex: $lastDeltaIndex, errorCode: $errorCode, errorMessage: $errorMessage, retryable: $retryable, origin: $origin, voice: $voice, inReplyTo: $inReplyTo)';
 }
 
 
@@ -52,11 +55,11 @@ abstract mixin class $ChatMessageCopyWith<$Res>  {
   factory $ChatMessageCopyWith(ChatMessage value, $Res Function(ChatMessage) _then) = _$ChatMessageCopyWithImpl;
 @useResult
 $Res call({
- MessageId id, MessageRole role, MessageStatus status, DateTime createdAt, String text, ClientMessageId? clientMessageId, List<ToolCallId> toolCallIds, int lastDeltaIndex, String? errorCode, String? errorMessage, bool retryable, MessageOrigin origin
+ MessageId id, MessageRole role, MessageStatus status, DateTime createdAt, String text, ClientMessageId? clientMessageId, List<ToolCallId> toolCallIds, int lastDeltaIndex, String? errorCode, String? errorMessage, bool retryable, MessageOrigin origin, VoiceMessagePart? voice, MessageId? inReplyTo
 });
 
 
-
+$VoiceMessagePartCopyWith<$Res>? get voice;
 
 }
 /// @nodoc
@@ -69,7 +72,7 @@ class _$ChatMessageCopyWithImpl<$Res>
 
 /// Create a copy of ChatMessage
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? role = null,Object? status = null,Object? createdAt = null,Object? text = null,Object? clientMessageId = freezed,Object? toolCallIds = null,Object? lastDeltaIndex = null,Object? errorCode = freezed,Object? errorMessage = freezed,Object? retryable = null,Object? origin = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? role = null,Object? status = null,Object? createdAt = null,Object? text = null,Object? clientMessageId = freezed,Object? toolCallIds = null,Object? lastDeltaIndex = null,Object? errorCode = freezed,Object? errorMessage = freezed,Object? retryable = null,Object? origin = null,Object? voice = freezed,Object? inReplyTo = freezed,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as MessageId,role: null == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
@@ -83,10 +86,24 @@ as int,errorCode: freezed == errorCode ? _self.errorCode : errorCode // ignore: 
 as String?,errorMessage: freezed == errorMessage ? _self.errorMessage : errorMessage // ignore: cast_nullable_to_non_nullable
 as String?,retryable: null == retryable ? _self.retryable : retryable // ignore: cast_nullable_to_non_nullable
 as bool,origin: null == origin ? _self.origin : origin // ignore: cast_nullable_to_non_nullable
-as MessageOrigin,
+as MessageOrigin,voice: freezed == voice ? _self.voice : voice // ignore: cast_nullable_to_non_nullable
+as VoiceMessagePart?,inReplyTo: freezed == inReplyTo ? _self.inReplyTo : inReplyTo // ignore: cast_nullable_to_non_nullable
+as MessageId?,
   ));
 }
+/// Create a copy of ChatMessage
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$VoiceMessagePartCopyWith<$Res>? get voice {
+    if (_self.voice == null) {
+    return null;
+  }
 
+  return $VoiceMessagePartCopyWith<$Res>(_self.voice!, (value) {
+    return _then(_self.copyWith(voice: value));
+  });
+}
 }
 
 
@@ -168,10 +185,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( MessageId id,  MessageRole role,  MessageStatus status,  DateTime createdAt,  String text,  ClientMessageId? clientMessageId,  List<ToolCallId> toolCallIds,  int lastDeltaIndex,  String? errorCode,  String? errorMessage,  bool retryable,  MessageOrigin origin)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( MessageId id,  MessageRole role,  MessageStatus status,  DateTime createdAt,  String text,  ClientMessageId? clientMessageId,  List<ToolCallId> toolCallIds,  int lastDeltaIndex,  String? errorCode,  String? errorMessage,  bool retryable,  MessageOrigin origin,  VoiceMessagePart? voice,  MessageId? inReplyTo)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ChatMessage() when $default != null:
-return $default(_that.id,_that.role,_that.status,_that.createdAt,_that.text,_that.clientMessageId,_that.toolCallIds,_that.lastDeltaIndex,_that.errorCode,_that.errorMessage,_that.retryable,_that.origin);case _:
+return $default(_that.id,_that.role,_that.status,_that.createdAt,_that.text,_that.clientMessageId,_that.toolCallIds,_that.lastDeltaIndex,_that.errorCode,_that.errorMessage,_that.retryable,_that.origin,_that.voice,_that.inReplyTo);case _:
   return orElse();
 
 }
@@ -189,10 +206,10 @@ return $default(_that.id,_that.role,_that.status,_that.createdAt,_that.text,_tha
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( MessageId id,  MessageRole role,  MessageStatus status,  DateTime createdAt,  String text,  ClientMessageId? clientMessageId,  List<ToolCallId> toolCallIds,  int lastDeltaIndex,  String? errorCode,  String? errorMessage,  bool retryable,  MessageOrigin origin)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( MessageId id,  MessageRole role,  MessageStatus status,  DateTime createdAt,  String text,  ClientMessageId? clientMessageId,  List<ToolCallId> toolCallIds,  int lastDeltaIndex,  String? errorCode,  String? errorMessage,  bool retryable,  MessageOrigin origin,  VoiceMessagePart? voice,  MessageId? inReplyTo)  $default,) {final _that = this;
 switch (_that) {
 case _ChatMessage():
-return $default(_that.id,_that.role,_that.status,_that.createdAt,_that.text,_that.clientMessageId,_that.toolCallIds,_that.lastDeltaIndex,_that.errorCode,_that.errorMessage,_that.retryable,_that.origin);case _:
+return $default(_that.id,_that.role,_that.status,_that.createdAt,_that.text,_that.clientMessageId,_that.toolCallIds,_that.lastDeltaIndex,_that.errorCode,_that.errorMessage,_that.retryable,_that.origin,_that.voice,_that.inReplyTo);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -209,10 +226,10 @@ return $default(_that.id,_that.role,_that.status,_that.createdAt,_that.text,_tha
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( MessageId id,  MessageRole role,  MessageStatus status,  DateTime createdAt,  String text,  ClientMessageId? clientMessageId,  List<ToolCallId> toolCallIds,  int lastDeltaIndex,  String? errorCode,  String? errorMessage,  bool retryable,  MessageOrigin origin)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( MessageId id,  MessageRole role,  MessageStatus status,  DateTime createdAt,  String text,  ClientMessageId? clientMessageId,  List<ToolCallId> toolCallIds,  int lastDeltaIndex,  String? errorCode,  String? errorMessage,  bool retryable,  MessageOrigin origin,  VoiceMessagePart? voice,  MessageId? inReplyTo)?  $default,) {final _that = this;
 switch (_that) {
 case _ChatMessage() when $default != null:
-return $default(_that.id,_that.role,_that.status,_that.createdAt,_that.text,_that.clientMessageId,_that.toolCallIds,_that.lastDeltaIndex,_that.errorCode,_that.errorMessage,_that.retryable,_that.origin);case _:
+return $default(_that.id,_that.role,_that.status,_that.createdAt,_that.text,_that.clientMessageId,_that.toolCallIds,_that.lastDeltaIndex,_that.errorCode,_that.errorMessage,_that.retryable,_that.origin,_that.voice,_that.inReplyTo);case _:
   return null;
 
 }
@@ -224,7 +241,7 @@ return $default(_that.id,_that.role,_that.status,_that.createdAt,_that.text,_tha
 
 
 class _ChatMessage extends ChatMessage {
-  const _ChatMessage({required this.id, required this.role, required this.status, required this.createdAt, this.text = '', this.clientMessageId, final  List<ToolCallId> toolCallIds = const <ToolCallId>[], this.lastDeltaIndex = -1, this.errorCode, this.errorMessage, this.retryable = false, this.origin = MessageOrigin.text}): _toolCallIds = toolCallIds,super._();
+  const _ChatMessage({required this.id, required this.role, required this.status, required this.createdAt, this.text = '', this.clientMessageId, final  List<ToolCallId> toolCallIds = const <ToolCallId>[], this.lastDeltaIndex = -1, this.errorCode, this.errorMessage, this.retryable = false, this.origin = MessageOrigin.text, this.voice, this.inReplyTo}): _toolCallIds = toolCallIds,super._();
   
 
 @override final  MessageId id;
@@ -253,6 +270,11 @@ class _ChatMessage extends ChatMessage {
 @override@JsonKey() final  bool retryable;
 /// Typed or spoken (shown with a small microphone mark).
 @override@JsonKey() final  MessageOrigin origin;
+/// A voice message (`labeeb.sdk/1` part `voice_message`): the audio is
+/// the message; [text] is its transcript once there is one.
+@override final  VoiceMessagePart? voice;
+/// The user message an assistant reply answers (`in_reply_to`).
+@override final  MessageId? inReplyTo;
 
 /// Create a copy of ChatMessage
 /// with the given fields replaced by the non-null parameter values.
@@ -264,16 +286,16 @@ _$ChatMessageCopyWith<_ChatMessage> get copyWith => __$ChatMessageCopyWithImpl<_
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ChatMessage&&(identical(other.id, id) || other.id == id)&&(identical(other.role, role) || other.role == role)&&(identical(other.status, status) || other.status == status)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.text, text) || other.text == text)&&(identical(other.clientMessageId, clientMessageId) || other.clientMessageId == clientMessageId)&&const DeepCollectionEquality().equals(other._toolCallIds, _toolCallIds)&&(identical(other.lastDeltaIndex, lastDeltaIndex) || other.lastDeltaIndex == lastDeltaIndex)&&(identical(other.errorCode, errorCode) || other.errorCode == errorCode)&&(identical(other.errorMessage, errorMessage) || other.errorMessage == errorMessage)&&(identical(other.retryable, retryable) || other.retryable == retryable)&&(identical(other.origin, origin) || other.origin == origin));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ChatMessage&&(identical(other.id, id) || other.id == id)&&(identical(other.role, role) || other.role == role)&&(identical(other.status, status) || other.status == status)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.text, text) || other.text == text)&&(identical(other.clientMessageId, clientMessageId) || other.clientMessageId == clientMessageId)&&const DeepCollectionEquality().equals(other._toolCallIds, _toolCallIds)&&(identical(other.lastDeltaIndex, lastDeltaIndex) || other.lastDeltaIndex == lastDeltaIndex)&&(identical(other.errorCode, errorCode) || other.errorCode == errorCode)&&(identical(other.errorMessage, errorMessage) || other.errorMessage == errorMessage)&&(identical(other.retryable, retryable) || other.retryable == retryable)&&(identical(other.origin, origin) || other.origin == origin)&&(identical(other.voice, voice) || other.voice == voice)&&(identical(other.inReplyTo, inReplyTo) || other.inReplyTo == inReplyTo));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,id,role,status,createdAt,text,clientMessageId,const DeepCollectionEquality().hash(_toolCallIds),lastDeltaIndex,errorCode,errorMessage,retryable,origin);
+int get hashCode => Object.hash(runtimeType,id,role,status,createdAt,text,clientMessageId,const DeepCollectionEquality().hash(_toolCallIds),lastDeltaIndex,errorCode,errorMessage,retryable,origin,voice,inReplyTo);
 
 @override
 String toString() {
-  return 'ChatMessage(id: $id, role: $role, status: $status, createdAt: $createdAt, text: $text, clientMessageId: $clientMessageId, toolCallIds: $toolCallIds, lastDeltaIndex: $lastDeltaIndex, errorCode: $errorCode, errorMessage: $errorMessage, retryable: $retryable, origin: $origin)';
+  return 'ChatMessage(id: $id, role: $role, status: $status, createdAt: $createdAt, text: $text, clientMessageId: $clientMessageId, toolCallIds: $toolCallIds, lastDeltaIndex: $lastDeltaIndex, errorCode: $errorCode, errorMessage: $errorMessage, retryable: $retryable, origin: $origin, voice: $voice, inReplyTo: $inReplyTo)';
 }
 
 
@@ -284,11 +306,11 @@ abstract mixin class _$ChatMessageCopyWith<$Res> implements $ChatMessageCopyWith
   factory _$ChatMessageCopyWith(_ChatMessage value, $Res Function(_ChatMessage) _then) = __$ChatMessageCopyWithImpl;
 @override @useResult
 $Res call({
- MessageId id, MessageRole role, MessageStatus status, DateTime createdAt, String text, ClientMessageId? clientMessageId, List<ToolCallId> toolCallIds, int lastDeltaIndex, String? errorCode, String? errorMessage, bool retryable, MessageOrigin origin
+ MessageId id, MessageRole role, MessageStatus status, DateTime createdAt, String text, ClientMessageId? clientMessageId, List<ToolCallId> toolCallIds, int lastDeltaIndex, String? errorCode, String? errorMessage, bool retryable, MessageOrigin origin, VoiceMessagePart? voice, MessageId? inReplyTo
 });
 
 
-
+@override $VoiceMessagePartCopyWith<$Res>? get voice;
 
 }
 /// @nodoc
@@ -301,7 +323,7 @@ class __$ChatMessageCopyWithImpl<$Res>
 
 /// Create a copy of ChatMessage
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? role = null,Object? status = null,Object? createdAt = null,Object? text = null,Object? clientMessageId = freezed,Object? toolCallIds = null,Object? lastDeltaIndex = null,Object? errorCode = freezed,Object? errorMessage = freezed,Object? retryable = null,Object? origin = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? role = null,Object? status = null,Object? createdAt = null,Object? text = null,Object? clientMessageId = freezed,Object? toolCallIds = null,Object? lastDeltaIndex = null,Object? errorCode = freezed,Object? errorMessage = freezed,Object? retryable = null,Object? origin = null,Object? voice = freezed,Object? inReplyTo = freezed,}) {
   return _then(_ChatMessage(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as MessageId,role: null == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
@@ -315,11 +337,25 @@ as int,errorCode: freezed == errorCode ? _self.errorCode : errorCode // ignore: 
 as String?,errorMessage: freezed == errorMessage ? _self.errorMessage : errorMessage // ignore: cast_nullable_to_non_nullable
 as String?,retryable: null == retryable ? _self.retryable : retryable // ignore: cast_nullable_to_non_nullable
 as bool,origin: null == origin ? _self.origin : origin // ignore: cast_nullable_to_non_nullable
-as MessageOrigin,
+as MessageOrigin,voice: freezed == voice ? _self.voice : voice // ignore: cast_nullable_to_non_nullable
+as VoiceMessagePart?,inReplyTo: freezed == inReplyTo ? _self.inReplyTo : inReplyTo // ignore: cast_nullable_to_non_nullable
+as MessageId?,
   ));
 }
 
+/// Create a copy of ChatMessage
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$VoiceMessagePartCopyWith<$Res>? get voice {
+    if (_self.voice == null) {
+    return null;
+  }
 
+  return $VoiceMessagePartCopyWith<$Res>(_self.voice!, (value) {
+    return _then(_self.copyWith(voice: value));
+  });
+}
 }
 
 // dart format on
