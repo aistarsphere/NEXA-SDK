@@ -128,24 +128,27 @@ void main() {
     expect(ix.answersAvailable, isTrue);
   });
 
-  testWidgets('a dropped event stream disables the open review with the '
-      'offline banner; the reconnect re-reads and re-arms it', (tester) async {
+  Future<ChatBloc> openWithReview(WidgetTester tester) async {
     await open(tester, _granted);
     ix.ingest(
       _event(sid, 'interaction_presented', _view('itx_A0000001', 'tc_1', 'R')),
     );
     await _settle(tester);
     await tester.pump(const Duration(seconds: 2));
-    FilledButton confirm() => tester.widget<FilledButton>(
-      find.byKey(const Key('ix_confirm_itx_A0000001')),
-    );
-    expect(confirm().onPressed, isNotNull);
-    expect(find.byKey(const Key('ix_surface_offline')), findsNothing);
-
-    final bloc = BlocProvider.of<ChatBloc>(
+    api.open = [InteractionView.tryParse(_view('itx_A0000001', 'tc_1', 'R'))!];
+    return BlocProvider.of<ChatBloc>(
       tester.element(find.byKey(const Key('ix_surface'))),
     );
-    api.open = [InteractionView.tryParse(_view('itx_A0000001', 'tc_1', 'R'))!];
+  }
+
+  FilledButton confirm(WidgetTester tester) => tester.widget<FilledButton>(
+    find.byKey(const Key('ix_confirm_itx_A0000001')),
+  );
+
+  testWidgets('a routine stream reconnect (< 2 s) is not offline: no '
+      'banner, no re-read, Confirm stays armed', (tester) async {
+    final bloc = await openWithReview(tester);
+    expect(confirm(tester).onPressed, isNotNull);
     final reads = api.openCalls;
     bloc.add(
       const ChatTransportFailed(
@@ -153,13 +156,47 @@ void main() {
       ),
     );
     await tester.pump();
+    expect(bloc.state.connection, ChatConnection.reconnecting);
+    var sawBanner = false;
+    for (
+      var i = 0;
+      i < 15 && bloc.state.connection != ChatConnection.connected;
+      i++
+    ) {
+      await tester.pump(const Duration(milliseconds: 100));
+      sawBanner |= find
+          .byKey(const Key('ix_surface_offline'))
+          .evaluate()
+          .isNotEmpty;
+    }
+    expect(bloc.state.connection, ChatConnection.connected);
+    await tester.pump(const Duration(seconds: 3));
+    expect(sawBanner, isFalse);
+    expect(ix.offline, isFalse);
+    expect(api.openCalls, reads, reason: 'nothing to re-read');
+    expect(confirm(tester).onPressed, isNotNull);
+    await close(tester);
+  });
+
+  testWidgets('a connection down for 2 s disables the open review with the '
+      'offline banner; reconnecting re-reads and re-arms it', (tester) async {
+    final bloc = await openWithReview(tester);
+    final reads = api.openCalls;
+    // Not retried automatically: stays down.
+    bloc.add(
+      const ChatTransportFailed(
+        TransportException('Lost the stream.', retryable: false),
+      ),
+    );
     await tester.pump();
     expect(bloc.state.connection, isNot(ChatConnection.connected));
+    await tester.pump(const Duration(milliseconds: 1500));
+    expect(find.byKey(const Key('ix_surface_offline')), findsNothing);
+    await tester.pump(const Duration(milliseconds: 600));
     expect(find.byKey(const Key('ix_surface_offline')), findsOneWidget);
-    expect(confirm().onPressed, isNull);
+    expect(confirm(tester).onPressed, isNull);
 
-    // The bloc reconnects on its own (backoff); then the open review is
-    // re-read and Confirm is held again before it is enabled.
+    bloc.add(const ChatStarted());
     for (
       var i = 0;
       i < 40 && bloc.state.connection != ChatConnection.connected;
@@ -172,9 +209,9 @@ void main() {
     await tester.pump();
     expect(api.openCalls, greaterThan(reads));
     expect(find.byKey(const Key('ix_surface_offline')), findsNothing);
-    expect(confirm().onPressed, isNull, reason: 're-armed');
+    expect(confirm(tester).onPressed, isNull, reason: 're-armed');
     await tester.pump(const Duration(seconds: 2));
-    expect(confirm().onPressed, isNotNull);
+    expect(confirm(tester).onPressed, isNotNull);
     await close(tester);
   });
 

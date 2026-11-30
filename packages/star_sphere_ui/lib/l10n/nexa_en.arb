@@ -755,6 +755,10 @@
   },
   "ixSurfaceRestored": "Restored",
   "ixSnapshotReadOnly": "View only: this is no longer open",
+  "ixSnapshotSessionEnded": "Session ended — view only",
+  "ixRestoredNotice": "Back to your open review · check it before confirming",
+  "ixOpenReview": "Open review",
+  "ixRefEndedBeforeConfirm": "Session ended before confirming",
   "ixUnknownAcknowledge": "Got it",
   "ixActivityFailed": "Couldn't finish: {tool}",
   "@ixActivityFailed": {
@@ -816,5 +820,26 @@
         "type": "String"
       }
     }
-  }
+  },
+  "ixFilterHint": "Search in results",
+  "ixFilterMatches": "Matches: {items}",
+  "@ixFilterMatches": {
+    "placeholders": {
+      "items": {
+        "type": "String"
+      }
+    }
+  },
+  "ixFilterEmpty": "Nothing here matches “{query}”",
+  "@ixFilterEmpty": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "ixFilterClear": "Clear search",
+  "ixActivityNoResults": "No results",
+  "ixActivityRetry": "Try again",
+  "ixUiDocument": "Panel"
 }

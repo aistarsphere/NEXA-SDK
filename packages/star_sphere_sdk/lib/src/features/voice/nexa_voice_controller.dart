@@ -134,6 +134,8 @@ final class NexaVoiceController {
       StreamController<NexaVoiceToolEvent>.broadcast();
   final StreamController<NexaVoiceToolSession> _toolSessions =
       StreamController<NexaVoiceToolSession>.broadcast();
+  final StreamController<NexaVoiceReplyCancelled> _cancelledReplies =
+      StreamController<NexaVoiceReplyCancelled>.broadcast();
 
   /// Device tool names to request tools with (set by `StarSphereClient`).
   Future<List<String>> Function()? clientToolsProvider;
@@ -183,6 +185,17 @@ final class NexaVoiceController {
   final Stopwatch _callClock = Stopwatch();
   bool _playbackOn = false;
   Timer? _playbackStopTimer;
+
+  /// `response_ids` calls only: the reply whose audio plays (the latest
+  /// `assistant_audio_started.response_id`), whether the agent's track is
+  /// audible now, and whether a cancelled reply's remaining energy must not
+  /// announce a new `started` (until the next reply's audio starts).
+  String? _playbackReply;
+  bool _agentAudible = false;
+  bool _playbackHeld = false;
+
+  /// Between the agent's `user_speech_started` and `user_speech_ended`.
+  bool _userSpeechActive = false;
   ({String state, int atMs, int sinceMs})? _netDown;
   Timer? _agentIssueTimer;
 
@@ -237,6 +250,12 @@ final class NexaVoiceController {
 
   /// labeeb.sdk/1 tool events of the call (tool calls, assets, UI).
   Stream<NexaVoiceToolEvent> get toolEvents => _toolEvents.stream;
+
+  /// A reply the agent cancelled (`interrupted` with `response_id`), with
+  /// the tool calls it left open. Only when the agent advertises
+  /// `capabilities.response_ids`; never in a v1 call.
+  Stream<NexaVoiceReplyCancelled> get cancelledReplies =>
+      _cancelledReplies.stream;
 
   /// Active grant (redacted `toString`), for diagnostics only.
   VoiceGrant? get currentGrant => _grant;
@@ -690,6 +709,7 @@ final class NexaVoiceController {
     await _events.close();
     await _toolSessions.close();
     await _toolEvents.close();
+    await _cancelledReplies.close();
     _state.dispose();
     _levels.dispose();
     _stats.dispose();
@@ -1216,6 +1236,7 @@ final class NexaVoiceController {
         if (!_agentSilent) _agentHeard = true;
         _armSpeakingWatchdog();
       case RealtimeUserSpeechStarted():
+        _userSpeechActive = true;
         _stats.value = _stats.value.copyWith(
           speechStarts: _stats.value.speechStarts + 1,
         );
@@ -1227,6 +1248,7 @@ final class NexaVoiceController {
         _clearAgentIssue(); // the user speaks again
         _dispatch(const VoiceUserSpeechStarted());
       case RealtimeUserSpeechEnded():
+        _userSpeechActive = false;
         _dispatch(const VoiceUserSpeechEnded());
       case RealtimeTranscript(:final text, :final isFinal):
         _transcript(VoiceSpeaker.user, text, isFinal);
@@ -1251,15 +1273,31 @@ final class NexaVoiceController {
             NexaVoiceToolEvent(type, fields, _grant?.tools.sessionId),
           );
         }
-      case RealtimeAssistantThinking():
+      case RealtimeAssistantThinking(:final responseId):
+        if (responseId != null) _leaveCancelledReplyState();
         _dispatch(const VoiceAssistantThinking());
-      case RealtimeAssistantSpeakingStarted():
+      case RealtimeAssistantSpeakingStarted(:final responseId):
         _agentErrorRun = 0;
         _clearAgentIssue(); // a reply plays again
+        if (responseId != null) {
+          _onReplyAudioStarted(responseId);
+          _leaveCancelledReplyState();
+        } else {
+          // A reply without an id (allowed): never held by a cancelled one.
+          _playbackHeld = false;
+          _playbackReply = null;
+        }
         _dispatch(const VoiceAssistantAudioStarted());
       case RealtimeAssistantSpeakingEnded():
         _dispatch(const VoiceAssistantTurnEnded());
-      case RealtimeInterrupted():
+      case RealtimeInterrupted(
+        :final responseId,
+        :final turnId,
+        :final pendingToolCallIds,
+      ):
+        if (responseId != null) {
+          _onReplyCancelled(responseId, turnId, pendingToolCallIds);
+        }
         _stats.value = _stats.value.copyWith(
           interruptions: _stats.value.interruptions + 1,
         );
@@ -1357,7 +1395,67 @@ final class NexaVoiceController {
     _sendRouteEvent();
     unawaited(_sendAecEvent());
     if (_playbackOn) {
-      _signals.clientEvent('playback', {'state': 'started', 'at_ms': _atMs});
+      _signals.clientEvent('playback', _playbackFields('started'));
+    }
+  }
+
+  /// `playback` fields; `response_id` only in a `response_ids` call (the
+  /// dedupe key then includes it: a new reply is a new `started`).
+  Map<String, Object?> _playbackFields(String state, [String? reply]) => {
+    'state': state,
+    'response_id': ?(reply ?? _playbackReply),
+    'at_ms': _atMs,
+  };
+
+  /// Handoff §4 rule 4 (`response_ids` calls only): `interrupted(R)` of a
+  /// reply that was speaking leaves the machine in `userSpeaking`. When the
+  /// user is not actually speaking (the agent cancelled R itself), a
+  /// replacement reply's `assistant_thinking` / `assistant_audio_started`
+  /// must still move the call on: close that stale "user speaking" first.
+  void _leaveCancelledReplyState() {
+    if (_state.value.phase == VoiceState.userSpeaking && !_userSpeechActive) {
+      _dispatch(const VoiceUserSpeechEnded());
+    }
+  }
+
+  /// Handoff §4 rule 8: the reply whose audio now plays.
+  void _onReplyAudioStarted(String reply) {
+    _playbackReply = reply;
+    _playbackHeld = false;
+    if (_playbackOn) {
+      _signals.clientEvent('playback', _playbackFields('started'));
+    } else if (_agentAudible) {
+      _setPlayback(true);
+    }
+  }
+
+  /// Handoff §4 rules 5, 7, 8 for `interrupted(R)`. The SDK holds no agent
+  /// audio of its own (WebRTC plays the agent's track as it arrives; the
+  /// server stops publishing R's audio), so there is nothing to flush
+  /// locally: R's playback is reported `stopped` at once and R's open tool
+  /// calls are handed on to be re-read. A replacement reply's
+  /// `assistant_thinking` changes nothing here.
+  void _onReplyCancelled(String reply, String? turn, List<String> tools) {
+    _diagnostics.record('voice.reply_cancelled', {
+      'response_id': reply,
+      'open_tool_calls': tools.length,
+    });
+    if (_playbackOn || _playbackReply == reply) {
+      _playbackStopTimer?.cancel();
+      _playbackStopTimer = null;
+      _playbackOn = false;
+      _playbackHeld = true;
+      _signals.clientEvent('playback', _playbackFields('stopped', reply));
+    }
+    if (!_cancelledReplies.isClosed) {
+      _cancelledReplies.add(
+        NexaVoiceReplyCancelled(
+          responseId: reply,
+          turnId: turn,
+          toolCallIds: List.unmodifiable(tools),
+          toolsSessionId: _grant?.tools.sessionId,
+        ),
+      );
     }
   }
 
@@ -1368,12 +1466,13 @@ final class NexaVoiceController {
   /// [NexaVoiceOptions.playbackStopHangover] so word gaps do not flap it;
   /// the track going away stops it at once.
   void _setPlayback(bool audible, {bool immediate = false}) {
+    _agentAudible = audible;
     if (audible) {
       _playbackStopTimer?.cancel();
       _playbackStopTimer = null;
-      if (_playbackOn) return;
+      if (_playbackOn || _playbackHeld) return;
       _playbackOn = true;
-      _signals.clientEvent('playback', {'state': 'started', 'at_ms': _atMs});
+      _signals.clientEvent('playback', _playbackFields('started'));
       return;
     }
     if (!_playbackOn) return;
@@ -1381,7 +1480,7 @@ final class NexaVoiceController {
       _playbackStopTimer = null;
       if (!_playbackOn || _disposed) return;
       _playbackOn = false;
-      _signals.clientEvent('playback', {'state': 'stopped', 'at_ms': _atMs});
+      _signals.clientEvent('playback', _playbackFields('stopped'));
     }
 
     if (immediate || _options.playbackStopHangover <= Duration.zero) {
@@ -1481,6 +1580,10 @@ final class NexaVoiceController {
     _playbackStopTimer?.cancel();
     _playbackStopTimer = null;
     _playbackOn = false;
+    _playbackReply = null;
+    _playbackHeld = false;
+    _agentAudible = false;
+    _userSpeechActive = false;
     _netDown = null;
   }
 
@@ -2017,5 +2120,22 @@ final class NexaVoiceToolEvent {
   const NexaVoiceToolEvent(this.type, this.fields, this.toolsSessionId);
   final String type;
   final Map<String, Object?> fields;
+  final String? toolsSessionId;
+}
+
+/// A reply of a call that the agent cancelled (`interrupted` carrying
+/// `response_id`; Flutter response-id handoff §4). [toolCallIds] are the
+/// tool calls of that reply still open at the cancel: only these are
+/// re-read; cards of a replacement reply of the same turn are untouched.
+final class NexaVoiceReplyCancelled {
+  const NexaVoiceReplyCancelled({
+    required this.responseId,
+    required this.turnId,
+    required this.toolCallIds,
+    required this.toolsSessionId,
+  });
+  final String responseId;
+  final String? turnId;
+  final List<String> toolCallIds;
   final String? toolsSessionId;
 }

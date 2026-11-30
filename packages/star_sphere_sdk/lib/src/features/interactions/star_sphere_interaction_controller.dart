@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_api.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_snapshots.dart';
 
 /// The local state of one interaction (interaction/v1) for a renderer.
 @immutable
@@ -21,6 +22,9 @@ final class StarSphereInteraction {
     this.reviewUpdated = false,
     this.confirmArmedAt,
     this.valuesChangedRevision,
+    this.firstSeenAt,
+    this.stored = false,
+    this.restored = false,
   });
 
   /// The latest view (events, restore and answers merged).
@@ -74,6 +78,19 @@ final class StarSphereInteraction {
   bool get valuesChanged =>
       valuesChangedRevision != null && valuesChangedRevision == view.revision;
 
+  /// When this device first showed it (UTC).
+  final DateTime? firstSeenAt;
+
+  /// Drawn from the local snapshot store (an earlier session of this
+  /// conversation): a read-only chip, never answerable ([closedLocally] is
+  /// always set). A live view of the same id replaces it.
+  final bool stored;
+
+  /// Came back open through `GET …/interactions?open=true` after the app
+  /// restarted or the conversation was reopened: the surface shows it in
+  /// Peek with the "restored" notice until the user opens it or answers.
+  final bool restored;
+
   /// Confirm is still held after a replacement ([confirmArmedAt]).
   bool isArming([DateTime? now]) {
     final at = confirmArmedAt;
@@ -120,6 +137,7 @@ final class StarSphereInteraction {
     bool? reviewUpdated,
     DateTime? confirmArmedAt,
     int? valuesChangedRevision,
+    bool? restored,
   }) => StarSphereInteraction(
     view: view ?? this.view,
     answering: clearAnswering ? null : answering ?? this.answering,
@@ -132,6 +150,9 @@ final class StarSphereInteraction {
     reviewUpdated: reviewUpdated ?? this.reviewUpdated,
     confirmArmedAt: confirmArmedAt ?? this.confirmArmedAt,
     valuesChangedRevision: valuesChangedRevision ?? this.valuesChangedRevision,
+    firstSeenAt: firstSeenAt,
+    stored: stored,
+    restored: restored ?? this.restored,
   );
 }
 
@@ -237,6 +258,12 @@ final class StarSphereAnswerResult {
 ///   most one answer per interaction is in flight. A `stale_revision`
 ///   refreshes the view and is never resubmitted.
 ///
+/// * With a [snapshots] store, the last known view of each interaction is
+///   kept per conversation on the device; reopening the conversation draws
+///   the interactions of its earlier sessions as read-only chips
+///   ([StarSphereInteraction.stored]). Nothing from the store is ever
+///   answered: answers go only to live views from the platform.
+///
 /// Logs only ids, states, codes and counts: never documents, values or
 /// text.
 final class StarSphereInteractionController extends ChangeNotifier {
@@ -273,6 +300,31 @@ final class StarSphereInteractionController extends ChangeNotifier {
   /// [StarSphereInteraction.reviewUpdated].
   final Set<String> _answered = {};
   final Map<String, StarSphereToolProgressMessage> _progress = {};
+
+  /// The last provider phrase per tool call, kept after the call finished
+  /// (the history's activity line says what was done). Cleared on [reset].
+  final Map<String, LText> _phrases = {};
+
+  /// Local snapshots of interactions (per account and application; see
+  /// [InteractionSnapshotStore]). Null keeps nothing on the device.
+  InteractionSnapshotStore? snapshots;
+
+  /// The conversation the current interactions belong to (snapshots are
+  /// kept per conversation). Set by the client.
+  String? Function()? conversation;
+
+  /// Read-only views of earlier sessions, from [snapshots].
+  final Map<String, StarSphereInteraction> _stored = {};
+  final List<String> _storedOrder = [];
+  String? _storedFor;
+
+  /// Interactions that already showed the "restored" notice.
+  final Set<String> _restoredNoticed = {};
+  bool _persistQueued = false;
+  String? _persistedSignature;
+
+  /// Conversations whose data the user deleted: never written again.
+  final Set<String> _forgotten = {};
 
   String? _sessionId;
   bool _granted = false;
@@ -494,15 +546,25 @@ final class StarSphereInteractionController extends ChangeNotifier {
   }
 
   /// The visible interactions, oldest first (superseded proposals left
-  /// out; superseded cards kept, to be greyed).
-  List<StarSphereInteraction> get interactions => [
-    for (final id in _order)
-      if (!_hidden.contains(id)) ?_entries[id],
-  ];
+  /// out; superseded cards kept, to be greyed). Stored snapshots of earlier
+  /// sessions come first; a live view of the same id replaces its snapshot.
+  List<StarSphereInteraction> get interactions {
+    final replaced = {
+      for (final e in [..._entries.values, ..._stored.values])
+        if (e.view.kind == InteractionKind.proposal) ?e.view.supersedes,
+    };
+    return [
+      for (final id in _storedOrder)
+        if (!_entries.containsKey(id) && !replaced.contains(id)) ?_stored[id],
+      for (final id in _order)
+        if (!_hidden.contains(id)) ?_entries[id],
+    ];
+  }
 
-  /// One interaction by id (also a hidden one), or null.
+  /// One interaction by id (also a hidden one or a stored snapshot), or
+  /// null.
   StarSphereInteraction? interaction(String interactionId) =>
-      _entries[interactionId];
+      _entries[interactionId] ?? _stored[interactionId];
 
   /// The interactions of a tool call, oldest first.
   List<StarSphereInteraction> forToolCall(String toolCallId) => [
@@ -513,6 +575,11 @@ final class StarSphereInteractionController extends ChangeNotifier {
   /// Transient progress messages, by tool call.
   Map<String, StarSphereToolProgressMessage> get progressMessages =>
       Map.unmodifiable(_progress);
+
+  /// The last provider phrase of [toolCallId] (`tool_call_progress`: the
+  /// `finished` phrase when it carried one, else the `acknowledged` one),
+  /// kept after the call finished; null when the provider sent none.
+  LText? lastProgressPhrase(String toolCallId) => _phrases[toolCallId];
 
   // ------------------------------------------------------------ session
 
@@ -531,6 +598,9 @@ final class StarSphereInteractionController extends ChangeNotifier {
       _progress.clear();
       _skew = null;
     }
+    // What was on screen before this session: a view the restore brings
+    // back that is not among these was restored (notice).
+    final known = _entries.keys.toSet();
     _sessionId = sessionId;
     _granted = grantedTokens.contains(InteractionCapabilities.base);
     _fallback = false;
@@ -541,7 +611,84 @@ final class StarSphereInteractionController extends ChangeNotifier {
           .length,
     });
     _notify();
-    if (_granted) await restore();
+    await loadSnapshots();
+    if (_sessionId != sessionId) return;
+    if (_granted) await restore(knownBefore: known);
+  }
+
+  /// Draws the stored snapshots of [conversationId] (default: the current
+  /// conversation) as read-only chips. Once per conversation; a no-op
+  /// without a [snapshots] store.
+  Future<void> loadSnapshots([String? conversationId]) async {
+    final store = snapshots;
+    final cid = conversationId ?? conversation?.call();
+    if (store == null || cid == null || cid == _storedFor) return;
+    _storedFor = cid;
+    final List<InteractionSnapshot> list;
+    try {
+      list = await store.load(cid);
+    } on Object catch (e) {
+      if (_storedFor == cid) _storedFor = null; // try again next time
+      _diagnostics.record('chat.interaction_snapshots_failed', {
+        'op': 'load',
+        'error': e.runtimeType.toString(),
+      });
+      return;
+    }
+    if (_disposed || _storedFor != cid) return;
+    _stored.clear();
+    _storedOrder.clear();
+    for (final s in list) {
+      final id = s.interactionId;
+      if (_entries.containsKey(id) || _stored.containsKey(id)) continue;
+      // Still waiting when the app last saw it: it ended with its session
+      // (as the in-process end shows it).
+      final waiting =
+          s.view.state == InteractionState.pending ||
+          s.view.state == InteractionState.presented;
+      _stored[id] = StarSphereInteraction(
+        view: s.view.copyWith(
+          answerable: const {},
+          state: waiting ? InteractionState.cancelled : null,
+          reason: waiting ? 'session_ended' : null,
+        ),
+        closedLocally: true,
+        firstSeenAt: s.seenAt,
+        stored: true,
+      );
+      _storedOrder.add(id);
+    }
+    _diagnostics.record('chat.interaction_snapshots_loaded', {
+      'count': _stored.length,
+    });
+    if (_stored.isNotEmpty) _notify();
+  }
+
+  /// The user deleted the local data of [conversationIds] (null: all of
+  /// it): what is on screen for them is never written to [snapshots]
+  /// again, and their stored chips go.
+  void forgetSnapshots([Set<String>? conversationIds]) {
+    final current = conversation?.call();
+    final ids = conversationIds ?? {?current};
+    _forgotten.addAll(ids);
+    if (_storedFor != null && ids.contains(_storedFor)) {
+      _stored.clear();
+      _storedOrder.clear();
+      _notify();
+    }
+  }
+
+  /// The user opened a restored interaction (or answered it): the notice
+  /// goes, and a review's Confirm is held again before it can approve.
+  void acknowledgeRestored(String interactionId) {
+    final e = _entries[interactionId];
+    if (e == null || !e.restored) return;
+    _entries[interactionId] = e.copyWith(restored: false);
+    if (e.view.kind == InteractionKind.proposal &&
+        e.view.answerable.contains(InteractionAction.approve)) {
+      _arm(interactionId, presentArmingDelay);
+    }
+    _notify();
   }
 
   /// The session ended (event, host end, expiry): interactions end with it
@@ -558,8 +705,15 @@ final class StarSphereInteractionController extends ChangeNotifier {
     _notify();
   }
 
-  /// Forgets everything (new conversation, sign-out).
+  /// Forgets everything (new conversation, sign-out). The current
+  /// conversation's snapshots are written first.
   void reset() {
+    _persistSnapshots();
+    _stored.clear();
+    _storedOrder.clear();
+    _storedFor = null;
+    _restoredNoticed.clear();
+    _persistedSignature = null;
     _clearAll();
     _sessionId = null;
     _granted = false;
@@ -583,6 +737,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
     _order.clear();
     _hidden.clear();
     _progress.clear();
+    _phrases.clear();
   }
 
   void _closeAll({required String reason}) {
@@ -667,6 +822,9 @@ final class StarSphereInteractionController extends ChangeNotifier {
         }
       case ToolCallProgressEvent(:final toolCallId, :final tool):
         final text = e.messageText;
+        if (text != null && (e.isAcknowledged || e.isFinished)) {
+          _phrases[toolCallId] = text;
+        }
         if (e.isAcknowledged && text != null) {
           _progress[toolCallId] = StarSphereToolProgressMessage(
             toolCallId: toolCallId,
@@ -675,7 +833,8 @@ final class StarSphereInteractionController extends ChangeNotifier {
             acknowledgedAt: e.ackAt,
           );
           _notify();
-        } else if (e.isFinished && _progress.remove(toolCallId) != null) {
+        } else if (e.isFinished &&
+            (_progress.remove(toolCallId) != null || text != null)) {
           _notify();
         }
       case ContractToolCallEvent(:final phase, :final call):
@@ -808,6 +967,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
         view: view,
         localExpiresAt: _localExpiry(view),
         valuesChangedRevision: changed ? view.revision : null,
+        firstSeenAt: _stored[id]?.firstSeenAt ?? clock.now().toUtc(),
       );
       _place(view);
       if (older != null && _replacesAnswered(older)) {
@@ -949,17 +1109,39 @@ final class StarSphereInteractionController extends ChangeNotifier {
   /// `GET …/interactions?open=true` for the current session: renders each
   /// open interaction from its view (after an app restart, a resumed
   /// session or a reconnect). Returns how many were restored.
-  Future<int> restore() async {
+  ///
+  /// An open view whose id is not in [knownBefore] (default: what is on
+  /// screen now) was not on screen before: it is flagged
+  /// [StarSphereInteraction.restored] (once per interaction), so the
+  /// surface says so and a review comes back in Peek. Its Confirm is held
+  /// as after any presentation; nothing is ever pre-armed.
+  Future<int> restore({Set<String>? knownBefore}) async {
     final sid = _sessionId;
     if (sid == null || !enabled) return 0;
+    final known = knownBefore ?? _entries.keys.toSet();
     try {
       final views = await api.openInteractions(sid);
       if (_sessionId != sid || _disposed) return 0;
       var n = 0;
+      var notices = 0;
       for (final v in views) {
-        if (_upsert(v)) n++;
+        if (!_upsert(v)) continue;
+        n++;
+        final id = v.interactionId;
+        final e = _entries[id];
+        if (e != null &&
+            !known.contains(id) &&
+            v.state.isOpen &&
+            !e.closedLocally &&
+            _restoredNoticed.add(id)) {
+          _entries[id] = e.copyWith(restored: true);
+          notices++;
+        }
       }
-      _diagnostics.record('chat.interactions_restored', {'count': n});
+      _diagnostics.record('chat.interactions_restored', {
+        'count': n,
+        'notices': notices,
+      });
       _notify();
       return n;
     } on StarSphereInteractionException catch (e) {
@@ -1144,6 +1326,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
     if (action != InteractionAction.edit) _answered.add(interactionId);
     _entries[interactionId] = entry.copyWith(
       answering: action,
+      restored: false,
       lastValues: body.values == null ? null : Map.of(body.values!),
       clearLastError: true,
     );
@@ -1317,7 +1500,72 @@ final class StarSphereInteractionController extends ChangeNotifier {
   }
 
   void _notify() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    notifyListeners();
+    _schedulePersist();
+  }
+
+  // ----------------------------------------------------------- snapshots
+
+  /// Writes the snapshots after the current event (several changes become
+  /// one write).
+  void _schedulePersist() {
+    if (snapshots == null || _persistQueued) return;
+    _persistQueued = true;
+    scheduleMicrotask(() {
+      _persistQueued = false;
+      if (!_disposed) _persistSnapshots();
+    });
+  }
+
+  /// Saves the last known view of every live interaction of the current
+  /// conversation (never answerable data: see [InteractionSnapshot]).
+  /// Proposals replaced by a newer revision are dropped from the store.
+  void _persistSnapshots() {
+    final store = snapshots;
+    final cid = conversation?.call();
+    if (store == null ||
+        cid == null ||
+        _entries.isEmpty ||
+        _forgotten.contains(cid)) {
+      return;
+    }
+    final items = <InteractionSnapshot>[];
+    final drop = <String>{};
+    final sig = StringBuffer(cid);
+    for (final id in _order) {
+      final e = _entries[id];
+      if (e == null) continue;
+      if (_hidden.contains(id)) {
+        drop.add(id);
+        sig.write('|$id:x');
+        continue;
+      }
+      final v = e.view;
+      items.add(
+        InteractionSnapshot(
+          view: v,
+          seenAt: e.firstSeenAt ?? clock.now().toUtc(),
+        ),
+      );
+      sig.write(
+        '|$id:${v.revision}:${v.state.wire}:${v.reason}:'
+        '${v.outcome?.selected?.itemId}:${v.supersededBy}:'
+        '${v.document == null ? 0 : 1}',
+      );
+    }
+    final signature = sig.toString();
+    if (signature == _persistedSignature) return;
+    _persistedSignature = signature;
+    unawaited(
+      store.save(cid, items, drop: drop).catchError((Object e) {
+        _persistedSignature = null;
+        _diagnostics.record('chat.interaction_snapshots_failed', {
+          'op': 'save',
+          'error': e.runtimeType.toString(),
+        });
+      }),
+    );
   }
 
   @override

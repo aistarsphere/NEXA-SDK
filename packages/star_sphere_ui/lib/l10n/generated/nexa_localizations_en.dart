@@ -1581,6 +1581,19 @@ class NexaLocalizationsEn extends NexaLocalizations {
   String get ixSnapshotReadOnly => 'View only: this is no longer open';
 
   @override
+  String get ixSnapshotSessionEnded => 'Session ended — view only';
+
+  @override
+  String get ixRestoredNotice =>
+      'Back to your open review · check it before confirming';
+
+  @override
+  String get ixOpenReview => 'Open review';
+
+  @override
+  String get ixRefEndedBeforeConfirm => 'Session ended before confirming';
+
+  @override
   String get ixUnknownAcknowledge => 'Got it';
 
   @override
@@ -1628,4 +1641,29 @@ class NexaLocalizationsEn extends NexaLocalizations {
   String ixEditedWas(String value) {
     return 'Edited: was $value';
   }
+
+  @override
+  String get ixFilterHint => 'Search in results';
+
+  @override
+  String ixFilterMatches(String items) {
+    return 'Matches: $items';
+  }
+
+  @override
+  String ixFilterEmpty(String query) {
+    return 'Nothing here matches “$query”';
+  }
+
+  @override
+  String get ixFilterClear => 'Clear search';
+
+  @override
+  String get ixActivityNoResults => 'No results';
+
+  @override
+  String get ixActivityRetry => 'Try again';
+
+  @override
+  String get ixUiDocument => 'Panel';
 }

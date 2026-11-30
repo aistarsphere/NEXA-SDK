@@ -469,6 +469,40 @@ final class StarSphereToolCallController extends ChangeNotifier {
     }
   }
 
+  /// Voice: the agent cancelled the reply that requested [toolCallIds]
+  /// (`interrupted` with `response_id`). Each of those calls that is still
+  /// open is re-read once over HTTPS; a terminal answer (cancelled, failed,
+  /// succeeded…) is applied, anything else leaves the card exactly as it is
+  /// (never re-run, re-prompted or re-armed). Nothing is closed, answered
+  /// or sent locally. Calls of other replies are not touched.
+  Future<void> recheckCancelledVoiceCalls(
+    List<String> toolCallIds, {
+    required String? toolsSessionId,
+  }) async {
+    for (final id in toolCallIds) {
+      final a = _calls[id];
+      if (a == null || a.call.status.terminal) continue;
+      final sid = _sessionOf[id] ?? toolsSessionId;
+      if (sid == null) continue;
+      try {
+        final c = await api.toolCall(sid, id);
+        if (_disposed || _calls[id] == null) continue;
+        _diagnostics.record('tool.reply_cancelled_reread', {
+          'tool_call_id': id,
+          'status': c.status.wire,
+        });
+        if (c.status.terminal) {
+          _onCall(c, surface: a.surface, sessionId: sid);
+        }
+      } on Object catch (e) {
+        _diagnostics.record('tool.reply_cancelled_reread_failed', {
+          'tool_call_id': id,
+          'gateway_code': gatewayErrorCode(e),
+        });
+      }
+    }
+  }
+
   void _onCall(
     NexaToolCall c, {
     required NexaItemSurface surface,

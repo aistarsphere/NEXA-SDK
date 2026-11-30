@@ -1567,6 +1567,18 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get ixSnapshotReadOnly => 'للعرض فقط: لم تعد مفتوحة';
 
   @override
+  String get ixSnapshotSessionEnded => 'انتهت الجلسة — للعرض فقط';
+
+  @override
+  String get ixRestoredNotice => 'رجعنا لمراجعتك المفتوحة · راجعها قبل التأكيد';
+
+  @override
+  String get ixOpenReview => 'فتح المراجعة';
+
+  @override
+  String get ixRefEndedBeforeConfirm => 'انتهت الجلسة قبل التأكيد';
+
+  @override
   String get ixUnknownAcknowledge => 'فهمت';
 
   @override
@@ -1612,4 +1624,29 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String ixEditedWas(String value) {
     return 'معدّل: كان $value';
   }
+
+  @override
+  String get ixFilterHint => 'بحث ضمن النتائج';
+
+  @override
+  String ixFilterMatches(String items) {
+    return 'يطابق: $items';
+  }
+
+  @override
+  String ixFilterEmpty(String query) {
+    return 'ما في شي يطابق «$query»';
+  }
+
+  @override
+  String get ixFilterClear => 'مسح البحث';
+
+  @override
+  String get ixActivityNoResults => 'ما في نتائج';
+
+  @override
+  String get ixActivityRetry => 'جرّب مرة ثانية';
+
+  @override
+  String get ixUiDocument => 'لوحة';
 }

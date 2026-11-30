@@ -164,29 +164,60 @@ final class RealtimeAssistantTranscript extends RealtimeVoiceEvent {
   const RealtimeAssistantTranscript({
     required this.text,
     required this.isFinal,
+    this.responseId,
   });
   final String text;
   final bool isFinal;
+
+  /// The reply this caption belongs to (`response_id`); set only when the
+  /// agent advertises `capabilities.response_ids`.
+  final String? responseId;
 }
 
 /// Assistant is generating a reply (no audio yet).
 final class RealtimeAssistantThinking extends RealtimeVoiceEvent {
-  const RealtimeAssistantThinking();
+  const RealtimeAssistantThinking({this.responseId});
+
+  /// See [RealtimeAssistantTranscript.responseId].
+  final String? responseId;
 }
 
 /// Assistant audio is now audible (remote track active / agent signal).
 final class RealtimeAssistantSpeakingStarted extends RealtimeVoiceEvent {
-  const RealtimeAssistantSpeakingStarted();
+  const RealtimeAssistantSpeakingStarted({this.responseId});
+
+  /// The reply whose audio starts (`response_id`); set only when the agent
+  /// advertises `capabilities.response_ids`.
+  final String? responseId;
 }
 
 /// Assistant finished speaking the current turn.
 final class RealtimeAssistantSpeakingEnded extends RealtimeVoiceEvent {
-  const RealtimeAssistantSpeakingEnded();
+  const RealtimeAssistantSpeakingEnded({this.responseId});
+
+  /// See [RealtimeAssistantTranscript.responseId].
+  final String? responseId;
 }
 
 /// Server acknowledged a barge-in; playback must stop immediately.
 final class RealtimeInterrupted extends RealtimeVoiceEvent {
-  const RealtimeInterrupted();
+  const RealtimeInterrupted({
+    this.responseId,
+    this.turnId,
+    this.pendingToolCallIds = const [],
+  });
+
+  /// The cancelled reply (`response_id`); set only when the agent advertises
+  /// `capabilities.response_ids`. Null: the v1 per-turn interruption.
+  final String? responseId;
+
+  /// `turn_id` of the cancelled reply (with [responseId] only).
+  final String? turnId;
+
+  /// Tool calls of the cancelled reply (keyed by turn, reply and
+  /// `tool_call_id`) that were still open: only these are re-read. Empty
+  /// without [responseId].
+  final List<String> pendingToolCallIds;
 }
 
 /// Model/queue is saturated; the UI shows "model busy".

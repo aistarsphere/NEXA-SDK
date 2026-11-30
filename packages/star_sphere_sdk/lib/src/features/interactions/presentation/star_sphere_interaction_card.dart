@@ -267,10 +267,12 @@ class StarSphereInteractionCard extends StatefulWidget {
     this.onOpenUrl,
     this.frameless = false,
     this.cardsMaxItems,
+    this.cardsFilter,
     this.showCardsTitle = true,
     this.ordinals = false,
     this.cardsDense = false,
     this.cardsReadOnly = false,
+    this.cardsHideActions = false,
     this.stickyActions = false,
     this.onDone,
     super.key,
@@ -288,6 +290,9 @@ class StarSphereInteractionCard extends StatefulWidget {
   /// Cards: show only the first items (Peek).
   final int? cardsMaxItems;
 
+  /// Cards: show only the items it accepts (the surface's local filter).
+  final bool Function(InteractionCardItem item)? cardsFilter;
+
   /// Cards: show the document title (off when the surface header has it).
   final bool showCardsTitle;
 
@@ -299,6 +304,10 @@ class StarSphereInteractionCard extends StatefulWidget {
 
   /// Cards: view only, no actions (a voice call).
   final bool cardsReadOnly;
+
+  /// Cards: full rows and tiles without any action button (a read-only
+  /// snapshot of a closed or stored interaction).
+  final bool cardsHideActions;
 
   /// Reviews: the content scrolls and the confirmation footer (hint,
   /// expiry, Reject / Confirm) stays pinned at the bottom (design: Sheet /
@@ -877,10 +886,12 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
         StarSphereCardsView(
           document: d,
           maxItems: widget.cardsMaxItems,
+          itemFilter: widget.cardsFilter,
           showTitle: widget.showCardsTitle,
           ordinals: widget.ordinals,
           dense: widget.cardsDense,
           readOnly: widget.cardsReadOnly,
+          hideActions: widget.cardsHideActions,
           selected: view.outcome?.selected,
           selectEnabled:
               !greyed &&

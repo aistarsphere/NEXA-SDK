@@ -2984,6 +2984,30 @@ abstract class NexaLocalizations {
   /// **'View only: this is no longer open'**
   String get ixSnapshotReadOnly;
 
+  /// No description provided for @ixSnapshotSessionEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Session ended — view only'**
+  String get ixSnapshotSessionEnded;
+
+  /// No description provided for @ixRestoredNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to your open review · check it before confirming'**
+  String get ixRestoredNotice;
+
+  /// No description provided for @ixOpenReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Open review'**
+  String get ixOpenReview;
+
+  /// No description provided for @ixRefEndedBeforeConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Session ended before confirming'**
+  String get ixRefEndedBeforeConfirm;
+
   /// No description provided for @ixUnknownAcknowledge.
   ///
   /// In en, this message translates to:
@@ -3067,6 +3091,48 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Edited: was {value}'**
   String ixEditedWas(String value);
+
+  /// No description provided for @ixFilterHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search in results'**
+  String get ixFilterHint;
+
+  /// No description provided for @ixFilterMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Matches: {items}'**
+  String ixFilterMatches(String items);
+
+  /// No description provided for @ixFilterEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing here matches “{query}”'**
+  String ixFilterEmpty(String query);
+
+  /// No description provided for @ixFilterClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get ixFilterClear;
+
+  /// No description provided for @ixActivityNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No results'**
+  String get ixActivityNoResults;
+
+  /// No description provided for @ixActivityRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get ixActivityRetry;
+
+  /// No description provided for @ixUiDocument.
+  ///
+  /// In en, this message translates to:
+  /// **'Panel'**
+  String get ixUiDocument;
 }
 
 class _NexaLocalizationsDelegate

@@ -1761,4 +1761,109 @@ void main() {
       );
     });
   });
+
+  // Flutter response-id handoff §5/§7, as the pipeline maps the sequence
+  // with capabilities.response_ids (see voice_event_pipeline_test.dart).
+  group('a replacement reply of an interrupted turn (response ids)', () {
+    test('R2\'s thinking, audio and turn end are applied and the call ends '
+        'listening; only R1\'s open card is handed on', () async {
+      final v = await voice();
+      final cancelled = <NexaVoiceReplyCancelled>[];
+      final sub = v.cancelledReplies.listen(cancelled.add);
+      addTearDown(sub.cancel);
+      await v.start();
+      await phase(v, VoiceState.listening);
+      transport
+        ..emit(const RealtimeUserSpeechStarted())
+        ..emit(const RealtimeUserSpeechEnded())
+        ..emit(const RealtimeTranscript(text: 'x', isFinal: true))
+        ..emit(const RealtimeAssistantThinking(responseId: 'speech_r1'))
+        ..emit(
+          const RealtimeInterrupted(
+            responseId: 'speech_r1',
+            turnId: 'turn_7',
+            pendingToolCallIds: ['tc_1'],
+          ),
+        )
+        ..emit(const RealtimeAssistantThinking(responseId: 'speech_r2'));
+      await phase(v, VoiceState.thinking);
+      transport.emit(
+        const RealtimeAssistantSpeakingStarted(responseId: 'speech_r2'),
+      );
+      await phase(v, VoiceState.aiSpeaking);
+      transport
+        ..emit(
+          const RealtimeAssistantTranscript(
+            text: 'ok',
+            isFinal: true,
+            responseId: 'speech_r2',
+          ),
+        )
+        ..emit(const RealtimeAssistantSpeakingEnded(responseId: 'speech_r2'));
+      await phase(v, VoiceState.listening);
+      final c = cancelled.single;
+      expect((c.responseId, c.turnId), ('speech_r1', 'turn_7'));
+      expect(c.toolCallIds, ['tc_1']);
+    });
+
+    test('R1 cancelled while speaking (no user speech): R2 still moves the '
+        'call thinking → speaking → listening', () async {
+      final v = await voice();
+      await v.start();
+      await phase(v, VoiceState.listening);
+      transport
+        ..emit(const RealtimeUserSpeechStarted())
+        ..emit(const RealtimeUserSpeechEnded())
+        ..emit(const RealtimeTranscript(text: 'x', isFinal: true))
+        ..emit(const RealtimeAssistantThinking(responseId: 'speech_r1'))
+        ..emit(const RealtimeAssistantSpeakingStarted(responseId: 'speech_r1'));
+      await phase(v, VoiceState.aiSpeaking);
+      transport.emit(
+        const RealtimeInterrupted(responseId: 'speech_r1', turnId: 'turn_7'),
+      );
+      await phase(v, VoiceState.userSpeaking);
+      transport.emit(const RealtimeAssistantThinking(responseId: 'speech_r2'));
+      await phase(v, VoiceState.thinking);
+      transport.emit(
+        const RealtimeAssistantSpeakingStarted(responseId: 'speech_r2'),
+      );
+      await phase(v, VoiceState.aiSpeaking);
+      transport.emit(
+        const RealtimeAssistantSpeakingEnded(responseId: 'speech_r2'),
+      );
+      await phase(v, VoiceState.listening);
+    });
+
+    test('a real barge-in (user still speaking) is not cut short by a reply '
+        'event', () async {
+      final v = await voice();
+      await v.start();
+      await phase(v, VoiceState.listening);
+      transport
+        ..emit(const RealtimeAssistantThinking(responseId: 'speech_r1'))
+        ..emit(const RealtimeAssistantSpeakingStarted(responseId: 'speech_r1'))
+        ..emit(const RealtimeUserSpeechStarted())
+        ..emit(
+          const RealtimeInterrupted(responseId: 'speech_r1', turnId: 'turn_7'),
+        );
+      await phase(v, VoiceState.userSpeaking);
+      transport.emit(const RealtimeAssistantThinking(responseId: 'speech_r2'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(v.state.value.phase, VoiceState.userSpeaking);
+    });
+
+    test('a v1 interruption (no response_id) hands nothing on', () async {
+      final v = await voice();
+      final cancelled = <NexaVoiceReplyCancelled>[];
+      final sub = v.cancelledReplies.listen(cancelled.add);
+      addTearDown(sub.cancel);
+      await v.start();
+      await phase(v, VoiceState.listening);
+      transport
+        ..emit(const RealtimeAssistantThinking())
+        ..emit(const RealtimeInterrupted());
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(cancelled, isEmpty);
+    });
+  });
 }

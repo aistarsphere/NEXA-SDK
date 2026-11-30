@@ -1085,6 +1085,52 @@ void main() {
       );
       expect(c.progressMessages, isEmpty);
     });
+
+    test('the last phrase is kept after the call finished (a finished '
+        'phrase wins); reset forgets it', () async {
+      await attach(granted: const {'textChat'});
+      c
+        ..ingest(
+          _event('tool_call_progress', {
+            'tool_call_id': 'tc_1',
+            'tool': 'provider.search',
+            'state': 'acknowledged',
+            'message': {'en': 'Looking for places…'},
+          }),
+        )
+        ..ingest(
+          _event('tool_call_progress', {
+            'tool_call_id': 'tc_1',
+            'tool': 'provider.search',
+            'state': 'finished',
+          }),
+        );
+      expect(c.progressMessages, isEmpty);
+      expect(c.lastProgressPhrase('tc_1')!.pick('en'), 'Looking for places…');
+      c.ingest(
+        _event('assistant_text_delta', {
+          'message_id': 'm1',
+          'delta_index': 0,
+          'text': 'x',
+        }),
+      );
+      expect(c.lastProgressPhrase('tc_1'), isNotNull);
+      c.ingest(
+        _event('tool_call_progress', {
+          'tool_call_id': 'tc_1',
+          'tool': 'provider.search',
+          'state': 'finished',
+          'message': {'en': 'Search failed · no answer'},
+        }),
+      );
+      expect(
+        c.lastProgressPhrase('tc_1')!.pick('en'),
+        'Search failed · no answer',
+      );
+      expect(c.lastProgressPhrase('tc_2'), isNull);
+      c.reset();
+      expect(c.lastProgressPhrase('tc_1'), isNull);
+    });
   });
 
   test('diagnostics carry ids, states and codes only', () async {

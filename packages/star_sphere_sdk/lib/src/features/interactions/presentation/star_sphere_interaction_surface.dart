@@ -6,6 +6,7 @@ import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphe
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_local_filter.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_call_card.dart';
@@ -61,10 +62,20 @@ String _title(InteractionView v, String loc) => switch (v.document) {
   if (v.kind == InteractionKind.cards && v.outcome?.selected != null) {
     return p(l10n.ixChosen, ok, Icons.check_rounded);
   }
-  if (e.closedLocally &&
+  // Ended with its session: a review that was still waiting reads
+  // "cancelled" (its meta says the session ended before confirming); other
+  // kinds say "session ended". A final state reached before the end (also
+  // from a stored snapshot) keeps its own pill.
+  final endedWithSession =
+      e.closedLocally &&
+      (!v.isTerminal || v.reason == _sessionEndedReason) &&
       v.state != InteractionState.succeeded &&
-      v.state != InteractionState.failed) {
-    return p(l10n.ixRefSessionEnded, neutral);
+      v.state != InteractionState.failed;
+  if (endedWithSession) {
+    return v.kind == InteractionKind.proposal &&
+            v.state == InteractionState.cancelled
+        ? p(l10n.ixStateCancelled, neutral)
+        : p(l10n.ixRefSessionEnded, neutral);
   }
   // Expired on the device clock; the platform's event follows.
   if (v.kind == InteractionKind.proposal &&
@@ -140,6 +151,8 @@ class _Pill extends StatelessWidget {
   }
 }
 
+const _sessionEndedReason = 'session_ended';
+
 /// The interaction's one-line meta: item count and the choice, or the
 /// review's revision / summary.
 String _meta(
@@ -162,6 +175,11 @@ String _meta(
       }
       return parts.join(' · ');
     case final ProposalDocument p:
+      if (e.closedLocally &&
+          v.state == InteractionState.cancelled &&
+          v.reason == _sessionEndedReason) {
+        return l10n.ixRefEndedBeforeConfirm;
+      }
       return v.revision > 1
           ? '${l10n.ixRefRevision(v.revision)} · ${p.summary.pick(loc)}'
           : p.summary.pick(loc);
@@ -171,8 +189,10 @@ String _meta(
 }
 
 /// Opens a read-only view of an interaction that is no longer open (a
-/// closed chip). Nothing in it can be answered: the controller refuses
-/// every action of a closed interaction.
+/// closed chip, or a stored snapshot of an earlier session: "Session ended
+/// — view only"). Nothing in it can be answered: the controller refuses
+/// every action of a closed or stored interaction, and list actions are
+/// not drawn.
 Future<void> showStarSphereInteractionSnapshot(
   BuildContext context,
   StarSphereInteractionController controller,
@@ -194,6 +214,9 @@ Future<void> showStarSphereInteractionSnapshot(
       final e = controller.interaction(interactionId);
       final loc = starSphereInteractionLocale(context);
       final theme = Theme.of(context);
+      final l10n = NexaLocalizations.of(context);
+      // A stored snapshot, or one closed by the end of its session.
+      final ended = e != null && (e.stored || e.closedLocally);
       return ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * style.sheetMaxHeight,
@@ -215,7 +238,8 @@ Future<void> showStarSphereInteractionSnapshot(
               Padding(
                 padding: const EdgeInsets.only(top: 2, bottom: 12),
                 child: Text(
-                  NexaLocalizations.of(context).ixSnapshotReadOnly,
+                  ended ? l10n.ixSnapshotSessionEnded : l10n.ixSnapshotReadOnly,
+                  key: const Key('ix_snapshot_label'),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -227,6 +251,8 @@ Future<void> showStarSphereInteractionSnapshot(
                 onOpenUrl: onOpenUrl,
                 frameless: true,
                 showCardsTitle: false,
+                // A snapshot shows what was there; it has no actions.
+                cardsHideActions: true,
               ),
             ],
           ),
@@ -363,54 +389,126 @@ class StarSphereInteractionReference extends StatelessWidget {
   }
 }
 
-/// One quiet line per tool call (design "Activity line"): the provider's
-/// progress phrase with a spinner while it runs, a check and the result
-/// count when it finished. Used only for calls that need nothing from the
-/// user (see [StarSphereToolCallCard.isQuiet]).
+/// One quiet line per tool call, or per turn (design "Activity line"):
+/// while a call runs, a spinner and the latest provider phrase
+/// (`tool_call_progress`); when every call finished, a check with the last
+/// call's phrase (kept after it finished) or its title and the total result
+/// count ("No results" when a list came back empty); when one failed, the
+/// error line with an optional retry chip ([onRetry]: the host sends the
+/// user's message again, visibly). Used only for calls that need nothing
+/// from the user (see [StarSphereToolCallCard.isQuiet]).
 class StarSphereActivityLine extends StatelessWidget {
   const StarSphereActivityLine({
     required this.controller,
     required this.toolCallId,
     this.interactions,
+    this.onRetry,
     super.key,
-  });
+  }) : toolCallIds = null;
+
+  /// Several calls of one assistant turn merged into one line.
+  StarSphereActivityLine.merged({
+    required this.controller,
+    required List<String> this.toolCallIds,
+    this.interactions,
+    this.onRetry,
+    super.key,
+  }) : assert(toolCallIds.isNotEmpty, 'at least one tool call'),
+       toolCallId = toolCallIds.first;
 
   final StarSphereToolCallController controller;
+
+  /// The (first) tool call of the line; it keys the line.
   final String toolCallId;
+
+  /// Every tool call of the line, in order (null: [toolCallId] only).
+  final List<String>? toolCallIds;
   final StarSphereInteractionController? interactions;
+
+  /// Shown as a "Try again" chip on a failed line. Never resends anything
+  /// hidden: the host sends a visible user message.
+  final VoidCallback? onRetry;
+
+  static bool _failed(NexaToolCallStatus s) => switch (s) {
+    NexaToolCallStatus.failed ||
+    NexaToolCallStatus.denied ||
+    NexaToolCallStatus.expired ||
+    NexaToolCallStatus.cancelled => true,
+    _ => false,
+  };
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([controller, ?interactions]),
       builder: (context, _) {
-        final a = controller.activity(toolCallId);
-        if (a == null) return const SizedBox.shrink();
+        final acts = [
+          for (final id in toolCallIds ?? [toolCallId])
+            ?controller.activity(id),
+        ];
+        if (acts.isEmpty) return const SizedBox.shrink();
         final l10n = NexaLocalizations.of(context);
         final theme = Theme.of(context);
         final scheme = theme.colorScheme;
         final colors = NexaColors.of(context);
         final loc = starSphereInteractionLocale(context);
-        final c = a.call;
-        final title = starSphereToolTitle(l10n, c.tool);
-        final phrase = interactions?.progressMessages[toolCallId]?.message.pick(
-          loc,
-        );
-        final count = [
-          for (final e
-              in interactions?.forToolCall(toolCallId) ??
-                  const <StarSphereInteraction>[])
-            if (e.view.document case final CardsDocument d) d.items.length,
-        ].lastOrNull;
-        final running = !c.status.terminal;
-        final failed = switch (c.status) {
-          NexaToolCallStatus.failed ||
-          NexaToolCallStatus.denied ||
-          NexaToolCallStatus.expired ||
-          NexaToolCallStatus.cancelled => true,
-          _ => false,
-        };
-        final Widget glyph = running
+        final ix = interactions;
+        final running = acts.where((a) => !a.call.status.terminal).toList();
+        final failedAct = acts.where((a) => _failed(a.call.status)).lastOrNull;
+        final failed = failedAct != null;
+
+        // Result count: every list of the line's calls (the newest of each
+        // call); null when none presented a list.
+        int? count;
+        for (final a in acts) {
+          final lists = [
+            for (final e
+                in ix?.forToolCall(a.call.id) ??
+                    const <StarSphereInteraction>[])
+              if (e.view.document case final CardsDocument d) d.items.length,
+          ];
+          if (lists.isNotEmpty) count = (count ?? 0) + lists.last;
+        }
+
+        String text;
+        if (failed) {
+          final c = failedAct.call;
+          final title = starSphereToolTitle(l10n, c.tool);
+          text = c.status == NexaToolCallStatus.failed
+              ? l10n.ixActivityFailed(title)
+              : '$title · ${switch (c.status) {
+                  NexaToolCallStatus.denied => l10n.tcDenied,
+                  NexaToolCallStatus.expired => l10n.tcExpired,
+                  _ => l10n.tcCancelled,
+                }}';
+        } else if (running.isNotEmpty) {
+          // The latest live phrase of the turn, else the last one kept.
+          final live = [
+            for (final a in running) ?ix?.progressMessages[a.call.id],
+          ];
+          live.sort((a, b) {
+            final x = a.acknowledgedAt, y = b.acknowledgedAt;
+            if (x == null || y == null) return 0;
+            return x.compareTo(y);
+          });
+          final phrase =
+              live.lastOrNull?.message ??
+              running.reversed
+                  .map((a) => ix?.lastProgressPhrase(a.call.id))
+                  .nonNulls
+                  .firstOrNull;
+          text =
+              phrase?.pick(loc) ??
+              '${l10n.panelWorking} '
+                  '${starSphereToolTitle(l10n, running.last.call.tool)}';
+        } else {
+          final last = acts.last.call;
+          text =
+              ix?.lastProgressPhrase(last.id)?.pick(loc) ??
+              starSphereToolTitle(l10n, last.tool);
+        }
+        final done = running.isEmpty && !failed;
+        final Widget glyph = running.isNotEmpty && !failed
             ? const SizedBox.square(
                 dimension: 14,
                 child: CircularProgressIndicator(strokeWidth: 1.8),
@@ -420,19 +518,11 @@ class StarSphereActivityLine extends StatelessWidget {
                 size: 16,
                 color: failed ? scheme.error : colors.success,
               );
-        final text = failed
-            ? (c.status == NexaToolCallStatus.failed
-                  ? l10n.ixActivityFailed(title)
-                  : '$title · ${switch (c.status) {
-                      NexaToolCallStatus.denied => l10n.tcDenied,
-                      NexaToolCallStatus.expired => l10n.tcExpired,
-                      _ => l10n.tcCancelled,
-                    }}')
-            : running
-            ? (phrase ?? '${l10n.panelWorking} $title')
-            : title;
+        final meta = done && count != null
+            ? (count == 0 ? l10n.ixActivityNoResults : l10n.ixRefCount(count))
+            : null;
         return Semantics(
-          liveRegion: running,
+          liveRegion: running.isNotEmpty,
           child: Padding(
             key: Key('labeeb_activity_$toolCallId'),
             padding: const EdgeInsets.symmetric(vertical: 2),
@@ -443,6 +533,7 @@ class StarSphereActivityLine extends StatelessWidget {
                 Flexible(
                   child: StarSphereBidiText(
                     text,
+                    key: Key('labeeb_activity_text_$toolCallId'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
@@ -451,13 +542,27 @@ class StarSphereActivityLine extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (!running && !failed && count != null)
+                if (meta != null)
                   Text(
-                    ' · ${l10n.ixRefCount(count)}',
+                    ' · $meta',
+                    key: Key('labeeb_activity_meta_$toolCallId'),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
+                // Retry only for a failure (design "Tool error"), never for
+                // a call the user denied or cancelled, or one that expired.
+                if (failedAct?.call.status == NexaToolCallStatus.failed &&
+                    onRetry != null) ...[
+                  const SizedBox(width: 8),
+                  ActionChip(
+                    key: Key('labeeb_activity_retry_$toolCallId'),
+                    avatar: const Icon(Icons.refresh_rounded, size: 16),
+                    label: Text(l10n.ixActivityRetry),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onRetry,
+                  ),
+                ],
               ],
             ),
           ),
@@ -562,12 +667,18 @@ class StarSphereInteractionSurface extends StatelessWidget {
         cards != null && !loading && peek && cards.items.length > _peekRows
         ? cards.items.length
         : null;
-    final metaText = loading
+    final restoredPeek = !voice && !loading && active.restoredPeek;
+    final baseMeta = loading
         ? l10n.ixSurfaceLoading
         : voice && cards != null
         ? '${_meta(context, e, live: false)} · ${l10n.ixVoiceViewOnly}'
         : _meta(context, e, live: false);
-    final meta = metaText;
+    // Came back through a restore: the header says so until opened.
+    final meta = !e.restored || voice || loading
+        ? baseMeta
+        : review
+        ? '${l10n.ixRefRevision(v.revision)} · ${l10n.ixSurfaceRestored}'
+        : '$baseMeta · ${l10n.ixSurfaceRestored}';
     final titleText = _title(v, loc).isEmpty && loading
         ? l10n.ixSurfaceLoading
         : _title(v, loc);
@@ -658,7 +769,8 @@ class StarSphereInteractionSurface extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      if ((cards != null || loading) && meta.isNotEmpty)
+                      if ((cards != null || loading || e.restored) &&
+                          meta.isNotEmpty)
                         StarSphereBidiText(
                           meta,
                           key: const Key('ix_surface_meta'),
@@ -713,11 +825,16 @@ class StarSphereInteractionSurface extends StatelessWidget {
       ),
     );
 
-    final Widget body = loading
+    Widget bodyFor(bool Function(InteractionCardItem)? filter) => loading
         ? StarSphereInteractionSkeleton(
             key: ValueKey('ix_surface_skeleton_${v.interactionId}'),
             document: v.document,
             kind: v.kind,
+          )
+        : restoredPeek
+        // Scrolls when the space is short (e.g. with the offline banner).
+        ? SingleChildScrollView(
+            child: _RestoredReviewPeek(active: active, entry: e),
           )
         : StarSphereInteractionCard(
             key: ValueKey('ix_surface_body_${v.interactionId}'),
@@ -727,12 +844,22 @@ class StarSphereInteractionSurface extends StatelessWidget {
             frameless: true,
             showCardsTitle: false,
             cardsMaxItems: peek ? _peekRows : null,
+            cardsFilter: filter,
             ordinals: voice,
             cardsDense: peek,
             cardsReadOnly: voice,
             stickyActions: review,
             onDone: active.minimise,
           );
+
+    // Design "Local filter": a Sheet of a long list narrows the loaded
+    // items locally; nothing is sent.
+    final filterable =
+        cards != null &&
+        !loading &&
+        !voice &&
+        detent == StarSphereSurfaceDetent.sheet &&
+        cards.items.length >= starSphereLocalFilterMinItems;
 
     // Peek is sized like the design (≈ 40 % of the screen, two rows), not
     // 40 % of the space left above the composer.
@@ -778,86 +905,124 @@ class StarSphereInteractionSurface extends StatelessWidget {
                 ? maxHeight
                 : 0,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              header,
-              if (banner != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: _OfflineBanner(text: banner),
-                ),
-              Flexible(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  child: review && !loading
-                      ? Padding(
-                          key: ValueKey('ix_surface_review_${v.interactionId}'),
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                          child: body,
-                        )
-                      : SingleChildScrollView(
-                          key: ValueKey('ix_surface_scroll_${v.interactionId}'),
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                          child: body,
+          child: StarSphereLocalFilterHost(
+            key: ValueKey('ix_filter_host_${v.interactionId}'),
+            enabled: filterable,
+            builder: (context, query, filterText, filterFocus) {
+              bool matches(InteractionCardItem i) =>
+                  starSphereCardItemMatches(i, query);
+              final filtered = query.isEmpty || cards == null
+                  ? null
+                  : cards.items.where(matches).toList();
+              final body = bodyFor(filtered == null ? null : matches);
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  header,
+                  if (banner != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: _OfflineBanner(text: banner),
+                    ),
+                  if (filterable)
+                    StarSphereLocalFilterField(
+                      controller: filterText,
+                      focusNode: filterFocus,
+                      matches: [
+                        for (final i
+                            in filtered ?? const <InteractionCardItem>[])
+                          i.title.pick(loc),
+                      ],
+                    ),
+                  if (filtered != null && filtered.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                      child: StarSphereBidiText(
+                        l10n.ixFilterEmpty(query),
+                        key: const Key('ix_filter_empty'),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
                         ),
-                ),
-              ),
-              if (more != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: FilledButton.tonalIcon(
-                    key: const Key('ix_surface_show_all'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: scheme.surfaceContainerHigh,
-                      foregroundColor: scheme.onSurface,
-                      minimumSize: const Size.fromHeight(44),
-                      shape: const StadiumBorder(),
-                      textStyle: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    onPressed: active.expand,
-                    icon: const Icon(Icons.expand_less_rounded, size: 18),
-                    label: Text(l10n.ixSurfaceShowAll(more)),
-                  ),
-                ),
-              if (voice && cards != null)
-                Container(
-                  key: const Key('ix_surface_voice_hint'),
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      top: BorderSide(
-                        color: scheme.outlineVariant.withValues(alpha: 0.5),
-                      ),
+                  Flexible(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      child: review && !loading
+                          ? Padding(
+                              key: ValueKey(
+                                'ix_surface_review_${v.interactionId}',
+                              ),
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                              child: body,
+                            )
+                          : SingleChildScrollView(
+                              key: ValueKey(
+                                'ix_surface_scroll_${v.interactionId}',
+                              ),
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                              child: body,
+                            ),
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.mic_none_rounded,
-                        size: 16,
-                        color: scheme.onSurfaceVariant,
+                  if (more != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: FilledButton.tonalIcon(
+                        key: const Key('ix_surface_show_all'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: scheme.surfaceContainerHigh,
+                          foregroundColor: scheme.onSurface,
+                          minimumSize: const Size.fromHeight(44),
+                          shape: const StadiumBorder(),
+                          textStyle: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        onPressed: active.expand,
+                        icon: const Icon(Icons.expand_less_rounded, size: 18),
+                        label: Text(l10n.ixSurfaceShowAll(more)),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          l10n.ixVoiceSayHint,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontSize: 13,
-                            color: scheme.onSurfaceVariant,
+                    ),
+                  if (voice && cards != null)
+                    Container(
+                      key: const Key('ix_surface_voice_hint'),
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          top: BorderSide(
+                            color: scheme.outlineVariant.withValues(alpha: 0.5),
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-            ],
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.mic_none_rounded,
+                            size: 16,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              l10n.ixVoiceSayHint,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 13,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -1165,6 +1330,115 @@ class _StarSphereInteractionSkeletonState
           child: shape,
         ),
       ),
+    );
+  }
+}
+
+/// Peek of a review that came back through a restore (design "Session
+/// recovery & end"): the notice, the review's summary, "Cancel" (when the
+/// review accepts a reject or cancel) and "Open review", which opens it in
+/// its own detent with Confirm held again. Confirm is never offered here.
+class _RestoredReviewPeek extends StatelessWidget {
+  const _RestoredReviewPeek({required this.active, required this.entry});
+
+  final StarSphereActiveInteractionController active;
+  final StarSphereInteraction entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = NexaLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = NexaColors.of(context);
+    final loc = starSphereInteractionLocale(context);
+    final v = entry.view;
+    final summary = v.proposal?.summary.pick(loc) ?? '';
+    final ix = active.interactions;
+    final InteractionAction? cancelAction =
+        entry.canAnswer(InteractionAction.reject)
+        ? InteractionAction.reject
+        : entry.canAnswer(InteractionAction.cancel)
+        ? InteractionAction.cancel
+        : null;
+    return Column(
+      key: Key('ix_restored_peek_${v.interactionId}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Container(
+            key: const Key('ix_restored_notice'),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: colors.infoContainer,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.history_rounded, size: 16, color: colors.info),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.ixRestoredNotice,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.info,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (summary.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: StarSphereBidiText(
+              summary,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(top: 12, bottom: 4),
+          child: Row(
+            children: [
+              if (cancelAction != null) ...[
+                FilledButton.tonal(
+                  key: Key('ix_restored_cancel_${v.interactionId}'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: scheme.surfaceContainerHigh,
+                    foregroundColor: scheme.onSurface,
+                    minimumSize: const Size(64, 48),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: entry.answering != null
+                      ? null
+                      : () => ix.answer(v.interactionId, cancelAction),
+                  child: Text(l10n.cancel),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: FilledButton.icon(
+                  key: Key('ix_restored_open_${v.interactionId}'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: active.expand,
+                  icon: const Icon(Icons.open_in_full_rounded, size: 18),
+                  label: Text(l10n.ixOpenReview),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

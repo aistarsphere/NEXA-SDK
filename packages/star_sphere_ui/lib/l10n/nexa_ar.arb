@@ -481,6 +481,10 @@
   "ixSurfaceShowAll": "عرض الكل ({count})",
   "ixSurfaceRestored": "استُعيدت",
   "ixSnapshotReadOnly": "للعرض فقط: لم تعد مفتوحة",
+  "ixSnapshotSessionEnded": "انتهت الجلسة — للعرض فقط",
+  "ixRestoredNotice": "رجعنا لمراجعتك المفتوحة · راجعها قبل التأكيد",
+  "ixOpenReview": "فتح المراجعة",
+  "ixRefEndedBeforeConfirm": "انتهت الجلسة قبل التأكيد",
   "ixUnknownAcknowledge": "فهمت",
   "ixActivityFailed": "تعذّر الإكمال: {tool}",
   "ixVoiceViewOnly": "للعرض فقط",
@@ -494,5 +498,12 @@
   "ixOffline": "غير متصل — راح تتفعّل لما يرجع الاتصال",
   "ixSurfaceLoading": "يتم التحميل…",
   "ixEdited": "معدّل",
-  "ixEditedWas": "معدّل: كان {value}"
+  "ixEditedWas": "معدّل: كان {value}",
+  "ixFilterHint": "بحث ضمن النتائج",
+  "ixFilterMatches": "يطابق: {items}",
+  "ixFilterEmpty": "ما في شي يطابق «{query}»",
+  "ixFilterClear": "مسح البحث",
+  "ixActivityNoResults": "ما في نتائج",
+  "ixActivityRetry": "جرّب مرة ثانية",
+  "ixUiDocument": "لوحة"
 }

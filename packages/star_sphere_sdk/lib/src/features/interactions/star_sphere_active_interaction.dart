@@ -137,10 +137,13 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
         e.answering == InteractionAction.approve;
   }
 
-  /// The detent the active interaction shows in now.
+  /// The detent the active interaction shows in now. A review that came
+  /// back through a restore waits in Peek ("Open review") until the user
+  /// opens it (design "Session recovery & end").
   StarSphereSurfaceDetent? get detent {
     final a = active;
     if (a == null) return null;
+    if (restoredPeek) return StarSphereSurfaceDetent.peek;
     final base = starSphereDetentFor(a.view);
     if (base == StarSphereSurfaceDetent.peek && _expanded.contains(a.id)) {
       return StarSphereSurfaceDetent.sheet;
@@ -157,10 +160,24 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
     return e != null && _eligible(e);
   }
 
-  /// Peek → Sheet.
+  /// The active interaction is a review that came back through a restore
+  /// and was not opened yet: Peek shows its summary, the notice and "Open
+  /// review" (never Confirm).
+  bool get restoredPeek {
+    final a = active;
+    return a != null &&
+        a.restored &&
+        a.view.kind == InteractionKind.proposal &&
+        !a.closedLocally;
+  }
+
+  /// Peek → Sheet (a restored review: to its own detent; the notice goes
+  /// and Confirm is held again).
   void expand() => _edit(() {
     final id = _active;
-    if (id != null) _expanded.add(id);
+    if (id == null) return;
+    _expanded.add(id);
+    interactions.acknowledgeRestored(id);
   });
 
   /// Sheet → Peek.
@@ -213,6 +230,22 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
     if (_pinned == e.id) _pinned = null;
   });
 
+  /// The user started typing (the composer gained focus, or its text became
+  /// non-empty): an expanded list goes back to Peek (design "Typing
+  /// collapses the surface to Peek"). Client-only and visual: nothing is
+  /// sent or cancelled, a minimised list stays minimised and a chip the user
+  /// opened stays the active one. A review is never collapsed (it keeps the
+  /// detent its risk asks for).
+  void noteUserTyping() {
+    final e = active;
+    if (e == null ||
+        e.view.kind != InteractionKind.cards ||
+        !_expanded.contains(e.id)) {
+      return;
+    }
+    _edit(() => _expanded.remove(e.id));
+  }
+
   /// The pill was tapped: show the active interaction again.
   void restore() => _edit(() {
     final id = _active;
@@ -229,6 +262,7 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
       _pinned = id;
       _minimised.remove(id);
       if (e.view.kind == InteractionKind.cards) _expanded.add(id);
+      interactions.acknowledgeRestored(id);
     });
     return true;
   }
@@ -257,6 +291,11 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
           _ => false,
         };
       case InteractionKind.cards:
+        // An empty list is not a surface (design "Result & list states ·
+        // Empty"): the activity line says "No results".
+        if (v.document case final CardsDocument d when d.items.isEmpty) {
+          return false;
+        }
         return (v.state == InteractionState.presented ||
                 v.state == InteractionState.pending) &&
             v.outcome?.selected == null;
