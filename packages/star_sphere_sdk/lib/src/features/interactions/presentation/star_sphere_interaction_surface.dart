@@ -688,6 +688,21 @@ class StarSphereInteractionSurface extends StatelessWidget {
             hold: overlay,
             exitFor: (o, n) => starSphereSurfaceExitFor(ix, o, n),
             onShown: (id) => starSphereNoteListShown(active, id),
+            // Chat: a choice / success flies into its chip.
+            flight: voice
+                ? null
+                : StarSphereFoldFlight(
+                    owner: active,
+                    describe: (id) {
+                      final x = ix.interaction(id);
+                      if (x == null) return null;
+                      final loc = starSphereInteractionLocale(context);
+                      return (
+                        title: _title(x.view, loc),
+                        icon: _kindIcon(x.view),
+                      );
+                    },
+                  ),
             child: e == null
                 ? const SizedBox(width: double.infinity)
                 : _surface(context, e, duration, bound),

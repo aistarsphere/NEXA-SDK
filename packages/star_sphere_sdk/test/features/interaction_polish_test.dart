@@ -807,4 +807,96 @@ void main() {
       expect(byKey('ix_surface_show_all'), findsOneWidget);
     });
   });
+
+  // ------------------------------------------------------------ flight
+
+  group('fold flight', () {
+    Widget chip() => Align(
+      alignment: Alignment.topCenter,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Builder(
+          builder: (_) => StarSphereInteractionReference(
+            active: active,
+            interactionId: 'itx_C1',
+          ),
+        ),
+      ),
+    );
+
+    Future<void> choose(WidgetTester tester) async {
+      ix.ingest(
+        _presented(
+          _viewJson('itx_C1', kind: 'cards', document: _cardsDoc(items: 4)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(byKey('ix_surface'), findsOneWidget);
+      ix.ingest(
+        _updated(
+          'itx_C1',
+          'presented',
+          outcome: {
+            'selected': {'item_id': 'i2', 'action_id': 'choose'},
+          },
+        ),
+      );
+      await tester.pump();
+      expect(byKey('ix_chosen_i2'), findsOneWidget);
+      // The 600 ms hold, then the surface leaves.
+      await tester.pump(const Duration(milliseconds: 650));
+    }
+
+    double chipOpacity(WidgetTester tester) => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: byKey('ix_ref_itx_C1'),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+
+    testWidgets('a choice flies from the surface into its chip (300 ms)', (
+      tester,
+    ) async {
+      await mount(tester, history: chip());
+      await choose(tester);
+      await tester.pump(); // launched after the frame
+      final chipRect = tester.getRect(byKey('ix_ref_itx_C1'));
+      final flight = byKey('ix_fold_flight');
+      expect(flight, findsOneWidget);
+      final start = tester.getRect(flight);
+      expect(start.top, greaterThan(chipRect.bottom), reason: 'from the dock');
+      expect(chipOpacity(tester), 0, reason: 'the chip waits for it');
+      await tester.pump(const Duration(milliseconds: 150));
+      final mid = tester.getRect(flight);
+      expect(mid.top, lessThan(start.top));
+      expect(mid.top, greaterThan(chipRect.top));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump();
+      expect(flight, findsNothing);
+      expect(chipOpacity(tester), 1);
+      expect(byKey('ix_surface'), findsNothing);
+    });
+
+    testWidgets('reduced motion: no flight (a 120 ms fade)', (tester) async {
+      await mount(tester, history: chip(), reduceMotion: true);
+      await choose(tester);
+      await tester.pump();
+      expect(byKey('ix_fold_flight'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(byKey('ix_surface'), findsNothing);
+    });
+
+    testWidgets('no chip on screen: the in-place fold', (tester) async {
+      await mount(tester);
+      await choose(tester);
+      await tester.pump();
+      expect(byKey('ix_fold_flight'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(byKey('ix_surface'), findsNothing);
+    });
+  });
 }

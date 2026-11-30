@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
@@ -159,6 +161,9 @@ final class _Once {
   /// even with a frame of nothing in between).
   String? lastList;
   final Set<String> chips = {};
+
+  /// The chip on screen for each interaction (the fold flies to it).
+  final Map<String, _StarSphereChipFadeInState> anchors = {};
   final Set<String> replaced = {};
   final Set<String> replacedShown = {};
 }
@@ -209,8 +214,13 @@ class StarSphereSurfaceSwitcher extends StatefulWidget {
     required this.exitFor,
     this.hold = false,
     this.onShown,
+    this.flight,
     super.key,
   });
+
+  /// A docked fold flies into the interaction's history chip (see
+  /// [starSphereLaunchFold]); null keeps the in-place fold.
+  final StarSphereFoldFlight? flight;
 
   /// The interaction shown (null: nothing).
   final String? id;
@@ -234,6 +244,9 @@ class _Outgoing {
   final StarSphereSurfaceExit exit;
   final AnimationController controller;
   bool hold = false;
+
+  /// A proxy flies to the chip: the surface itself only fades and closes.
+  bool flying = false;
 }
 
 class _StarSphereSurfaceSwitcherState extends State<StarSphereSurfaceSwitcher>
@@ -272,6 +285,34 @@ class _StarSphereSurfaceSwitcherState extends State<StarSphereSurfaceSwitcher>
       );
       final out = _Outgoing(oldId, old.child, exit, c)
         ..hold = widget.hold && newId == null;
+      // Docked choice / success: a proxy flies into the chip. Measured
+      // now (before this frame's layout), launched after the frame (the
+      // overlay and the chip cannot change during a build).
+      final flight = widget.flight;
+      final box = context.findRenderObject();
+      if (flight != null &&
+          exit == StarSphereSurfaceExit.fold &&
+          !out.hold &&
+          !reduce &&
+          starSphereHasFoldTarget(flight, oldId) &&
+          box is RenderBox &&
+          box.hasSize &&
+          box.attached) {
+        final from = box.localToGlobal(Offset.zero) & box.size;
+        out.flying = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !identical(_out, out)) return;
+          _flight?.remove();
+          _flight = starSphereLaunchFold(
+            context,
+            flight,
+            oldId,
+            from,
+            onDone: () => _flight = null,
+          );
+          if (_flight == null) setState(() => out.flying = false);
+        });
+      }
       _out = out;
       c.forward().whenCompleteOrCancel(() {
         if (!mounted || !identical(_out, out)) return;
@@ -299,8 +340,12 @@ class _StarSphereSurfaceSwitcherState extends State<StarSphereSurfaceSwitcher>
     }
   }
 
+  /// The running flight (removed if this goes away mid-flight).
+  StarSphereFoldFlightHandle? _flight;
+
   @override
   void dispose() {
+    _flight?.remove();
     _out?.controller.dispose();
     _in.dispose();
     super.dispose();
@@ -399,8 +444,16 @@ class _StarSphereSurfaceSwitcherState extends State<StarSphereSurfaceSwitcher>
       case StarSphereSurfaceExit.replace:
         final dx = t * StarSphereMotion.replaceSlide;
         return _Frame(opacity: 1 - t, dx: rtl ? dx : -dx);
+      case StarSphereSurfaceExit.fold when out.flying:
+        // The proxy carries the fold to the chip; the panel makes room.
+        final c = Curves.easeInOutCubic.transform(t);
+        return _Frame(
+          clip: true,
+          height: 1 - c,
+          opacity: (1 - t * 3).clamp(0.0, 1.0),
+        );
       case StarSphereSurfaceExit.fold:
-        // Shared-axis approximation of the FLIP into the chip: the surface
+        // Without a chip to fly to (not built, no overlay): the surface
         // shrinks toward the history while it fades.
         final c = Curves.easeInOutCubic.transform(t);
         return _Frame(
@@ -578,6 +631,21 @@ class _StarSphereChipFadeInState extends State<StarSphereChipFadeIn>
     if (_onceFor(widget.owner).chips.add(e.id) && fresh) {
       _c = AnimationController(vsync: this);
     }
+    _onceFor(widget.owner).anchors[e.id] = this;
+  }
+
+  /// A fold is flying here: the chip appears when it lands.
+  bool _landing = false;
+
+  set landing(bool v) {
+    if (mounted && v != _landing) setState(() => _landing = v);
+  }
+
+  /// The chip's rect in [ancestor]'s coordinates, or null when not laid out.
+  Rect? rectIn(RenderBox ancestor) {
+    final box = mounted ? context.findRenderObject() : null;
+    if (box is! RenderBox || !box.hasSize || !box.attached) return null;
+    return box.localToGlobal(Offset.zero, ancestor: ancestor) & box.size;
   }
 
   @override
@@ -603,14 +671,20 @@ class _StarSphereChipFadeInState extends State<StarSphereChipFadeIn>
 
   @override
   void dispose() {
+    final anchors = _onceFor(widget.owner).anchors;
+    if (identical(anchors[widget.interaction.id], this)) {
+      anchors.remove(widget.interaction.id);
+    }
     _c?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_c == null) return widget.child;
-    return FadeTransition(opacity: _opacity, child: widget.child);
+    final child = _c == null
+        ? widget.child
+        : FadeTransition(opacity: _opacity, child: widget.child);
+    return Opacity(opacity: _landing ? 0 : 1, child: child);
   }
 }
 
@@ -796,6 +870,222 @@ class _StarSphereArmingFillState extends State<StarSphereArmingFill>
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// What a fold flight needs from its surface: whose chips to look up, and
+/// what the proxy shows (the interaction's title and kind icon).
+final class StarSphereFoldFlight {
+  const StarSphereFoldFlight({required this.owner, required this.describe});
+
+  final StarSphereActiveInteractionController owner;
+  final ({String title, IconData icon})? Function(String id) describe;
+}
+
+/// Whether a chip of [id] is on screen for a fold to fly to.
+bool starSphereHasFoldTarget(StarSphereFoldFlight flight, String id) =>
+    _onceFor(flight.owner).anchors[id]?.mounted ?? false;
+
+/// A running fold flight.
+final class StarSphereFoldFlightHandle {
+  StarSphereFoldFlightHandle._(this._entry, this._anchor);
+
+  final OverlayEntry _entry;
+  final _StarSphereChipFadeInState _anchor;
+  bool _removed = false;
+
+  void remove() {
+    if (_removed) return;
+    _removed = true;
+    _anchor.landing = false;
+    _entry.remove();
+  }
+}
+
+/// Design "Select → collapse" / "Succeeded": the surface folds into its
+/// history chip. A stateless proxy (the chip's shape: kind icon and title)
+/// flies in the root [Overlay] from [from] (global) to the chip's live
+/// position (re-read every frame: the history scrolls as the surface
+/// closes) in 300 ms, morphing radius, height and fill; the chip shows
+/// when it lands. Nothing real moves (no element leaves its place, no
+/// image capture). Returns null — the caller keeps the in-place fold —
+/// when there is no overlay, no chip laid out for [id], or reduced motion.
+StarSphereFoldFlightHandle? starSphereLaunchFold(
+  BuildContext context,
+  StarSphereFoldFlight flight,
+  String id,
+  Rect from, {
+  VoidCallback? onDone,
+}) {
+  if (StarSphereMotion.reduce(context)) return null;
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  final anchor = _onceFor(flight.owner).anchors[id];
+  final look = flight.describe(id);
+  if (overlay == null || anchor == null || !anchor.mounted || look == null) {
+    return null;
+  }
+  final overlayBox = overlay.context.findRenderObject();
+  if (overlayBox is! RenderBox || !overlayBox.hasSize) return null;
+  final to = anchor.rectIn(overlayBox);
+  if (to == null) return null;
+  // Only a chip that is (at least partly) on screen.
+  if (!(Offset.zero & overlayBox.size).overlaps(to)) return null;
+  final start = Rect.fromPoints(
+    overlayBox.globalToLocal(from.topLeft),
+    overlayBox.globalToLocal(from.bottomRight),
+  );
+  final theme = Theme.of(context);
+  final style = StarSphereInteractionTheme.of(context);
+  final fromColor = starSphereSurfaceColor(context);
+  final toColor = style.chipColor ?? theme.colorScheme.surfaceContainerHigh;
+  late final StarSphereFoldFlightHandle handle;
+  final entry = OverlayEntry(
+    builder: (_) => _FoldFlight(
+      start: start,
+      end: () => anchor.rectIn(overlayBox),
+      lastEnd: to,
+      fromRadius: style.surfaceRadius,
+      toRadius: style.chipRadius,
+      fromColor: fromColor,
+      toColor: toColor,
+      title: look.title,
+      icon: look.icon,
+      theme: theme,
+      textDirection: Directionality.of(context),
+      onDone: () {
+        handle.remove();
+        onDone?.call();
+      },
+    ),
+  );
+  handle = StarSphereFoldFlightHandle._(entry, anchor);
+  anchor.landing = true;
+  overlay.insert(entry);
+  return handle;
+}
+
+class _FoldFlight extends StatefulWidget {
+  const _FoldFlight({
+    required this.start,
+    required this.end,
+    required this.lastEnd,
+    required this.fromRadius,
+    required this.toRadius,
+    required this.fromColor,
+    required this.toColor,
+    required this.title,
+    required this.icon,
+    required this.theme,
+    required this.textDirection,
+    required this.onDone,
+  });
+
+  final Rect start;
+  final Rect? Function() end;
+  final Rect lastEnd;
+  final double fromRadius;
+  final double toRadius;
+  final Color fromColor;
+  final Color toColor;
+  final String title;
+  final IconData icon;
+  final ThemeData theme;
+  final TextDirection textDirection;
+  final VoidCallback onDone;
+
+  @override
+  State<_FoldFlight> createState() => _FoldFlightState();
+}
+
+class _FoldFlightState extends State<_FoldFlight>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: StarSphereMotion.fold,
+  );
+  late Rect _end = widget.lastEnd;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.forward().whenCompleteOrCancel(() {
+      if (mounted) widget.onDone();
+    });
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (context, _) {
+            _end = widget.end() ?? _end;
+            final t = Easing.emphasizedDecelerate.transform(_c.value);
+            final r = Rect.lerp(widget.start, _end, t)!;
+            final radius = lerpDouble(widget.fromRadius, widget.toRadius, t)!;
+            final scheme = widget.theme.colorScheme;
+            return Stack(
+              children: [
+                Positioned.fromRect(
+                  rect: r,
+                  child: Material(
+                    key: const Key('ix_fold_flight'),
+                    color: Color.lerp(widget.fromColor, widget.toColor, t),
+                    elevation: 8 * (1 - t),
+                    shadowColor: Colors.black.withValues(alpha: 0.25),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(radius),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Directionality(
+                      textDirection: widget.textDirection,
+                      child: Opacity(
+                        // The chip's content appears as it lands.
+                        opacity: Curves.easeIn.transform(t),
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                            8,
+                            8,
+                            10,
+                            8,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                widget.icon,
+                                size: 18,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  widget.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.clip,
+                                  style: widget.theme.textTheme.titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
