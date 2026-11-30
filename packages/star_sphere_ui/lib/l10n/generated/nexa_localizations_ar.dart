@@ -1599,7 +1599,7 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get ixExecuting => 'جاري التنفيذ…';
 
   @override
-  String get ixFailedGeneric => 'ما تمت العملية. ما تغيّر شي من جهتك.';
+  String get ixFailedGeneric => 'ما تمت العملية.';
 
   @override
   String get ixBackToChat => 'رجوع للمحادثة';

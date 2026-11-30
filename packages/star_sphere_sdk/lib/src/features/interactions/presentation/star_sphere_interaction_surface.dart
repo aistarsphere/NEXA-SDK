@@ -1024,6 +1024,8 @@ class StarSphereInteractionSurface extends StatelessWidget {
             collapseReviewLines: !focus,
             // Read: to its chip at once; the host plays the close.
             onDone: active.minimise,
+            // The call screen: this only closes the panel.
+            doneLabel: voice ? l10n.duiDismiss : null,
             inCall: voice || fromCall,
             formReadOnly: voice,
             onEditForm: voice ? onEditForm : null,

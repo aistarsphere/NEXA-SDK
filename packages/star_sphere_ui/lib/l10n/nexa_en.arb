@@ -784,7 +784,7 @@
   "@ixExecuting": {
     "description": "A review was approved; the action runs. Replaces the buttons (provider-neutral)."
   },
-  "ixFailedGeneric": "It didn't go through. Nothing was changed on your side.",
+  "ixFailedGeneric": "It didn't go through.",
   "@ixFailedGeneric": {
     "description": "Failed review without a provider reason."
   },

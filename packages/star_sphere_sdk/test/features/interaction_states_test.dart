@@ -661,7 +661,9 @@ void main() {
       expect(active.activeId, isNull);
     });
 
-    testWidgets('failed without a reason: a generic line', (tester) async {
+    testWidgets('failed without a reason: the state line says it once', (
+      tester,
+    ) async {
       await mount(tester);
       ix
         ..ingest(_presented('itx_P1'))
@@ -669,7 +671,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       ix.ingest(_updated('itx_P1', 'failed'));
       await tester.pump(const Duration(seconds: 3));
-      expect(byKey('ix_failed_generic_itx_P1'), findsOneWidget);
+      expect(byKey('ix_state_label_itx_P1'), findsOneWidget);
+      expect(byKey('ix_failed_generic_itx_P1'), findsNothing);
       expect(byKey('ix_back_itx_P1'), findsOneWidget);
     });
 

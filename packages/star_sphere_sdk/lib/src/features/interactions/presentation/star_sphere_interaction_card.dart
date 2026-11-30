@@ -335,6 +335,7 @@ class StarSphereInteractionCard extends StatefulWidget {
     this.stickyActions = false,
     this.collapseReviewLines = false,
     this.onDone,
+    this.doneLabel,
     this.inCall = false,
     this.formReadOnly = false,
     this.onEditForm,
@@ -412,6 +413,11 @@ class StarSphereInteractionCard extends StatefulWidget {
   /// ("Back to conversation" / "Got it"). The surface passes its minimise;
   /// without it (inline, snapshot) no such button shows. Client-only.
   final VoidCallback? onDone;
+
+  /// The label of a failed review's [onDone] button when "Back to
+  /// conversation" would be wrong where the card is shown (a call screen:
+  /// the button only closes the panel). Null: "Back to conversation".
+  final String? doneLabel;
 
   @override
   State<StarSphereInteractionCard> createState() =>
@@ -714,8 +720,11 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
     final unknown = view.state == InteractionState.outcomeUnknown;
     final outcomeText = view.outcome?.message(loc);
     final hasOutcomeText = outcomeText != null && outcomeText.isNotEmpty;
+    // The state line (label + the provider's message) of a closed review.
+    final stateLine =
+        (!open || expired) && !(running && widget.frameless) && !unknown;
     final body = <Widget>[
-      if ((!open || expired) && !(running && widget.frameless) && !unknown)
+      if (stateLine)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: StarSphereInteractionStateChip(
@@ -723,7 +732,8 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
             expiredLocally: expired,
           ),
         ),
-      if (failed && !hasOutcomeText)
+      // Only when the state line did not already say it failed.
+      if (failed && !hasOutcomeText && !stateLine)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Text(
@@ -877,7 +887,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
               shape: const StadiumBorder(),
             ),
             onPressed: widget.onDone,
-            child: Text(l10n.ixBackToChat),
+            child: Text(widget.doneLabel ?? l10n.ixBackToChat),
           )
         else
           FilledButton(

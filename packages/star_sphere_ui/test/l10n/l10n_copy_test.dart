@@ -19,4 +19,10 @@ void main() {
     expect(ar.ixMoreLines(3), '+ 3 عناصر');
     expect(en.ixMoreLines(3), '+ 3 more items');
   });
+
+  test('UI-11: the generic failure text promises nothing about the '
+      "provider's side", () {
+    expect(en.ixFailedGeneric, "It didn't go through.");
+    expect(ar.ixFailedGeneric, 'ما تمت العملية.');
+  });
 }
