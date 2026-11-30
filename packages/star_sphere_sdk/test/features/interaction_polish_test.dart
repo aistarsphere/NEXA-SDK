@@ -283,7 +283,7 @@ void main() {
       expect(meta.text, 'Review 2');
     });
 
-    testWidgets('executing: the state pill shows in the header', (
+    testWidgets('executing: the state pill shows (strip header)', (
       tester,
     ) async {
       await mount(tester);
@@ -292,9 +292,10 @@ void main() {
       expect(byKey('ix_surface_state'), findsNothing);
       ix.ingest(_updated('itx_P1', 'executing'));
       await tester.pump(const Duration(milliseconds: 400));
+      // Running: the compact strip carries the state pill.
       expect(
         find.descendant(
-          of: byKey('ix_surface_state'),
+          of: byKey('ix_executing_strip_itx_P1'),
           matching: find.textContaining('In progress'),
         ),
         findsOneWidget,

@@ -137,12 +137,32 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
         e.answering == InteractionAction.approve;
   }
 
+  /// The active review is approved or executing (its outcome is on its
+  /// way): it shows as a compact, non-dismissable strip docked above the
+  /// composer, so the user can keep chatting (design "Executing: the user
+  /// can keep chatting"). When the outcome arrives it opens in its own
+  /// detent again (success, failure, unknown). Not while the approval
+  /// itself is still being sent: a refused or stale approve lands back on
+  /// the full review.
+  bool get executingStrip {
+    final e = active;
+    if (e == null ||
+        e.closedLocally ||
+        e.view.kind != InteractionKind.proposal) {
+      return false;
+    }
+    return e.view.state == InteractionState.approved ||
+        e.view.state == InteractionState.executing;
+  }
+
   /// The detent the active interaction shows in now. A review that came
   /// back through a restore waits in Peek ("Open review") until the user
-  /// opens it (design "Session recovery & end").
+  /// opens it (design "Session recovery & end"); a running review is a
+  /// strip in Peek ([executingStrip]).
   StarSphereSurfaceDetent? get detent {
     final a = active;
     if (a == null) return null;
+    if (executingStrip) return StarSphereSurfaceDetent.peek;
     if (restoredPeek) return StarSphereSurfaceDetent.peek;
     final base = starSphereDetentFor(a.view);
     if (base == StarSphereSurfaceDetent.peek && _expanded.contains(a.id)) {

@@ -156,9 +156,11 @@ void main() {
         await make(
           adapter,
         ).create(languageTag: 'ar', clientTools: const ['app.theme.apply']);
-        expect(adapter.requests.single.data, {
-          'language_tag': 'ar',
-        }, reason: 'no conversation: tools cannot be granted');
+        expect(
+          adapter.requests.single.data,
+          {'language_tag': 'ar'},
+          reason: 'no conversation: tools cannot be granted',
+        );
       },
     );
 
@@ -190,9 +192,11 @@ void main() {
       final plain = await make(
         adapter,
       ).create(languageTag: 'ar', requestedCapabilities: tokens);
-      expect(adapter.requests.single.data, {
-        'language_tag': 'ar',
-      }, reason: 'no conversation, no tools: nothing to negotiate');
+      expect(
+        adapter.requests.single.data,
+        {'language_tag': 'ar'},
+        reason: 'no conversation, no tools: nothing to negotiate',
+      );
       expect(plain.tools.grantedCapabilities, isNull);
     });
 

@@ -145,6 +145,57 @@ void main() {
     find.byKey(const Key('ix_confirm_itx_A0000001')),
   );
 
+  testWidgets('executing: the composer stays usable under the strip; a '
+      'failed outcome opens over it and the typed text survives', (
+    tester,
+  ) async {
+    await openWithReview(tester);
+    expect(find.byKey(const Key('ix_scrim')), findsOneWidget);
+    Map<String, Object?> update(String state) => {
+      'interaction_id': 'itx_A0000001',
+      'tool_call_id': 'tc_1',
+      'revision': 1,
+      'state': state,
+    };
+    ix.ingest(_event(sid, 'interaction_updated', update('executing')));
+    await _settle(tester);
+    expect(
+      find.byKey(const Key('ix_executing_strip_itx_A0000001')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('ix_scrim')), findsNothing);
+    // Above the composer.
+    expect(
+      tester
+          .getRect(find.byKey(const Key('ix_executing_strip_itx_A0000001')))
+          .bottom,
+      lessThanOrEqualTo(
+        tester.getRect(find.byKey(const Key('nexa_composer_field'))).top,
+      ),
+    );
+    await tester.tap(find.byKey(const Key('nexa_composer_field')));
+    await tester.enterText(
+      find.byKey(const Key('nexa_composer_field')),
+      'still here',
+    );
+    await _settle(tester);
+    expect(find.text('still here'), findsOneWidget);
+    ix.ingest(_event(sid, 'interaction_updated', update('failed')));
+    await _settle(tester);
+    expect(find.byKey(const Key('ix_back_itx_A0000001')), findsOneWidget);
+    expect(
+      tester.getRect(find.byKey(const Key('ix_back_itx_A0000001'))).bottom,
+      lessThanOrEqualTo(tester.view.physicalSize.height),
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('nexa_composer_field')))
+          .controller!
+          .text,
+      'still here',
+    );
+  });
+
   testWidgets('a routine stream reconnect (< 2 s) is not offline: no '
       'banner, no re-read, Confirm stays armed', (tester) async {
     final bloc = await openWithReview(tester);

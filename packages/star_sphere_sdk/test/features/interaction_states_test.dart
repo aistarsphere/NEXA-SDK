@@ -557,35 +557,67 @@ void main() {
 
     Finder byKey(String k) => find.byKey(Key(k));
 
-    testWidgets('executing: progress row, no ✕, scrim and back do nothing', (
-      tester,
-    ) async {
+    testWidgets('executing: a compact strip above the composer (progress, '
+        'no ✕, no scrim); back and swipes cannot hide it', (tester) async {
       await mount(tester);
       ix.ingest(_presented('itx_P1'));
       await tester.pump(const Duration(milliseconds: 400));
       expect(byKey('ix_surface_close'), findsOneWidget);
+      expect(byKey('ix_scrim'), findsOneWidget);
       ix.ingest(_updated('itx_P1', 'approved'));
       ix.ingest(_updated('itx_P1', 'executing'));
       await tester.pump(const Duration(milliseconds: 400));
-      expect(byKey('ix_running_itx_P1'), findsOneWidget);
+      // Design "Executing": the user can keep chatting. The review is a
+      // docked strip; the full review stays mounted offstage.
+      expect(byKey('ix_executing_strip_itx_P1'), findsOneWidget);
       expect(find.text('Working on it…'), findsOneWidget);
       expect(byKey('ix_confirm_itx_P1'), findsNothing);
       expect(byKey('ix_surface_close'), findsNothing);
-      await tester.tapAt(const Offset(10, 10));
+      expect(byKey('ix_scrim'), findsNothing);
+      expect(active.locked, isTrue);
+      // Docked above the composer area, below the history.
+      expect(
+        tester.getRect(byKey('ix_executing_strip_itx_P1')).top,
+        greaterThanOrEqualTo(tester.getRect(byKey('history')).bottom),
+      );
+      // Nothing hides it: minimise is refused while it runs.
+      active.minimise();
       await tester.pump(const Duration(milliseconds: 400));
       expect(active.minimised, isFalse);
-      final popped = await tester.binding.handlePopRoute();
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(popped, isTrue, reason: 'back is handled: it does not leave');
-      expect(active.minimised, isFalse);
-      expect(byKey('ix_surface'), findsOneWidget);
-      // Swipe down on the header: still there.
-      await tester.fling(byKey('ix_surface_title'), const Offset(0, 300), 900);
+      await tester.fling(
+        byKey('ix_executing_strip_itx_P1'),
+        const Offset(0, 300),
+        900,
+      );
       await tester.pump(const Duration(milliseconds: 400));
       expect(active.minimised, isFalse);
+      expect(byKey('ix_executing_strip_itx_P1'), findsOneWidget);
     });
 
-    testWidgets('executing under reduced motion: a static progress row', (
+    testWidgets('executing: the outcome opens the review again', (
+      tester,
+    ) async {
+      await mount(tester);
+      ix
+        ..ingest(_presented('itx_P1'))
+        ..ingest(_updated('itx_P1', 'executing'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(byKey('ix_executing_strip_itx_P1'), findsOneWidget);
+      ix.ingest(
+        _updated('itx_P1', 'succeeded', outcome: {'status': 'succeeded'}),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(byKey('ix_executing_strip_itx_P1'), findsNothing);
+      expect(byKey('ix_scrim'), findsOneWidget);
+      expect(active.detent, StarSphereSurfaceDetent.sheet);
+      // Then it folds into its chip after the success hold.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(active.activeId, isNull);
+    });
+
+    testWidgets('executing under reduced motion: a static progress strip', (
       tester,
     ) async {
       await mount(tester, reduceMotion: true);
@@ -593,7 +625,7 @@ void main() {
         ..ingest(_presented('itx_P1'))
         ..ingest(_updated('itx_P1', 'executing'));
       await tester.pumpAndSettle();
-      expect(byKey('ix_running_itx_P1'), findsOneWidget);
+      expect(byKey('ix_executing_strip_itx_P1'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
     });
 
@@ -616,6 +648,8 @@ void main() {
         ),
       );
       await tester.pump(const Duration(seconds: 10));
+      // The review rises again from the executing strip.
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('The shop declined the order.'), findsOneWidget);
       expect(byKey('ix_failed_generic_itx_P1'), findsNothing);
       expect(byKey('ix_back_itx_P1'), findsOneWidget);
@@ -649,6 +683,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       ix.ingest(_updated('itx_P1', 'outcome_unknown'));
       await tester.pump(const Duration(seconds: 10));
+      // The review rises again from the executing strip.
+      await tester.pump(const Duration(milliseconds: 400));
       expect(byKey('ix_unknown_itx_P1'), findsOneWidget);
       expect(
         find.text(

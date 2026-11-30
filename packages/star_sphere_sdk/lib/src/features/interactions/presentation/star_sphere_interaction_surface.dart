@@ -768,7 +768,10 @@ class StarSphereInteractionSurface extends StatelessWidget {
             cards.items.length > _peekRows
         ? cards.items.length
         : null;
-    final restoredPeek = !voice && !loading && active.restoredPeek;
+    // A running review: a compact strip above the composer (the full
+    // review stays mounted, offstage, for its outcome).
+    final strip = !voice && !loading && active.executingStrip;
+    final restoredPeek = !voice && !loading && !strip && active.restoredPeek;
     // A review's header meta is its revision from the second one on
     // (design "Surface header": "مراجعة ٢"); the summary is the body's
     // first line, so it is not repeated here.
@@ -1276,14 +1279,22 @@ class StarSphereInteractionSurface extends StatelessWidget {
       ),
     );
 
-    // The panel stays mounted while minimised (form drafts, sending state).
+    // The panel stays mounted while minimised or running (form drafts,
+    // sending state, the outcome it opens to).
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (minimised) minimisedPill,
+        if (strip && !minimised)
+          _ExecutingStrip(
+            entry: e,
+            title: titleText,
+            pill: pill,
+            kindIcon: _kindIcon(v),
+          ),
         Offstage(
-          offstage: minimised,
+          offstage: minimised || strip,
           child: voice
               ? Padding(
                   padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
@@ -1292,6 +1303,126 @@ class StarSphereInteractionSurface extends StatelessWidget {
               : panel,
         ),
       ],
+    );
+  }
+}
+
+/// A review whose approved action runs (design "Executing": the user can
+/// keep chatting): one compact docked row above the composer with the
+/// review's title, "Working on it…" with progress (static under reduced
+/// motion) and its state pill. Nothing in it hides or answers anything: no
+/// ✕, no swipe; it opens again by itself for the outcome.
+class _ExecutingStrip extends StatelessWidget {
+  const _ExecutingStrip({
+    required this.entry,
+    required this.title,
+    required this.pill,
+    required this.kindIcon,
+  });
+
+  final StarSphereInteraction entry;
+  final String title;
+  final ({String label, Color fg, Color bg, IconData? icon})? pill;
+  final IconData kindIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final style = StarSphereInteractionTheme.of(context);
+    final l10n = NexaLocalizations.of(context);
+    final reduce = StarSphereMotion.reduce(context);
+    final running = l10n.ixExecuting;
+    return Material(
+      key: Key('ix_executing_strip_${entry.id}'),
+      color: starSphereSurfaceColor(context),
+      elevation: 8,
+      shadowColor: Colors.black.withValues(alpha: 0.25),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(style.surfaceRadius),
+        ),
+        side: starSphereSurfaceSide(context),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        label: '$title · $running',
+        excludeSemantics: true,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 64),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 12, 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: starSphereAccentSoft(context),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    kindIcon,
+                    size: 17,
+                    color: starSphereAccentInk(context),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      StarSphereBidiText(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          if (reduce)
+                            Icon(
+                              Icons.hourglass_top_rounded,
+                              size: 14,
+                              color: scheme.primary,
+                            )
+                          else
+                            const SizedBox.square(
+                              dimension: 12,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 1.6,
+                              ),
+                            ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              running,
+                              key: Key('ix_executing_text_${entry.id}'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                if (pill != null) ...[const SizedBox(width: 8), _Pill(pill!)],
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
