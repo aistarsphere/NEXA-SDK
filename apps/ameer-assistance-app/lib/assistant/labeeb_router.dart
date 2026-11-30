@@ -6,6 +6,7 @@ import 'package:nexa_example/assistant/app_strings.dart';
 import 'package:nexa_example/brand/labeeb_brand.dart';
 import 'package:nexa_example/example_config.dart';
 import 'package:nexa_example/host_permission_handler.dart';
+import 'package:nexa_example/notifications/ui/notification_widgets.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// The LABEEB assistant view: the SDK's pages, with the call route owned by
@@ -21,7 +22,7 @@ NexaAssistantView labeebAssistantView(
   suggestions: AppStrings.suggestionsFor,
   onOpenSettings: () => context.push('/settings'),
   onOpenMicrophoneSettings: HostPermissionHandler.openSettings,
-  headerBadge: ExampleConfig.devTools ? const _DevBadge() : null,
+  headerBadge: _headerBadge(context),
   voiceRequests: voiceRequests,
   onOpenCall: (ctx, {required fromHome}) =>
       unawaited(openLabeebCall(ctx, client, fromHome: fromHome)),
@@ -142,6 +143,26 @@ class _RouteConversationState extends State<RouteConversation> {
         snapshot.connectionState == ConnectionState.done
         ? widget.builder(context)
         : const Scaffold(body: Center(child: CircularProgressIndicator())),
+  );
+}
+
+/// The header's trailing marks: the notification bell (signed-in AMEER
+/// builds with notifications) and the development badge. The SDK's header
+/// has no actions slot for host apps, so the bell sits in `headerBadge`.
+Widget? _headerBadge(BuildContext context) {
+  // Presence only (no dependency): the bell rebuilds itself on changes.
+  final bell =
+      context.getInheritedWidgetOfExactType<NotificationsScope>() != null;
+  if (!bell && !ExampleConfig.devTools) return null;
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (ExampleConfig.devTools) const _DevBadge(),
+      if (bell) ...[
+        if (ExampleConfig.devTools) const SizedBox(width: 4),
+        const NotificationBell(),
+      ],
+    ],
   );
 }
 

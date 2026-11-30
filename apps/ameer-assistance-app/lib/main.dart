@@ -28,6 +28,14 @@ import 'package:nexa_example/dev_token_auth_provider.dart';
 import 'package:nexa_example/example_config.dart';
 import 'package:nexa_example/host_auth_provider.dart';
 import 'package:nexa_example/host_permission_handler.dart';
+import 'package:nexa_example/notifications/dev_sample_notifications.dart';
+import 'package:nexa_example/notifications/firebase_push_messaging.dart';
+import 'package:nexa_example/notifications/notification_destinations.dart';
+import 'package:nexa_example/notifications/notification_service.dart';
+import 'package:nexa_example/notifications/notification_store.dart';
+import 'package:nexa_example/notifications/push_messaging.dart';
+import 'package:nexa_example/notifications/ui/notification_center_page.dart';
+import 'package:nexa_example/notifications/ui/notification_widgets.dart';
 import 'package:nexa_example/playground/embedded_chat_page.dart';
 import 'package:nexa_example/playground/home_page.dart';
 import 'package:nexa_example/playground/settings_page.dart';
@@ -97,7 +105,7 @@ Future<void> main() async {
 
   if (AmeerConfig.enabled) {
     if (ExampleConfig.devTools) _mirrorAmeerLog(support);
-    _runAmeer(support: support, qa: qa, theme: theme);
+    await _runAmeer(support: support, qa: qa, theme: theme);
     return;
   }
 
@@ -200,11 +208,16 @@ void _mirrorAmeerLog(Directory support) {
 
 /// AMEER mode: Google sign-in, AMEER Backend session, the SDK client per
 /// signed-in user (docs/AMEER_MOBILE_HANDOFF.md).
-void _runAmeer({
+Future<void> _runAmeer({
   required Directory support,
   required QaRecorder? qa,
   required LabeebThemeController theme,
-}) {
+}) async {
+  // Notifications live above the sign-in gate: a tap that launched the app
+  // waits for the session, and sign-out cleans up before AMEER logout.
+  final notifications = AmeerConfig.notifications
+      ? await _startNotifications(support)
+      : null;
   // Per application (AMEER can move a user to another Star Sphere
   // application): conversations cached for one application are never shown
   // or resumed under another. signOut() empties the current ones;
@@ -248,6 +261,10 @@ void _runAmeer({
         _ => null,
       },
     ),
+    // Push token, tray and notification history (before AMEER logout).
+    onSigningOut: notifications == null
+        ? null
+        : (accessToken) => notifications.detach(accessToken: accessToken),
     // On every sign-out: the SDK's
     // cached conversation data is removed directly.
     wipeLocalData: () async {
@@ -266,6 +283,19 @@ void _runAmeer({
       if (media.existsSync()) await media.delete(recursive: true);
     },
   );
+  if (notifications != null) {
+    // Bind the notifications to the account once the session is ready.
+    controller.addListener(() {
+      final user = controller.user;
+      if (controller.phase != AmeerPhase.ready || user == null) return;
+      unawaited(
+        notifications.attach(
+          accountId: user.id,
+          authorized: controller.authorized,
+        ),
+      );
+    });
+  }
   runApp(
     AmeerGate(
       controller: controller,
@@ -277,10 +307,33 @@ void _runAmeer({
         account: controller,
         qa: qa,
         theme: theme,
+        notifications: notifications,
       ),
     ),
   );
   unawaited(controller.start());
+}
+
+/// Firebase (when this build has a project), the notification service and
+/// the Android notification channels.
+Future<AmeerNotificationService> _startNotifications(Directory support) async {
+  final service = AmeerNotificationService(
+    push: await AmeerFirebase.start(),
+    files: NotificationFiles(support),
+    appVersion: ExampleConfig.appVersion,
+    locale: () => StarSphere.isInitialized
+        ? StarSphere.instance.uiSettings.value.languageTag
+        : ExampleConfig.initialLanguage,
+    // The SDK's anonymous installation id (same file as the SDK's store).
+    installationId: () => FileInstallationIdStore(
+      File('${support.path}/star_sphere_installation_id'),
+    ).read(),
+  );
+  await const PushTray().ensureChannels(
+    arabic: ExampleConfig.initialLanguage.startsWith('ar'),
+  );
+  await service.start();
+  return service;
 }
 
 /// The signed-in app for one SDK client (AMEER mode): the existing routes,
@@ -292,12 +345,14 @@ class AmeerSignedInApp extends StatefulWidget {
     required this.account,
     this.qa,
     this.theme,
+    this.notifications,
     super.key,
   });
 
   final StarSphereClient client;
   final StarSphereAuthProvider auth;
   final AmeerSessionController account;
+  final AmeerNotificationService? notifications;
   final QaRecorder? qa;
   final LabeebThemeController? theme;
 
@@ -333,6 +388,7 @@ class _AmeerSignedInAppState extends State<AmeerSignedInApp> {
     client: widget.client,
     auth: widget.auth,
     account: widget.account,
+    notifications: widget.notifications,
     qa: widget.qa,
     theme: widget.theme,
     device: _device,
@@ -487,10 +543,20 @@ class ExampleApp extends StatelessWidget {
     this.device,
     this.desktop,
     this.account,
+    this.notifications,
     super.key,
   });
 
   final StarSphereClient client;
+
+  /// AMEER notifications (Notification Center, push taps, in-app banner);
+  /// null without AMEER sign-in or with AMEER_NOTIFICATIONS=false.
+  final AmeerNotificationService? notifications;
+
+  /// Where a notification leads, with this app's router. Services register
+  /// handlers here as the app gains pages for their resources.
+  late final NotificationDestinations notificationDestinations =
+      NotificationDestinations.standard();
 
   /// AMEER mode: the signed-in account (Settings shows it and Sign out).
   final AmeerSessionController? account;
@@ -583,6 +649,24 @@ class ExampleApp extends StatelessWidget {
                 ),
             ],
           ),
+          if (notifications != null)
+            GoRoute(
+              path: 'notifications',
+              builder: (context, state) => NotificationCenterPage(
+                openId: state.uri.queryParameters['open'],
+                gone: state.uri.queryParameters['gone'] == '1',
+                // DEVELOPMENT ONLY: sample data in the Center's menu.
+                debugActions: ExampleConfig.devTools
+                    ? (service) => devNotificationActions(
+                        service,
+                        arabic: client.uiSettings.value.languageTag.startsWith(
+                          'ar',
+                        ),
+                        conversationId: client.conversationId,
+                      )
+                    : null,
+              ),
+            ),
           if (ExampleConfig.devTools)
             GoRoute(
               path: 'dev',
@@ -666,6 +750,18 @@ class ExampleApp extends StatelessWidget {
                 desktop: desk,
                 islandTheme: themed(Brightness.dark),
                 child: app,
+              );
+            }
+            if (notifications case final n?) {
+              app = NotificationsScope(
+                service: n,
+                destinations: notificationDestinations,
+                child: NotificationOpenerHost(
+                  service: n,
+                  destinations: notificationDestinations,
+                  router: _router,
+                  child: NotificationBannerHost(service: n, child: app),
+                ),
               );
             }
             return d == null

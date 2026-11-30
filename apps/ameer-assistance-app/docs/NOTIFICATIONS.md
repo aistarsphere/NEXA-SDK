@@ -1,0 +1,127 @@
+# AMEER notifications (mobile)
+
+Status 2026-11-30: the app side is in place. Two things are still missing: a
+**Firebase project** (push delivery), and **AMEER Backend notification routes**
+(history sync, device registration). Until both exist, the Notification Center
+shows what this device received by push. Read state stays on the device.
+
+## What the app does
+
+| Piece | Where | Notes |
+|---|---|---|
+| Model `ameer.notification/1` | `lib/notifications/notification_models.dart` | Tolerant parsing: unknown priority, tone or destination values fall back to defaults; a newer backend never breaks an older app |
+| Service | `lib/notifications/notification_service.dart` | Lives above the sign-in gate. `attach` runs when the AMEER session is ready (user id known). `detach` runs on every sign-out, before AMEER logout |
+| Push (FCM) | `lib/notifications/firebase_push_messaging.dart` | Starts only when `lib/firebase_options.dart` has a project. If not, `DisabledPushMessaging` is used and the app runs normally |
+| Destinations | `lib/notifications/notification_destinations.dart` | Kind → handler on the app's `go_router`. Built in: `conversation`, `chat`, `route` (allowlist: `/settings`, `/notifications`), `center`. A service adds its own handler with `registerResource('<type>', …)` once the app has a page for it |
+| Notification Center | `lib/notifications/ui/notification_center_page.dart`, route `/notifications` | Grouped by day, All/Unread filter, mark all read, swipe to delete with undo, a details sheet, a "notifications are off" card, loading/empty/error states, Arabic RTL, light/dark |
+| Bell + banner | `lib/notifications/ui/notification_widgets.dart` | The bell (with unread count) sits in the SDK's `headerBadge` slot. The SDK header has no actions slot for host apps; see "SDK gap" below. Pushes that arrive while the app is open show as an in-app banner (`low` priority: badge only) |
+| Settings | Settings → Notifications | Shows On/Off and the unread count; opens the Center |
+| Android | `MainActivity.kt`, `AmeerPushChannels.kt`, manifest | Channels `ameer_updates` (default, also the FCM default) and `ameer_important` (heads-up). `POST_NOTIFICATIONS` permission. Default icon and colour. Sign-out clears only the app's push notifications from the tray; the SDK's call and wake notifications are left alone |
+
+Feature switch: `AmeerConfig.notifications`. It is on in AMEER debug and
+dev-tools builds. A store build needs `--dart-define=AMEER_NOTIFICATIONS=true`
+until the backend contract is confirmed.
+
+### Tap handling (all app states)
+
+* **App open:** FCM shows no system notification. The service adds the push
+  to the history and shows the banner. Tapping the banner opens it.
+* **Background:** `onMessageOpenedApp` → the service opens it.
+* **Closed:** `getInitialMessage` is read at startup. The tap is held until the
+  session is ready and the router is mounted, for at most 5 minutes, and is
+  opened only if `recipient_id` matches the signed-in account.
+
+Opening a notification works like this: go to its destination with the app's
+router; with no handler, or past `expires_at`, show its details in the Center;
+if the destination is no longer valid, show the details with "no longer
+available". It is marked read in every case.
+
+### Account isolation and sign-out
+
+* History lives in one file per account, `ameer_notifications_<fnv64(user id)>.json`.
+  The file name never contains the user id.
+* A push with a `recipient_id` for another account is dropped (foreground,
+  background and tap).
+* The background isolate files a push only while an account is marked as
+  signed in (`ameer_push_account`). While signed out, nothing is kept.
+* Sign-out order: SDK sign-out → local data → **notifications** (unregister the
+  device with the last access token, `deleteToken()`, clear the app's
+  notifications from the tray, wipe every account's history) → AMEER logout →
+  Google → secure storage.
+
+## Firebase setup (needs your input)
+
+Nothing has been configured. No Firebase project was created or selected.
+`lib/firebase_options.dart` is a placeholder.
+
+What is needed:
+
+1. **The Firebase project ID** to use. Push messages are sent from AMEER
+   Backend through this project.
+2. **Firebase console access** for whoever runs `flutterfire configure` (or the
+   two config files from someone who has it).
+3. **Android app** in that project: package `com.starsphere.ameer`. Add
+   `com.starsphere.ameer.qa` too if QA builds should get push.
+4. **iOS app** in that project: bundle `com.starsphere.ameer`. iOS also needs:
+   * an **APNs auth key** (.p8, Apple Developer → Keys) uploaded to Firebase →
+     Project settings → Cloud Messaging;
+   * the **Push Notifications** capability on App ID `com.starsphere.ameer`
+     (team `86FVQ9663H`) and in Xcode (this adds the `aps-environment`
+     entitlement, which is not committed yet). `remote-notification` is already
+     in `UIBackgroundModes`.
+5. **AMEER Backend** needs a service account (or Workload Identity) with
+   permission to send through the FCM HTTP v1 API for that project.
+
+Once you have the project ID, run this from `apps/ameer-assistance-app`:
+
+```bash
+dart pub global activate flutterfire_cli
+flutterfire configure \
+  --project=<FIREBASE_PROJECT_ID> \
+  --platforms=android,ios \
+  --android-package-name=com.starsphere.ameer \
+  --ios-bundle-id=com.starsphere.ameer \
+  --out=lib/firebase_options.dart
+```
+
+The command overwrites `lib/firebase_options.dart`. The app reads
+`DefaultFirebaseOptions.currentPlatform` and needs no other change. It also
+writes `android/app/google-services.json` and `ios/Runner/GoogleService-Info.plist`
+and may add the `com.google.gms.google-services` Gradle plugin. The app
+initialises Firebase with explicit options, so that plugin is optional. Review
+the diff before committing it.
+
+## Backend dependencies
+
+AMEER Backend 0.2.0 (`/openapi.json`, checked 2026-11-30) has **no**
+notification or device routes. The app has interfaces only
+(`NotificationsRemote`, `PushDeviceRegistrar` in
+`lib/notifications/notification_backend.dart`) and does not call invented
+endpoints. Once the backend confirms its routes:
+
+1. Implement both interfaces with `AmeerApi` (`AmeerAuthorizedCall` gives a
+   renewed access token; unregister gets the last token directly).
+2. Pass them to `AmeerNotificationService(remote:, registrar:)` in `main.dart`.
+3. Add their tests next to `test/notifications/notification_service_test.dart`.
+   The merge, pending-read and failure behaviour is already covered with a fake.
+
+The proposal the app is built against is in
+[`NOTIFICATIONS_CONTRACT.md`](NOTIFICATIONS_CONTRACT.md). It is not confirmed.
+
+## SDK gap (reported, not changed here)
+
+`StarSphereClient.assistantView()` offers `headerBadge` (a widget next to the
+brand name) but no trailing header actions for the host app. The bell uses
+`headerBadge`. A `headerActions` slot in the SDK would let it sit with the
+history and settings buttons.
+
+## Verify
+
+```bash
+flutter test test/notifications     # model, destinations, service, sign-out hook, Center UI
+```
+
+On a device (debug build, AMEER mode): open the Center from the bell or from
+Settings. In the ⋮ menu, "Add sample notifications" files sample items from
+several services, and "Simulate push while open" shows the banner. Both are in
+development builds only.
