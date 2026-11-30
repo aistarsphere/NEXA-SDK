@@ -1275,8 +1275,8 @@ class _MapPreview extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          Positioned(
-            left: 12,
+          PositionedDirectional(
+            start: 12,
             top: 10,
             child: Text(
               l10n.duiMapPreview,

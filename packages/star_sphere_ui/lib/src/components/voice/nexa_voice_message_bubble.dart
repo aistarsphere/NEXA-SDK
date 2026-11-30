@@ -278,7 +278,7 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
     final bubble = Container(
       key: Key('nexa_voice_bubble_$_id'),
       width: width,
-      padding: const EdgeInsets.fromLTRB(8, 8, 10, 6),
+      padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 10, 6),
       decoration: BoxDecoration(
         color: colors.userBubble,
         borderRadius: const BorderRadiusDirectional.only(

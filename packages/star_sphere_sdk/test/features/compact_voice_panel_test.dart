@@ -42,7 +42,9 @@ void main() {
     Duration? idle = const Duration(seconds: 60),
     bool reduceMotion = false,
     NexaPanelPlacement placement = NexaPanelPlacement.bottom,
+    Locale locale = const Locale('en'),
   }) => MaterialApp(
+    locale: locale,
     supportedLocales: NexaLocale.supported,
     localizationsDelegates: NexaLocale.delegates,
     home: MediaQuery(
@@ -162,6 +164,23 @@ void main() {
     await frames(tester, 3);
     expect(closed, [NexaPanelCloseReason.userClosed]);
     expect(client.voice.state.value.isActive, isFalse);
+    await finish(tester);
+  });
+
+  testWidgets('UI-23: the panel content padding mirrors in Arabic (16 at the '
+      'start, 12 at the end)', (tester) async {
+    await init(tester);
+    for (final locale in const [Locale('en'), Locale('ar')]) {
+      await tester.pumpWidget(panel(idle: null, locale: locale));
+      await frames(tester);
+      final box = tester.getRect(find.byKey(const Key('nexa_compact_panel')));
+      final close = tester.getRect(find.byKey(const Key('nexa_panel_close')));
+      if (locale.languageCode == 'ar') {
+        expect(close.left - box.left, 12, reason: 'ar: end is the left edge');
+      } else {
+        expect(box.right - close.right, 12, reason: 'en');
+      }
+    }
     await finish(tester);
   });
 

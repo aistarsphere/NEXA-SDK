@@ -556,6 +556,37 @@ void main() {
       expect(play.dx, lessThan(rect.left), reason: '▶ left of the waveform');
     });
 
+    testWidgets('UI-23: the bubble padding mirrors in Arabic (8 at the '
+        'start, 10 at the end); the audio row stays LTR', (tester) async {
+      for (final locale in const [Locale('en'), Locale('ar')]) {
+        await tester.pumpWidget(
+          harness(
+            NexaVoiceMessageBubble(
+              message: voiceMessage(),
+              playback: FakePlayback(),
+            ),
+            locale: locale,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final box = tester.getRect(
+          find.byKey(const Key('nexa_voice_bubble_rec_1')),
+        );
+        final play = tester.getRect(
+          find.byKey(const Key('nexa_voice_play_rec_1')),
+        );
+        final wave = tester.getRect(
+          find.byKey(const Key('nexa_voice_waveform_rec_1')),
+        );
+        expect(play.left, lessThan(wave.left), reason: '▶ stays on the left');
+        expect(
+          play.left - box.left,
+          locale.languageCode == 'ar' ? 10 : 8,
+          reason: '$locale',
+        );
+      }
+    });
+
     testWidgets('transcript toggle: expanded state, clamp, show all', (
       tester,
     ) async {

@@ -296,6 +296,41 @@ void main() {
       expect(c.value('srf_1', 'c1'), isNull);
     });
 
+    testWidgets('UI-23: the map preview label sits at the start edge '
+        '(left in English, right in Arabic)', (tester) async {
+      for (final locale in const [Locale('en'), Locale('ar')]) {
+        await pump(
+          tester,
+          _surface(
+            components: [
+              {
+                'type': 'map_preview',
+                'id': 'm',
+                'pins': [
+                  {'n': 1},
+                ],
+              },
+            ],
+          ),
+          locale: locale,
+        );
+        final box = tester.getRect(find.byKey(const Key('nexa_map_preview')));
+        final label = tester.getRect(
+          find
+              .descendant(
+                of: find.byKey(const Key('nexa_map_preview')),
+                matching: find.byType(Text),
+              )
+              .first,
+        );
+        if (locale.languageCode == 'ar') {
+          expect(box.right - label.right, 12, reason: 'ar');
+        } else {
+          expect(label.left - box.left, 12, reason: 'en');
+        }
+      }
+    });
+
     testWidgets('RTL: Arabic surface lays out right-to-left', (tester) async {
       await pump(
         tester,
