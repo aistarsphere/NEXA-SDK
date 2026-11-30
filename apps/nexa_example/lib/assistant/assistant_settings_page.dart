@@ -17,6 +17,7 @@ import 'package:nexa_example/dev/dev_token_section.dart';
 import 'package:nexa_example/dev/interactions_preview/interactions_preview_page.dart';
 import 'package:nexa_example/dev/qa/dev_qa_section.dart';
 import 'package:nexa_example/dev/qa/qa_recorder.dart';
+import 'package:nexa_example/dev/voice_messages_preview/voice_messages_preview_page.dart';
 import 'package:nexa_example/dev/wake_benchmark_page.dart';
 import 'package:nexa_example/dev_token_auth_provider.dart';
 import 'package:nexa_example/example_config.dart';
@@ -410,6 +411,23 @@ class AssistantSettingsPage extends StatelessWidget {
           subtitle: Text(s.playgroundBody),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => context.go('/dev'),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Card(
+        child: ListTile(
+          key: const Key('settings_voice_messages_preview'),
+          leading: const Icon(Icons.keyboard_voice_outlined),
+          title: const Text('Voice messages preview (dev)'),
+          subtitle: const Text(
+            'STUB platform: record, send, transcript, failures, playback',
+          ),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const VoiceMessagesPreviewPage(),
+            ),
+          ),
         ),
       ),
     ];

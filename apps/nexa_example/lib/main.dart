@@ -364,6 +364,10 @@ Future<StarSphereClient> _initialize({
         NexaCapability.toolCalling,
         NexaCapability.richResults,
         NexaCapability.liveVoice,
+        // Voice messages in the chat: granted only while the platform's
+        // switch (NEXA_CHAT_VOICE_MESSAGES) is on; until then the composer
+        // stays the text composer.
+        NexaCapability.voiceMessages,
       },
       clientMetadata: const {'host_app_version': '1.1.0'},
       // Generic SDK renderers for the reviews AMEER Backend authors
@@ -414,6 +418,12 @@ Future<StarSphereClient> _initialize({
               return n;
             },
     ),
+  );
+
+  // The SDK's voice-message composer and bubbles (shown only when the
+  // session is granted voiceMessages); a denied microphone opens Settings.
+  client.voiceMessages = const StarSphereVoiceMessageOptions(
+    onOpenSettings: _openMicrophoneSettings,
   );
 
   client.lifecycle.listen((event) {
@@ -713,3 +723,6 @@ final class _PrintLogger implements NexaLogger {
     );
   }
 }
+
+void _openMicrophoneSettings() =>
+    unawaited(HostPermissionHandler.openSettings());

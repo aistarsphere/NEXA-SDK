@@ -42,7 +42,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>LABEEB uses the microphone for live voice conversations with the assistant and, only when you ask, to record a short voice sample.</string>
+	<string>LABEEB uses the microphone for live voice conversations with the assistant, for the voice messages you record in the chat and, only when you ask, to record a short voice sample.</string>
 	<!-- Debug only: the Thin Binary build phase removes it from Release and
 	     Profile builds (https only there). -->
 	<key>NSAppTransportSecurity</key>
