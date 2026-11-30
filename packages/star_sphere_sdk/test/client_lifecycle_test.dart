@@ -51,6 +51,21 @@ final class _RecordingLogger implements NexaLogger {
   }) => lines.add('$message${error == null ? '' : ' $error'}');
 }
 
+final class _ThrowingLogger implements NexaLogger {
+  int calls = 0;
+
+  @override
+  void log(
+    NexaLogLevel level,
+    String message, {
+    Object? error,
+    StackTrace? stackTrace,
+  }) {
+    calls++;
+    throw StateError('logger failed');
+  }
+}
+
 Future<StarSphereClient> _init({
   NexaInstallationIdStore? store,
   ChatTransport? transport,
@@ -105,6 +120,30 @@ void main() {
       );
       await _init();
       expect(StarSphere.isInitialized, isTrue);
+    });
+  });
+
+  group('ARCH-10 a failure after the client was assigned', () {
+    test('the half-built client is released, the error is rethrown', () async {
+      // Any throw late in initialize; here a host logger that throws when
+      // the SDK warns about a transport override outside development.
+      final logger = _ThrowingLogger();
+      await expectLater(
+        StarSphere.initialize(
+          config: StarSphereConfig(
+            applicationId: 'app_test',
+            gatewayBaseUri: Uri.parse('https://gw.example.com'),
+            environment: NexaEnvironment.production,
+          ),
+          auth: MockAuthProvider(),
+          overrides: NexaOverrides(chatTransport: fastMock(), logger: logger),
+        ),
+        throwsA(isA<StateError>()),
+      );
+      expect(logger.calls, greaterThan(0));
+      expect(StarSphere.isInitialized, isFalse);
+      final client = await _init();
+      expect(identical(StarSphere.instance, client), isTrue);
     });
   });
 

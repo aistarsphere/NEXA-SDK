@@ -99,6 +99,20 @@ abstract final class StarSphere {
         pendingStore: pendingStore,
         interactionSnapshots: interactionSnapshots,
       );
+    } on Object {
+      // Failed after the client was assigned (its container and
+      // subscriptions exist): release it, or every later call would be
+      // refused as "called twice". The original error is the one reported.
+      final partial = _client;
+      if (partial != null) {
+        try {
+          await partial.dispose();
+        } on Object {
+          // Best effort.
+        }
+        _client = null;
+      }
+      rethrow;
     } finally {
       _initializing = false;
     }
@@ -1010,10 +1024,14 @@ final class StarSphereClient {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
-    final sessions = _sessions;
-    final transport = _injector<ChatTransport>();
-    final credentials = _credentials;
-    final logger = _injector<NexaLogger>();
+    // Resolved before the container is reset; a logger that cannot be
+    // built or that throws must not stop the teardown.
+    NexaLogger? logger;
+    try {
+      logger = _injector<NexaLogger>();
+    } on Object {
+      logger = null;
+    }
     Object? failure;
     StackTrace? failureStack;
     // Every step runs even when an earlier one throws, and the static
@@ -1023,17 +1041,21 @@ final class StarSphereClient {
       try {
         await run();
       } on Object catch (e, st) {
-        logger.log(
-          NexaLogLevel.warning,
-          'dispose step "$name" failed: ${e.runtimeType}',
-        );
+        try {
+          logger?.log(
+            NexaLogLevel.warning,
+            'dispose step "$name" failed: ${e.runtimeType}',
+          );
+        } on Object {
+          // Reported through the rethrow below.
+        }
         failure ??= e;
         failureStack ??= st;
       }
     }
 
     try {
-      await step('lifecycle', () => sessions.emit(NexaDisposed(clock.now())));
+      await step('lifecycle', () => _sessions.emit(NexaDisposed(clock.now())));
       await step('subscriptions', () {
         unawaited(_authSub?.cancel());
         _voiceLifecycle?.detach();
@@ -1056,10 +1078,10 @@ final class StarSphereClient {
           () => _injector<RealtimeVoiceTransport>().dispose(),
         );
       }
-      await step('sessions', sessions.dispose);
+      await step('sessions', () => _sessions.dispose());
       await step('conversations', conversations.dispose);
-      await step('transport', transport.dispose);
-      await step('credentials', credentials.dispose);
+      await step('transport', () => _injector<ChatTransport>().dispose());
+      await step('credentials', () => _credentials.dispose());
       await step('container', _injector.reset);
       await step('settings', _settings.dispose);
       await step('auth_state', _authState.dispose);
