@@ -8,6 +8,7 @@ import 'package:star_sphere_ui/src/components/voice/nexa_voice_composer.dart';
 import 'package:star_sphere_ui/src/components/voice/nexa_voice_playback.dart';
 import 'package:star_sphere_ui/src/components/voice/nexa_voice_style.dart';
 import 'package:star_sphere_ui/src/components/voice/nexa_voice_waveform.dart';
+import 'package:star_sphere_ui/src/theme/mocha_palette.dart';
 import 'package:star_sphere_ui/src/theme/nexa_colors.dart';
 import 'package:star_sphere_ui/src/theme/nexa_motion.dart';
 
@@ -980,6 +981,6 @@ class _RetryButton extends StatelessWidget {
 Color _errorOnBubble(ThemeData theme, Color ink) {
   final bubbleIsLight = ink.computeLuminance() < 0.5;
   return bubbleIsLight
-      ? Color.lerp(ink, const Color(0xFFB0261E), 0.7)!
+      ? Color.lerp(ink, MochaPalette.lightError, 0.7)!
       : Color.lerp(ink, theme.colorScheme.error, 0.85)!;
 }

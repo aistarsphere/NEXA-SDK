@@ -911,6 +911,41 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('UI-14: the pill ends the call in the theme error colour, '
+        'like the call screen', (tester) async {
+      await init(tester);
+      final theme = ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.teal,
+          brightness: Brightness.dark,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          supportedLocales: NexaLocale.supported,
+          localizationsDelegates: NexaLocale.delegates,
+          home: Scaffold(body: StarSphereCallPill(voice: client.voice)),
+        ),
+      );
+      await _settle(tester);
+      await startCall(tester);
+      final end = tester.widget<IconButton>(
+        find.byKey(const Key('star_sphere_call_pill_end')),
+      );
+      expect(
+        end.style!.backgroundColor!.resolve(const {}),
+        theme.colorScheme.error,
+      );
+      expect(
+        end.style!.foregroundColor!.resolve(const {}),
+        theme.colorScheme.onError,
+      );
+      await tester.tap(find.byKey(const Key('star_sphere_call_pill_end')));
+      await _settle(tester);
+      await finish(tester);
+    });
+
     testWidgets('UI-05: the call pill at 200 % text keeps its height and '
         'does not overflow (en + ar)', (tester) async {
       await init(tester);
