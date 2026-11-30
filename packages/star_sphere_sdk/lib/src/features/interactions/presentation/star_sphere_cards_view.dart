@@ -492,7 +492,8 @@ Widget _action(
   required void Function(InteractionCardItem, InteractionCardAction)? onSelect,
   required void Function(Uri url)? onOpenUrl,
 }) {
-  final label = StarSphereBidiText(a.label.pick(locale));
+  final name = a.label.pick(locale);
+  final label = StarSphereBidiText(name);
   // Design: one compact tonal pill (36 px, accent tint, 48 px target).
   final pill = FilledButton.styleFrom(
     backgroundColor: starSphereAccentSoft(context),
@@ -513,9 +514,13 @@ Widget _action(
             ? () => onSelect(item, a)
             : null,
         child: sending
-            ? const SizedBox.square(
+            // Sending: the spinner keeps the button's name.
+            ? SizedBox.square(
                 dimension: 14,
-                child: CircularProgressIndicator(strokeWidth: 1.6),
+                child: CircularProgressIndicator(
+                  strokeWidth: 1.6,
+                  semanticsLabel: name,
+                ),
               )
             : label,
       );

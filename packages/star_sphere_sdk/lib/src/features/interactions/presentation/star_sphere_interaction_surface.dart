@@ -127,8 +127,7 @@ String _title(InteractionView v, String loc) => switch (v.document) {
   return switch (v.state) {
     InteractionState.pending || InteractionState.presented =>
       active && !minimised ? null : p(l10n.ixRefOpen, warn),
-    InteractionState.approved ||
-    InteractionState.succeeded => fromTable(ok.bg),
+    InteractionState.approved || InteractionState.succeeded => fromTable(ok.bg),
     InteractionState.failed => fromTable(bad.bg),
     InteractionState.outcomeUnknown => fromTable(warn.bg),
     InteractionState.executing ||

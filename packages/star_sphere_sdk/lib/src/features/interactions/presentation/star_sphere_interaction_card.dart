@@ -712,6 +712,8 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
         : button;
     // Approved / executing: a real action runs; the buttons give way to a
     // progress row (the surface's header pill already names the state).
+    final rejectText = p.rejectLabel?.pick(loc) ?? l10n.ixReject;
+    final confirmText = p.confirmLabel?.pick(loc) ?? l10n.ixConfirm;
     final running =
         !e.closedLocally &&
         (view.state == InteractionState.approved ||
@@ -843,13 +845,31 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
             child: Semantics(
               label: l10n.ixExpiresIn(_mmss(left)),
               excludeSemantics: true,
-              child: Builder(
-                builder: (context) {
+              child: LayoutBuilder(
+                builder: (context, box) {
                   // Under a minute: warning tone (design "Expiring").
                   final soon = left < const Duration(minutes: 1);
                   final tone = soon
                       ? NexaColors.of(context).warning
                       : scheme.onSurfaceVariant;
+                  final style = theme.textTheme.bodySmall?.copyWith(
+                    color: tone,
+                    fontWeight: soon ? FontWeight.w600 : null,
+                  );
+                  // "Expires in 14:56" when the row has the room; the time
+                  // alone otherwise (it is never cut). The time stays an
+                  // LTR isolate in the host's digits.
+                  final words = l10n.ixExpiresIn(
+                    '\u2066${starSphereDigits(context, _mmss(left))}\u2069',
+                  );
+                  final painter = TextPainter(
+                    text: TextSpan(text: words, style: style),
+                    textDirection: Directionality.of(context),
+                    textScaler: MediaQuery.textScalerOf(context),
+                    maxLines: 1,
+                  )..layout();
+                  final fits = painter.width + 16 + 6 <= box.maxWidth;
+                  painter.dispose();
                   return Row(
                     key: Key('ix_countdown_${view.interactionId}'),
                     children: [
@@ -862,13 +882,15 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
                         color: tone,
                       ),
                       const SizedBox(width: 6),
-                      StarSphereNumberText(
-                        _mmss(left),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: tone,
-                          fontWeight: soon ? FontWeight.w600 : null,
-                        ),
-                      ),
+                      if (fits)
+                        Text(
+                          words,
+                          key: Key('ix_countdown_words_${view.interactionId}'),
+                          style: style,
+                          maxLines: 1,
+                        )
+                      else
+                        StarSphereNumberText(_mmss(left), style: style),
                     ],
                   );
                 },
@@ -916,7 +938,8 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
                   : null,
               child: _busyLabel(
                 e.answering == InteractionAction.reject,
-                StarSphereBidiText(p.rejectLabel?.pick(loc) ?? l10n.ixReject),
+                StarSphereBidiText(rejectText),
+                rejectText,
               ),
             ),
             const SizedBox(width: 8),
@@ -935,9 +958,8 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
                       : null,
                   child: _busyLabel(
                     e.answering == InteractionAction.approve,
-                    StarSphereBidiText(
-                      p.confirmLabel?.pick(loc) ?? l10n.ixConfirm,
-                    ),
+                    StarSphereBidiText(confirmText),
+                    confirmText,
                   ),
                 ),
               ),
@@ -958,7 +980,8 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
                   : null,
               child: _busyLabel(
                 e.answering == InteractionAction.reject,
-                StarSphereBidiText(p.rejectLabel?.pick(loc) ?? l10n.ixReject),
+                StarSphereBidiText(rejectText),
+                rejectText,
               ),
             ),
             armingFill(
@@ -975,9 +998,8 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
                     : null,
                 child: _busyLabel(
                   e.answering == InteractionAction.approve,
-                  StarSphereBidiText(
-                    p.confirmLabel?.pick(loc) ?? l10n.ixConfirm,
-                  ),
+                  StarSphereBidiText(confirmText),
+                  confirmText,
                 ),
               ),
             ),
@@ -1194,10 +1216,15 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
     );
   }
 
-  static Widget _busyLabel(bool busy, Widget label) => busy
-      ? const SizedBox.square(
+  /// [label], or while the answer is on its way a spinner that keeps the
+  /// button's accessible [name].
+  static Widget _busyLabel(bool busy, Widget label, String name) => busy
+      ? SizedBox.square(
           dimension: 16,
-          child: CircularProgressIndicator(strokeWidth: 2),
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            semanticsLabel: name,
+          ),
         )
       : label;
 

@@ -36,7 +36,10 @@ final class FxApi implements StarSphereInteractionApi {
   }
 }
 
-Map<String, Object?> fxProposalDoc({String risk = 'normal'}) => {
+Map<String, Object?> fxProposalDoc({
+  String risk = 'normal',
+  bool totals = true,
+}) => {
   'schema': 'interaction/v1',
   'kind': 'proposal',
   'title': {'en': 'Request', 'ar': 'طلب'},
@@ -49,12 +52,13 @@ Map<String, Object?> fxProposalDoc({String risk = 'normal'}) => {
       'quantity': 1,
     },
   ],
-  'totals': [
-    {
-      'label': {'en': 'Total'},
-      'amount': {'amount': '21600', 'currency': 'IQD'},
-    },
-  ],
+  if (totals)
+    'totals': [
+      {
+        'label': {'en': 'Total'},
+        'amount': {'amount': '21600', 'currency': 'IQD'},
+      },
+    ],
 };
 
 Map<String, Object?> fxItem(
@@ -178,8 +182,9 @@ Widget fxApp(
 Widget fxHost(StarSphereActiveInteractionController active) =>
     StarSphereInteractionHost(
       active: active,
-      dockedHeight: 600,
-      overlayHeight: 700,
+      // Inside the 800 × 600 test view.
+      dockedHeight: 440,
+      overlayHeight: 560,
       builder: (context, docked) => Column(
         children: [
           Expanded(
@@ -221,4 +226,12 @@ fxStart(WidgetTester tester, {Duration arming = Duration.zero}) async {
     ix.dispose();
   });
   return (api: api, ix: ix, active: active);
+}
+
+/// Lets the surface's open / close motion finish (no pumpAndSettle: a
+/// spinner or a countdown may be on screen).
+Future<void> fxSettle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+  await tester.pump(const Duration(milliseconds: 400));
 }
