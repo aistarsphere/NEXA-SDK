@@ -333,14 +333,18 @@ void main() {
       expect((e! as NexaCallEndRequested).reason, 'notification');
     });
 
-    test('VOICE-02: a failed service start arrives as an event', () {
-      final e = NexaAssistantEvent.fromMap({
-        'type': 'call',
-        'event': 'start_failed',
-        'reason': 'start_failed',
-      });
-      expect(e, isA<NexaCallServiceStartFailed>());
-      expect((e! as NexaCallServiceStartFailed).reason, 'start_failed');
+    test('VOICE-02: a failed service start is parsed, and is not an '
+        'assistant event (no new sealed subtype)', () {
+      const m = {'type': 'call', 'event': 'start_failed', 'reason': 'boom'};
+      expect(NexaCallServiceStartFailed.tryParse(m)?.reason, 'boom');
+      expect(NexaAssistantEvent.fromMap(m), isNull);
+      expect(
+        NexaCallServiceStartFailed.tryParse(const {
+          'type': 'call',
+          'event': 'end_requested',
+        }),
+        isNull,
+      );
     });
   });
 }

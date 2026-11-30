@@ -80,6 +80,7 @@ class DeviceAssistant extends ChangeNotifier {
   bool _serviceAwaitsMic = false;
   bool _serviceStarting = false;
   StreamSubscription<NexaAssistantEvent>? _events;
+  StreamSubscription<NexaCallServiceStartFailed>? _serviceFailures;
   VoidCallback? _unfollow;
 
   /// Call before `runApp`: a cold start straight into the panel then
@@ -94,6 +95,11 @@ class DeviceAssistant extends ChangeNotifier {
         callServiceHeld.value || _surface.panel;
     _syncVoice();
     _unfollow = plugin.followMicrophoneUse(_voiceBusy);
+    _serviceFailures = plugin.callServiceFailures.listen((e) {
+      // Accepted, then refused by Android: nothing holds the call.
+      callServiceHeld.value = false;
+      debugPrint('[assistant] call service stopped: ${e.reason}');
+    });
     _events = plugin.events.listen((e) {
       switch (e) {
         case NexaAssistantActivation():
@@ -104,10 +110,6 @@ class DeviceAssistant extends ChangeNotifier {
           if (client.voice.state.value.isActive) {
             unawaited(client.voice.end());
           }
-        case NexaCallServiceStartFailed():
-          // Accepted, then refused by Android: nothing holds the call.
-          callServiceHeld.value = false;
-          debugPrint('[assistant] call service stopped: ${e.reason}');
         default:
           break;
       }
@@ -256,6 +258,7 @@ class DeviceAssistant extends ChangeNotifier {
     client.voice.keepAliveInBackground = null;
     _unfollow?.call();
     unawaited(_events?.cancel());
+    unawaited(_serviceFailures?.cancel());
     unawaited(_voice.close());
     _voiceBusy.dispose();
     callServiceHeld.dispose();

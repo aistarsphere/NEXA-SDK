@@ -186,9 +186,6 @@ sealed class NexaAssistantEvent {
         'call' when m['event'] == 'end_requested' => NexaCallEndRequested(
           reason: m['reason'] as String? ?? 'notification',
         ),
-        'call' when m['event'] == 'start_failed' => NexaCallServiceStartFailed(
-          reason: m['reason'] as String? ?? 'start_failed',
-        ),
         _ => null,
       };
 }
@@ -315,8 +312,19 @@ final class NexaCallEndRequested extends NexaAssistantEvent {
 /// (`NexaCallServiceStart.ok`), but Android then refused to put it in the
 /// foreground and it stopped itself: nothing holds the call in the
 /// background. The call itself goes on.
-final class NexaCallServiceStartFailed extends NexaAssistantEvent {
+///
+/// Delivered on `NexaAssistant.callServiceFailures`; deliberately not an
+/// [NexaAssistantEvent] (a new subtype would break exhaustive switches).
+final class NexaCallServiceStartFailed {
   const NexaCallServiceStartFailed({required this.reason});
+
+  static NexaCallServiceStartFailed? tryParse(Map<Object?, Object?> m) =>
+      m['type'] == 'call' && m['event'] == 'start_failed'
+      ? NexaCallServiceStartFailed(
+          reason: m['reason'] as String? ?? 'start_failed',
+        )
+      : null;
+
   final String reason;
 }
 

@@ -29,14 +29,28 @@ class NexaAssistant {
   final EventChannel _eventChannel;
   final bool supported;
 
-  late final Stream<NexaAssistantEvent> events = supported
+  late final Stream<Map<Object?, Object?>> _raw = supported
       ? _eventChannel
             .receiveBroadcastStream()
-            .map((e) => NexaAssistantEvent.fromMap(e as Map<Object?, Object?>))
-            .where((e) => e != null)
-            .cast<NexaAssistantEvent>()
+            .map((e) => e as Map<Object?, Object?>)
             .asBroadcastStream()
       : const Stream.empty();
+
+  late final Stream<NexaAssistantEvent> events = _raw
+      .map(NexaAssistantEvent.fromMap)
+      .where((e) => e != null)
+      .cast<NexaAssistantEvent>()
+      .asBroadcastStream();
+
+  /// The in-call foreground service was accepted and then failed to start
+  /// (see [NexaCallServiceStartFailed]). A stream of its own, not an
+  /// [NexaAssistantEvent], so hosts that switch over every event keep
+  /// compiling.
+  late final Stream<NexaCallServiceStartFailed> callServiceFailures = _raw
+      .map(NexaCallServiceStartFailed.tryParse)
+      .where((e) => e != null)
+      .cast<NexaCallServiceStartFailed>()
+      .asBroadcastStream();
 
   Stream<NexaAssistantActivation> get activations =>
       events.where((e) => e is NexaAssistantActivation).cast();
@@ -277,8 +291,8 @@ class NexaAssistant {
   /// 14+ only allows the start while the app is on screen and the
   /// microphone permission is granted (`permission_denied`: ask again once
   /// it is); otherwise the result says why and the call continues without
-  /// it. A service that was accepted and then failed to start reports
-  /// [NexaCallServiceStartFailed].
+  /// it. A service that was accepted and then failed to start reports on
+  /// [callServiceFailures].
   Future<NexaCallServiceStart> callStarted({
     required String title,
     required String endLabel,
