@@ -28,8 +28,9 @@ void main() {
 
   tearDown(() => client.dispose());
 
-  Future<ChatBloc> resumed() async {
+  Future<ChatBloc> resumed({bool firstFails = false}) async {
     client = await initMockClient();
+    failNext = firstFails;
     final sessions = client.injector<SessionManager>()
       ..historyLoader = (cid, {beforeSeq}) async {
         loads.add(beforeSeq);
@@ -46,6 +47,16 @@ void main() {
       };
     sessions.coordinator!.open('conv_1');
     final bloc = client.injector<ChatBloc>()..add(const ChatStarted());
+    if (firstFails) {
+      await waitFor(
+        () =>
+            loads.length == 1 &&
+            bloc.state.connection == ChatConnection.connected,
+        reason: 'first page asked',
+      );
+      await settle();
+      return bloc;
+    }
     await waitFor(() => bloc.state.olderBefore != null, reason: 'resumed');
     return bloc;
   }
@@ -101,6 +112,55 @@ void main() {
     expect(ids(bloc), ['m3', 'm4']);
     bloc.add(const ChatOlderRequested());
     await waitFor(() => bloc.state.olderBefore == 2, reason: 'retry');
+    await bloc.close();
+  });
+
+  // QA-09: the first page of a resumed conversation failed.
+  test('a failed first page can be retried with "load older"', () async {
+    final bloc = await resumed(firstFails: true);
+    expect(ids(bloc), isEmpty);
+    expect(
+      client.injector<SessionManager>().resumePending,
+      isTrue,
+      reason: 'the earlier messages were not shown yet',
+    );
+    expect(bloc.state.olderBefore, isNotNull, reason: 'retry is offered');
+    expect(bloc.state.loadingOlder, isFalse);
+    bloc.add(const ChatOlderRequested());
+    await waitFor(() => bloc.state.olderBefore == 3, reason: 'first page');
+    expect(loads, [null, null], reason: 'the first page again, no cursor');
+    expect(ids(bloc), ['m3', 'm4']);
+    expect(client.injector<SessionManager>().resumePending, isFalse);
+    // Paging goes on from there.
+    bloc.add(const ChatOlderRequested());
+    await waitFor(() => bloc.state.olderBefore == 2, reason: 'second page');
+    expect(loads, [null, null, 3]);
+    await bloc.close();
+  });
+
+  test('a first page that fails twice keeps the retry', () async {
+    final bloc = await resumed(firstFails: true);
+    failNext = true;
+    bloc.add(const ChatOlderRequested());
+    await waitFor(() => loads.length == 2, reason: 'second attempt');
+    await waitFor(() => !bloc.state.loadingOlder);
+    expect(ids(bloc), isEmpty);
+    expect(bloc.state.olderBefore, isNotNull);
+    bloc.add(const ChatOlderRequested());
+    await waitFor(() => bloc.state.olderBefore == 3, reason: 'third attempt');
+    expect(loads, [null, null, null]);
+    expect(ids(bloc), ['m3', 'm4']);
+    await bloc.close();
+  });
+
+  test('a failed first page of a conversation the user left is not '
+      'retried', () async {
+    final bloc = await resumed(firstFails: true);
+    client.injector<SessionManager>().coordinator!.startNew();
+    bloc.add(const ChatOlderRequested());
+    await settle();
+    expect(loads, [null], reason: 'the retry cursor is never sent');
+    expect(bloc.state.olderBefore, isNull);
     await bloc.close();
   });
 

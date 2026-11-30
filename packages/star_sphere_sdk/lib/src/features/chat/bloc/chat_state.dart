@@ -34,6 +34,8 @@ final class ChatState {
 
   /// `before_seq` for the next older page of a resumed conversation; null
   /// when there is nothing older (or no resumed conversation).
+  /// Also non-null (a placeholder, never sent) while the first page of a
+  /// resumed conversation failed to load: "load older" asks for it again.
   final int? olderBefore;
 
   /// An older page is being loaded.

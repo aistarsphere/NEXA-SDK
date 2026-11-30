@@ -271,8 +271,17 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _diagnostics.record('chat.history_load_failed', {
         'error': e.runtimeType.toString(),
       });
+      // Still to show: "load older" (and the next start) asks again.
+      if (_sessions.conversationId == cid) {
+        _sessions.resumePending = true;
+        emit(state.copyWith(olderBefore: _firstPageRetry));
+      }
     }
   }
+
+  /// [ChatState.olderBefore] while the first page of a resumed conversation
+  /// is still to load (its request failed). Never sent as `before_seq`.
+  static const int _firstPageRetry = 0;
 
   StreamSubscription<List<ChatMessage>>? _persistedSub;
 
@@ -306,12 +315,20 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final cid = _sessions.conversationId;
     final load = _sessions.historyLoader;
     final before = state.olderBefore;
+    // The first page failed earlier: ask for it again (no cursor).
+    final first = cid != null && _sessions.resumePending;
+    if (before == _firstPageRetry && !first) {
+      // The user left that conversation: nothing to retry.
+      emit(state.copyWith(clearOlderBefore: true));
+      return;
+    }
     if (cid == null || load == null || before == null || state.loadingOlder) {
       return;
     }
+    if (first) _sessions.resumePending = false;
     emit(state.copyWith(loadingOlder: true));
     try {
-      final page = await load(cid, beforeSeq: before);
+      final page = await load(cid, beforeSeq: first ? null : before);
       emit(
         state.copyWith(
           conversation: _withOlder(state.conversation, page.messages),
@@ -324,6 +341,9 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _diagnostics.record('chat.history_older_failed', {
         'error': e.runtimeType.toString(),
       });
+      if (first && _sessions.conversationId == cid) {
+        _sessions.resumePending = true;
+      }
       emit(state.copyWith(loadingOlder: false));
     }
   }
