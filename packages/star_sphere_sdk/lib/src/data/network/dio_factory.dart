@@ -108,13 +108,18 @@ final class _AuthInterceptor extends Interceptor {
       return;
     }
     final sent = err.requestOptions.headers['Authorization'];
+    final sentToken = sent is String && sent.startsWith('Bearer ')
+        ? sent.substring(7)
+        : null;
     _logger.log(
       NexaLogLevel.info,
       'Gateway returned 401; refreshing credential once '
-      '(sent fp=${sent is String && sent.startsWith('Bearer ') ? credentialFingerprint(sent.substring(7)) : '-'}).',
+      '(sent fp=${sentToken == null ? '-' : credentialFingerprint(sentToken)}).',
     );
     try {
-      final fresh = await _credentials.forceRefresh();
+      // The refused token is never sent again; a renewal another request
+      // already made (or is making) is reused instead of minting again.
+      final fresh = await _credentials.forceRefresh(rejectedToken: sentToken);
       _logger.log(
         NexaLogLevel.info,
         'auth: refreshed credential fp=${credentialFingerprint(fresh.token)}',

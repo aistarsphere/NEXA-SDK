@@ -5,6 +5,7 @@ import 'package:clock/clock.dart';
 import 'package:star_sphere_core/src/auth/auth_state.dart';
 import 'package:star_sphere_core/src/auth/session_credential.dart';
 import 'package:star_sphere_core/src/errors/nexa_exception.dart';
+import 'package:star_sphere_core/src/logging/credential_fingerprint.dart';
 
 /// Caches the current [SessionCredential], refreshes it ahead of expiry and
 /// collapses concurrent refreshes into one in-flight request.
@@ -90,11 +91,42 @@ final class CredentialManager {
   }
 
   /// Forces a refresh, e.g. after the gateway answered 401.
-  Future<SessionCredential> forceRefresh() {
+  ///
+  /// [rejectedToken] is the token the gateway refused. It is remembered (by
+  /// fingerprint) and never handed out again. When another caller already
+  /// replaced it, the current credential is returned without asking the
+  /// provider (concurrent 401s of one token cost one renewal), and a
+  /// renewal already in flight is joined.
+  Future<SessionCredential> forceRefresh({String? rejectedToken}) {
     if (isSignedOut) return Future.error(_signedOutError());
+    if (rejectedToken != null) {
+      _reject(rejectedToken);
+      final cached = _current;
+      if (cached != null &&
+          cached.token != rejectedToken &&
+          !cached.expiresWithin(_skewFor(cached))) {
+        return Future.value(cached);
+      }
+      final running = _inFlight;
+      if (running != null) return running;
+    }
     _current = null;
     return _refresh();
   }
+
+  /// Fingerprints of tokens the gateway rejected (bounded).
+  final List<String> _rejected = [];
+
+  void _reject(String token) {
+    final fp = credentialFingerprint(token);
+    if (_rejected.contains(fp)) return;
+    _rejected.add(fp);
+    if (_rejected.length > 32) _rejected.removeAt(0);
+  }
+
+  /// Whether [token] was already refused by the gateway.
+  bool wasRejected(String token) =>
+      _rejected.contains(credentialFingerprint(token));
 
   /// Drops the cached credential.
   void clear() {
@@ -179,6 +211,15 @@ final class CredentialManager {
       if (credential.isExpired) {
         throw const AuthenticationException(
           'Host auth provider returned an already-expired credential.',
+        );
+      }
+      if (wasRejected(credential.token)) {
+        // Renewal handed back the token the platform just refused: sending
+        // it again can only fail. Not cached, not retried here; the caller
+        // reports an authentication failure.
+        throw const AuthenticationException(
+          'Host auth provider returned a credential the platform already '
+          'rejected.',
         );
       }
       _current = credential;

@@ -32,6 +32,7 @@ final class _Counting implements StarSphereAuthProvider {
 }
 
 void main() {
+  rejectedTokenTests();
   group('CredentialManager', () {
     test('caches a valid credential', () async {
       final p = MockAuthProvider(lifetime: const Duration(minutes: 10));
@@ -252,4 +253,88 @@ final class _Scripted implements StarSphereAuthProvider {
 
 final class SocketLike implements Exception {
   const SocketLike();
+}
+
+/// Always issues the same token (a fixed developer token).
+final class _Static implements StarSphereAuthProvider {
+  @override
+  Future<SessionCredential> fetchSessionCredential() async => SessionCredential(
+    token: 'fixed-dev-token',
+    expiresAt: clock.now().add(const Duration(hours: 1)),
+  );
+}
+
+void rejectedTokenTests() {
+  group('CredentialManager · rejected tokens (401)', () {
+    test('concurrent 401s of one token share one renewal', () async {
+      final p = _Counting(const Duration(minutes: 10));
+      final m = CredentialManager(p);
+      final first = m.getValid();
+      p.release();
+      final t1 = (await first).token;
+      final a = m.forceRefresh(rejectedToken: t1);
+      final b = m.forceRefresh(rejectedToken: t1);
+      final c = m.forceRefresh(rejectedToken: t1);
+      p.release();
+      final r = await Future.wait([a, b, c]);
+      expect(p.calls, 2, reason: 'one initial fetch + one renewal');
+      expect(r.map((x) => x.token).toSet(), {'t2'});
+    });
+
+    test('a stale 401 after the renewal reuses the new token', () async {
+      final p = _Counting(const Duration(minutes: 10));
+      final m = CredentialManager(p);
+      final f = m.getValid();
+      p.release();
+      final t1 = (await f).token;
+      final renew = m.forceRefresh(rejectedToken: t1);
+      p.release();
+      expect((await renew).token, 't2');
+      // A request that went out with t1 before the renewal comes back 401.
+      final late = await m.forceRefresh(rejectedToken: t1);
+      expect(late.token, 't2');
+      expect(p.calls, 2, reason: 'no extra renewal');
+    });
+
+    test(
+      'renewal handing back the rejected token fails, never cached',
+      () async {
+        final p = _Static();
+        final m = CredentialManager(p, transientRetryDelays: const []);
+        final t = (await m.getValid()).token;
+        await expectLater(
+          m.forceRefresh(rejectedToken: t),
+          throwsA(
+            isA<AuthenticationException>()
+                .having((e) => e.retryable, 'retryable', isFalse)
+                .having((e) => e.signedOut, 'signedOut', isFalse),
+          ),
+        );
+        expect(m.current, isNull);
+        expect(m.wasRejected(t), isTrue);
+        // Every later request fails locally instead of re-sending it.
+        await expectLater(
+          m.getValid(),
+          throwsA(isA<AuthenticationException>()),
+        );
+      },
+    );
+
+    test('an expired token is renewed before use', () async {
+      final p = _Counting(const Duration(minutes: 10));
+      final m = CredentialManager(p);
+      final start = clock.now();
+      final f = m.getValid();
+      p.release();
+      await f;
+      await withClock(
+        Clock.fixed(start.add(const Duration(minutes: 11))),
+        () async {
+          final g = m.getValid();
+          p.release();
+          expect((await g).token, 't2');
+        },
+      );
+    });
+  });
 }
