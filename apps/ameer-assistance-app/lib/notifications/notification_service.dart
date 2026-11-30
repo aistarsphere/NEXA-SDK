@@ -189,6 +189,7 @@ final class AmeerNotificationService extends ChangeNotifier
     _permissionAsked = false;
     _cursor = null;
     _token = null;
+    _registeredToken = null;
     _load = NotificationsLoad.idle;
     if (!_disposed) notifyListeners();
   }
@@ -239,7 +240,12 @@ final class AmeerNotificationService extends ChangeNotifier
     unawaited(_register(token));
   }
 
+  String? _registeredToken;
+
   Future<void> _register(String token) async {
+    // onTokenRefresh also reports the first token: register it once.
+    if (token == _registeredToken) return;
+    _registeredToken = token;
     final r = registrar;
     final authorized = _authorized;
     if (r == null || authorized == null) {
@@ -510,6 +516,13 @@ final class AmeerNotificationService extends ChangeNotifier
   void debugAdd(List<AmeerNotification> samples) {
     if (_account == null) return;
     _upsert(samples);
+  }
+
+  /// DEVELOPMENT BUILDS ONLY: prints this device's push token so a test
+  /// push can be sent from the Firebase console.
+  Future<void> debugLogPushToken() async {
+    final t = await push.token();
+    debugPrint('[notifications] DEV push token: ${t ?? 'none'}');
   }
 
   /// DEVELOPMENT BUILDS ONLY: shows [n] as if it had arrived by push while

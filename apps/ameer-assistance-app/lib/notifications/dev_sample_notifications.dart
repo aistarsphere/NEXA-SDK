@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:nexa_example/notifications/notification_models.dart';
 import 'package:nexa_example/notifications/notification_service.dart';
 
@@ -36,6 +38,10 @@ List<(String, void Function())> devNotificationActions(
         resource: {'type': 'order', 'id': 'dev-1042', 'service': 'restaurant'},
       ),
     ),
+  ),
+  (
+    arabic ? 'طباعة رمز الإشعارات في السجل' : 'Log push token',
+    () => unawaited(service.debugLogPushToken()),
   ),
 ];
 

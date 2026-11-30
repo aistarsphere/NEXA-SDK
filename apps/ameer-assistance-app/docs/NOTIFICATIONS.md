@@ -1,8 +1,8 @@
 # AMEER notifications (mobile)
 
-Status 2026-11-30: the app side is in place. Two things are still missing: a
-**Firebase project** (push delivery), and **AMEER Backend notification routes**
-(history sync, device registration). Until both exist, the Notification Center
+Status 2026-12-01: the app side is in place and Firebase is configured
+(`ameer-agent`). Still missing: **AMEER Backend notification routes** (history
+sync, device registration, sending), and APNs for iOS. Until both exist, the Notification Center
 shows what this device received by push. Read state stays on the device.
 
 ## What the app does
@@ -49,47 +49,42 @@ available". It is marked read in every case.
   notifications from the tray, wipe every account's history) → AMEER logout →
   Google → secure storage.
 
-## Firebase setup (needs your input)
+## Firebase setup
 
-Nothing has been configured. No Firebase project was created or selected.
-`lib/firebase_options.dart` is a placeholder.
+Done on 2026-12-01 in the **`ameer-agent`** project (number 818556813421), as
+you chose. `flutterfire configure` registered:
 
-What is needed:
+* Android `com.starsphere.ameer`: `1:818556813421:android:0e0a1fb5388e3a9d1dbf64`
+* iOS `com.starsphere.ameer`: `1:818556813421:ios:807da7cdee267e911dbf64`
 
-1. **The Firebase project ID** to use. Push messages are sent from AMEER
-   Backend through this project.
-2. **Firebase console access** for whoever runs `flutterfire configure` (or the
-   two config files from someone who has it).
-3. **Android app** in that project: package `com.starsphere.ameer`. Add
-   `com.starsphere.ameer.qa` too if QA builds should get push.
-4. **iOS app** in that project: bundle `com.starsphere.ameer`. iOS also needs:
-   * an **APNs auth key** (.p8, Apple Developer → Keys) uploaded to Firebase →
-     Project settings → Cloud Messaging;
-   * the **Push Notifications** capability on App ID `com.starsphere.ameer`
-     (team `86FVQ9663H`) and in Xcode (this adds the `aps-environment`
-     entitlement, which is not committed yet). `remote-notification` is already
-     in `UIBackgroundModes`.
-5. **AMEER Backend** needs a service account (or Workload Identity) with
-   permission to send through the FCM HTTP v1 API for that project.
+Both have the display name `nexa_example` (the pubspec name); you can rename
+them in the console. `lib/firebase_options.dart` and `firebase.json` are
+committed. These are public client identifiers, not secrets.
 
-Once you have the project ID, run this from `apps/ameer-assistance-app`:
+Not used, on purpose:
 
-```bash
-dart pub global activate flutterfire_cli
-flutterfire configure \
-  --project=<FIREBASE_PROJECT_ID> \
-  --platforms=android,ios \
-  --android-package-name=com.starsphere.ameer \
-  --ios-bundle-id=com.starsphere.ameer \
-  --out=lib/firebase_options.dart
-```
+* **No `google-services` Gradle plugin and no `google-services.json`.** QA
+  builds (`NEXA_APP_ID_SUFFIX=.qa`) would fail with the plugin, and the app
+  initialises Firebase with explicit options from `firebase_options.dart`.
+* **No `GoogleService-Info.plist` in the Xcode project.** The flutterfire edit
+  also rewrote an unrelated Swift package reference, so it was reverted. iOS
+  uses the Dart options too.
 
-The command overwrites `lib/firebase_options.dart`. The app reads
-`DefaultFirebaseOptions.currentPlatform` and needs no other change. It also
-writes `android/app/google-services.json` and `ios/Runner/GoogleService-Info.plist`
-and may add the `com.google.gms.google-services` Gradle plugin. The app
-initialises Firebase with explicit options, so that plugin is optional. Review
-the diff before committing it.
+Still needed:
+
+1. **iOS:** an APNs auth key (.p8) uploaded under Firebase → Project settings →
+   Cloud Messaging; the Push Notifications capability on App ID
+   `com.starsphere.ameer` (team `86FVQ9663H`) and in Xcode (`aps-environment`).
+2. **AMEER Backend:** a service account in `ameer-agent` allowed to send through
+   the FCM HTTP v1 API (role "Firebase Cloud Messaging API Admin").
+3. **Optional QA app:** register `com.starsphere.ameer.qa` if QA builds need
+   push. Its options would also have to be selected at build time.
+
+Send a test push to the phone (debug build): Notification Center → ⋮ → "Log
+push token", then read it with `adb logcat | grep "DEV push token"`. In the
+Firebase console go to Messaging → New campaign → Notifications → "Send test
+message", paste the token, and add custom data `ameer_notification` =
+`{"id":"t1","title":"Test","body":"Hello","destination":{"kind":"chat"}}`.
 
 ## Backend dependencies
 
@@ -117,7 +112,7 @@ history and settings buttons.
 
 ## Verified on the Nubia NX679J (Android 13), 2026-11-30
 
-Debug build, AMEER mode, signed in, **no Firebase project**:
+Debug build, AMEER mode, signed in (before Firebase was configured):
 
 * The app starts and logs `push: not configured in this build`; the session
   restores normally.
@@ -129,6 +124,9 @@ Debug build, AMEER mode, signed in, **no Firebase project**:
 * History and unread count survive an app restart.
 * The in-app banner appears on a simulated foreground push.
 * The chat header no longer overflows (the bell is on the list only).
+* With `ameer-agent` configured (2026-12-01): `push: firebase ready` is logged
+  and FCM issues a token. Notification permission was already granted on this
+  phone.
 * Channels `ameer_updates` (importance 3) and `ameer_important` (4) are created
   with Arabic names.
 
