@@ -296,6 +296,16 @@ abstract final class StarSphere {
 
   /// Whether [initialize] has completed and [StarSphereClient.dispose] has not run.
   static bool get isInitialized => _client != null;
+
+  /// Deletes the SDK's temporary files (voice-message drafts and recordings,
+  /// played audio, shared assets: the `nexa_tmp` directory under the system
+  /// temp folder). Needs no client.
+  ///
+  /// [StarSphereClient.signOut] already does this. Call it from a sign-out
+  /// that has no client (e.g. the user signs out from an error screen, or
+  /// a stored sign-in is dropped at start-up) so one account's files never
+  /// stay on the device for the next. Safe to call when nothing exists.
+  static Future<void> deleteTemporaryFiles() => SdkTempFiles.deleteAll();
 }
 
 /// Handle to the initialised SDK.
