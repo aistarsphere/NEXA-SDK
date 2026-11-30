@@ -324,7 +324,12 @@ class _ChatBodyState extends State<_ChatBody> {
       return null;
     }
     final recorder = _recorder ??= NexaVoiceRecorderController(
-      port: (options.recorder ?? StarSphereVoiceRecorderPort.new)(),
+      // The microphone is asked through the host's permission handler.
+      port:
+          options.recorder?.call() ??
+          StarSphereVoiceRecorderPort(
+            requestMicrophone: widget.voice?.microphonePermissionRequest,
+          ),
       limits: options.limits,
       warnBefore: (options.style ?? const NexaVoiceMessageStyle()).warnBefore,
     );

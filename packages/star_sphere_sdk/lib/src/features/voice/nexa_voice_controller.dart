@@ -311,6 +311,14 @@ final class NexaVoiceController {
     if (_state.value.phase == VoiceState.reconnecting) unawaited(_recover());
   }
 
+  /// The host's microphone permission request (the one a call uses), for
+  /// the SDK's other microphone users (voice messages). Null when the host
+  /// supplied no `NexaPermissionHandler`.
+  Future<bool> Function()? get microphonePermissionRequest =>
+      _permissions is DenyAllPermissionHandler
+      ? null
+      : () => _permissions.request(NexaPermission.microphone);
+
   /// Language sent as `language_tag` when a call is created (`en`/`ar`).
   set languageTag(String tag) => _languageTag = tag;
 
