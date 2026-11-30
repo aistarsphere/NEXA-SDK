@@ -251,6 +251,18 @@ void main() {
           .onPressed,
       isNull,
     );
+    // Sending the edit fails (this platform refuses every answer): the
+    // values were not applied, so Confirm stays unavailable.
+    await tester.ensureVisible(find.byKey(const Key('ix_form_submit')));
+    await tester.tap(find.byKey(const Key('ix_form_submit')));
+    await _settle(tester);
+    expect(find.byKey(const Key('ix_unsent_itx_F0000001')), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('ix_confirm_itx_F0000001')))
+          .onPressed,
+      isNull,
+    );
 
     // Android back minimises the review (it does not leave the chat).
     await tester.binding.handlePopRoute();

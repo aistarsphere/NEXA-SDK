@@ -564,6 +564,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
           onSubmit: view.answerable.contains(InteractionAction.edit)
               ? _edit
               : null,
+          revisionKey: '${view.revision}:${view.payloadVersion}',
           onUnsentChanged: (v) {
             if (mounted) setState(() => _formUnsent = v);
           },

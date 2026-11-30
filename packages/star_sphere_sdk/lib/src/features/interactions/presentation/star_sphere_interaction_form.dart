@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
@@ -23,8 +25,14 @@ class StarSphereInteractionForm extends StatefulWidget {
     this.enabled = true,
     this.busy = false,
     this.onUnsentChanged,
+    this.revisionKey,
     super.key,
   });
+
+  /// Identifies what the platform presented (revision + payload version).
+  /// When it changes, the values shown become the new "sent" baseline; a
+  /// plain re-read of the same revision does not reset it.
+  final String? revisionKey;
 
   final FormDocument form;
 
@@ -68,10 +76,31 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
   bool _submitted = false;
   bool _unsent = false;
 
-  void _markUnsent(bool v) {
+  /// The values as the platform last presented them. "Unsent" means the
+  /// form differs from them: it stays so after a submit until a revision
+  /// with the new values arrives (a failed or refused edit keeps it), and
+  /// clears if the user puts the values back.
+  late String _baseline;
+
+  String _fingerprint() {
+    try {
+      return jsonEncode(_payload());
+    } on Object {
+      return _payload().toString();
+    }
+  }
+
+  void _syncUnsent() {
+    final v = _fingerprint() != _baseline;
     if (_unsent == v) return;
     _unsent = v;
     widget.onUnsentChanged?.call(v);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _baseline = _fingerprint();
   }
 
   @override
@@ -80,6 +109,16 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
     if (!identical(old.issues, widget.issues) ||
         !identical(old.fieldErrors, widget.fieldErrors)) {
       _dirty.clear();
+    }
+    // A new revision of the same review: what it presents is the new
+    // baseline (an accepted edit makes the form "sent").
+    // (Not on `initialValues`: they also carry the values of a failed or
+    // refused edit, which were never applied.)
+    if (old.revisionKey != widget.revisionKey) {
+      _baseline = _fingerprint();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncUnsent();
+      });
     }
   }
 
@@ -192,7 +231,7 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
       _dirty.add(path);
       _local = _check(touchedOnly: !_submitted);
     });
-    _markUnsent(true);
+    _syncUnsent();
   }
 
   List<InteractionIssue> _check({required bool touchedOnly}) {
@@ -211,10 +250,7 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
       _local = issues;
       _dirty.clear();
     });
-    if (issues.isEmpty) {
-      _markUnsent(false);
-      widget.onSubmit?.call(_payload());
-    }
+    if (issues.isEmpty) widget.onSubmit?.call(_payload());
   }
 
   /// What to show under [path]: the provider's message, else the local or
