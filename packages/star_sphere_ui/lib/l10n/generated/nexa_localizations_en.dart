@@ -1666,4 +1666,40 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get ixUiDocument => 'Panel';
+
+  @override
+  String get ixVoiceOffUpdate =>
+      'This update needs a tap — voice confirmation is off';
+
+  @override
+  String get ixVoiceOffTap => 'This needs a tap — voice confirmation is off';
+
+  @override
+  String get ixSayYesInCall => 'Say “confirm” or “no”, or tap';
+
+  @override
+  String get ixFormEditOnScreen => 'Edit on the screen';
+
+  @override
+  String get ixFormOpenInChat => 'Open in chat';
+
+  @override
+  String get ixFromCall => 'From the call';
+
+  @override
+  String get ixFromCallViewOnly => 'From the call · view only';
+
+  @override
+  String get ixViewOnlyAction => 'View';
+
+  @override
+  String get callPillOpen => 'Back to the call';
+
+  @override
+  String callPillLabel(String time) {
+    return 'Call · $time';
+  }
+
+  @override
+  String get assistantBackToChat => 'Chat';
 }

@@ -3133,6 +3133,72 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Panel'**
   String get ixUiDocument;
+
+  /// No description provided for @ixVoiceOffUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'This update needs a tap — voice confirmation is off'**
+  String get ixVoiceOffUpdate;
+
+  /// No description provided for @ixVoiceOffTap.
+  ///
+  /// In en, this message translates to:
+  /// **'This needs a tap — voice confirmation is off'**
+  String get ixVoiceOffTap;
+
+  /// No description provided for @ixSayYesInCall.
+  ///
+  /// In en, this message translates to:
+  /// **'Say “confirm” or “no”, or tap'**
+  String get ixSayYesInCall;
+
+  /// No description provided for @ixFormEditOnScreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit on the screen'**
+  String get ixFormEditOnScreen;
+
+  /// No description provided for @ixFormOpenInChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in chat'**
+  String get ixFormOpenInChat;
+
+  /// No description provided for @ixFromCall.
+  ///
+  /// In en, this message translates to:
+  /// **'From the call'**
+  String get ixFromCall;
+
+  /// No description provided for @ixFromCallViewOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'From the call · view only'**
+  String get ixFromCallViewOnly;
+
+  /// No description provided for @ixViewOnlyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get ixViewOnlyAction;
+
+  /// No description provided for @callPillOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the call'**
+  String get callPillOpen;
+
+  /// No description provided for @callPillLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Call · {time}'**
+  String callPillLabel(String time);
+
+  /// No description provided for @assistantBackToChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat'**
+  String get assistantBackToChat;
 }
 
 class _NexaLocalizationsDelegate

@@ -91,6 +91,7 @@ export 'src/features/voice/nexa_voice_state.dart';
 export 'src/features/voice/presentation/nexa_compact_voice_panel.dart';
 export 'src/features/voice/presentation/nexa_voice_identity_note.dart';
 export 'src/features/voice/presentation/nexa_voice_orb.dart';
+export 'src/features/voice/presentation/star_sphere_call_pill.dart';
 export 'src/identity/nexa_installation.dart';
 export 'src/nexa.dart';
 export 'src/nexa_overrides.dart';

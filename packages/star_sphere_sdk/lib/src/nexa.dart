@@ -155,6 +155,7 @@ abstract final class StarSphere {
           switch (scope) {
             case NexaDeletionScope.conversation || NexaDeletionScope.allVoice:
               client.interactions.forgetSnapshots(ids);
+              client._callInteractions?.controller.forgetSnapshots(ids);
               for (final id in ids) {
                 await interactionSnapshots.remove(id);
               }
@@ -167,6 +168,7 @@ abstract final class StarSphere {
                 NexaDeletionScope.allChats ||
                 NexaDeletionScope.everything:
               client.interactions.forgetSnapshots();
+              client._callInteractions?.controller.forgetSnapshots();
               await interactionSnapshots.clear();
           }
         };
@@ -311,13 +313,29 @@ final class StarSphereClient {
   StarSphereCallInteractions get callInteractions =>
       _callInteractions ??= StarSphereCallInteractions(
         transport: _injector<ChatTransport>(),
-        controller: StarSphereInteractionController(
-          api: api,
-          diagnostics: _injector<NexaDiagnostics>(),
-        ),
+        // Its snapshots go to the same store as the chat's, marked "from
+        // the call"; the chat's controller draws them after a restart.
+        controller:
+            StarSphereInteractionController(
+                api: api,
+                diagnostics: _injector<NexaDiagnostics>(),
+                fromCall: true,
+              )
+              ..snapshots = interactions.snapshots
+              ..conversation = interactions.conversation,
         diagnostics: _injector<NexaDiagnostics>(),
       );
   StarSphereCallInteractions? _callInteractions;
+
+  /// The conversation changed (new, resumed, ended, signed out): the
+  /// previous call's chips go with it. Not while a call is followed (its
+  /// open interactions stay answerable until it ends).
+  void _resetCallInteractions() {
+    final call = _callInteractions;
+    if (call != null && call.sessionId == null) call.controller.reset();
+  }
+
+  bool get _voiceAvailable => _injector.isRegistered<NexaVoiceController>();
   StreamSubscription<NexaVoiceToolSession>? _voiceCall;
   StreamSubscription<NexaVoiceEvent>? _voiceCallEnded;
 
@@ -381,6 +399,7 @@ final class StarSphereClient {
     media.clear();
     toolCalls.reset();
     interactions.reset();
+    _resetCallInteractions();
     await _sessions.end(reason: 'resume');
     conversations.open(conversationId);
   }
@@ -517,6 +536,7 @@ final class StarSphereClient {
     media.clear();
     toolCalls.reset();
     interactions.reset();
+    _resetCallInteractions();
     await _sessions.end(reason: 'new_conversation');
     conversations.startNew();
   }
@@ -664,6 +684,7 @@ final class StarSphereClient {
     media.clear();
     toolCalls.reset();
     interactions.reset();
+    _resetCallInteractions();
     surfaces.clear();
     Object? failure;
     StackTrace? failureStack;
@@ -738,6 +759,7 @@ final class StarSphereClient {
     media.clear();
     toolCalls.reset();
     interactions.reset();
+    _resetCallInteractions();
     return _sessions.end(reason: 'host');
   }
 
@@ -768,14 +790,20 @@ final class StarSphereClient {
   /// [suggestions] supplies tappable first messages for an empty
   /// conversation, per language code. [onVoice] adds a live-voice button to
   /// the composer; the host decides how to present [voiceView].
+  ///
+  /// While a call is live the chat shows the call pill (state, time, mute,
+  /// end) and the call's interactions ("from the call"); [onOpenCall] is
+  /// the pill's tap (back to the host's call screen).
   Widget chatView({
     Key? key,
     bool showEndAction = false,
     VoidCallback? onEnded,
     List<String> Function(String languageCode)? suggestions,
     VoidCallback? onVoice,
+    VoidCallback? onOpenCall,
   }) {
     _checkAlive();
+    final voiceOn = _voiceAvailable;
     return NexaChatView(
       key: key,
       createBloc: () => _injector<ChatBloc>(),
@@ -790,6 +818,11 @@ final class StarSphereClient {
       onEnded: onEnded,
       suggestions: suggestions,
       onVoice: onVoice,
+      // A live call shows its pill here and its interactions in this
+      // chat's surface ("from the call").
+      voice: voiceOn ? voice : null,
+      callInteractions: voiceOn ? callInteractions.active : null,
+      onOpenCall: onOpenCall,
     );
   }
 
@@ -804,13 +837,16 @@ final class StarSphereClient {
   }
 
   /// Embeddable Live Voice Capsule bound to [voice]. The host owns
-  /// navigation; the SDK never pushes routes for voice.
+  /// navigation; the SDK never pushes routes for voice. [onOpenChat] opens
+  /// the conversation while the call goes on (a review's form is edited
+  /// there, never by voice).
   Widget voiceView({
     Key? key,
     bool showTranscript = true,
     bool autoStart = false,
     VoidCallback? onEnded,
     VoidCallback? onOpenSettings,
+    VoidCallback? onOpenChat,
   }) {
     _checkAlive();
     return NexaVoiceView(
@@ -823,6 +859,7 @@ final class StarSphereClient {
       onOpenSettings: onOpenSettings,
       tools: toolCalls,
       interactions: callInteractions.active,
+      onOpenChat: onOpenChat,
     );
   }
 

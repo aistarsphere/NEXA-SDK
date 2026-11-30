@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_device/star_sphere_device.dart'
@@ -28,6 +29,8 @@ import 'package:star_sphere_sdk/src/features/media/nexa_media_widgets.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_device_tools.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_call_card.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
+import 'package:star_sphere_sdk/src/features/voice/nexa_voice_controller.dart';
+import 'package:star_sphere_sdk/src/features/voice/presentation/star_sphere_call_pill.dart';
 import 'package:star_sphere_sdk/src/nexa_ui_settings.dart' as sdk;
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
@@ -50,8 +53,28 @@ class NexaChatView extends StatefulWidget {
     this.surfaces,
     this.toolCalls,
     this.interactions,
+    this.voice,
+    this.callInteractions,
+    this.onOpenCall,
     super.key,
   });
+
+  /// The client's live voice (null: no call UI here). While a call is
+  /// active the chat shows the call pill (state, time, mute, end; design
+  /// "Compact call over chat").
+  final NexaVoiceController? voice;
+
+  /// The call's single active interaction
+  /// (`StarSphereClient.callInteractions.active`; not owned here): shown in
+  /// this chat's surface area, marked "from the call" (lists view only),
+  /// and its interactions leave "from the call" chips in the history. The
+  /// chat's own interactions stay on [interactions]; the two are composed,
+  /// never merged.
+  final StarSphereActiveInteractionController? callInteractions;
+
+  /// The call pill was tapped: return to the full call screen (host
+  /// navigation).
+  final VoidCallback? onOpenCall;
 
   /// interaction/v1 reviews, forms and cards, shown at their tool call's
   /// place (null: off). Rendered only while the session has the
@@ -134,6 +157,9 @@ class _NexaChatViewState extends State<NexaChatView> {
                   surfaces: widget.surfaces,
                   toolCalls: widget.toolCalls,
                   interactions: widget.interactions,
+                  voice: widget.voice,
+                  callInteractions: widget.callInteractions,
+                  onOpenCall: widget.onOpenCall,
                 ),
               ),
             ),
@@ -156,7 +182,13 @@ class _ChatBody extends StatefulWidget {
     this.surfaces,
     this.toolCalls,
     this.interactions,
+    this.voice,
+    this.callInteractions,
+    this.onOpenCall,
   });
+  final NexaVoiceController? voice;
+  final StarSphereActiveInteractionController? callInteractions;
+  final VoidCallback? onOpenCall;
   final StarSphereInteractionController? interactions;
   final NexaSurfaceController? surfaces;
   final StarSphereToolCallController? toolCalls;
@@ -306,6 +338,9 @@ class _ChatBodyState extends State<_ChatBody> {
     }
     _seenDocuments.addAll(_documentIds());
     widget.toolCalls?.addListener(_onToolCalls);
+    widget.voice?.state.addListener(_onCall);
+    _callLive = widget.voice?.state.value.isActive ?? false;
+    widget.callInteractions?.interactions.addListener(_onCallInteractions);
     _composerFocus.addListener(_onComposerFocus);
     _composerText.addListener(_onComposerText);
   }
@@ -435,8 +470,89 @@ class _ChatBodyState extends State<_ChatBody> {
     ];
   }
 
+  /// A call is active: the pill shows (the call's surface follows its own
+  /// active interaction).
+  bool _callLive = false;
+
+  void _onCall() {
+    final live = widget.voice?.state.value.isActive ?? false;
+    if (live == _callLive) return;
+    _callLive = live;
+    _rebuildSoon();
+  }
+
+  /// The call's interactions changed (a new chip, a state): rebuild the
+  /// history.
+  void _onCallInteractions() => _rebuildSoon();
+
+  /// Rebuilds now, or after the current frame when the change arrives
+  /// while the tree is locked (a call page ending the call as it unmounts).
+  void _rebuildSoon() {
+    if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+      return;
+    }
+    setState(() {});
+  }
+
+  /// The call's interactions of [toolCallIds] not already the chat's own
+  /// (one chip per interaction id).
+  List<StarSphereInteraction> _callFor(Iterable<String> toolCallIds) {
+    final call = widget.callInteractions?.interactions;
+    if (call == null) return const [];
+    final ids = toolCallIds.toSet();
+    return [
+      for (final e in call.interactions)
+        if (ids.contains(e.view.toolCallId) && !_chatHas(e.id)) e,
+    ];
+  }
+
+  bool _chatHas(String id) => widget.interactions?.interaction(id) != null;
+
+  /// "From the call" chips (tapping opens the call's interaction in this
+  /// chat's surface while it is open, a read-only snapshot after).
+  List<Widget> _callReferences(List<StarSphereInteraction> list) {
+    final call = widget.callInteractions;
+    if (call == null) return const [];
+    return [
+      for (final e in list)
+        if (!_emptyCards(e.view.document))
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: StarSphereInteractionReference(
+              active: call,
+              interactionId: e.id,
+              onOpenUrl: _openExternal,
+              fromCall: true,
+            ),
+          ),
+    ];
+  }
+
+  /// The call's interactions whose tool call has no item in this timeline:
+  /// placed by the time they were first shown.
+  List<_StoredInteraction> _callLoose(Set<String> cards) {
+    final call = widget.callInteractions?.interactions;
+    if (call == null) return const [];
+    return [
+      for (final e in call.interactions)
+        if (!cards.contains(e.view.toolCallId) && !_chatHas(e.id))
+          _StoredInteraction(
+            e.id,
+            e.firstSeenAt ?? DateTime.fromMillisecondsSinceEpoch(0),
+            call: true,
+          ),
+    ];
+  }
+
   @override
   void dispose() {
+    widget.voice?.state.removeListener(_onCall);
+    widget.callInteractions?.interactions.removeListener(_onCallInteractions);
     widget.media?.removeListener(_onMedia);
     widget.interactions?.removeListener(_onInteractions);
     widget.toolCalls?.removeListener(_onToolCalls);
@@ -525,7 +641,9 @@ class _ChatBodyState extends State<_ChatBody> {
   /// (adjacent, no message between them) are one entry.
   List<Object> _timeline(List<ChatMessage> messages) {
     final cards = _toolCardIds;
-    final base = _turns(_ordered(messages, _storedLoose(cards)));
+    final base = _turns(
+      _ordered(messages, [..._storedLoose(cards), ..._callLoose(cards)]),
+    );
     return _hasLooseInteractions(cards)
         ? [...base, _LooseInteractions(cards)]
         : base;
@@ -648,7 +766,11 @@ class _ChatBodyState extends State<_ChatBody> {
     final bloc = context.read<ChatBloc>();
     return ListenableBuilder(
       key: Key('labeeb_turn_${turn.ids.first}'),
-      listenable: Listenable.merge([tc, ?widget.interactions]),
+      listenable: Listenable.merge([
+        tc,
+        ?widget.interactions,
+        ?widget.callInteractions?.interactions,
+      ]),
       builder: (context, _) {
         final quiet = <String>[];
         final calls = <String>[];
@@ -659,11 +781,16 @@ class _ChatBodyState extends State<_ChatBody> {
           final refs =
               widget.interactions?.forToolCall(id) ??
               const <StarSphereInteraction>[];
+          final callRefs = _callFor([id]);
           // A call answered by its interaction (the review is in the
           // surface) needs nothing more from its own card.
           if (StarSphereToolCallCard.isQuiet(a) ||
               (refs.isNotEmpty &&
                   _active != null &&
+                  a.phase == StarSphereLocalPhase.idle &&
+                  a.recovery == null &&
+                  a.assets.isEmpty) ||
+              (callRefs.isNotEmpty &&
                   a.phase == StarSphereLocalPhase.idle &&
                   a.recovery == null &&
                   a.assets.isEmpty)) {
@@ -679,9 +806,12 @@ class _ChatBodyState extends State<_ChatBody> {
                 _active?.noteUserMessage();
                 bloc.add(ChatMessageSent(text));
               };
-        List<Widget> refsOf(Iterable<String> ids) => _references([
-          for (final id in ids) ...?widget.interactions?.forToolCall(id),
-        ]);
+        List<Widget> refsOf(Iterable<String> ids) => [
+          ..._references([
+            for (final id in ids) ...?widget.interactions?.forToolCall(id),
+          ]),
+          ..._callReferences(_callFor(ids)),
+        ];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -905,8 +1035,9 @@ class _ChatBodyState extends State<_ChatBody> {
                     ? box.maxHeight
                     : MediaQuery.sizeOf(context).height) -
                 bottomInset -
-                96;
-            return _content(
+                96 -
+                (_callLive ? StarSphereCallPill.height + 10 : 0);
+            final content = _content(
               context,
               state,
               bloc,
@@ -916,6 +1047,30 @@ class _ChatBodyState extends State<_ChatBody> {
               bottomInset,
               area,
               area + 96,
+            );
+            final voice = widget.voice;
+            if (voice == null) return content;
+            // The live call: mute and end one tap away, the pill returns to
+            // the call screen. Outside the interaction hosts, so no surface
+            // or overlay (Sheet, Focus, scrim) of this chat ever covers it.
+            // The conversation keeps its element (scroll, composer) when
+            // the pill comes and goes.
+            return ColoredBox(
+              color: Theme.of(context).colorScheme.surface,
+              child: Column(
+                children: [
+                  if (_callLive)
+                    StarSphereCallPill(
+                      key: const ValueKey('nexa_call_pill'),
+                      voice: voice,
+                      onOpen: widget.onOpenCall,
+                    ),
+                  Expanded(
+                    key: const ValueKey('nexa_chat_content'),
+                    child: content,
+                  ),
+                ],
+              ),
             );
           },
         );
@@ -935,27 +1090,60 @@ class _ChatBodyState extends State<_ChatBody> {
     double full,
   ) {
     final active = _active;
-    if (active == null) {
-      return _layout(context, state, bloc, conv, timeline, l10n, bottomInset);
+    Widget chat(BuildContext context, Widget? callDocked) {
+      if (active == null) {
+        return _layout(
+          context,
+          state,
+          bloc,
+          conv,
+          timeline,
+          l10n,
+          bottomInset,
+          docked: callDocked,
+        );
+      }
+      return StarSphereInteractionHost(
+        active: active,
+        dockedHeight: area,
+        overlayHeight: full,
+        bottomInset: bottomInset,
+        onOpenUrl: _openExternal,
+        documents: _documents,
+        openExternal: _openExternal,
+        builder: (context, docked) => _layout(
+          context,
+          state,
+          bloc,
+          conv,
+          timeline,
+          l10n,
+          bottomInset,
+          docked: callDocked == null || docked == null
+              ? callDocked ?? docked
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [callDocked, docked],
+                ),
+        ),
+      );
     }
+
+    final call = widget.callInteractions;
+    if (call == null) return chat(context, null);
+    // The call's interaction in this chat's surface area (composed with
+    // the chat's own host, never merged into it): docked above the chat's,
+    // its Sheet / Focus over the whole conversation. When the call ends
+    // its interactions close and the surface goes; the chips stay.
     return StarSphereInteractionHost(
-      active: active,
+      active: call,
+      fromCall: true,
       dockedHeight: area,
       overlayHeight: full,
       bottomInset: bottomInset,
       onOpenUrl: _openExternal,
-      documents: _documents,
-      openExternal: _openExternal,
-      builder: (context, docked) => _layout(
-        context,
-        state,
-        bloc,
-        conv,
-        timeline,
-        l10n,
-        bottomInset,
-        docked: docked,
-      ),
+      builder: chat,
     );
   }
 
@@ -1026,6 +1214,21 @@ class _ChatBodyState extends State<_ChatBody> {
                             ]),
                           ),
                         ),
+                        _StoredInteraction(:final id, call: true) =>
+                          ListenableBuilder(
+                            key: Key('nexa_call_interaction_$id'),
+                            listenable: widget.callInteractions!.interactions,
+                            builder: (context, _) => Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (widget.callInteractions!.interactions
+                                        .interaction(id)
+                                    case final e?)
+                                  ..._callReferences([e]),
+                              ],
+                            ),
+                          ),
                         _StoredInteraction(:final id) => Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           mainAxisSize: MainAxisSize.min,
@@ -1134,9 +1337,12 @@ final class _LooseInteractions {
 /// Timeline entry: a stored snapshot of an earlier session whose tool call
 /// is not on a loaded page, at the time it was first shown.
 final class _StoredInteraction {
-  const _StoredInteraction(this.id, this.at);
+  const _StoredInteraction(this.id, this.at, {this.call = false});
   final String id;
   final DateTime at;
+
+  /// One of the call's interactions (`NexaChatView.callInteractions`).
+  final bool call;
 }
 
 class _Banners extends StatelessWidget {

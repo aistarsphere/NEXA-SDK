@@ -57,8 +57,22 @@ class NexaVoiceCapsule extends StatefulWidget {
     this.notice,
     this.interaction,
     this.compact = false,
+    this.progress,
     super.key,
   });
+
+  /// The provider's phrase for the tool that runs now (`tool_call_progress`,
+  /// e.g. "Looking for nearby restaurants"): a quiet pill under the live
+  /// caption (design "Speaking with tool progress"), shown in every in-call
+  /// state, also while the assistant speaks. Null: nothing (the state
+  /// label's [toolLabel] remains the generic fallback).
+  final String? progress;
+
+  /// The orb's size without a panel; it scales to [orbCompactSize] when
+  /// [compact] (design "Transitions · Voice", 300 ms; instant under reduced
+  /// motion). The call controls never move.
+  static const double orbSize = 120;
+  static const double orbCompactSize = 64;
 
   /// A host panel docked directly above the call controls (the SDK's Active
   /// Interaction Surface). It never covers the controls: it takes at most
@@ -275,6 +289,12 @@ class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule> {
                             ),
                           ),
                   ),
+                  if (widget.progress case final phrase?
+                      when _inCall && phrase.trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: _ProgressPill(text: phrase),
+                    ),
                   if (widget.interaction case final panel?)
                     ConstrainedBox(
                       constraints: BoxConstraints(
@@ -521,9 +541,18 @@ class _Panel extends StatelessWidget {
               Semantics(
                 label: l10n.semanticsVoiceOrb(label),
                 child: ExcludeSemantics(
-                  child: SizedBox(
-                    height: 64,
-                    child: Center(
+                  // 120 px alone, 64 px while a panel is open (the pill
+                  // scales uniformly and never overflows the width); it
+                  // grows upwards, so the controls below stay put.
+                  child: AnimatedContainer(
+                    key: const Key('nexa_voice_orb_slot'),
+                    duration: NexaMotion.of(context, NexaMotion.medium),
+                    curve: NexaMotion.emphasized,
+                    height: compact
+                        ? NexaVoiceCapsule.orbCompactSize
+                        : NexaVoiceCapsule.orbSize,
+                    alignment: Alignment.center,
+                    child: FittedBox(
                       child: _VoicePill(mode: _PillMode.of(state, muted)),
                     ),
                   ),
@@ -1227,3 +1256,58 @@ String nexaVoiceHoldLabel(NexaLocalizations l10n, NexaVoiceHold hold) =>
       NexaVoiceHold.phoneCall => l10n.voicePhoneCallHold,
       NexaVoiceHold.otherApp => l10n.voiceOtherAppHold,
     };
+
+/// The quiet progress pill under the caption: a small spinner (still under
+/// reduced motion) and the provider's phrase.
+class _ProgressPill extends StatelessWidget {
+  const _ProgressPill({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final reduced = NexaMotion.reduced(context);
+    return Center(
+      child: Semantics(
+        liveRegion: true,
+        child: Container(
+          key: const Key('nexa_voice_progress'),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox.square(
+                dimension: 14,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  value: reduced ? 0.25 : null,
+                  color: scheme.primary,
+                  backgroundColor: scheme.outlineVariant,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textDirection: nexaTextDirectionOf(text),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 13,
+                    color: scheme.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

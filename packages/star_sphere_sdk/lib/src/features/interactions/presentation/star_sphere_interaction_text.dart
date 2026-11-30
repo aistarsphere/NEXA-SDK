@@ -139,6 +139,13 @@ class StarSphereNumberText extends StatelessWidget {
   }
 }
 
+/// [text] with the host's digits (`StarSphereInteractionStyle
+/// .arabicIndicDigits`): Western digits become Arabic-Indic when set.
+String starSphereDigits(BuildContext context, String text) =>
+    StarSphereInteractionTheme.of(context).arabicIndicDigits
+    ? _indic(text)
+    : text;
+
 const _indicDigits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
 
 String _indic(String s) =>

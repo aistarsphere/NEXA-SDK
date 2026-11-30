@@ -250,10 +250,17 @@ void main() {
     expect(find.byKey(const Key('ix_hint_tap')), findsNothing);
   });
 
-  testWidgets('tap hint otherwise', (tester) async {
+  testWidgets('in a call, the lock line otherwise (voice confirmation off)', (
+    tester,
+  ) async {
     present();
     await companion(tester);
-    expect(find.byKey(const Key('ix_hint_tap')), findsOneWidget);
+    expect(find.byKey(const Key('ix_hint_voice_off')), findsOneWidget);
+    expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
+    expect(
+      find.text('This needs a tap — voice confirmation is off'),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('ix_hint_voice')), findsNothing);
   });
 

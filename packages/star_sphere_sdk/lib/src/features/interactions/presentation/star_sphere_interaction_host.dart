@@ -34,8 +34,13 @@ class StarSphereInteractionHost extends StatefulWidget {
     this.onOpenUrl,
     this.documents,
     this.openExternal,
+    this.fromCall = false,
     super.key,
   });
+
+  /// The hosted interactions are a live call's, shown over the chat
+  /// ([StarSphereInteractionSurface.fromCall]).
+  final bool fromCall;
 
   final StarSphereActiveInteractionController active;
 
@@ -120,6 +125,7 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost> {
               : widget.dockedHeight,
           overlay: ixOverlay,
           onOpenUrl: widget.onOpenUrl,
+          fromCall: widget.fromCall,
         );
         final docSurface = docs == null
             ? null

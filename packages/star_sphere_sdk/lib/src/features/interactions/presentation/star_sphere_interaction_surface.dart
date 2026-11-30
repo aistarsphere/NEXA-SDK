@@ -271,12 +271,17 @@ class StarSphereInteractionReference extends StatelessWidget {
     required this.active,
     required this.interactionId,
     this.onOpenUrl,
+    this.fromCall = false,
     super.key,
   });
 
   final StarSphereActiveInteractionController active;
   final String interactionId;
   final StarSphereInteractionUrlOpener? onOpenUrl;
+
+  /// The interaction came from a voice call: the meta line starts with
+  /// "From the call" (also for a stored snapshot marked so).
+  final bool fromCall;
 
   @override
   Widget build(BuildContext context) {
@@ -296,7 +301,13 @@ class StarSphereInteractionReference extends StatelessWidget {
           active: live,
           minimised: active.minimised,
         );
-        final meta = _meta(context, e, live: live && !active.minimised);
+        final baseMeta = _meta(context, e, live: live && !active.minimised);
+        final meta = fromCall || e.fromCall
+            ? [
+                NexaLocalizations.of(context).ixFromCall,
+                if (baseMeta.isNotEmpty) baseMeta,
+              ].join(' · ')
+            : baseMeta;
         return Material(
           key: Key('ix_ref_$interactionId'),
           color: style.chipColor ?? scheme.surfaceContainerHigh,
@@ -586,10 +597,24 @@ class StarSphereInteractionSurface extends StatelessWidget {
     this.onOpenUrl,
     this.voice = false,
     this.overlay = false,
+    this.fromCall = false,
+    this.onEditForm,
     super.key,
   });
 
   final StarSphereActiveInteractionController active;
+
+  /// The call's interaction shown over the chat (design "Compact call over
+  /// chat"): chat detents, the header says "from the call", lists are view
+  /// only (their `select` is one disabled "View" carrying that reason;
+  /// the platform would refuse it with 409), and a review's hint says when
+  /// voice confirmation is off. A review can still be tapped (a tap is
+  /// final) and its form edited here.
+  final bool fromCall;
+
+  /// Voice: a review's form is read-only with "Edit on the screen"; this
+  /// opens it where it can be edited (the chat). Null shows only the note.
+  final VoidCallback? onEditForm;
 
   /// Drawn by the host over the conversation (Sheet / Focus) rather than
   /// docked: no size animation there, so a surface moved back to the dock
@@ -670,11 +695,13 @@ class StarSphereInteractionSurface extends StatelessWidget {
     final restoredPeek = !voice && !loading && active.restoredPeek;
     final baseMeta = loading
         ? l10n.ixSurfaceLoading
+        : fromCall
+        ? (cards != null ? l10n.ixFromCallViewOnly : l10n.ixFromCall)
         : voice && cards != null
         ? '${_meta(context, e, live: false)} · ${l10n.ixVoiceViewOnly}'
         : _meta(context, e, live: false);
     // Came back through a restore: the header says so until opened.
-    final meta = !e.restored || voice || loading
+    final meta = !e.restored || voice || fromCall || loading
         ? baseMeta
         : review
         ? '${l10n.ixRefRevision(v.revision)} · ${l10n.ixSurfaceRestored}'
@@ -769,7 +796,10 @@ class StarSphereInteractionSurface extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      if ((cards != null || loading || e.restored) &&
+                      if ((cards != null ||
+                              loading ||
+                              e.restored ||
+                              fromCall) &&
                           meta.isNotEmpty)
                         StarSphereBidiText(
                           meta,
@@ -848,8 +878,12 @@ class StarSphereInteractionSurface extends StatelessWidget {
             ordinals: voice,
             cardsDense: peek,
             cardsReadOnly: voice,
+            cardsViewOnly: fromCall && !voice,
             stickyActions: review,
             onDone: active.minimise,
+            inCall: voice || fromCall,
+            formReadOnly: voice,
+            onEditForm: voice ? onEditForm : null,
           );
 
     // Design "Local filter": a Sheet of a long list narrows the loaded

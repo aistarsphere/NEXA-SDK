@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_call_card.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_controller.dart';
@@ -12,6 +14,33 @@ import 'package:star_sphere_sdk/src/features/voice/nexa_voice_output.dart';
 import 'package:star_sphere_sdk/src/features/voice/presentation/nexa_voice_identity_note.dart';
 import 'package:star_sphere_sdk/src/nexa_ui_settings.dart' as sdk;
 import 'package:star_sphere_ui/star_sphere_ui.dart';
+
+/// The provider's phrase for what the call is doing now
+/// (`tool_call_progress` on the call's tool session): the newest open
+/// progress message, else the last phrase of a call-scoped tool that still
+/// runs. Null when the provider sent none (the generic label applies).
+String? starSphereCallProgressPhrase(
+  StarSphereInteractionController? interactions,
+  StarSphereToolCallController? tools,
+  String locale,
+) {
+  if (interactions == null) return null;
+  final open = interactions.progressMessages.values.toList()
+    ..sort((a, b) {
+      final x = a.acknowledgedAt, y = b.acknowledgedAt;
+      if (x == null || y == null) return 0;
+      return x.compareTo(y);
+    });
+  final latest = open.lastOrNull?.message.pick(locale);
+  if (latest != null && latest.trim().isNotEmpty) return latest;
+  final running = tools?.activities
+      .where((a) => a.call.status == NexaToolCallStatus.running)
+      .lastOrNull;
+  final last = running == null
+      ? null
+      : interactions.lastProgressPhrase(running.call.id)?.pick(locale);
+  return last == null || last.trim().isEmpty ? null : last;
+}
 
 /// Embeddable Live Voice Capsule bound to the SDK's voice controller. Like
 /// `NexaChatView` it installs its own theme, localisations and direction.
@@ -27,8 +56,15 @@ class NexaVoiceView extends StatelessWidget {
     this.onOpenSettings,
     this.tools,
     this.interactions,
+    this.onOpenChat,
     super.key,
   });
+
+  /// Opens the conversation while the call goes on (host navigation). A
+  /// review's form is never edited by voice: with this set, its "Edit on
+  /// the screen" note has a button that opens it in the chat; without it
+  /// only the note shows.
+  final VoidCallback? onOpenChat;
 
   /// Call-scoped tools: a running one shows "Working on it…" in the capsule.
   final StarSphereToolCallController? tools;
@@ -73,6 +109,7 @@ class NexaVoiceView extends StatelessWidget {
                 onOpenSettings: onOpenSettings,
                 tools: tools,
                 interactions: interactions,
+                onOpenChat: onOpenChat,
               ),
             ),
           ),
@@ -91,7 +128,9 @@ class _VoiceBody extends StatefulWidget {
     this.onOpenSettings,
     this.tools,
     this.interactions,
+    this.onOpenChat,
   });
+  final VoidCallback? onOpenChat;
   final StarSphereToolCallController? tools;
   final StarSphereActiveInteractionController? interactions;
   final NexaVoiceController controller;
@@ -162,9 +201,18 @@ class _VoiceBodyState extends State<_VoiceBody> {
         ?widget.controller.callAudio?.state,
         ?widget.tools,
         ?widget.interactions,
+        // The call's progress phrases (tool_call_progress).
+        ?widget.interactions?.interactions,
       ]),
       builder: (context, _) {
         final s = widget.controller.state.value;
+        final ix = widget.interactions;
+        final phrase = starSphereCallProgressPhrase(
+          ix?.interactions,
+          widget.tools,
+          starSphereInteractionLocale(context),
+        );
+        final openChat = widget.onOpenChat;
         // A reply failed but the call goes on: say so briefly; speaking
         // again (or the next reply) clears it.
         final issue = s.agentIssue != null && s.isActive
@@ -183,10 +231,15 @@ class _VoiceBodyState extends State<_VoiceBody> {
                 eventsVerified: s.eventsVerified,
                 error: s.error,
                 interruptConfirmed: s.interruptConfirmed,
-                toolLabel: starSphereWorkingLabel(
-                  NexaLocalizations.of(context),
-                  widget.tools,
-                ),
+                // The provider's phrase when there is one; the generic
+                // "Working on it… (tool)" otherwise.
+                progress: phrase,
+                toolLabel: phrase != null
+                    ? null
+                    : starSphereWorkingLabel(
+                        NexaLocalizations.of(context),
+                        widget.tools,
+                      ),
                 showTranscript: widget.showTranscript,
                 onStart: widget.controller.start,
                 onEnd: widget.controller.end,
@@ -202,15 +255,24 @@ class _VoiceBodyState extends State<_VoiceBody> {
                 onOpenSettings: widget.onOpenSettings,
                 // Design "Results during a call": the panel sits directly
                 // above the call controls, captions above it.
-                interaction: switch (widget.interactions) {
+                interaction: switch (ix) {
                   final ix? => StarSphereInteractionSurface(
                     active: ix,
                     availableHeight: MediaQuery.sizeOf(context).height,
                     voice: true,
+                    onEditForm: openChat == null
+                        ? null
+                        : () {
+                            // Opens where it was left (not minimised).
+                            ix.restore();
+                            openChat();
+                          },
                   ),
                   null => null,
                 },
-                compact: widget.interactions?.activeId != null,
+                // The panel is open (not minimised to its pill): the orb
+                // shrinks to make room.
+                compact: ix?.activeId != null && !ix!.minimised,
               ),
             ),
           ],

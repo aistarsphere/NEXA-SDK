@@ -19,7 +19,15 @@ import 'package:star_sphere_core/star_sphere_core.dart';
 /// or anything from the session: a snapshot can never be answered.
 @immutable
 final class InteractionSnapshot {
-  const InteractionSnapshot({required this.view, required this.seenAt});
+  const InteractionSnapshot({
+    required this.view,
+    required this.seenAt,
+    this.fromCall = false,
+  });
+
+  /// Shown during a voice call (local marker, `origin: "call"` in the
+  /// device file; not a contract field).
+  final bool fromCall;
 
   /// The view as last seen (never answerable once restored from here).
   final InteractionView view;
@@ -43,6 +51,7 @@ final class InteractionSnapshot {
     if (view.document case final d?) 'document': d.raw,
     if (view.outcome case final o?) 'outcome': o.raw,
     'seen_at': seenAt.toUtc().toIso8601String(),
+    if (fromCall) 'origin': 'call',
   };
 
   /// Parses a stored snapshot; null when it is unusable.
@@ -54,6 +63,7 @@ final class InteractionSnapshot {
     return InteractionSnapshot(
       view: view,
       seenAt: seen ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      fromCall: json['origin'] == 'call',
     );
   }
 }

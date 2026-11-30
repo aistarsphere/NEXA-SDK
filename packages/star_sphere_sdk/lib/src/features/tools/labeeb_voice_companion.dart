@@ -220,6 +220,8 @@ class _LabeebVoiceCompanionState extends State<StarSphereVoiceCompanion> {
                               child: StarSphereConfirmHint(
                                 voiceAllowed: review.interaction!.voice,
                                 requiresTap: false,
+                                inCall: true,
+                                revision: review.interaction!.revision,
                               ),
                             ),
                         ],
