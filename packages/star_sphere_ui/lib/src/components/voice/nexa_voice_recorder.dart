@@ -97,9 +97,11 @@ class NexaVoiceRecorderController extends ChangeNotifier {
   final Duration tick;
   final Duration undoWindow;
 
-  /// Receives a finished recording to send (the file is the receiver's
-  /// from then on).
-  ValueChanged<VoiceRecording>? onSend;
+  /// Receives a finished recording to send and returns whether it was
+  /// taken (the file is the receiver's from then on). When it returns
+  /// false (e.g. the chat cannot send right now) the take stays in the
+  /// preview: a recording is never dropped.
+  bool Function(VoiceRecording recording)? onSend;
 
   /// Fraction of the bar's width toward the start edge that arms cancel.
   static const cancelThreshold = 0.4;
@@ -284,6 +286,19 @@ class NexaVoiceRecorderController extends ChangeNotifier {
     }
   }
 
+  /// The held pointer was cancelled (a system gesture, a permission
+  /// dialog, the app switching): never send or discard on a guess; keep
+  /// recording hands-free in the tap-mode bar.
+  void holdCancelled() {
+    _pendingRelease = false;
+    if (!_holding) return;
+    _set(() {
+      _holding = false;
+      _cancelArmed = false;
+      _lockProgress = 0;
+    });
+  }
+
   /// The held microphone was released: discard when cancel is armed, keep
   /// recording when locked, otherwise send.
   Future<void> holdEnd() async {
@@ -320,13 +335,23 @@ class NexaVoiceRecorderController extends ChangeNotifier {
       rec = _draft;
     }
     if (rec == null) return;
+    final taken = onSend?.call(rec) ?? false;
+    if (!taken) {
+      // Not sent: keep the take in the preview (and as the draft).
+      _set(() {
+        _draft = rec;
+        _phase = NexaVoiceRecorderPhase.preview;
+      });
+      final key = _key;
+      if (key != null) await port.saveDraft(key, rec);
+      return;
+    }
     _set(() {
       _draft = null;
       _phase = NexaVoiceRecorderPhase.idle;
     });
     final key = _key;
     if (key != null) await port.saveDraft(key, null);
-    onSend?.call(rec);
   }
 
   /// 🗑: cancels a recording, or deletes the preview (undoable for

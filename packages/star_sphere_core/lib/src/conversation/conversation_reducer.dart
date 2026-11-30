@@ -196,6 +196,12 @@ final class ConversationReducer {
                   // again in the next session.
                   retryable: m.voice?.localPath != null,
                 )
+              : (m.voice?.transcribing ?? false)
+              ? m.copyWith(
+                  voice: m.voice!.copyWith(
+                    errorCode: VoiceMessageErrorCodes.notTranscribed,
+                  ),
+                )
               : m,
         )
         .toList(growable: false);
@@ -412,9 +418,12 @@ final class ConversationReducer {
       FinishReason.error => MessageStatus.failed,
       _ => MessageStatus.completed,
     };
-    return _replace(
-      state,
-      existing.copyWith(status: status, text: fullText ?? existing.text),
+    return _settleTranscript(
+      _replace(
+        state,
+        existing.copyWith(status: status, text: fullText ?? existing.text),
+      ),
+      existing.inReplyTo,
     );
   }
 
@@ -425,13 +434,34 @@ final class ConversationReducer {
     }
     final existing = state.messageById(event.messageId);
     if (existing == null) return state;
+    return _settleTranscript(
+      _replace(
+        state,
+        existing.copyWith(
+          status: MessageStatus.failed,
+          errorCode: event.error.code,
+          errorMessage: event.error.message,
+          retryable: event.error.retryable && existing.role == MessageRole.user,
+        ),
+      ),
+      existing.inReplyTo,
+    );
+  }
+
+  /// The reply to [userId] ended: a voice message still waiting for its
+  /// transcript will not get one in this turn (no endless "transcribing").
+  ConversationState _settleTranscript(
+    ConversationState state,
+    MessageId? userId,
+  ) {
+    if (userId == null) return state;
+    final user = state.messageById(userId);
+    final v = user?.voice;
+    if (user == null || v == null || !v.transcribing) return state;
     return _replace(
       state,
-      existing.copyWith(
-        status: MessageStatus.failed,
-        errorCode: event.error.code,
-        errorMessage: event.error.message,
-        retryable: event.error.retryable && existing.role == MessageRole.user,
+      user.copyWith(
+        voice: v.copyWith(errorCode: VoiceMessageErrorCodes.notTranscribed),
       ),
     );
   }
@@ -560,7 +590,10 @@ final class ConversationReducer {
   ConversationState _cancelled(ConversationState state, MessageId id) {
     final existing = state.messageById(id);
     if (existing == null || existing.isTerminal) return state;
-    return _replace(state, existing.copyWith(status: MessageStatus.cancelled));
+    return _settleTranscript(
+      _replace(state, existing.copyWith(status: MessageStatus.cancelled)),
+      existing.inReplyTo,
+    );
   }
 
   ConversationState _toolRequested(

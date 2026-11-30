@@ -88,49 +88,54 @@ class NexaVoiceMicButton extends StatelessWidget {
       onTap: on ? () => _tap(c) : null,
       child: Tooltip(
         message: label,
-        child: GestureDetector(
-          onTap: on ? () => _tap(c) : null,
-          onLongPressStart: on
-              ? (_) {
-                  NexaVoiceHaptics.start();
-                  unawaited(voice.playback?.pause());
-                  unawaited(c.holdStart());
-                }
-              : null,
-          onLongPressMoveUpdate: on
-              ? (d) {
-                  final dx = d.offsetFromOrigin.dx;
-                  final toward =
-                      (rtl ? dx : -dx) / (barWidth <= 0 ? 1 : barWidth);
-                  final wasArmed = c.cancelArmed;
-                  c.holdMove(towardStart: toward, up: -d.offsetFromOrigin.dy);
-                  if (c.cancelArmed && !wasArmed) {
-                    unawaited(HapticFeedback.selectionClick());
+        // A pointer cancel after the long press was accepted reaches no
+        // GestureDetector callback: fall back to the locked bar.
+        child: Listener(
+          onPointerCancel: (_) => c.holdCancelled(),
+          child: GestureDetector(
+            onTap: on ? () => _tap(c) : null,
+            onLongPressStart: on
+                ? (_) {
+                    NexaVoiceHaptics.start();
+                    unawaited(voice.playback?.pause());
+                    unawaited(c.holdStart());
                   }
-                }
-              : null,
-          onLongPressEnd: on
-              ? (_) {
-                  if (c.cancelArmed) {
-                    NexaVoiceHaptics.cancel();
-                  } else if (c.holding) {
-                    NexaVoiceHaptics.send();
+                : null,
+            onLongPressMoveUpdate: on
+                ? (d) {
+                    final dx = d.offsetFromOrigin.dx;
+                    final toward =
+                        (rtl ? dx : -dx) / (barWidth <= 0 ? 1 : barWidth);
+                    final wasArmed = c.cancelArmed;
+                    c.holdMove(towardStart: toward, up: -d.offsetFromOrigin.dy);
+                    if (c.cancelArmed && !wasArmed) {
+                      unawaited(HapticFeedback.selectionClick());
+                    }
                   }
-                  unawaited(c.holdEnd());
-                }
-              : null,
-          child: AnimatedContainer(
-            duration: NexaMotion.of(context, NexaMotion.short),
-            curve: NexaMotion.emphasized,
-            width: holding ? 60 : 52,
-            height: holding ? 60 : 52,
-            decoration: BoxDecoration(
-              color: background,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              busy ? Icons.mic_off_rounded : Icons.mic_none_rounded,
-              color: foreground,
+                : null,
+            onLongPressEnd: on
+                ? (_) {
+                    if (c.cancelArmed) {
+                      NexaVoiceHaptics.cancel();
+                    } else if (c.holding) {
+                      NexaVoiceHaptics.send();
+                    }
+                    unawaited(c.holdEnd());
+                  }
+                : null,
+            child: AnimatedContainer(
+              duration: NexaMotion.of(context, NexaMotion.short),
+              curve: NexaMotion.emphasized,
+              width: holding ? 60 : 52,
+              height: holding ? 60 : 52,
+              decoration: BoxDecoration(
+                color: background,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                busy ? Icons.mic_off_rounded : Icons.mic_none_rounded,
+                color: foreground,
+              ),
             ),
           ),
         ),
@@ -380,9 +385,16 @@ class NexaVoiceRecorderBar extends StatelessWidget {
 /// Preview: 🗑 · [▶ / scrub waveform · duration] · ↑. Nothing is uploaded
 /// until ↑.
 class NexaVoicePreviewBar extends StatelessWidget {
-  const NexaVoicePreviewBar({required this.voice, super.key});
+  const NexaVoicePreviewBar({
+    required this.voice,
+    this.canSend = true,
+    super.key,
+  });
 
   final NexaComposerVoice voice;
+
+  /// ↑ is disabled while the chat cannot send (the take stays here).
+  final bool canSend;
 
   static const previewId = 'nexa_voice_preview';
 
@@ -497,11 +509,13 @@ class NexaVoicePreviewBar extends StatelessWidget {
           const SizedBox(width: 6),
           _SendAction(
             tooltip: l10n.vmSend,
-            onPressed: () {
-              NexaVoiceHaptics.send();
-              unawaited(playback?.release(source.id));
-              unawaited(c.send());
-            },
+            onPressed: canSend
+                ? () {
+                    NexaVoiceHaptics.send();
+                    unawaited(playback?.release(source.id));
+                    unawaited(c.send());
+                  }
+                : null,
           ),
         ],
       );
@@ -785,14 +799,21 @@ class _SendAction extends StatelessWidget {
         message: tooltip,
         child: Material(
           key: const Key('nexa_voice_send'),
-          color: scheme.primary,
+          color: onPressed == null
+              ? scheme.surfaceContainerHigh
+              : scheme.primary,
           shape: const CircleBorder(),
           child: InkWell(
             customBorder: const CircleBorder(),
             onTap: onPressed,
             child: SizedBox.square(
               dimension: 48,
-              child: Icon(Icons.arrow_upward_rounded, color: scheme.onPrimary),
+              child: Icon(
+                Icons.arrow_upward_rounded,
+                color: onPressed == null
+                    ? scheme.onSurfaceVariant
+                    : scheme.onPrimary,
+              ),
             ),
           ),
         ),

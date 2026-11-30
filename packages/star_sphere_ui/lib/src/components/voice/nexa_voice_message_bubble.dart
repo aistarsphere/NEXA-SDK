@@ -456,6 +456,11 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
     } else if (m.status == MessageStatus.pending) {
       key = 'sending';
       start = Text(l10n.vmSending, style: style);
+    } else if (v.status == VoiceTranscriptStatus.pending &&
+        v.errorCode != null) {
+      // The turn ended without a transcript: nothing to open or wait for.
+      key = 'no_transcript';
+      start = const SizedBox(height: 28);
     } else if (v.status == VoiceTranscriptStatus.failed) {
       key = 'transcript_failed_${v.errorCode}';
       final empty = v.errorCode == VoiceMessageErrorCodes.transcriptEmpty;

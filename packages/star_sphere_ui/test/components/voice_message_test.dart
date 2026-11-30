@@ -108,16 +108,23 @@ void main() {
     late FakePort port;
     late NexaVoiceRecorderController c;
     final sent = <VoiceRecording>[];
+    var accept = true;
 
     void make({Duration max = const Duration(seconds: 60)}) {
       port = FakePort();
+      accept = true;
       sent.clear();
       c = NexaVoiceRecorderController(
         port: port,
         limits: VoiceRecordingLimits(maxDuration: max),
-        onSend: sent.add,
+        onSend: (r) {
+          if (!accept) return false;
+          sent.add(r);
+          return true;
+        },
       );
     }
+
 
     testWidgets('tap: record → stop → preview → send', (tester) async {
       make();
@@ -211,6 +218,41 @@ void main() {
       expect(c.phase, NexaVoiceRecorderPhase.preview);
       expect(c.draft!.duration, const Duration(seconds: 15));
       expect(sent, isEmpty, reason: 'never auto-sent');
+      c.dispose();
+    });
+
+    testWidgets('send refused (chat cannot send): the take stays in the '
+        'preview, never dropped', (tester) async {
+      make();
+      await c.attach('cnv_1');
+      await c.tapMic();
+      port.recorded = const Duration(seconds: 2);
+      await tester.pump(const Duration(seconds: 2));
+      accept = false;
+      await c.send();
+      expect(sent, isEmpty);
+      expect(c.phase, NexaVoiceRecorderPhase.preview);
+      expect(c.draft, isNotNull);
+      expect(port.drafts['cnv_1'], isNotNull);
+      expect(port.deleted, isEmpty);
+      accept = true;
+      await c.send();
+      expect(sent, hasLength(1));
+      c.dispose();
+    });
+
+    testWidgets('hold pointer cancelled: keeps recording in the tap bar '
+        '(no send, no discard)', (tester) async {
+      make();
+      await c.holdStart();
+      port.recorded = const Duration(seconds: 2);
+      await tester.pump(const Duration(seconds: 2));
+      c.holdCancelled();
+      expect(c.holding, isFalse);
+      expect(c.phase, NexaVoiceRecorderPhase.recording);
+      await c.holdEnd();
+      expect(sent, isEmpty);
+      expect(port.cancels, 0);
       c.dispose();
     });
 
@@ -391,6 +433,68 @@ void main() {
       expect(port.cancels, 1);
       c.dispose();
     });
+  });
+
+  testWidgets('composer: a cancelled hold gesture falls back to the bar', (
+    tester,
+  ) async {
+    final c = NexaVoiceRecorderController(port: FakePort());
+    await tester.pumpWidget(
+      harness(
+        SizedBox(
+          width: 400,
+          child: NexaComposer(
+            onSend: (_) {},
+            voiceMessage: NexaComposerVoice(controller: c),
+          ),
+        ),
+      ),
+    );
+    final g = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('nexa_composer_mic'))),
+    );
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(c.holding, isTrue);
+    expect(find.byKey(const Key('nexa_voice_lock')), findsOneWidget);
+    await g.cancel();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(c.holding, isFalse);
+    expect(c.phase, NexaVoiceRecorderPhase.recording);
+    expect(find.byKey(const Key('nexa_voice_recorder_bar')), findsOneWidget);
+    await c.discard();
+    c.dispose();
+  });
+
+  testWidgets('preview ↑ disabled while the chat cannot send', (tester) async {
+    final port = FakePort()
+      ..drafts['k'] = const VoiceRecording(
+        path: '/tmp/d.wav',
+        duration: Duration(seconds: 3),
+        sizeBytes: 96044,
+      );
+    final c = NexaVoiceRecorderController(port: port);
+    var sent = 0;
+    c.onSend = (_) {
+      sent++;
+      return true;
+    };
+    await c.attach('k');
+    await tester.pumpWidget(
+      harness(
+        NexaComposer(
+          onSend: (_) {},
+          enabled: false,
+          voiceMessage: NexaComposerVoice(controller: c),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('nexa_voice_preview_bar')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('nexa_voice_send')));
+    expect(sent, 0);
+    c.dispose();
   });
 
   group('NexaVoiceMessageBubble', () {

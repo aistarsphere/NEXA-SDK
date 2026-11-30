@@ -230,6 +230,40 @@ void main() {
       expect(s.messages.single.voice!.assetId, 'ast_7Qe');
     });
 
+    test('the reply ends without a transcript: no endless transcribing', () {
+      var s = pendingVoice();
+      for (final e in [
+        env('user_message_accepted', {
+          'message_id': 'msg_U1',
+          'client_message_id': 'cm-42',
+          'voice_message': part,
+        }),
+        env('assistant_message_started', {
+          'message_id': 'msg_A1',
+          'in_reply_to': 'msg_U1',
+        }),
+        env('message_cancelled', {'message_id': 'msg_A1'}),
+      ]) {
+        s = reducer.reduce(s, parse(e));
+      }
+      final v = s.messageById(const MessageId('msg_U1'))!.voice!;
+      expect(v.transcribing, isFalse);
+      expect(v.errorCode, VoiceMessageErrorCodes.notTranscribed);
+      // A late transcript still lands.
+      s = reducer.reduce(
+        s,
+        parse(
+          env('user_message_transcribed', {
+            'message_id': 'msg_U1',
+            'text': 'late',
+          }),
+        ),
+      );
+      final late = s.messageById(const MessageId('msg_U1'))!;
+      expect(late.text, 'late');
+      expect(late.voice!.errorCode, isNull);
+    });
+
     test('a cancelled upload removes the unaccepted bubble only', () {
       final s = reducer.removeLocalVoiceMessage(pendingVoice(), 'rec_1');
       expect(s.messages, isEmpty);

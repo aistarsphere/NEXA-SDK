@@ -501,6 +501,10 @@ final class StarSphereClient {
     if (voice != null && note != null) {
       voice = note.mergeServer(voice);
     }
+    // A stored turn still `pending` will not be transcribed any more.
+    if (voice != null && voice.transcribing) {
+      voice = voice.copyWith(errorCode: VoiceMessageErrorCodes.notTranscribed);
+    }
     if (m.text.isEmpty && voice == null) return null;
     if (m.fromUser && InteractionSelectionTurn.isText(m.text)) return null;
     return ChatMessage(

@@ -123,7 +123,7 @@ class _VoiceMessagesPreviewPageState extends State<VoiceMessagesPreviewPage> {
 
   // ------------------------------------------------------------ the stub
 
-  void _send(VoiceRecording rec) {
+  bool _send(VoiceRecording rec) {
     final localId = 'rec_${++_ids}';
     final cid = ClientMessageId('cm_stub_$_ids');
     setState(
@@ -143,6 +143,7 @@ class _VoiceMessagesPreviewPageState extends State<VoiceMessagesPreviewPage> {
       ),
     );
     _upload(localId, _scenario);
+    return true;
   }
 
   void _upload(String localId, VoicePreviewScenario scenario) {

@@ -329,9 +329,17 @@ class _ChatBodyState extends State<_ChatBody> {
       warnBefore: (options.style ?? const NexaVoiceMessageStyle()).warnBefore,
     );
     recorder.onSend = (rec) {
+      // Taken only when the bloc will accept it; otherwise the take stays
+      // in the preview (a recording is never dropped).
+      if (!bloc.state.canSend ||
+          bloc.sessionId == null ||
+          bloc.voiceApi == null) {
+        return false;
+      }
       _active?.noteUserMessage();
       _documents?.noteUserTyping();
       bloc.add(ChatVoiceMessageSent(rec));
+      return true;
     };
     unawaited(recorder.attach(cid));
     return NexaComposerVoice(

@@ -249,7 +249,7 @@ class _NexaComposerState extends State<NexaComposer> {
         if (barMode) {
           slot = NexaVoiceRecorderBar(voice: voice);
         } else if (preview) {
-          slot = NexaVoicePreviewBar(voice: voice);
+          slot = NexaVoicePreviewBar(voice: voice, canSend: widget.enabled);
         } else {
           slot = LayoutBuilder(
             key: const ValueKey('nexa_composer_text_row'),
@@ -355,17 +355,10 @@ class _NexaComposerState extends State<NexaComposer> {
                   duration: morph,
                   switchInCurve: NexaMotion.standard,
                   switchOutCurve: NexaMotion.standard,
-                  transitionBuilder: (child, a) => reduced
-                      ? FadeTransition(opacity: a, child: child)
-                      : FadeTransition(
-                          opacity: a,
-                          child: SizeTransition(
-                            sizeFactor: a,
-                            axis: Axis.horizontal,
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: child,
-                          ),
-                        ),
+                  // A fade (no clipping size transition): the lock above a
+                  // held microphone paints outside the row.
+                  transitionBuilder: (child, a) =>
+                      FadeTransition(opacity: a, child: child),
                   // Field ↔ hold bar keep the microphone's element (its
                   // long-press gesture continues), so they share a key.
                   child: KeyedSubtree(

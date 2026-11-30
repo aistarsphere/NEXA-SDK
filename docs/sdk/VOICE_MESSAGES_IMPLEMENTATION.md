@@ -77,17 +77,32 @@ Gaps / deviations:
   played bars) is therefore the bubble's ink (`NexaVoiceMessageStyle.accent` overrides it). The boards show a light
   `accentSoft` tint with a dark accent.
 * **FLIP**: the bubble enters with a 280 ms fade + rise, not a true FLIP from the composer's position.
-* **Screen kept awake while recording**: not implemented (no wake-lock helper in the workspace; not worth a new
-  dependency).
+* **Field ↔ recorder morph**: a 200 ms cross-fade (no width-preserving size morph, which would clip the lock above the
+  microphone).
+* **Screen kept awake while recording**: not implemented (no keep-screen-on helper in the workspace — searched Dart,
+  Kotlin, Swift for wakelock / FLAG_KEEP_SCREEN_ON / isIdleTimerDisabled; not worth a new dependency). A hands-free
+  recording longer than the screen timeout may be cut by the OS.
 * **Playback progress** follows the plugin's position events (~200 ms), not per-frame interpolation.
 * **Audio focus**: the SDK sets no global audio context (the live call's LiveKit session shares it); an OS pause of the
   player is reflected, an Android focus-loss pause depends on the plugin defaults. Verify on device.
 * **Digits**: times use Western digits in both languages (the boards show Arabic-Indic in AR).
 * **Lock affordance**: shown above the held microphone; it is reached by sliding up (the visual is outside the hit area,
-  tap mode is the hands-free alternative).
+  tap mode is the hands-free alternative). A cancelled hold gesture (system gesture, permission dialog) falls back to
+  the locked tap-mode bar; it never sends or discards on a guess.
 * **Waiting for the network** is entered when the upload fails with a network error; it is not driven by a
   connectivity listener.
 * **Draft storage** lives in the SDK temporary directory (the OS may clear it; sign-out deletes it).
+* **Local retention**: sent recordings and `voice/notes.json` (peaks, durations, file paths per message id) stay in
+  the SDK temporary directory until sign-out (or the OS clears it); deleting a conversation or "clear cache" does not
+  remove them yet.
+* **Transcript retry after a reload**: the retry needs the recording's local id, so a failed transcript loaded from
+  history (another session / device) shows the failure without "إعادة".
+* **Server history after a transcript retry**: the platform keeps the failed message (part `status: failed`) and adds
+  the retried one; after a reload both appear. The live chat shows one bubble.
+* **Offline at send time**: the composer is disabled while the chat is disconnected, so a take stays in the preview
+  (never dropped; ↑ disabled). "بانتظار الاتصال" appears only when the upload itself fails with a network error.
+* **No transcript**: when the reply ends (stop, another failure, session end) or a stored turn is still `pending`, the
+  bubble stops showing "transcribing" (client code `voice_not_transcribed`); a late transcript still lands.
 
 ## How to verify
 

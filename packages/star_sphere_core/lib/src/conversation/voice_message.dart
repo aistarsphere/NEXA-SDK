@@ -42,6 +42,11 @@ abstract final class VoiceMessageErrorCodes {
   static const formatUnsupported = 'voice_format_unsupported';
   static const notAudio = 'voice_asset_not_audio';
 
+  /// Client-only: the turn ended without a transcript (stopped, failed for
+  /// another reason, session over; history `status: pending` of an old
+  /// turn). Shown as "no transcript", never as work in progress.
+  static const notTranscribed = 'voice_not_transcribed';
+
   /// Codes that mean the transcript (not the delivery) failed.
   static const transcript = {transcriptionFailed, transcriptEmpty};
 
@@ -192,6 +197,7 @@ abstract class VoiceMessagePart with _$VoiceMessagePart {
 
   bool get transcribing =>
       status == VoiceTranscriptStatus.pending &&
+      errorCode == null &&
       uploadPhase == VoiceUploadPhase.none &&
       !deleted;
 }
