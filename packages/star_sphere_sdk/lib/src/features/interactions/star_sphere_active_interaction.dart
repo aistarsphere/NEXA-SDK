@@ -143,6 +143,27 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
     _minimised.add(id);
   });
 
+  /// Something else now needs the user's answer (an approval or a
+  /// permission prompt of another tool call): an open list steps aside to
+  /// its pill. Client-only and visual: nothing is sent, the list stays open
+  /// on the platform and its chip keeps saying "open". A review (proposal)
+  /// never yields: it stays where the user must answer it.
+  void yieldToPrompt() => _edit(() {
+    final e = active;
+    if (e == null || e.view.kind != InteractionKind.cards) return;
+    _minimised.add(e.id);
+    _expanded.remove(e.id);
+  });
+
+  /// The user sent a message: an expanded list goes back to Peek (design:
+  /// "sending a message never cancels an open review"; the list stays).
+  void noteUserMessage() => _edit(() {
+    final e = active;
+    if (e == null || e.view.kind != InteractionKind.cards) return;
+    _expanded.remove(e.id);
+    if (_pinned == e.id) _pinned = null;
+  });
+
   /// The pill was tapped: show the active interaction again.
   void restore() => _edit(() {
     final id = _active;

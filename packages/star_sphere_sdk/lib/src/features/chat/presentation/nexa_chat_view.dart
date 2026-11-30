@@ -215,6 +215,8 @@ class _ChatBodyState extends State<_ChatBody> {
   /// Sends [text]; an image the message refers to is uploaded to the
   /// conversation first and sent as an attachment (labeeb.sdk/1).
   Future<void> _send(ChatBloc bloc, String text) async {
+    // An expanded list goes back to Peek; nothing is cancelled.
+    _active?.noteUserMessage();
     final media = widget.media;
     final ref = media?.reference.value;
     final tc = widget.toolCalls;
@@ -271,7 +273,41 @@ class _ChatBodyState extends State<_ChatBody> {
     if (widget.interactions case final ix?) {
       _active = StarSphereActiveInteractionController(ix);
     }
+    widget.toolCalls?.addListener(_onToolCalls);
   }
+
+  /// Tool calls that already made an open list step aside.
+  final Set<String> _yieldedFor = {};
+
+  /// Another tool call asks the user something (an approval, a device
+  /// permission): the open list steps aside to its pill so the question is
+  /// what the user sees (client-only; the list stays open).
+  void _onToolCalls() {
+    final active = _active;
+    final tc = widget.toolCalls;
+    final current = active?.active;
+    if (active == null ||
+        tc == null ||
+        current == null ||
+        current.view.kind != InteractionKind.cards) {
+      return;
+    }
+    for (final a in tc.activities) {
+      final asks =
+          a.call.status == NexaToolCallStatus.awaitingApproval ||
+          a.phase == StarSphereLocalPhase.awaitingUser;
+      if (asks &&
+          a.call.id != current.view.toolCallId &&
+          _yieldedFor.add(a.call.id)) {
+        active.yieldToPrompt();
+      }
+    }
+  }
+
+  /// The surface keeps one element (and so its form drafts, sends in
+  /// flight and arming) while it moves between the docked slot (Peek) and
+  /// the overlay (Sheet, Focus).
+  final GlobalKey _surfaceKey = GlobalKey(debugLabel: 'ix_surface');
 
   /// The chat's single active interaction (design: one surface above the
   /// composer; the history keeps chips).
@@ -328,6 +364,7 @@ class _ChatBodyState extends State<_ChatBody> {
   void dispose() {
     widget.media?.removeListener(_onMedia);
     widget.interactions?.removeListener(_onInteractions);
+    widget.toolCalls?.removeListener(_onToolCalls);
     _active?.dispose();
     // This view's sender goes away with it (the client's fallback takes
     // over); never clear one a newer chat view installed.
@@ -681,6 +718,7 @@ class _ChatBodyState extends State<_ChatBody> {
               l10n,
               bottomInset,
               area,
+              area + 96,
             );
           },
         );
@@ -697,8 +735,73 @@ class _ChatBodyState extends State<_ChatBody> {
     NexaLocalizations l10n,
     double bottomInset,
     double area,
+    double full,
   ) {
-    return ColoredBox(
+    final active = _active;
+    if (active == null) {
+      return _layout(
+        context,
+        state,
+        bloc,
+        conv,
+        timeline,
+        l10n,
+        bottomInset,
+        area,
+        full,
+      );
+    }
+    return ListenableBuilder(
+      listenable: active,
+      builder: (context, _) => _layout(
+        context,
+        state,
+        bloc,
+        conv,
+        timeline,
+        l10n,
+        bottomInset,
+        area,
+        full,
+      ),
+    );
+  }
+
+  Widget _layout(
+    BuildContext context,
+    ChatState state,
+    ChatBloc bloc,
+    ConversationState conv,
+    List<Object> timeline,
+    NexaLocalizations l10n,
+    double bottomInset,
+    double area,
+    double full,
+  ) {
+    final active = _active;
+    final detent = active?.detent;
+    // Sheet and Focus are drawn over the conversation and the composer
+    // (design "Expanded results", "Checkout · focused review"); Peek and
+    // the minimised pill stay docked above the composer.
+    final overlay =
+        active != null &&
+        active.activeId != null &&
+        !active.minimised &&
+        (detent == StarSphereSurfaceDetent.sheet ||
+            detent == StarSphereSurfaceDetent.focus);
+    final isCards = active?.active?.view.kind == InteractionKind.cards;
+    final surface = active == null
+        ? null
+        : StarSphereInteractionSurface(
+            key: _surfaceKey,
+            active: active,
+            availableHeight: overlay ? full : area,
+            overlay: overlay,
+            onOpenUrl: _openExternal,
+          );
+    void dismissOverlay() => isCards ? active!.collapse() : active!.minimise();
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final content = ColoredBox(
       color: Theme.of(context).colorScheme.surface,
       child: Padding(
         // Keyboard: when the host did not wrap us in a Scaffold the inset
@@ -798,12 +901,7 @@ class _ChatBodyState extends State<_ChatBody> {
                           onClear: () => media.reference.value = null,
                         ),
                 ),
-              if (_active case final active?)
-                StarSphereInteractionSurface(
-                  active: active,
-                  availableHeight: area,
-                  onOpenUrl: _openExternal,
-                ),
+              if (surface != null && !overlay) surface,
               NexaComposer(
                 enabled: state.canSend,
                 isGenerating: state.generating != null,
@@ -826,6 +924,42 @@ class _ChatBodyState extends State<_ChatBody> {
               ),
           ],
         ),
+      ),
+    );
+    final focus = detent == StarSphereSurfaceDetent.focus;
+    // One tree in every state, so the history and the composer keep their
+    // scroll position and text when an overlay opens or closes. Android back
+    // collapses a Sheet (list → Peek) or minimises a review; it never leaves
+    // the chat while an overlay is up.
+    return PopScope(
+      canPop: !overlay,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && overlay) dismissOverlay();
+      },
+      child: Stack(
+        children: [
+          content,
+          if (overlay) ...[
+            Positioned.fill(
+              child: GestureDetector(
+                key: const Key('ix_scrim'),
+                behavior: HitTestBehavior.opaque,
+                // A scrim tap collapses a list Sheet or minimises a light
+                // review; Focus is never closed by accident.
+                onTap: focus ? null : dismissOverlay,
+                child: ColoredBox(
+                  color: Colors.black.withValues(alpha: dark ? 0.56 : 0.36),
+                ),
+              ),
+            ),
+            Positioned.fill(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: bottomInset),
+                child: Align(alignment: Alignment.bottomCenter, child: surface),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

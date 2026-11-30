@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_cards_view.dart';
@@ -472,10 +474,16 @@ class StarSphereInteractionSurface extends StatelessWidget {
     required this.availableHeight,
     this.onOpenUrl,
     this.voice = false,
+    this.overlay = false,
     super.key,
   });
 
   final StarSphereActiveInteractionController active;
+
+  /// Drawn by the host over the conversation (Sheet / Focus) rather than
+  /// docked: no size animation there, so a surface moved back to the dock
+  /// does not animate down from the overlay's height.
+  final bool overlay;
 
   /// The height the surface may take (the conversation area plus itself).
   final double availableHeight;
@@ -496,10 +504,9 @@ class StarSphereInteractionSurface extends StatelessWidget {
         final e = active.active;
         final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
         final duration = Duration(milliseconds: reduce ? 120 : 280);
-        return AnimatedSize(
+        return _SurfaceHost(
+          animate: !overlay,
           duration: duration,
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.bottomCenter,
           child: e == null
               ? const SizedBox(width: double.infinity)
               : _surface(context, e, duration),
@@ -524,6 +531,10 @@ class StarSphereInteractionSurface extends StatelessWidget {
     final cards = v.document is CardsDocument
         ? v.document! as CardsDocument
         : null;
+    // A review keeps its confirmation footer pinned (design "sticky
+    // Confirm"); its own content scrolls above it.
+    final review = v.document is ProposalDocument;
+    final focus = detent == StarSphereSurfaceDetent.focus && !voice;
     // Voice: every kind starts at 42 %; only the user's tap expands it.
     final expandedVoice = voice && active.expanded;
     final fraction = voice
@@ -685,6 +696,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
       ordinals: voice,
       cardsDense: peek,
       cardsReadOnly: voice,
+      stickyActions: review,
     );
 
     // Peek is sized like the design (≈ 40 % of the screen, two rows), not
@@ -694,7 +706,12 @@ class StarSphereInteractionSurface extends StatelessWidget {
             context,
           ).height.clamp(0.0, availableHeight / fraction)
         : availableHeight;
-    final maxHeight = (basis * fraction).clamp(160.0, availableHeight);
+    var maxHeight = (basis * fraction).clamp(160.0, availableHeight);
+    // With the keyboard up the space above the composer is small: Peek
+    // takes at most 60 % of it so the conversation stays readable.
+    if (peek) {
+      maxHeight = math.min(maxHeight, math.max(160, availableHeight * 0.6));
+    }
     // Chat: docked to the composer, rounded at the top only. Voice: a
     // floating card inset 10 px above the call controls (design "Results
     // during a call"), rounded all round.
@@ -706,6 +723,10 @@ class StarSphereInteractionSurface extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: voice
             ? BorderRadius.circular(style.surfaceRadius - 2)
+            : focus
+            // Focus is a full screen of its own (design "Checkout ·
+            // focused review").
+            ? BorderRadius.zero
             : BorderRadius.vertical(top: Radius.circular(style.surfaceRadius)),
         // Separates the surface from the history also in dark themes,
         // where the shadow does not show.
@@ -730,11 +751,17 @@ class StarSphereInteractionSurface extends StatelessWidget {
               Flexible(
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 200),
-                  child: SingleChildScrollView(
-                    key: ValueKey('ix_surface_scroll_${v.interactionId}'),
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    child: body,
-                  ),
+                  child: review
+                      ? Padding(
+                          key: ValueKey('ix_surface_review_${v.interactionId}'),
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                          child: body,
+                        )
+                      : SingleChildScrollView(
+                          key: ValueKey('ix_surface_scroll_${v.interactionId}'),
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                          child: body,
+                        ),
                 ),
               ),
               if (more != null)
@@ -852,6 +879,39 @@ class StarSphereInteractionSurface extends StatelessWidget {
               : panel,
         ),
       ],
+    );
+  }
+}
+
+/// Keeps the surface's content (one element: form drafts, sends in flight,
+/// arming) under a stable key whether or not it is size-animated.
+class _SurfaceHost extends StatefulWidget {
+  const _SurfaceHost({
+    required this.animate,
+    required this.duration,
+    required this.child,
+  });
+
+  final bool animate;
+  final Duration duration;
+  final Widget child;
+
+  @override
+  State<_SurfaceHost> createState() => _SurfaceHostState();
+}
+
+class _SurfaceHostState extends State<_SurfaceHost> {
+  final GlobalKey _content = GlobalKey(debugLabel: 'ix_surface_content');
+
+  @override
+  Widget build(BuildContext context) {
+    final content = KeyedSubtree(key: _content, child: widget.child);
+    if (!widget.animate) return content;
+    return AnimatedSize(
+      duration: widget.duration,
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.bottomCenter,
+      child: content,
     );
   }
 }

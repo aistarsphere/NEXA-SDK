@@ -295,4 +295,29 @@ void main() {
       isTrue,
     );
   });
+
+  test('an approval prompt makes a list step aside; reviews stay', () {
+    ix.ingest(_presented('itx_A1', kind: 'cards'));
+    active.expand();
+    active.yieldToPrompt();
+    expect(active.minimised, isTrue);
+    expect(active.activeId, 'itx_A1', reason: 'still open, only minimised');
+    expect(ix.interaction('itx_A1')!.view.state, InteractionState.presented);
+    active.restore();
+    expect(active.detent, StarSphereSurfaceDetent.peek);
+
+    ix.ingest(_presented('itx_P1', kind: 'proposal', toolCallId: 'tc_2'));
+    active.yieldToPrompt();
+    expect(active.activeId, 'itx_P1');
+    expect(active.minimised, isFalse, reason: 'a review never yields');
+  });
+
+  test('a sent message collapses an expanded list to Peek', () {
+    ix.ingest(_presented('itx_A1', kind: 'cards'));
+    active.expand();
+    expect(active.detent, StarSphereSurfaceDetent.sheet);
+    active.noteUserMessage();
+    expect(active.detent, StarSphereSurfaceDetent.peek);
+    expect(active.activeId, 'itx_A1');
+  });
 }

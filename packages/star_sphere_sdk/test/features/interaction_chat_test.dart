@@ -169,6 +169,12 @@ void main() {
     expect(find.byKey(const Key('ix_card_itx_A0000001')), findsNothing);
     expect(find.byKey(const Key('ix_hint_tap')), findsOneWidget);
 
+    // The review is drawn over the history with a scrim: the chips behind
+    // it are reachable once it is minimised to its pill.
+    expect(find.byKey(const Key('ix_scrim')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('ix_surface_close')));
+    await _settle(tester);
+    expect(find.byKey(const Key('ix_scrim')), findsNothing);
     // A chip of an open review brings it into the surface.
     await tester.tap(find.byKey(const Key('ix_ref_itx_A0000001')));
     await _settle(tester);
@@ -199,6 +205,109 @@ void main() {
     expect(ix.enabled, isFalse);
     expect(find.byKey(const Key('ix_card_itx_C0000003')), findsNothing);
     expect(find.byKey(const Key('nexa_loose_interactions')), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('a form review opens in Focus over the chat with a pinned '
+      'footer; back / ✕ minimise it and its draft survives', (tester) async {
+    await open(tester, {..._granted, 'interactions.form/1'});
+    ix.ingest(
+      _event(sid, 'interaction_presented', {
+        ..._view('itx_F0000001', 'tc_9', 'Booking'),
+        'answerable': ['approve', 'reject', 'edit'],
+        'document': {
+          ..._proposal('Booking'),
+          'form': {
+            'schema': 'interaction/v1',
+            'kind': 'form',
+            'fields': [
+              {
+                'id': 'note',
+                'type': 'text',
+                'label': {'en': 'Note'},
+              },
+            ],
+          },
+        },
+      }),
+    );
+    await _settle(tester);
+    expect(find.byKey(const Key('ix_scrim')), findsOneWidget);
+    expect(
+      find.byKey(const Key('ix_sticky_footer_itx_F0000001')),
+      findsOneWidget,
+    );
+    final field = find.descendant(
+      of: find.byKey(const Key('ix_field_note')),
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(field, 'leave at the door');
+    await _settle(tester);
+
+    // Android back minimises the review (it does not leave the chat).
+    await tester.binding.handlePopRoute();
+    await _settle(tester);
+    expect(find.byKey(const Key('ix_scrim')), findsNothing);
+    expect(find.byKey(const Key('ix_surface_pill')), findsOneWidget);
+    expect(
+      ix.interaction('itx_F0000001')!.view.state,
+      InteractionState.presented,
+    );
+
+    // Restored: back in Focus with the draft kept.
+    await tester.tap(find.byKey(const Key('ix_surface_pill')));
+    await _settle(tester);
+    expect(find.byKey(const Key('ix_scrim')), findsOneWidget);
+    expect(find.text('leave at the door'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('a permission prompt of another tool call makes an open list '
+      'step aside to its pill; nothing is sent', (tester) async {
+    await open(tester, _granted);
+    ix.ingest(
+      _event(sid, 'interaction_presented', {
+        'interaction_id': 'itx_L0000001',
+        'tool_call_id': 'tc_list',
+        'revision': 1,
+        'kind': 'cards',
+        'state': 'presented',
+        'answerable': ['select'],
+        'document': {
+          'schema': 'interaction/v1',
+          'kind': 'cards',
+          'layout': 'list',
+          'title': {'en': 'Places'},
+          'items': [
+            for (var i = 0; i < 3; i++)
+              {
+                'id': 'p$i',
+                'title': {'en': 'Place $i'},
+              },
+          ],
+        },
+        'confirmation': {'ui': true, 'voice': false},
+      }),
+    );
+    await _settle(tester);
+    expect(find.byKey(const Key('ix_surface')), findsOneWidget);
+    expect(find.byKey(const Key('ix_surface_pill')), findsNothing);
+
+    client.toolCalls.ingest(
+      _event(sid, 'tool_call_updated', {
+        'tool_call_id': 'tc_loc',
+        'tool': 'device.location.get_current',
+        'side': 'client',
+        'status': 'awaiting_approval',
+        'arguments': const <String, Object?>{},
+      }),
+    );
+    await _settle(tester);
+    expect(find.byKey(const Key('ix_surface_pill')), findsOneWidget);
+    expect(
+      ix.interaction('itx_L0000001')!.view.state,
+      InteractionState.presented,
+    );
     await close(tester);
   });
 }

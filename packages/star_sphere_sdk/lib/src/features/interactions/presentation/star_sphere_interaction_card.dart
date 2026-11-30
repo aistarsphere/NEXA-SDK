@@ -235,6 +235,7 @@ class StarSphereInteractionCard extends StatefulWidget {
     this.ordinals = false,
     this.cardsDense = false,
     this.cardsReadOnly = false,
+    this.stickyActions = false,
     super.key,
   });
 
@@ -261,6 +262,11 @@ class StarSphereInteractionCard extends StatefulWidget {
 
   /// Cards: view only, no actions (a voice call).
   final bool cardsReadOnly;
+
+  /// Reviews: the content scrolls and the confirmation footer (hint,
+  /// expiry, Reject / Confirm) stays pinned at the bottom (design: Sheet /
+  /// Focus "sticky Confirm"). Needs a bounded height from the parent.
+  final bool stickyActions;
 
   @override
   State<StarSphereInteractionCard> createState() =>
@@ -522,100 +528,102 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
     final notice = _noticeLine(context, e);
     final canApprove = e.canAnswer(InteractionAction.approve);
     final canReject = e.canAnswer(InteractionAction.reject);
-    return _frame(
-      context,
-      view: view,
-      highRisk: high,
-      children: [
-        if (!open || expired)
+    final body = <Widget>[
+      if (!open || expired)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: StarSphereInteractionStateChip(
+            view: view,
+            expiredLocally: expired,
+          ),
+        ),
+      if (e.reviewUpdated && open && !expired)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: StarSphereReviewUpdatedNotice(
+            key: Key('ix_review_updated_${view.interactionId}'),
+          ),
+        ),
+      StarSphereProposalBody(document: p),
+      if (form != null && open && !expired) ...[
+        const SizedBox(height: 12),
+        StarSphereInteractionForm(
+          key: ValueKey('ix_form_${view.interactionId}'),
+          form: form,
+          initialValues: e.lastValues,
+          issues: e.issues,
+          fieldErrors: p.fieldErrors,
+          enabled: e.canAnswer(InteractionAction.edit),
+          busy: e.answering == InteractionAction.edit,
+          onSubmit: view.answerable.contains(InteractionAction.edit)
+              ? _edit
+              : null,
+        ),
+      ],
+      ?notice,
+    ];
+    final footer = <Widget>[
+      if (open && !expired) ...[
+        const SizedBox(height: 12),
+        StarSphereConfirmHint(
+          voiceAllowed: view.confirmation?.voice ?? false,
+          requiresTap: requiresTap,
+        ),
+        if (left != null)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: StarSphereInteractionStateChip(
-              view: view,
-              expiredLocally: expired,
-            ),
-          ),
-        if (e.reviewUpdated && open && !expired)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: StarSphereReviewUpdatedNotice(
-              key: Key('ix_review_updated_${view.interactionId}'),
-            ),
-          ),
-        StarSphereProposalBody(document: p),
-        if (form != null && open && !expired) ...[
-          const SizedBox(height: 12),
-          StarSphereInteractionForm(
-            key: ValueKey('ix_form_${view.interactionId}'),
-            form: form,
-            initialValues: e.lastValues,
-            issues: e.issues,
-            fieldErrors: p.fieldErrors,
-            enabled: e.canAnswer(InteractionAction.edit),
-            busy: e.answering == InteractionAction.edit,
-            onSubmit: view.answerable.contains(InteractionAction.edit)
-                ? _edit
-                : null,
-          ),
-        ],
-        ?notice,
-        if (open && !expired) ...[
-          const SizedBox(height: 12),
-          StarSphereConfirmHint(
-            voiceAllowed: view.confirmation?.voice ?? false,
-            requiresTap: requiresTap,
-          ),
-          if (left != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Semantics(
-                label: l10n.ixExpiresIn(_mmss(left)),
-                excludeSemantics: true,
-                child: Row(
-                  key: Key('ix_countdown_${view.interactionId}'),
-                  children: [
-                    Icon(
-                      Icons.timer_outlined,
-                      size: 16,
+            padding: const EdgeInsets.only(top: 4),
+            child: Semantics(
+              label: l10n.ixExpiresIn(_mmss(left)),
+              excludeSemantics: true,
+              child: Row(
+                key: Key('ix_countdown_${view.interactionId}'),
+                children: [
+                  Icon(
+                    Icons.timer_outlined,
+                    size: 16,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 6),
+                  StarSphereNumberText(
+                    _mmss(left),
+                    style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
-                    const SizedBox(width: 6),
-                    StarSphereNumberText(
-                      _mmss(left),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-        ],
-        if (open) ...[
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            alignment: WrapAlignment.end,
-            children: [
-              OutlinedButton(
-                key: Key('ix_reject_${view.interactionId}'),
-                onPressed: canReject
-                    ? () => _answer(InteractionAction.reject)
-                    : null,
-                child: _busyLabel(
-                  e.answering == InteractionAction.reject,
-                  StarSphereBidiText(p.rejectLabel?.pick(loc) ?? l10n.ixReject),
-                ),
+          ),
+      ],
+      if (open && widget.stickyActions) ...[
+        const SizedBox(height: 10),
+        // Design footer: a compact Reject and a wide Confirm.
+        Row(
+          children: [
+            FilledButton.tonal(
+              key: Key('ix_reject_${view.interactionId}'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(88, 52),
+                shape: const StadiumBorder(),
               ),
-              FilledButton(
+              onPressed: canReject
+                  ? () => _answer(InteractionAction.reject)
+                  : null,
+              child: _busyLabel(
+                e.answering == InteractionAction.reject,
+                StarSphereBidiText(p.rejectLabel?.pick(loc) ?? l10n.ixReject),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton(
                 key: Key('ix_confirm_${view.interactionId}'),
-                style: high
-                    ? FilledButton.styleFrom(
-                        backgroundColor: scheme.error,
-                        foregroundColor: scheme.onError,
-                      )
-                    : null,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  shape: const StadiumBorder(),
+                  backgroundColor: high ? scheme.error : null,
+                  foregroundColor: high ? scheme.onError : null,
+                ),
                 onPressed: canApprove
                     ? () => _answer(InteractionAction.approve)
                     : null,
@@ -626,9 +634,86 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
                   ),
                 ),
               ),
-            ],
+            ),
+          ],
+        ),
+      ] else if (open) ...[
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          alignment: WrapAlignment.end,
+          children: [
+            OutlinedButton(
+              key: Key('ix_reject_${view.interactionId}'),
+              onPressed: canReject
+                  ? () => _answer(InteractionAction.reject)
+                  : null,
+              child: _busyLabel(
+                e.answering == InteractionAction.reject,
+                StarSphereBidiText(p.rejectLabel?.pick(loc) ?? l10n.ixReject),
+              ),
+            ),
+            FilledButton(
+              key: Key('ix_confirm_${view.interactionId}'),
+              style: high
+                  ? FilledButton.styleFrom(
+                      backgroundColor: scheme.error,
+                      foregroundColor: scheme.onError,
+                    )
+                  : null,
+              onPressed: canApprove
+                  ? () => _answer(InteractionAction.approve)
+                  : null,
+              child: _busyLabel(
+                e.answering == InteractionAction.approve,
+                StarSphereBidiText(p.confirmLabel?.pick(loc) ?? l10n.ixConfirm),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ];
+    if (!widget.stickyActions || footer.isEmpty) {
+      return _frame(
+        context,
+        view: view,
+        highRisk: high,
+        children: [...body, ...footer],
+      );
+    }
+    return _frame(
+      context,
+      view: view,
+      highRisk: high,
+      children: [
+        Flexible(
+          child: SingleChildScrollView(
+            key: Key('ix_review_scroll_${view.interactionId}'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: body,
+            ),
           ),
-        ],
+        ),
+        DecoratedBox(
+          key: Key('ix_sticky_footer_${view.interactionId}'),
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(
+                color: scheme.outlineVariant.withValues(alpha: 0.6),
+              ),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: footer,
+            ),
+          ),
+        ),
       ],
     );
   }
