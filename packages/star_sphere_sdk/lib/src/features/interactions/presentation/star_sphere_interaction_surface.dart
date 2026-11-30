@@ -1,12 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_cards_view.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_local_filter.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_surface_motion.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_call_card.dart';
@@ -297,94 +299,110 @@ class StarSphereInteractionReference extends StatelessWidget {
           minimised: active.minimised,
         );
         final meta = _meta(context, e, live: live && !active.minimised);
-        return Material(
-          key: Key('ix_ref_$interactionId'),
-          color: style.chipColor ?? scheme.surfaceContainerHigh,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(style.chipRadius),
-            side: live
-                ? BorderSide(color: scheme.primary, width: 1.5)
-                : BorderSide.none,
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () {
-              if (!active.open(interactionId)) {
-                showStarSphereInteractionSnapshot(
-                  context,
-                  active.interactions,
-                  interactionId,
-                  onOpenUrl: onOpenUrl,
-                );
-              }
-            },
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 52),
-              child: Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 10, 8),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: live
-                            ? scheme.primaryContainer
-                            : scheme.surfaceContainerLowest,
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                      child: Icon(
-                        _kindIcon(e.view),
-                        size: 18,
-                        color: live
-                            ? scheme.onPrimaryContainer
-                            : scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          StarSphereBidiText(
-                            _title(e.view, loc),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          if (meta.isNotEmpty)
-                            StarSphereBidiText(
-                              meta,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (pill != null) ...[
-                      const SizedBox(width: 8),
-                      _Pill(pill),
-                    ],
-                    const SizedBox(width: 4),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 18,
-                      color: scheme.onSurfaceVariant,
-                      textDirection: Directionality.of(context),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+        return StarSphereChipFadeIn(
+          owner: active,
+          interaction: e,
+          live: live,
+          child: _chip(context, e, live, pill, meta, style, scheme, theme, loc),
         );
       },
+    );
+  }
+
+  Widget _chip(
+    BuildContext context,
+    StarSphereInteraction e,
+    bool live,
+    ({String label, Color fg, Color bg, IconData? icon})? pill,
+    String meta,
+    StarSphereInteractionStyle style,
+    ColorScheme scheme,
+    ThemeData theme,
+    String loc,
+  ) {
+    return Material(
+      key: Key('ix_ref_$interactionId'),
+      color: style.chipColor ?? scheme.surfaceContainerHigh,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(style.chipRadius),
+        side: live
+            ? BorderSide(color: scheme.primary, width: 1.5)
+            : BorderSide.none,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          if (!active.open(interactionId)) {
+            showStarSphereInteractionSnapshot(
+              context,
+              active.interactions,
+              interactionId,
+              onOpenUrl: onOpenUrl,
+            );
+          }
+        },
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 10, 8),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: live
+                        ? scheme.primaryContainer
+                        : scheme.surfaceContainerLowest,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(
+                    _kindIcon(e.view),
+                    size: 18,
+                    color: live
+                        ? scheme.onPrimaryContainer
+                        : scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      StarSphereBidiText(
+                        _title(e.view, loc),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (meta.isNotEmpty)
+                        StarSphereBidiText(
+                          meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (pill != null) ...[const SizedBox(width: 8), _Pill(pill)],
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
+                  textDirection: Directionality.of(context),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -586,10 +604,20 @@ class StarSphereInteractionSurface extends StatelessWidget {
     this.onOpenUrl,
     this.voice = false,
     this.overlay = false,
+    this.gestures,
+    this.dragHeight,
     super.key,
   });
 
   final StarSphereActiveInteractionController active;
+
+  /// The host's drag-to-resize and animated minimise / collapse (chat).
+  /// Null: the chrome acts on [active] directly.
+  final StarSphereSurfaceGestures? gestures;
+
+  /// While a list is dragged between Peek and Sheet: the exact height the
+  /// surface takes (laid out as the Sheet).
+  final double? dragHeight;
 
   /// Drawn by the host over the conversation (Sheet / Focus) rather than
   /// docked: no size animation there, so a surface moved back to the dock
@@ -613,14 +641,29 @@ class StarSphereInteractionSurface extends StatelessWidget {
       listenable: Listenable.merge([active, active.interactions]),
       builder: (context, _) {
         final e = active.active;
-        final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-        final duration = Duration(milliseconds: reduce ? 120 : 280);
+        final reduce = StarSphereMotion.reduce(context);
+        final duration = reduce
+            ? StarSphereMotion.reduced
+            : active.minimised
+            ? StarSphereMotion.minimise
+            : StarSphereMotion.open;
+        final ix = active.interactions;
         return _SurfaceHost(
           animate: !overlay,
           duration: duration,
-          child: e == null
-              ? const SizedBox(width: double.infinity)
-              : _surface(context, e, duration),
+          child: StarSphereSurfaceSwitcher(
+            id: e?.id,
+            hold: overlay,
+            exitFor: (o, n) => starSphereSurfaceExitFor(ix, o, n),
+            onReplaced: (o, n) {
+              if (starSphereIsListReplacement(ix, o, n)) {
+                starSphereNoteListReplaced(active, n);
+              }
+            },
+            child: e == null
+                ? const SizedBox(width: double.infinity)
+                : _surface(context, e, duration),
+          ),
         );
       },
     );
@@ -636,7 +679,10 @@ class StarSphereInteractionSurface extends StatelessWidget {
     final style = StarSphereInteractionTheme.of(context);
     final l10n = NexaLocalizations.of(context);
     final loc = starSphereInteractionLocale(context);
-    final detent = active.detent ?? StarSphereSurfaceDetent.peek;
+    final dragging = dragHeight != null && !voice;
+    final detent = dragging
+        ? StarSphereSurfaceDetent.sheet
+        : active.detent ?? StarSphereSurfaceDetent.peek;
     final minimised = active.minimised;
     final v = e.view;
     final cards = v.document is CardsDocument
@@ -703,10 +749,20 @@ class StarSphereInteractionSurface extends StatelessWidget {
         );
 
     final canExpand = (cards != null && !loading) || voice;
+    final g = voice ? null : gestures;
+    final doMinimise = g?.minimise ?? active.minimise;
+    final doCollapse = g?.collapse ?? active.collapse;
+    // Chat lists: the header resizes Peek ↔ Sheet under the finger (design
+    // "Expand / collapse"); the host springs it to a detent on release.
+    final resizable =
+        g != null && cards != null && !loading && !locked && !focus;
     final header = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onVerticalDragEnd:
-          (detent == StarSphereSurfaceDetent.focus && !voice) || locked
+      onVerticalDragStart: resizable ? (_) => g.dragStart() : null,
+      onVerticalDragUpdate: resizable ? (d) => g.dragUpdate(d.delta.dy) : null,
+      onVerticalDragEnd: resizable
+          ? (d) => g.dragEnd(d.primaryVelocity ?? 0)
+          : (detent == StarSphereSurfaceDetent.focus && !voice) || locked
           ? null
           : (d) {
               final vy = d.primaryVelocity ?? 0;
@@ -714,9 +770,9 @@ class StarSphereInteractionSurface extends StatelessWidget {
                 active.expand();
               } else if (vy > 300) {
                 if (detent == StarSphereSurfaceDetent.sheet && cards != null) {
-                  active.collapse();
+                  doCollapse();
                 } else {
-                  active.minimise();
+                  doMinimise();
                 }
               }
             },
@@ -739,20 +795,32 @@ class StarSphereInteractionSurface extends StatelessWidget {
             padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 12, 8),
             child: Row(
               children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: starSphereAccentSoft(context),
-                    borderRadius: BorderRadius.circular(10),
+                if (focus && !locked) ...[
+                  iconButton(
+                    'ix_surface_close',
+                    Icons.keyboard_arrow_down_rounded,
+                    v.state == InteractionState.outcomeUnknown
+                        ? l10n.ixUnknownAcknowledge
+                        : l10n.duiMinimize,
+                    doMinimise,
                   ),
-                  child: Icon(
-                    _kindIcon(v),
-                    size: 17,
-                    color: starSphereAccentInk(context),
+                  const SizedBox(width: 10),
+                ] else if (!focus) ...[
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: starSphereAccentSoft(context),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      _kindIcon(v),
+                      size: 17,
+                      color: starSphereAccentInk(context),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
+                  const SizedBox(width: 10),
+                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -801,22 +869,23 @@ class StarSphereInteractionSurface extends StatelessWidget {
                     'ix_surface_collapse',
                     Icons.close_fullscreen_rounded,
                     l10n.duiMinimize,
-                    active.collapse,
+                    doCollapse,
                   ),
                   const SizedBox(width: 6),
                 ],
-                if (!locked)
+                // Focus has its "⌄" leading (its own app bar).
+                if (!locked && !focus)
                   iconButton(
                     'ix_surface_close',
-                    // Voice "⌄" (to the pill), Focus "⌄" (its own app bar),
-                    // chat Peek / Sheet "✕"; all only minimise.
-                    voice || detent == StarSphereSurfaceDetent.focus
+                    // Voice "⌄" (to the pill), chat Peek / Sheet "✕"; all
+                    // only minimise.
+                    voice
                         ? Icons.keyboard_arrow_down_rounded
                         : Icons.close_rounded,
                     v.state == InteractionState.outcomeUnknown
                         ? l10n.ixUnknownAcknowledge
                         : l10n.duiMinimize,
-                    active.minimise,
+                    doMinimise,
                   ),
               ],
             ),
@@ -849,6 +918,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
             cardsDense: peek,
             cardsReadOnly: voice,
             stickyActions: review,
+            // Read: to its chip at once; the host plays the close.
             onDone: active.minimise,
           );
 
@@ -874,6 +944,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
     if (peek) {
       maxHeight = math.min(maxHeight, math.max(160, availableHeight * 0.6));
     }
+    final fixed = dragging ? dragHeight : null;
     // Chat: docked to the composer, rounded at the top only. Voice: a
     // floating card inset 10 px above the call controls (design "Results
     // during a call"), rounded all round.
@@ -899,130 +970,163 @@ class StarSphereInteractionSurface extends StatelessWidget {
         container: true,
         label: l10n.ixSurfaceRegion,
         child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: maxHeight,
-            minHeight: detent == StarSphereSurfaceDetent.focus && !voice
-                ? maxHeight
-                : 0,
-          ),
-          child: StarSphereLocalFilterHost(
-            key: ValueKey('ix_filter_host_${v.interactionId}'),
-            enabled: filterable,
-            builder: (context, query, filterText, filterFocus) {
-              bool matches(InteractionCardItem i) =>
-                  starSphereCardItemMatches(i, query);
-              final filtered = query.isEmpty || cards == null
-                  ? null
-                  : cards.items.where(matches).toList();
-              final body = bodyFor(filtered == null ? null : matches);
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  header,
-                  if (banner != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                      child: _OfflineBanner(text: banner),
-                    ),
-                  if (filterable)
-                    StarSphereLocalFilterField(
-                      controller: filterText,
-                      focusNode: filterFocus,
-                      matches: [
-                        for (final i
-                            in filtered ?? const <InteractionCardItem>[])
-                          i.title.pick(loc),
-                      ],
-                    ),
-                  if (filtered != null && filtered.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                      child: StarSphereBidiText(
-                        l10n.ixFilterEmpty(query),
-                        key: const Key('ix_filter_empty'),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
+          constraints: fixed != null
+              ? BoxConstraints.tightFor(height: fixed)
+              : BoxConstraints(
+                  maxHeight: maxHeight,
+                  minHeight: detent == StarSphereSurfaceDetent.focus && !voice
+                      ? maxHeight
+                      : 0,
+                ),
+          // While dragged below its content the panel clips instead of
+          // overflowing (same structure in every state: nothing remounts).
+          child: ClipRect(
+            clipBehavior: fixed != null ? Clip.hardEdge : Clip.none,
+            child: OverflowBox(
+              fit: OverflowBoxFit.deferToChild,
+              alignment: Alignment.topCenter,
+              minHeight: fixed != null ? 0 : null,
+              maxHeight: fixed != null ? math.max(fixed, 240) : null,
+              child: StarSphereLocalFilterHost(
+                key: ValueKey('ix_filter_host_${v.interactionId}'),
+                enabled: filterable,
+                builder: (context, query, filterText, filterFocus) {
+                  bool matches(InteractionCardItem i) =>
+                      starSphereCardItemMatches(i, query);
+                  final filtered = query.isEmpty || cards == null
+                      ? null
+                      : cards.items.where(matches).toList();
+                  final body = bodyFor(filtered == null ? null : matches);
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      header,
+                      if (banner != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                          child: _OfflineBanner(text: banner),
                         ),
-                      ),
-                    ),
-                  Flexible(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      child: review && !loading
-                          ? Padding(
-                              key: ValueKey(
-                                'ix_surface_review_${v.interactionId}',
-                              ),
-                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                              child: body,
-                            )
-                          : SingleChildScrollView(
-                              key: ValueKey(
-                                'ix_surface_scroll_${v.interactionId}',
-                              ),
-                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                              child: body,
+                      if (cards != null && !voice)
+                        StarSphereReplacedNotice(
+                          owner: active,
+                          interactionId: v.interactionId,
+                        ),
+                      if (filterable)
+                        StarSphereLocalFilterField(
+                          controller: filterText,
+                          focusNode: filterFocus,
+                          matches: [
+                            for (final i
+                                in filtered ?? const <InteractionCardItem>[])
+                              i.title.pick(loc),
+                          ],
+                        ),
+                      if (filtered != null && filtered.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                          child: StarSphereBidiText(
+                            l10n.ixFilterEmpty(query),
+                            key: const Key('ix_filter_empty'),
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
                             ),
-                    ),
-                  ),
-                  if (more != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: FilledButton.tonalIcon(
-                        key: const Key('ix_surface_show_all'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: scheme.surfaceContainerHigh,
-                          foregroundColor: scheme.onSurface,
-                          minimumSize: const Size.fromHeight(44),
-                          shape: const StadiumBorder(),
-                          textStyle: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        onPressed: active.expand,
-                        icon: const Icon(Icons.expand_less_rounded, size: 18),
-                        label: Text(l10n.ixSurfaceShowAll(more)),
-                      ),
-                    ),
-                  if (voice && cards != null)
-                    Container(
-                      key: const Key('ix_surface_voice_hint'),
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          top: BorderSide(
-                            color: scheme.outlineVariant.withValues(alpha: 0.5),
-                          ),
+                      Flexible(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 200),
+                          child: review && !loading
+                              ? Padding(
+                                  key: ValueKey(
+                                    'ix_surface_review_${v.interactionId}',
+                                  ),
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    0,
+                                    16,
+                                    8,
+                                  ),
+                                  child: body,
+                                )
+                              : SingleChildScrollView(
+                                  key: ValueKey(
+                                    'ix_surface_scroll_${v.interactionId}',
+                                  ),
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    0,
+                                    16,
+                                    12,
+                                  ),
+                                  child: body,
+                                ),
                         ),
                       ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.mic_none_rounded,
-                            size: 16,
-                            color: scheme.onSurfaceVariant,
+                      if (more != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                          child: FilledButton.tonalIcon(
+                            key: const Key('ix_surface_show_all'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: scheme.surfaceContainerHigh,
+                              foregroundColor: scheme.onSurface,
+                              minimumSize: const Size.fromHeight(44),
+                              shape: const StadiumBorder(),
+                              textStyle: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            onPressed: active.expand,
+                            icon: const Icon(
+                              Icons.expand_less_rounded,
+                              size: 18,
+                            ),
+                            label: Text(l10n.ixSurfaceShowAll(more)),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              l10n.ixVoiceSayHint,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                fontSize: 13,
+                        ),
+                      if (voice && cards != null)
+                        Container(
+                          key: const Key('ix_surface_voice_hint'),
+                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              top: BorderSide(
+                                color: scheme.outlineVariant.withValues(
+                                  alpha: 0.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.mic_none_rounded,
+                                size: 16,
                                 color: scheme.onSurfaceVariant,
                               ),
-                            ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  l10n.ixVoiceSayHint,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontSize: 13,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                ],
-              );
-            },
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ),
@@ -1114,7 +1218,7 @@ class _SurfaceHostState extends State<_SurfaceHost> {
     if (!widget.animate) return content;
     return AnimatedSize(
       duration: widget.duration,
-      curve: Curves.easeOutCubic,
+      curve: Easing.emphasizedDecelerate,
       alignment: Alignment.bottomCenter,
       child: content,
     );

@@ -495,6 +495,8 @@
   "ixBackToChat": "رجوع للمحادثة",
   "ixUnknownBody": "ما تأكدنا إذا تمت العملية. لا تعيدها قبل ما نتأكد.",
   "ixValuesChanged": "تم تحديث المراجعة · راجع القيم الجديدة",
+  "ixListReplaced": "استُبدلت القائمة السابقة بهذي",
+  "ixConfirmArming": "يتهيأ التأكيد",
   "ixOffline": "غير متصل — راح تتفعّل لما يرجع الاتصال",
   "ixSurfaceLoading": "يتم التحميل…",
   "ixEdited": "معدّل",

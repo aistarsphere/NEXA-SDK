@@ -1612,6 +1612,12 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get ixValuesChanged => 'تم تحديث المراجعة · راجع القيم الجديدة';
 
   @override
+  String get ixListReplaced => 'استُبدلت القائمة السابقة بهذي';
+
+  @override
+  String get ixConfirmArming => 'يتهيأ التأكيد';
+
+  @override
   String get ixOffline => 'غير متصل — راح تتفعّل لما يرجع الاتصال';
 
   @override

@@ -621,6 +621,8 @@ void main() {
       expect(byKey('ix_back_itx_P1'), findsOneWidget);
       await tester.tap(byKey('ix_back_itx_P1'));
       await tester.pump(const Duration(milliseconds: 400));
+      // The close (220 ms slide) runs from the next frame.
+      await tester.pump(const Duration(milliseconds: 400));
       expect(byKey('ix_surface'), findsNothing);
       expect(active.activeId, isNull);
     });

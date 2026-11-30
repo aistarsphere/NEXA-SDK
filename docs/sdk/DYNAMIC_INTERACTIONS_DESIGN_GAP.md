@@ -13,7 +13,7 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 | Component | Was | Now | Evidence |
 |---|---|---|---|
 | Sheet 78–85 % over the composer with scrim; scrim tap collapses a list | Missing (docked panel resized) | **Matched**: `StarSphereInteractionHost` draws Sheet/Focus over conversation + composer, scrim 36 % / 56 % (dark) | device `after-01` vs `before-01` |
-| Focus | Partial | **Partial**: full height over the chat and composer, square corners, ⌄ header, scrim tap ignored. Not a separate app bar; the host app's own app bar stays visible above it | dev preview on device `after-06` |
+| Focus | Partial | **Matched** (`di/focus-motion`): painted in the root `Overlay` through an `OverlayPortal`, so it covers the host app's own app bar and navigation (status-bar inset kept, keyboard inset from the window); its own ⌄ app bar (leading ⌄, no kind badge); the surface stays the same element (form drafts, sends in flight, arming survive); back / ⌄ minimise, never dragged closed. Without an `Overlay` it falls back to over the chat | `interaction_motion_test.dart` "Focus …"; `interaction_chat_test.dart` draft test; device check pending |
 | Sticky review footer (hint, expiry, Reject + wide Confirm) | Missing | **Matched** (layout); arming *fill animation* still missing | `after-06`, `after-07`, `after-11` |
 | Android back | Missing | **Matched**: Sheet → Peek; review → pill; never leaves the chat while an overlay is up | device `after-02`; widget test |
 | State across detents (form drafts, sends, arming) | at risk | **Matched**: one element moves between dock and overlay (GlobalKey); size animation only while docked | `after-09`; widget test "draft survives" |
@@ -87,9 +87,9 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 | Detent rule (cards→Peek; proposal high/requires_tap/bulk/form/>4 lines→Focus; else Sheet) | StateModel "Presentation decision" | SDK | Partial | `act:29-43` | No `bulk` condition. Contract v1 has `bulk` (docs/sdk/DYNAMIC_INTERACTIONS_UX_DISCOVERY.md:22), but no `bulk` was found in the client model (`grep -ri bulk packages/*/lib`). Unverified whether core drops it. Carousel / ≤3-item variant not distinguished. |
 | Peek: first 2 rows, ≈40 %, "عرض الكل (n)" | ResultsPeek | SDK | Matched | `srf:489,684,690-697,740-759`; vf/after-01 | Carousel is also cut to 2 tiles (`srf:684`); the design shows horizontal tiles. |
 | Sheet 78–85 % *over* the composer with a 0→36 % scrim; history visible on top | ResultsSheet | SDK | **Matched** (`3280065`, `d7bc838`) | `chat:802-806` docks the surface above the composer; vf/after-02 shows the composer, no scrim | — (drag-linked scrim opacity: see motion) |
-| Focus: full screen, own app bar (⌄), never dragged closed | StateModel; Checkout | SDK | **Partial** | `srf:534` (fraction 1.0), `:560` (no drag in Focus), `:577` (no grabber) | Full height over chat + composer, square, ⌄ header, scrim tap ignored. No separate app bar: the host app's own app bar stays visible (the SDK view cannot cover it). |
+| Focus: full screen, own app bar (⌄), never dragged closed | StateModel; Checkout | SDK | **Matched (code, `di/focus-motion`)** | `StarSphereInteractionHost` (`OverlayPortal`, root overlay); surface header in Focus: leading ⌄, no grabber, no drag; `interaction_motion_test.dart` | Covers the host app bar / bottom navigation; status-bar area painted with the surface colour (status-bar icon brightness follows it). A route pushed later (date picker, dialogs) still shows above it. Known limit: during a route transition of the chat page itself the Focus layer does not slide with the page. Not verified on device. |
 | Sticky header; list scrolls inside | ResultsSheet | SDK | Matched | `srf:725-739` | — |
-| Sticky review footer (Reject + wide Confirm + expiry + requires_tap) | Checkout; Cart | ST (+AM) | **Matched** (layout) | `card:562-631` (buttons scroll with content) | Arming fill animation and the "جاهز بعد لحظة" label are still missing. |
+| Sticky review footer (Reject + wide Confirm + expiry + requires_tap) | Checkout; Cart | ST (+AM) | **Matched** (layout + arming fill, `di/focus-motion`) | `card` sticky footer; `StarSphereArmingFill` | The visible label never changes (design); screen readers hear "يتهيأ التأكيد" while armed. |
 | Drag between Peek↔Sheet, spring, drag-linked scrim, snap > 800 px/s | StateModel; Transitions "Expand" | SDK | Partial | `srf:558-573` (header fling ±300 px/s only) | No drag-follow height, no spring, no scrim link, wrong threshold. |
 | Header: grabber 40×5, 32 px kind badge, title 15/700, meta 12.5, 40 px actions; Peek ⤢✕ · Sheet –✕ · Focus ⌄ | Library "Surface header" | SDK | Partial | `srf:577-671` | The meta line shows for cards only (`srf:623`), so reviews lack "مراجعة ٢". Reviews have no expand action (`srf:557`). |
 | ✕ / swipe → 44 px pill above the composer; chip "مفتوحة" | ResultStates "Minimised" | SDK | Matched | `act:134-144`, `srf:799-855`; ev1/04 | — |
@@ -160,7 +160,7 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 | Dish search across restaurants (dialect matching) | DishSearch | ST · SDK | Blocked-backend | — | The SDK side (local filter) is listed above. |
 | Multi-select & quantities | MultiSelect | CX + AM | Blocked-contract | — | — |
 | Cart review/edit (proposal + form) | Cart; CartEnglishDark | ST + AM | Matched (code) / Blocked-backend | see Reviews & forms | Ordering is off in AMEER. |
-| Checkout focused review | Checkout | ST + AM | Partial (code) / Blocked-backend | `act:29-43`, `body`, `card` | Countdown tone and update notice done; arming fill animation and the header revision meta remain SDK gaps. Placing orders is AMEER. |
+| Checkout focused review | Checkout | ST + AM | Partial (code) / Blocked-backend | `act:29-43`, `body`, `card` | Countdown tone, update notice, full-screen Focus and arming fill done (`di/focus-motion`); the header revision meta remains an SDK gap. Placing orders is AMEER. |
 | Placing & outcome + order tracking | Outcome | SDK + AM | Partial / Blocked-backend | see Lifecycle | Tracking needs AMEER status APIs. |
 
 ### Voice
@@ -179,12 +179,12 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 ### Motion / transitions
 | Component | Artboard | Tag | Status | Evidence | What is missing |
 |---|---|---|---|---|---|
-| Open: rise 280 ms emphasizedDecelerate; chip fade 150 ms +80 ms; reduced = 120 ms fade | Transitions "Open" | SDK | Partial | `srf:497-506` (AnimatedSize 280/120 ms, easeOutCubic) | No rise or slide, no chip fade, and the curve differs. |
-| Expand/collapse spring 400/0.9, scrim tied to drag | Transitions | SDK | Missing | `srf:558-573` | — |
-| Select → tint 120 ms, hold 600 ms, FLIP fold 300 ms into the chip | Transitions | SDK | Partial | `act:60,254-256` (hold) | No tint animation, no shared-axis/FLIP fold. |
-| Replace: cross-fade 200 ms + 8 px slide + 3 s notice | Transitions | SDK | Partial | `srf:731-733` | Slide and notice are missing. |
-| Revision: changed values flash 150 ms; hold kept under reduced motion | Transitions | ST | Partial | hold matched (`ctl:623-638`) | No value flash. |
-| Minimise 240 ms; success 1.2 s fold; close 220 ms slide | Transitions | SDK | Partial | holds matched; all motion is the single AnimatedSize | — |
+| Open: rise 280 ms emphasizedDecelerate; chip fade 150 ms +80 ms; reduced = 120 ms fade | Transitions "Open" | SDK | **Matched (code, `di/focus-motion`)** | `star_sphere_surface_motion.dart` (`StarSphereMotion`, `StarSphereSurfaceSwitcher`, `StarSphereChipFadeIn`); host overlay presence | Docked Peek rises from the composer edge (slide + size, emphasized-decelerate); Sheet / Focus rise over the chat; the live chip fades in once (never on scroll-back or for snapshots). History auto-scroll to the chip is unchanged (the chat's own scroll). |
+| Expand/collapse spring 400/0.9, scrim tied to drag | Transitions | SDK | **Matched (code, `di/focus-motion`)** | host drag-to-resize (`StarSphereSurfaceGestures`); `interaction_motion_test.dart` "drag to resize" | Lists only: the header drag follows the finger between Peek and Sheet, scrim 0 → 36 % (56 % dark) and the composer gap follow the drag; release springs (stiffness 400, damping 0.9); a fling > 800 px/s snaps to the next detent (Sheet → Peek → pill); otherwise the nearest, below half of Peek → pill. Reviews keep the fling-to-minimise; Focus and running reviews never drag. Reduced motion: jump. ⤡ / scrim / back collapse on the same spring; ⤢ and "عرض الكل" open with the overlay rise. While dragged the list is laid out as the Sheet (Peek rows become full rows at the start). |
+| Select → tint 120 ms, hold 600 ms, FLIP fold 300 ms into the chip | Transitions | SDK | **Matched (approximation)** | `cards` row `AnimatedContainer` 120 ms; `act` hold 600 ms; switcher fold 300 ms | The fold is a shared-axis approximation (shrinks toward the history while fading, scale 0.94), not a true flight to the chip's position. Reduced: 120 ms fade. |
+| Replace: cross-fade 200 ms + 8 px slide + 3 s notice | Transitions | SDK | **Matched (code, `di/focus-motion`)** | switcher replace; `StarSphereReplacedNotice`; `interaction_motion_test.dart` "replace" | Cross-fade 200 ms with 8 px toward the reading direction; "استُبدلت القائمة السابقة بهذي" inside the new list for 3 s, once per list (survives remounts, not repeated after minimise / restore). Reduced: fade only. |
+| Revision: changed values flash 150 ms; hold kept under reduced motion | Transitions | ST | **Matched (code, `di/focus-motion`)** | controller `changedValues` (`summary`, `line:<id>`, `total:<i>`) next to `valuesChangedRevision`; `StarSphereValueFlash` in the proposal body | Flashes once per revision; no flash under reduced motion (the hold stays). Confirm arming fill 1.5 s (`StarSphereArmingFill`, drawn from `confirmArmedAt` / `confirmArmStartedAt`); enabling stays with `canAnswer` + the controller's timer. |
+| Minimise 240 ms; success 1.2 s fold; close 220 ms slide | Transitions | SDK | **Matched (code, `di/focus-motion`)** | host `_dismissAnimated` (240 ms) for ✕ / ⌄ / back / scrim; docked panel → pill 240 ms; exits in the switcher (docked) or the host's overlay latch (Sheet / Focus) | Success holds 1.2 s (controller) then folds 300 ms; reject / cancel / expire / acknowledged slide down 220 ms; outcome unknown never auto-closes. A programmatic minimise (a prompt of another tool call) is not animated. |
 
 ### Tokens / RTL / LTR / dark
 | Component | Artboard | Tag | Status | Evidence | What is missing |
@@ -202,14 +202,14 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 
 ## 3. SDK-owned, implementable without a contract change, not yet done (ranked by user impact)
 1. ~~**Local snapshot store**~~ done on `di/snapshots` (code + tests; device check pending). Left: the session-end divider with a timestamp.
-2. ~~**Review safety polish**~~ — done (`di/review-states`); only the arming *fill animation* remains (see 9).
+2. ~~**Review safety polish**~~ — done (`di/review-states`); arming fill done (`di/focus-motion`).
 3. ~~**Pending skeleton**~~ — done (`di/review-states`).
 4. ~~**Activity line:** merge the calls of one turn into one line; empty-result wording; retry chip on a tool error.~~ Done (`di/chat-present`).
 5. ~~**Offline gating**~~ — done (`di/review-states`); to verify on a device (airplane mode with a review open).
 6. **Compact call over chat:** call pill in chat hosting the call surface; call chips in history.
 7. **Voice in-call reviews:** forms read-only in a call ("عدّل من الشاشة"); lock + "التأكيد بالصوت متوقف"; ordinals respecting the digit setting; provider phrase in the progress pill.
 8. ~~**Restore polish**~~ done on `di/snapshots` (code + tests; device check pending).
-9. **Motion:** drag-follow detents (spring, 800 px/s snap), drag-linked scrim, open rise, FLIP fold of a choice into its chip, replace slide + 3 s notice, value flash, orb 120→64 px, arming fill.
+9. **Motion:** ~~drag-follow detents (spring, 800 px/s snap), drag-linked scrim, open rise, fold of a choice into its chip, replace slide + 3 s notice, value flash, arming fill~~ done (`di/focus-motion`, code + widget tests, device check pending). Left: a true FLIP flight into the chip; orb 120→64 px (voice).
 10. **Lists:** ~~local filter with Arabic normalisation~~ (done, `di/chat-present`), ⋯ overflow, lazy list, per-row select error, carousel not cut to 2 in Peek.
 11. ~~**nexa.ui/1 documents through the surface** (presentation → detent).~~ Done (`di/chat-present`).
 12. ~~Typing (not only sending) collapses the surface~~ (done, `di/chat-present`); review header meta ("مراجعة n"); stepper polish; no dark-mode outline border; review body order.

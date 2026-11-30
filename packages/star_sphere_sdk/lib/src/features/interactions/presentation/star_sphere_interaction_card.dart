@@ -7,6 +7,7 @@ import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphe
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_proposal_body.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_surface_motion.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
@@ -588,6 +589,27 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
         e.canAnswer(InteractionAction.approve) &&
         !(_formUnsent && form != null);
     final canReject = online && e.canAnswer(InteractionAction.reject);
+    // The Confirm hold, made visible (a fill across the button); enabling
+    // stays with canAnswer and the controller's timer.
+    final armedAt = e.confirmArmedAt;
+    final arming =
+        armedAt != null &&
+        open &&
+        !expired &&
+        e.answering == null &&
+        e.isArming() &&
+        view.accepts(InteractionAction.approve);
+    Widget armingFill(Widget button) => arming
+        ? StarSphereArmingFill(
+            key: Key('ix_arming_${view.interactionId}'),
+            armedAt: armedAt,
+            from: e.confirmArmStartedAt,
+            color: (high ? scheme.error : scheme.primary).withValues(
+              alpha: 0.32,
+            ),
+            child: button,
+          )
+        : button;
     // Approved / executing: a real action runs; the buttons give way to a
     // progress row (the surface's header pill already names the state).
     final running =
@@ -635,7 +657,14 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
             key: Key('ix_values_changed_${view.interactionId}'),
           ),
         ),
-      StarSphereProposalBody(document: p, showTitle: !widget.frameless),
+      StarSphereProposalBody(
+        document: p,
+        showTitle: !widget.frameless,
+        changed: e.valuesChanged && open && !expired
+            ? e.changedValues
+            : const {},
+        flashToken: '${view.interactionId}:${view.revision}',
+      ),
       if (form != null && open && !expired) ...[
         const SizedBox(height: 12),
         StarSphereInteractionForm(
@@ -759,21 +788,23 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: FilledButton(
-                key: Key('ix_confirm_${view.interactionId}'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                  shape: const StadiumBorder(),
-                  backgroundColor: high ? scheme.error : null,
-                  foregroundColor: high ? scheme.onError : null,
-                ),
-                onPressed: canApprove
-                    ? () => _answer(InteractionAction.approve)
-                    : null,
-                child: _busyLabel(
-                  e.answering == InteractionAction.approve,
-                  StarSphereBidiText(
-                    p.confirmLabel?.pick(loc) ?? l10n.ixConfirm,
+              child: armingFill(
+                FilledButton(
+                  key: Key('ix_confirm_${view.interactionId}'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52),
+                    shape: const StadiumBorder(),
+                    backgroundColor: high ? scheme.error : null,
+                    foregroundColor: high ? scheme.onError : null,
+                  ),
+                  onPressed: canApprove
+                      ? () => _answer(InteractionAction.approve)
+                      : null,
+                  child: _busyLabel(
+                    e.answering == InteractionAction.approve,
+                    StarSphereBidiText(
+                      p.confirmLabel?.pick(loc) ?? l10n.ixConfirm,
+                    ),
                   ),
                 ),
               ),
@@ -797,20 +828,24 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
                 StarSphereBidiText(p.rejectLabel?.pick(loc) ?? l10n.ixReject),
               ),
             ),
-            FilledButton(
-              key: Key('ix_confirm_${view.interactionId}'),
-              style: high
-                  ? FilledButton.styleFrom(
-                      backgroundColor: scheme.error,
-                      foregroundColor: scheme.onError,
-                    )
-                  : null,
-              onPressed: canApprove
-                  ? () => _answer(InteractionAction.approve)
-                  : null,
-              child: _busyLabel(
-                e.answering == InteractionAction.approve,
-                StarSphereBidiText(p.confirmLabel?.pick(loc) ?? l10n.ixConfirm),
+            armingFill(
+              FilledButton(
+                key: Key('ix_confirm_${view.interactionId}'),
+                style: high
+                    ? FilledButton.styleFrom(
+                        backgroundColor: scheme.error,
+                        foregroundColor: scheme.onError,
+                      )
+                    : null,
+                onPressed: canApprove
+                    ? () => _answer(InteractionAction.approve)
+                    : null,
+                child: _busyLabel(
+                  e.answering == InteractionAction.approve,
+                  StarSphereBidiText(
+                    p.confirmLabel?.pick(loc) ?? l10n.ixConfirm,
+                  ),
+                ),
               ),
             ),
           ],

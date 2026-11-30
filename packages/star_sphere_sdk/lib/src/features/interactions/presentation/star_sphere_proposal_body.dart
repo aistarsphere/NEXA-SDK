@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_surface_motion.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// The read-only part of a proposal (handoff §5.1), top to bottom: images
@@ -14,10 +15,19 @@ class StarSphereProposalBody extends StatelessWidget {
     required this.document,
     this.compact = false,
     this.showTitle = true,
+    this.changed = const {},
+    this.flashToken,
     super.key,
   });
 
   final ProposalDocument document;
+
+  /// Values that changed in this revision (`summary`, `line:<id>`,
+  /// `total:<index>`): they flash once per [flashToken].
+  final Set<String> changed;
+
+  /// Identifies the revision whose [changed] values flash.
+  final Object? flashToken;
 
   /// Off inside the Active Interaction Surface, whose header already names
   /// the review: the summary sentence comes first (design "Review block").
@@ -37,6 +47,13 @@ class StarSphereProposalBody extends StatelessWidget {
     final high = d.risk == InteractionRisk.high;
     final riskColor = style.highRiskColor ?? scheme.error;
     const gap = SizedBox(height: 10);
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    Widget flash(String key, Widget child) =>
+        reduce || flashToken == null || !changed.contains(key)
+        ? child
+        : StarSphereValueFlash(on: true, token: flashToken!, child: child);
+    String lineKey(InteractionLine l, int i) =>
+        l.id.isEmpty ? 'line:#$i' : 'line:${l.id}';
 
     final children = <Widget>[
       if (d.images.isNotEmpty) ...[
@@ -96,16 +113,19 @@ class StarSphereProposalBody extends StatelessWidget {
         ),
         const SizedBox(height: 4),
       ],
-      StarSphereBidiText(
-        d.summary.pick(loc),
-        key: const Key('ix_summary'),
-        style: showTitle
-            ? theme.textTheme.bodyMedium
-            : theme.textTheme.titleMedium?.copyWith(
-                fontSize: 17,
-                height: 26 / 17,
-                fontWeight: FontWeight.w600,
-              ),
+      flash(
+        'summary',
+        StarSphereBidiText(
+          d.summary.pick(loc),
+          key: const Key('ix_summary'),
+          style: showTitle
+              ? theme.textTheme.bodyMedium
+              : theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 17,
+                  height: 26 / 17,
+                  fontWeight: FontWeight.w600,
+                ),
+        ),
       ),
       if (d.facts.isNotEmpty) ...[
         gap,
@@ -114,36 +134,40 @@ class StarSphereProposalBody extends StatelessWidget {
       ],
       if (d.lines.isNotEmpty) ...[
         gap,
-        for (final l in d.lines) _LineRow(line: l, locale: loc),
+        for (final (i, l) in d.lines.indexed)
+          flash(lineKey(l, i), _LineRow(line: l, locale: loc)),
       ],
       if (d.totals.isNotEmpty) ...[
         Divider(height: 20, color: scheme.outlineVariant),
         for (final (i, t) in d.totals.indexed)
-          Padding(
-            key: Key('ix_total_$i'),
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Row(
-              children: [
-                Expanded(
-                  child: StarSphereBidiText(
-                    t.label.pick(loc),
+          flash(
+            'total:$i',
+            Padding(
+              key: Key('ix_total_$i'),
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: StarSphereBidiText(
+                      t.label.pick(loc),
+                      style: t.emphasis
+                          ? theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            )
+                          : theme.textTheme.bodyMedium,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  StarSphereMoneyText(
+                    t.amount,
                     style: t.emphasis
                         ? theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                           )
                         : theme.textTheme.bodyMedium,
                   ),
-                ),
-                const SizedBox(width: 12),
-                StarSphereMoneyText(
-                  t.amount,
-                  style: t.emphasis
-                      ? theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        )
-                      : theme.textTheme.bodyMedium,
-                ),
-              ],
+                ],
+              ),
             ),
           ),
       ],

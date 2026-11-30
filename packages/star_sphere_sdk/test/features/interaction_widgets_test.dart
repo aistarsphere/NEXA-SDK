@@ -613,7 +613,10 @@ void main() {
       );
       await tester.pumpWidget(_host(StarSphereInteractionList(controller: c)));
       await tester.tap(find.byKey(const Key('ix_confirm_itx_S0000001')));
-      await tester.pumpAndSettle();
+      // Not pumpAndSettle: it would run through the 1.5 s arming fill.
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
       expect(api.answers, hasLength(1));
       expect(find.text('Updated order'), findsOneWidget);
       expect(find.byKey(const Key('ix_card_itx_S0000001')), findsNothing);

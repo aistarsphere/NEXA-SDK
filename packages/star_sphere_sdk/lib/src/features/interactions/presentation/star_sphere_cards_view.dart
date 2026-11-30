@@ -413,9 +413,14 @@ class _ItemRow extends StatelessWidget {
     final hasMeta =
         i.price != null || facts.isNotEmpty || (inline && i.badges.isNotEmpty);
     final thumb = readOnly ? 44.0 : style.rowThumbSize;
-    return Container(
+    // Select: the chosen row takes the success tint in 120 ms (design
+    // "Select → collapse").
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 120),
       key: Key('ix_item_${i.id}'),
-      color: chosen ? colors.success.withValues(alpha: 0.10) : null,
+      color: chosen
+          ? colors.success.withValues(alpha: 0.10)
+          : colors.success.withValues(alpha: 0),
       padding: EdgeInsets.symmetric(vertical: readOnly ? 10 : 12),
       child: Row(
         children: [

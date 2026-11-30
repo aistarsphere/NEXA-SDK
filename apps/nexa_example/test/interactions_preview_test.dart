@@ -150,7 +150,10 @@ void main() {
       await tester.tap(find.byKey(const Key('ix_qty_inc_qty_l1')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('ix_form_submit')));
-      await tester.pumpAndSettle();
+      // Not pumpAndSettle: it would run through the 1.5 s arming fill.
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
 
       final sent = platform.answers.single.body;
       expect(sent['action'], 'edit');
@@ -226,7 +229,10 @@ void main() {
       await add(tester, 'ameer_order');
       platform.fault.value = PreviewFault.staleRevision;
       await tester.tap(find.byKey(const Key('ix_confirm_itx_PREVIEW0001')));
-      await tester.pumpAndSettle();
+      // Not pumpAndSettle: it would run through the 1.5 s arming fill.
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
 
       expect(platform.answers, hasLength(1), reason: 'never resubmitted');
       expect(platform.fault.value, PreviewFault.none, reason: 'one shot');

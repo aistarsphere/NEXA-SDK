@@ -22,6 +22,8 @@ final class StarSphereInteraction {
     this.reviewUpdated = false,
     this.confirmArmedAt,
     this.valuesChangedRevision,
+    this.changedValues = const {},
+    this.confirmArmStartedAt,
     this.firstSeenAt,
     this.stored = false,
     this.restored = false,
@@ -73,6 +75,14 @@ final class StarSphereInteraction {
   /// this equals `view.revision`, so it is raised once per revision and a
   /// later revision that changes nothing does not repeat it.
   final int? valuesChangedRevision;
+
+  /// With [valuesChanged]: which values changed (`summary`, `line:<id>`,
+  /// `total:<index>`), so they can flash once (design "Proposal revision").
+  final Set<String> changedValues;
+
+  /// When the current Confirm hold ([confirmArmedAt]) started (device
+  /// clock), to draw its progress. Display only: [canAnswer] decides.
+  final DateTime? confirmArmStartedAt;
 
   /// The values of the revision on screen changed from the previous one.
   bool get valuesChanged =>
@@ -137,6 +147,8 @@ final class StarSphereInteraction {
     bool? reviewUpdated,
     DateTime? confirmArmedAt,
     int? valuesChangedRevision,
+    Set<String>? changedValues,
+    DateTime? confirmArmStartedAt,
     bool? restored,
   }) => StarSphereInteraction(
     view: view ?? this.view,
@@ -150,6 +162,8 @@ final class StarSphereInteraction {
     reviewUpdated: reviewUpdated ?? this.reviewUpdated,
     confirmArmedAt: confirmArmedAt ?? this.confirmArmedAt,
     valuesChangedRevision: valuesChangedRevision ?? this.valuesChangedRevision,
+    changedValues: changedValues ?? this.changedValues,
+    confirmArmStartedAt: confirmArmStartedAt ?? this.confirmArmStartedAt,
     firstSeenAt: firstSeenAt,
     stored: stored,
     restored: restored ?? this.restored,
@@ -941,6 +955,9 @@ final class StarSphereInteractionController extends ChangeNotifier {
         awaitingOutcome: existing.awaitingOutcome && merged.state == old.state,
         localExpiresAt: _localExpiry(merged),
         valuesChangedRevision: changed ? merged.revision : null,
+        changedValues: changed
+            ? starSphereChangedValues(old.document, merged.document)
+            : null,
       );
       if (revised) {
         _markReviewUpdated(id, replaced: id);
@@ -967,6 +984,9 @@ final class StarSphereInteractionController extends ChangeNotifier {
         view: view,
         localExpiresAt: _localExpiry(view),
         valuesChangedRevision: changed ? view.revision : null,
+        changedValues: changed
+            ? starSphereChangedValues(before.document, view.document)
+            : const {},
         firstSeenAt: _stored[id]?.firstSeenAt ?? clock.now().toUtc(),
       );
       _place(view);
@@ -1015,7 +1035,11 @@ final class StarSphereInteractionController extends ChangeNotifier {
     if (delay <= Duration.zero) return;
     final e = _entries[id];
     if (e == null) return;
-    _entries[id] = e.copyWith(confirmArmedAt: clock.now().add(delay));
+    final now = clock.now();
+    _entries[id] = e.copyWith(
+      confirmArmedAt: now.add(delay),
+      confirmArmStartedAt: now,
+    );
     _armTimers.remove(id)?.cancel();
     _armTimers[id] = Timer(delay, () {
       _armTimers.remove(id);
@@ -1028,9 +1052,11 @@ final class StarSphereInteractionController extends ChangeNotifier {
   void _markReviewUpdated(String id, {required String replaced}) {
     final e = _entries[id];
     if (e == null || e.view.kind != InteractionKind.proposal) return;
+    final now = clock.now();
     _entries[id] = e.copyWith(
       reviewUpdated: true,
-      confirmArmedAt: clock.now().add(reviewArmingDelay),
+      confirmArmedAt: now.add(reviewArmingDelay),
+      confirmArmStartedAt: now,
     );
     _armTimers.remove(id)?.cancel();
     _armTimers[id] = Timer(reviewArmingDelay, () {
@@ -1594,6 +1620,44 @@ final class StarSphereInteractionController extends ChangeNotifier {
 bool starSphereValuesDiffer(InteractionDocument? a, InteractionDocument? b) {
   if (a is! ProposalDocument || b is! ProposalDocument) return false;
   return !_deepEquals(_material(a), _material(b));
+}
+
+/// Which values of a review changed between two revisions: `summary`,
+/// `line:<id>` (or `line:#<index>` without an id) and `total:<index>`.
+/// Empty when nothing comparable changed.
+Set<String> starSphereChangedValues(
+  InteractionDocument? a,
+  InteractionDocument? b,
+) {
+  if (a is! ProposalDocument || b is! ProposalDocument) return const {};
+  final out = <String>{};
+  if (!_deepEquals(a.raw['summary'], b.raw['summary'])) out.add('summary');
+  String lineKey(Object? l, int i) {
+    final id = l is Map ? l['id'] : null;
+    return id is String ? 'line:$id' : 'line:#$i';
+  }
+
+  final oldLines = a.raw['lines'];
+  final newLines = b.raw['lines'];
+  final before = <String, Object?>{
+    if (oldLines is List)
+      for (final (i, l) in oldLines.indexed) lineKey(l, i): l,
+  };
+  if (newLines is List) {
+    for (final (i, l) in newLines.indexed) {
+      final k = lineKey(l, i);
+      if (!before.containsKey(k) || !_deepEquals(before[k], l)) out.add(k);
+    }
+  }
+  final oldTotals = a.raw['totals'];
+  final newTotals = b.raw['totals'];
+  if (newTotals is List) {
+    for (final (i, t) in newTotals.indexed) {
+      final o = oldTotals is List && i < oldTotals.length ? oldTotals[i] : null;
+      if (!_deepEquals(o, t)) out.add('total:$i');
+    }
+  }
+  return out;
 }
 
 Map<String, Object?> _material(ProposalDocument d) {

@@ -1,8 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_surface_motion.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ui_document_surface.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_ui_document.dart';
@@ -12,14 +18,26 @@ import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_ui_
 ///
 /// * Peek and the minimised pill are docked: [builder] receives the surface
 ///   and places it above its composer;
-/// * Sheet and Focus are drawn over the whole conversation, composer
-///   included, with a scrim (design "Expanded results", "Checkout ·
-///   focused review"). A scrim tap collapses a list Sheet to Peek or
-///   minimises a light review; Focus ignores it. Android back does the
-///   same instead of leaving the screen.
+/// * Sheet is drawn over the whole conversation, composer included, with a
+///   scrim (design "Expanded results"). A scrim tap collapses a list Sheet
+///   to Peek or minimises a light review. Android back does the same
+///   instead of leaving the screen.
+/// * Focus takes the whole app screen (design "Checkout · focused review"):
+///   it is painted in the root [Overlay] above the host app's own app bar
+///   and navigation, below the status bar, with its own ⌄ app bar. The
+///   surface stays at its place in the element tree ([OverlayPortal]), so
+///   it is still the same element. Only ⌄ and back minimise it; it is never
+///   dragged closed.
 /// * While a review is approved / executing
 ///   ([StarSphereActiveInteractionController.locked]) neither the scrim nor
 ///   back hides it (back stays in the chat and does nothing).
+///
+/// Motion (design "Transitions & motion"): an overlay rises in 280 ms
+/// (emphasized-decelerate) and leaves in 240 ms (minimise); a list's Peek
+/// and Sheet are resized by dragging the header, following the finger
+/// with the scrim tied to the drag, and released on a spring (a fling
+/// faster than 800 px/s snaps to the next detent). With reduced motion
+/// these become 120 ms fades or jumps.
 ///
 /// The surface is one element in every state, so form drafts, sends in
 /// flight and the Confirm arming survive a detent change. Nothing here
@@ -51,7 +69,7 @@ class StarSphereInteractionHost extends StatefulWidget {
   /// composer).
   final double dockedHeight;
 
-  /// The height an overlay (Sheet, Focus) may take.
+  /// The height a Sheet may take (Focus takes the whole screen).
   final double overlayHeight;
 
   /// Keyboard inset the overlay stays above (when the host's content is not
@@ -69,124 +87,604 @@ class StarSphereInteractionHost extends StatefulWidget {
       _StarSphereInteractionHostState();
 }
 
-class _StarSphereInteractionHostState extends State<StarSphereInteractionHost> {
+class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
+    with TickerProviderStateMixin, WidgetsBindingObserver
+    implements StarSphereSurfaceGestures {
   final GlobalKey _surfaceKey = GlobalKey(debugLabel: 'ix_surface');
   final GlobalKey _documentKey = GlobalKey(debugLabel: 'ui_surface');
+  final OverlayPortalController _portal = OverlayPortalController();
+
+  /// 0 = overlay hidden, 1 = shown (rises in, slides out).
+  late final AnimationController _presence = AnimationController(
+    vsync: this,
+    duration: StarSphereMotion.open,
+  );
+
+  /// The drag-to-resize spring (height in px).
+  late final AnimationController _spring = AnimationController.unbounded(
+    vsync: this,
+  );
+
+  _Shown _was = const _Shown(null, false, false);
+
+  /// The overlay stays for the exit of an interaction that closed in it.
+  _Exit? _exit;
+
+  /// A dismiss animation runs (no taps meanwhile).
+  bool _dismissing = false;
+
+  /// The next overlay appears without its entrance (it was dragged open).
+  bool _skipEnter = false;
+
+  // Drag-to-resize (lists only, chat only).
+  double? _dragH;
+  bool _dragFromSheet = false;
+  double _peekH = 0;
+  double _sheetH = 0;
+  double _gap = 0;
+  double? _lastPeekH;
+  double? _lastGap;
+
+  StarSphereActiveInteractionController get _active => widget.active;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _portal.show();
+    _spring.addListener(() {
+      if (_spring.isAnimating && mounted) {
+        setState(() => _dragH = _spring.value);
+      }
+    });
+    _listen(widget.active, widget.documents);
+    _was = _shown();
+    _presence.value = _was.overlay ? 1 : 0;
+  }
+
+  @override
+  void didUpdateWidget(StarSphereInteractionHost old) {
+    super.didUpdateWidget(old);
+    if (old.active != widget.active || old.documents != widget.documents) {
+      _unlisten(old.active, old.documents);
+      _listen(widget.active, widget.documents);
+      _changed();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _unlisten(widget.active, widget.documents);
+    _presence.dispose();
+    _spring.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() {
+    // Focus reads the window's insets (status bar, keyboard) itself.
+    if (mounted && _was.focus) setState(() {});
+  }
+
+  void _listen(
+    StarSphereActiveInteractionController a,
+    StarSphereActiveUiDocumentController? d,
+  ) {
+    a.addListener(_changed);
+    a.interactions.addListener(_changed);
+    d?.addListener(_changed);
+  }
+
+  void _unlisten(
+    StarSphereActiveInteractionController a,
+    StarSphereActiveUiDocumentController? d,
+  ) {
+    a.removeListener(_changed);
+    a.interactions.removeListener(_changed);
+    d?.removeListener(_changed);
+  }
+
+  bool _tall(StarSphereSurfaceDetent? d) =>
+      d == StarSphereSurfaceDetent.sheet || d == StarSphereSurfaceDetent.focus;
+
+  /// What the controllers ask for now.
+  _Shown _shown() {
+    final a = _active;
+    final docs = widget.documents;
+    final interaction = starSphereInteractionShown(a);
+    if (interaction) {
+      final tall = _tall(a.detent);
+      return _Shown(
+        a.activeId,
+        tall,
+        tall && a.detent == StarSphereSurfaceDetent.focus,
+      );
+    }
+    if (docs?.activeId != null && _tall(docs!.detent)) {
+      return _Shown(
+        null,
+        true,
+        docs.detent == StarSphereSurfaceDetent.focus,
+        document: true,
+      );
+    }
+    return const _Shown(null, false, false);
+  }
+
+  bool get _reduce => StarSphereMotion.reduce(context);
+
+  void _changed() {
+    if (!mounted) return;
+    final now = _shown();
+    final was = _was;
+    _was = now;
+    if (!was.overlay && now.overlay) {
+      _exit = null;
+      if (_skipEnter || _dragH != null) {
+        _presence.value = 1;
+      } else {
+        _presence.duration = _reduce
+            ? StarSphereMotion.reduced
+            : StarSphereMotion.open;
+        _presence.forward(from: 0);
+      }
+    } else if (was.overlay && !now.overlay) {
+      final gone =
+          !was.document &&
+          was.id != null &&
+          _active.activeId == null &&
+          !_active.minimised;
+      if (gone && !_dismissing) {
+        // The interaction closed while drawn over the chat: the overlay
+        // stays for its exit (success folds, the rest slides down).
+        final exit = starSphereSurfaceExitFor(
+          _active.interactions,
+          was.id!,
+          null,
+        );
+        final d = starSphereExitDuration(exit, _reduce);
+        final e = _Exit(was.focus, exit);
+        _exit = e;
+        _presence.animateBack(0, duration: d).whenCompleteOrCancel(() {
+          if (mounted && identical(_exit, e)) setState(() => _exit = null);
+        });
+      } else if (!_dismissing) {
+        _presence.value = 0;
+      }
+    }
+    _skipEnter = false;
+    setState(() {});
+  }
+
+  /// Hides the overlay (240 ms), then [commit]s (minimise / collapse /
+  /// close). A running review is never hidden.
+  void _dismissAnimated(VoidCallback commit) {
+    if (_dismissing) return;
+    if (!_was.document && _active.locked) return;
+    if (_reduce || !_was.overlay) {
+      commit();
+      return;
+    }
+    _dismissing = true;
+    setState(() {});
+    _presence
+        .animateBack(0, duration: StarSphereMotion.minimise)
+        .whenCompleteOrCancel(() {
+          if (!mounted) return;
+          _dismissing = false;
+          commit();
+          // Refused (locked meanwhile): show it again.
+          if (_shown().overlay) _presence.value = 1;
+          setState(() {});
+        });
+  }
+
+  void _dismiss() {
+    final s = _was;
+    final docs = widget.documents;
+    if (s.document && docs != null) {
+      _dismissAnimated(() => docs.expanded ? docs.collapse() : docs.close());
+      return;
+    }
+    if (_active.locked) return;
+    final isCards = _active.active?.view.kind == InteractionKind.cards;
+    if (isCards && _active.detent == StarSphereSurfaceDetent.sheet) {
+      collapse();
+    } else {
+      _dismissAnimated(_active.minimise);
+    }
+  }
+
+  // ------------------------------------------------- StarSphereSurfaceGestures
+
+  @override
+  void minimise() => _dismissAnimated(_active.minimise);
+
+  @override
+  void collapse() {
+    if (_reduce || _surfaceHeight() == null) {
+      _active.collapse();
+      return;
+    }
+    _beginResize();
+    _release(0, target: _Target.peek);
+  }
+
+  double? _surfaceHeight() {
+    final box = _surfaceKey.currentContext?.findRenderObject();
+    return box is RenderBox && box.hasSize ? box.size.height : null;
+  }
+
+  double get _sheetMax {
+    final style = StarSphereInteractionTheme.of(context);
+    final h = widget.overlayHeight;
+    return (h * style.sheetMaxHeight).clamp(160.0, math.max(160.0, h));
+  }
+
+  void _beginResize() {
+    final h = _surfaceHeight();
+    if (h == null) return;
+    _spring.stop();
+    final fromSheet = _active.detent == StarSphereSurfaceDetent.sheet;
+    _dragFromSheet = fromSheet;
+    _sheetH = _sheetMax;
+    if (fromSheet) {
+      _peekH = math.min(_lastPeekH ?? widget.overlayHeight * 0.4, h);
+      _gap = _lastGap ?? (widget.overlayHeight - widget.dockedHeight);
+    } else {
+      _peekH = h;
+      _gap = _dockedGap() ?? (widget.overlayHeight - widget.dockedHeight);
+      _lastPeekH = h;
+      _lastGap = _gap;
+    }
+    _gap = _gap.clamp(0.0, widget.overlayHeight);
+    setState(() => _dragH = h);
+  }
+
+  /// Space between the docked surface's bottom and the host's (the
+  /// composer).
+  double? _dockedGap() {
+    final s = _surfaceKey.currentContext?.findRenderObject();
+    final me = context.findRenderObject();
+    if (s is! RenderBox || me is! RenderBox || !s.hasSize || !me.hasSize) {
+      return null;
+    }
+    final sb = s.localToGlobal(Offset(0, s.size.height)).dy;
+    final mb = me.localToGlobal(Offset(0, me.size.height)).dy;
+    return math.max(0, mb - sb - widget.bottomInset);
+  }
+
+  @override
+  void dragStart() {
+    if (_active.locked) return;
+    _beginResize();
+  }
+
+  @override
+  void dragUpdate(double dy) {
+    final h = _dragH;
+    if (h == null || _spring.isAnimating) return;
+    setState(() {
+      _dragH = (h - dy).clamp(0.0, widget.overlayHeight);
+    });
+  }
+
+  @override
+  void dragEnd(double velocityY) {
+    if (_dragH == null || _spring.isAnimating) return;
+    _release(velocityY);
+  }
+
+  /// Snaps a released drag: a fling faster than 800 px/s goes to the next
+  /// detent in its direction; otherwise the nearest one. Below half of
+  /// Peek it minimises.
+  void _release(double velocityY, {_Target? target}) {
+    final h = _dragH;
+    if (h == null) return;
+    final up = -velocityY;
+    final t = _progress(h);
+    final to =
+        target ??
+        (up > StarSphereMotion.snapVelocity
+            ? _Target.sheet
+            : up < -StarSphereMotion.snapVelocity
+            ? (_dragFromSheet && h > _peekH + 1 ? _Target.peek : _Target.pill)
+            : h < _peekH * 0.5
+            ? _Target.pill
+            : t >= 0.5
+            ? _Target.sheet
+            : _Target.peek);
+    final end = switch (to) {
+      _Target.sheet => _sheetH,
+      _Target.peek => _peekH,
+      _Target.pill => math.min(52.0, _peekH),
+    };
+    void commit() {
+      if (!mounted) return;
+      _spring.stop();
+      _skipEnter = true;
+      setState(() => _dragH = null);
+      final a = _active;
+      switch (to) {
+        case _Target.sheet:
+          if (!a.expanded) a.expand();
+        case _Target.peek:
+          if (a.expanded) a.collapse();
+        case _Target.pill:
+          if (a.expanded) a.collapse();
+          a.minimise();
+      }
+      _skipEnter = false;
+      if (_shown().overlay) _presence.value = 1;
+    }
+
+    if (_reduce) {
+      commit();
+      return;
+    }
+    _spring.value = h;
+    _spring
+        .animateWith(
+          SpringSimulation(StarSphereMotion.spring, h, end, up.toDouble()),
+        )
+        .whenCompleteOrCancel(commit);
+  }
+
+  double _progress(double h) {
+    final span = _sheetH - _peekH;
+    if (span <= 1) return h >= _sheetH ? 1 : 0;
+    return ((h - _peekH) / span).clamp(0.0, 1.0);
+  }
+
+  // --------------------------------------------------------------- build
 
   @override
   Widget build(BuildContext context) {
     final docs = widget.documents;
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        widget.active,
-        widget.active.interactions,
-        ?docs,
-      ]),
-      builder: (context, _) {
-        final active = widget.active;
-        // An interaction on screen (not minimised) wins; a nexa.ui/1
-        // document shows otherwise (next to a minimised list's pill).
-        final interaction = starSphereInteractionShown(active);
-        final document = !interaction && docs?.activeId != null;
-        bool tall(StarSphereSurfaceDetent? d) =>
-            d == StarSphereSurfaceDetent.sheet ||
-            d == StarSphereSurfaceDetent.focus;
-        final ixOverlay = interaction && tall(active.detent);
-        final docOverlay = document && tall(docs!.detent);
-        final overlay = ixOverlay || docOverlay;
-        final detent = ixOverlay
-            ? active.detent
-            : docOverlay
-            ? docs.detent
-            : null;
-        final focus = detent == StarSphereSurfaceDetent.focus;
-        final isCards = active.active?.view.kind == InteractionKind.cards;
-        // A running review action cannot be hidden (scrim, back).
-        final locked = ixOverlay && active.locked;
-        void dismiss() {
-          if (docOverlay) {
-            docs.expanded ? docs.collapse() : docs.close();
-          } else {
-            if (active.locked) return;
-            isCards ? active.collapse() : active.minimise();
-          }
-        }
+    final active = _active;
+    final dragH = _dragH;
+    final interaction = starSphereInteractionShown(active);
+    final document = !interaction && docs?.activeId != null;
+    final exit = _exit;
+    final resizing = dragH != null && interaction;
+    final ixOverlay =
+        (interaction && (_tall(active.detent) || resizing)) ||
+        (exit != null && !document);
+    final docOverlay = document && _tall(docs!.detent);
+    final overlay = ixOverlay || docOverlay;
+    final focus = resizing
+        ? false
+        : exit != null
+        ? exit.focus
+        : ixOverlay
+        ? active.detent == StarSphereSurfaceDetent.focus
+        : docOverlay && docs.detent == StarSphereSurfaceDetent.focus;
+    // A running review action cannot be hidden (scrim, back).
+    final locked = ixOverlay && active.locked;
+    final rootOverlay = Overlay.maybeOf(context, rootOverlay: true);
+    final inRoot = focus && rootOverlay != null;
 
-        final ixSurface = StarSphereInteractionSurface(
-          key: _surfaceKey,
-          active: active,
-          availableHeight: ixOverlay
-              ? widget.overlayHeight
-              : widget.dockedHeight,
-          overlay: ixOverlay,
-          onOpenUrl: widget.onOpenUrl,
-        );
-        final docSurface = docs == null
-            ? null
-            : StarSphereUiDocumentSurface(
-                key: _documentKey,
-                documents: docs,
-                availableHeight: docOverlay
-                    ? widget.overlayHeight
-                    : widget.dockedHeight,
-                hidden: interaction,
-                openExternal: widget.openExternal,
-              );
-        Widget stack(List<Widget> ws) => ws.length == 1
-            ? ws.single
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: ws,
-              );
-        // The interaction and the document each keep one element (GlobalKey)
-        // whether docked or drawn over the conversation.
-        final Widget? docked = ixOverlay
-            ? null
-            : docOverlay
-            ? ixSurface
-            : stack([ixSurface, ?docSurface]);
-        final Widget? surface = ixOverlay
-            ? stack([ixSurface, ?docSurface])
-            : docOverlay
-            ? docSurface
-            : null;
-        final dark = Theme.of(context).brightness == Brightness.dark;
-        // One tree in every state, so the conversation keeps its scroll
-        // position and the composer its text when an overlay opens.
-        return PopScope(
-          canPop: !overlay,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop && overlay) dismiss();
-          },
-          child: Stack(
-            children: [
-              widget.builder(context, docked),
-              if (overlay) ...[
-                Positioned.fill(
-                  child: GestureDetector(
-                    key: const Key('ix_scrim'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: focus || locked ? null : dismiss,
-                    child: ColoredBox(
-                      color: Colors.black.withValues(alpha: dark ? 0.56 : 0.36),
-                    ),
-                  ),
-                ),
-                Positioned.fill(
-                  child: Padding(
-                    padding: EdgeInsets.only(bottom: widget.bottomInset),
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: surface!,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
+    // Focus: the whole window less the status bar and the keyboard.
+    final view = View.maybeOf(context);
+    final viewData = view == null
+        ? MediaQuery.of(context)
+        : MediaQueryData.fromView(view);
+    final focusTop = inRoot ? viewData.padding.top : 0.0;
+    final focusBottom = inRoot
+        ? math.max(viewData.viewInsets.bottom, viewData.padding.bottom)
+        : 0.0;
+    final focusHeight = inRoot
+        ? math.max(0.0, viewData.size.height - focusTop - focusBottom)
+        : widget.overlayHeight;
+
+    final ixSurface = StarSphereInteractionSurface(
+      key: _surfaceKey,
+      active: active,
+      availableHeight: ixOverlay
+          ? (focus ? focusHeight : widget.overlayHeight)
+          : widget.dockedHeight,
+      overlay: ixOverlay,
+      onOpenUrl: widget.onOpenUrl,
+      gestures: this,
+      dragHeight: resizing ? dragH : null,
+    );
+    final docSurface = docs == null
+        ? null
+        : StarSphereUiDocumentSurface(
+            key: _documentKey,
+            documents: docs,
+            availableHeight: docOverlay
+                ? (focus ? focusHeight : widget.overlayHeight)
+                : widget.dockedHeight,
+            hidden: interaction,
+            openExternal: widget.openExternal,
+          );
+    Widget stack(List<Widget> ws) => ws.length == 1
+        ? ws.single
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: ws,
+          );
+    // The interaction and the document each keep one element (GlobalKey)
+    // whether docked, drawn over the conversation or over the whole app.
+    final Widget? docked = ixOverlay
+        ? null
+        : docOverlay
+        ? ixSurface
+        : stack([ixSurface, ?docSurface]);
+    final Widget? surface = ixOverlay
+        ? stack([ixSurface, ?docSurface])
+        : docOverlay
+        ? docSurface
+        : null;
+
+    final scrimMax = StarSphereMotion.scrim(context);
+    final t = resizing ? _progress(dragH) : 1.0;
+    final blockTaps = _dismissing || exit != null;
+
+    Widget moving(Widget child) => AnimatedBuilder(
+      animation: _presence,
+      child: child,
+      builder: (context, child) {
+        final v = _presence.value;
+        if (v >= 1 || resizing) return child!;
+        if (_reduce) return Opacity(opacity: v, child: child);
+        if (exit != null && exit.exit == StarSphereSurfaceExit.fold) {
+          return Opacity(
+            opacity: v,
+            child: Transform.scale(
+              scale: 0.94 + 0.06 * v,
+              alignment: Alignment.topCenter,
+              child: child,
+            ),
+          );
+        }
+        final reverse = _presence.status == AnimationStatus.reverse;
+        final c = reverse
+            ? Curves.easeInCubic.transform(v)
+            : Easing.emphasizedDecelerate.transform(v);
+        return FractionalTranslation(
+          translation: Offset(0, 1 - c),
+          child: child,
         );
       },
     );
+
+    Widget scrim({required Color color, required bool tappable}) =>
+        AnimatedBuilder(
+          animation: _presence,
+          builder: (context, _) => GestureDetector(
+            key: const Key('ix_scrim'),
+            behavior: HitTestBehavior.opaque,
+            onTap: tappable && !blockTaps ? _dismiss : null,
+            child: ColoredBox(
+              color: color.withValues(
+                alpha: color.a * (resizing ? t : _presence.value),
+              ),
+            ),
+          ),
+        );
+
+    final black = Colors.black.withValues(alpha: scrimMax);
+
+    // Sheet (and Focus without a root overlay): over the conversation.
+    final inPlace = overlay && !inRoot;
+    final bottomGap = resizing ? _gap * (1 - t) : 0.0;
+    final content = Stack(
+      children: [
+        widget.builder(context, docked),
+        if (inPlace) ...[
+          Positioned.fill(
+            child: scrim(color: black, tappable: !focus && !locked),
+          ),
+          Positioned.fill(
+            child: IgnorePointer(
+              ignoring: blockTaps,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: widget.bottomInset + bottomGap,
+                ),
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: moving(surface!),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+
+    // Focus: the whole app screen, painted in the root overlay.
+    final Widget focusLayer;
+    if (inRoot) {
+      final style = StarSphereInteractionTheme.of(context);
+      final scheme = Theme.of(context).colorScheme;
+      final bg = style.surfaceColor ?? scheme.surfaceContainerLow;
+      final dark = ThemeData.estimateBrightnessForColor(bg) == Brightness.dark;
+      focusLayer = AnnotatedRegion<SystemUiOverlayStyle>(
+        value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        child: SizedBox.expand(
+          child: Stack(
+            children: [
+              Positioned.fill(child: scrim(color: black, tappable: false)),
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: blockTaps,
+                  child: moving(
+                    ColoredBox(
+                      key: const Key('ix_focus_layer'),
+                      color: bg,
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          top: focusTop,
+                          bottom: focusBottom,
+                        ),
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: surface,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    } else {
+      focusLayer = const SizedBox.shrink();
+    }
+
+    if (interaction &&
+        !overlay &&
+        active.detent == StarSphereSurfaceDetent.peek) {
+      // Remember where Peek sits, for a drag that starts from the Sheet.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _was.overlay || _dragH != null) return;
+        final h = _surfaceHeight();
+        final g = _dockedGap();
+        if (h != null && h > 0) _lastPeekH = h;
+        if (g != null) _lastGap = g;
+      });
+    }
+
+    // One tree in every state, so the conversation keeps its scroll
+    // position and the composer its text when an overlay opens.
+    return PopScope(
+      canPop: !overlay,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && overlay && exit == null) _dismiss();
+      },
+      // Without an Overlay (a bare widget test) Focus stays over the chat.
+      child: rootOverlay == null
+          ? content
+          : OverlayPortal(
+              controller: _portal,
+              overlayLocation: OverlayChildLocation.rootOverlay,
+              overlayChildBuilder: (_) => focusLayer,
+              child: content,
+            ),
+    );
   }
+}
+
+enum _Target { sheet, peek, pill }
+
+@immutable
+final class _Shown {
+  const _Shown(this.id, this.overlay, this.focus, {this.document = false});
+  final String? id;
+  final bool overlay;
+  final bool focus;
+  final bool document;
+}
+
+final class _Exit {
+  _Exit(this.focus, this.exit);
+  final bool focus;
+  final StarSphereSurfaceExit exit;
 }

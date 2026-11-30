@@ -3068,6 +3068,18 @@ abstract class NexaLocalizations {
   /// **'Review updated · check the new values'**
   String get ixValuesChanged;
 
+  /// One-time notice (3 s) inside a list that replaced the previous list in the surface.
+  ///
+  /// In en, this message translates to:
+  /// **'Replaced the previous list with this one'**
+  String get ixListReplaced;
+
+  /// Screen-reader label of Confirm during its arming hold (the visible label does not change).
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm getting ready'**
+  String get ixConfirmArming;
+
   /// Banner in the interaction surface while the connection is down; nothing is answered.
   ///
   /// In en, this message translates to:

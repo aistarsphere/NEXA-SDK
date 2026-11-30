@@ -800,6 +800,14 @@
   "@ixValuesChanged": {
     "description": "Subtle notice: the revision on screen changed values (lines, totals, form, summary)."
   },
+  "ixListReplaced": "Replaced the previous list with this one",
+  "@ixListReplaced": {
+    "description": "One-time notice (3 s) inside a list that replaced the previous list in the surface."
+  },
+  "ixConfirmArming": "Confirm getting ready",
+  "@ixConfirmArming": {
+    "description": "Screen-reader label of Confirm during its arming hold (the visible label does not change)."
+  },
   "ixOffline": "Offline — actions come back when you're connected",
   "@ixOffline": {
     "description": "Banner in the interaction surface while the connection is down; nothing is answered."

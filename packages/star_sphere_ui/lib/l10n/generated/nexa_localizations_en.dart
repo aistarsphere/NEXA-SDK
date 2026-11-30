@@ -1629,6 +1629,12 @@ class NexaLocalizationsEn extends NexaLocalizations {
   String get ixValuesChanged => 'Review updated · check the new values';
 
   @override
+  String get ixListReplaced => 'Replaced the previous list with this one';
+
+  @override
+  String get ixConfirmArming => 'Confirm getting ready';
+
+  @override
   String get ixOffline => 'Offline — actions come back when you\'re connected';
 
   @override
