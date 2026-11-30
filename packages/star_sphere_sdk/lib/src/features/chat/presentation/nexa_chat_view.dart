@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -19,6 +20,7 @@ import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
 import 'package:star_sphere_sdk/src/features/history/nexa_history.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_host.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ui_document_surface.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_ui_document.dart';
@@ -326,6 +328,13 @@ class _ChatBodyState extends State<_ChatBody> {
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
+    // Opened already ended: the divider closes the history, without a
+    // time (when it ended is not known here).
+    final initial = context.read<ChatBloc>().state.conversation;
+    if (initial.phase == ConversationPhase.ended &&
+        initial.messages.isNotEmpty) {
+      _noteSessionEnd(initial, timed: false);
+    }
     widget.media?.addListener(_onMedia);
     _mediaCount = widget.media?.items.length ?? 0;
     widget.interactions?.addListener(_onInteractions);
@@ -668,11 +677,72 @@ class _ChatBodyState extends State<_ChatBody> {
   List<Object> _timeline(List<ChatMessage> messages) {
     final cards = _toolCardIds;
     final base = _turns(
-      _ordered(messages, [..._storedLoose(cards), ..._callLoose(cards)]),
+      _ordered(messages, [
+        ..._storedLoose(cards),
+        ..._callLoose(cards),
+      ], _sessionEnds),
     );
-    return _hasLooseInteractions(cards)
-        ? [...base, _LooseInteractions(cards)]
-        : base;
+    if (!_hasLooseInteractions(cards)) return base;
+    // The interactions without a tool card belong before a trailing
+    // session-end divider (they are that session's).
+    var at = base.length;
+    while (at > 0 && base[at - 1] is _SessionEnd) {
+      at--;
+    }
+    return [...base.take(at), _LooseInteractions(cards), ...base.skip(at)];
+  }
+
+  /// Where sessions of this conversation ended (design "Session recovery &
+  /// end": a divider marks the end). Recorded on the device when the view
+  /// sees it happen: the conversation state carries no end time.
+  final List<_SessionEnd> _sessionEnds = [];
+  final Set<String> _endedSessions = {};
+
+  /// The newest time in the timeline: a divider is anchored after it even
+  /// when the device clock is behind the server's message times.
+  DateTime _latestItemTime(ConversationState conv) {
+    var latest = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+    for (final m in conv.messages) {
+      if (m.createdAt.isAfter(latest)) latest = m.createdAt;
+    }
+    for (final i in widget.media?.items ?? const <NexaConversationItem>[]) {
+      if (i.createdAt.isAfter(latest)) latest = i.createdAt;
+    }
+    return latest;
+  }
+
+  /// The session ended ([timed]: seen now) or was replaced by a new one: a
+  /// divider goes where it ended. Once per session.
+  void _noteSessionEnd(
+    ConversationState conv, {
+    String? sessionId,
+    bool timed = true,
+  }) {
+    final id = sessionId ?? conv.sessionId?.value ?? '';
+    if (!_endedSessions.add(id)) return;
+    final now = clock.now();
+    final latest = _latestItemTime(conv);
+    final anchor = now.isAfter(latest)
+        ? now
+        : latest.add(const Duration(microseconds: 1));
+    _sessionEnds.add(_SessionEnd(anchor, timed ? now : null));
+  }
+
+  void _trackSessionEnd(ChatState prev, ChatState now) {
+    final a = prev.conversation;
+    final b = now.conversation;
+    if (b.phase == ConversationPhase.ended &&
+        a.phase != ConversationPhase.ended) {
+      _noteSessionEnd(b);
+      return;
+    }
+    // A renewed session (expiry, stale state): the old one ended where the
+    // new one starts.
+    final was = a.sessionId?.value;
+    final is_ = b.sessionId?.value;
+    if (was != null && is_ != null && was != is_ && a.messages.isNotEmpty) {
+      _noteSessionEnd(a, sessionId: was);
+    }
   }
 
   /// Folds adjacent tool call items into [_ToolTurn]s. A turn after the
@@ -710,9 +780,10 @@ class _ChatBodyState extends State<_ChatBody> {
   List<Object> _ordered(
     List<ChatMessage> messages, [
     List<_StoredInteraction> stored = const [],
+    List<_SessionEnd> ends = const [],
   ]) {
     final items = widget.media?.items ?? const <NexaConversationItem>[];
-    if (items.isEmpty && stored.isEmpty) return messages;
+    if (items.isEmpty && stored.isEmpty && ends.isEmpty) return messages;
     final n = messages.length + items.length;
     final out =
         <(DateTime, int, Object)>[
@@ -720,6 +791,8 @@ class _ChatBodyState extends State<_ChatBody> {
           for (final (i, it) in items.indexed)
             (it.createdAt, messages.length + i, it),
           for (final (i, s) in stored.indexed) (s.at, n + i, s),
+          for (final (i, e) in ends.indexed)
+            (e.anchor, n + stored.length + i, e),
         ]..sort((a, b) {
           final c = a.$1.compareTo(b.$1);
           return c != 0 ? c : a.$2.compareTo(b.$2);
@@ -1021,6 +1094,7 @@ class _ChatBodyState extends State<_ChatBody> {
         final prev = _lastState ?? state;
         _lastState = state;
         _noteConnection(state.connection);
+        _trackSessionEnd(prev, state);
         if (_prepended(prev, state)) {
           _keepPositionAfterPrepend();
         } else if (prev.conversation.messages != state.conversation.messages) {
@@ -1267,6 +1341,12 @@ class _ChatBodyState extends State<_ChatBody> {
                               ],
                             ),
                           ),
+                        final _SessionEnd e => StarSphereSessionEndDivider(
+                          key: Key(
+                            'nexa_session_end_${e.anchor.microsecondsSinceEpoch}',
+                          ),
+                          endedAt: e.at,
+                        ),
                         _StoredInteraction(:final id) => Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           mainAxisSize: MainAxisSize.min,
@@ -1381,6 +1461,87 @@ final class _StoredInteraction {
 
   /// One of the call's interactions (`NexaChatView.callInteractions`).
   final bool call;
+}
+
+/// Timeline entry: a session of this conversation ended here.
+final class _SessionEnd {
+  const _SessionEnd(this.anchor, this.at);
+
+  /// Sort position (never above the items present when it ended).
+  final DateTime anchor;
+
+  /// When the view saw it end; null when unknown (opened already ended).
+  final DateTime? at;
+}
+
+/// "Session ended · 9:10 PM" across the history where a session ended
+/// (design "Session recovery & end"); chips above keep their state. A quiet
+/// rule, not a card; announced as one line.
+class StarSphereSessionEndDivider extends StatelessWidget {
+  const StarSphereSessionEndDivider({this.endedAt, super.key});
+
+  /// When it ended (local time shown; "Yesterday …" or a date when not
+  /// today). Null: no time.
+  final DateTime? endedAt;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = NexaLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final at = endedAt;
+    final text = at == null
+        ? l10n.ixRefSessionEnded
+        : l10n.ixSessionEndedAt(starSphereDigits(context, _when(context, at)));
+    final rule = Expanded(
+      child: Divider(
+        height: 1,
+        thickness: 1,
+        color: scheme.outlineVariant.withValues(alpha: 0.6),
+      ),
+    );
+    return Semantics(
+      container: true,
+      label: text,
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          children: [
+            rule,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text(
+                text,
+                key: const Key('nexa_session_end_text'),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            rule,
+          ],
+        ),
+      ),
+    );
+  }
+
+  static String _when(BuildContext context, DateTime at) {
+    final ml = MaterialLocalizations.of(context);
+    final local = at.toLocal();
+    final time = ml.formatTimeOfDay(
+      TimeOfDay.fromDateTime(local),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    final now = clock.now().toLocal();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(local.year, local.month, local.day);
+    final days = today.difference(day).inDays;
+    if (days == 0) return time;
+    if (days == 1) return NexaLocalizations.of(context).ixYesterdayAt(time);
+    return '${ml.formatShortDate(local)} $time';
+  }
 }
 
 class _Banners extends StatelessWidget {
