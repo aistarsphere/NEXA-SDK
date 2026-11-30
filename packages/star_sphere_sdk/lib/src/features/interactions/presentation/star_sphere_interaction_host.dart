@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ui_document_surface.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_ui_document.dart';
 
 /// Hosts the Active Interaction Surface for one conversation surface
 /// (design "Active surface state model"):
@@ -26,10 +29,20 @@ class StarSphereInteractionHost extends StatefulWidget {
     required this.builder,
     this.bottomInset = 0,
     this.onOpenUrl,
+    this.documents,
+    this.openExternal,
     super.key,
   });
 
   final StarSphereActiveInteractionController active;
+
+  /// `nexa.ui/1` documents shown through the same surface (null: none).
+  /// An active interaction always wins; a document shows only while no
+  /// interaction is active.
+  final StarSphereActiveUiDocumentController? documents;
+
+  /// Opens a document's https links outside the app.
+  final NexaExternalOpener? openExternal;
 
   /// The height the docked surface sizes Peek from (the space above the
   /// composer).
@@ -55,29 +68,83 @@ class StarSphereInteractionHost extends StatefulWidget {
 
 class _StarSphereInteractionHostState extends State<StarSphereInteractionHost> {
   final GlobalKey _surfaceKey = GlobalKey(debugLabel: 'ix_surface');
+  final GlobalKey _documentKey = GlobalKey(debugLabel: 'ui_surface');
 
   @override
   Widget build(BuildContext context) {
+    final docs = widget.documents;
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.active, widget.active.interactions]),
+      listenable: Listenable.merge([
+        widget.active,
+        widget.active.interactions,
+        ?docs,
+      ]),
       builder: (context, _) {
         final active = widget.active;
-        final detent = active.detent;
-        final overlay =
-            active.activeId != null &&
-            !active.minimised &&
-            (detent == StarSphereSurfaceDetent.sheet ||
-                detent == StarSphereSurfaceDetent.focus);
+        // An interaction on screen (not minimised) wins; a nexa.ui/1
+        // document shows otherwise (next to a minimised list's pill).
+        final interaction = starSphereInteractionShown(active);
+        final document = !interaction && docs?.activeId != null;
+        bool tall(StarSphereSurfaceDetent? d) =>
+            d == StarSphereSurfaceDetent.sheet ||
+            d == StarSphereSurfaceDetent.focus;
+        final ixOverlay = interaction && tall(active.detent);
+        final docOverlay = document && tall(docs!.detent);
+        final overlay = ixOverlay || docOverlay;
+        final detent = ixOverlay
+            ? active.detent
+            : docOverlay
+            ? docs.detent
+            : null;
         final focus = detent == StarSphereSurfaceDetent.focus;
         final isCards = active.active?.view.kind == InteractionKind.cards;
-        void dismiss() => isCards ? active.collapse() : active.minimise();
-        final surface = StarSphereInteractionSurface(
+        void dismiss() {
+          if (docOverlay) {
+            docs.expanded ? docs.collapse() : docs.close();
+          } else {
+            isCards ? active.collapse() : active.minimise();
+          }
+        }
+
+        final ixSurface = StarSphereInteractionSurface(
           key: _surfaceKey,
           active: active,
-          availableHeight: overlay ? widget.overlayHeight : widget.dockedHeight,
-          overlay: overlay,
+          availableHeight: ixOverlay
+              ? widget.overlayHeight
+              : widget.dockedHeight,
+          overlay: ixOverlay,
           onOpenUrl: widget.onOpenUrl,
         );
+        final docSurface = docs == null
+            ? null
+            : StarSphereUiDocumentSurface(
+                key: _documentKey,
+                documents: docs,
+                availableHeight: docOverlay
+                    ? widget.overlayHeight
+                    : widget.dockedHeight,
+                hidden: interaction,
+                openExternal: widget.openExternal,
+              );
+        Widget stack(List<Widget> ws) => ws.length == 1
+            ? ws.single
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: ws,
+              );
+        // The interaction and the document each keep one element (GlobalKey)
+        // whether docked or drawn over the conversation.
+        final Widget? docked = ixOverlay
+            ? null
+            : docOverlay
+            ? ixSurface
+            : stack([ixSurface, ?docSurface]);
+        final Widget? surface = ixOverlay
+            ? stack([ixSurface, ?docSurface])
+            : docOverlay
+            ? docSurface
+            : null;
         final dark = Theme.of(context).brightness == Brightness.dark;
         // One tree in every state, so the conversation keeps its scroll
         // position and the composer its text when an overlay opens.
@@ -88,7 +155,7 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost> {
           },
           child: Stack(
             children: [
-              widget.builder(context, overlay ? null : surface),
+              widget.builder(context, docked),
               if (overlay) ...[
                 Positioned.fill(
                   child: GestureDetector(
@@ -105,7 +172,7 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost> {
                     padding: EdgeInsets.only(bottom: widget.bottomInset),
                     child: Align(
                       alignment: Alignment.bottomCenter,
-                      child: surface,
+                      child: surface!,
                     ),
                   ),
                 ),

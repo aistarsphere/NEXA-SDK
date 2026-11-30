@@ -247,7 +247,9 @@ void main() {
     expect(find.byKey(const Key('ix_unsent_itx_F0000001')), findsOneWidget);
     expect(
       tester
-          .widget<FilledButton>(find.byKey(const Key('ix_confirm_itx_F0000001')))
+          .widget<FilledButton>(
+            find.byKey(const Key('ix_confirm_itx_F0000001')),
+          )
           .onPressed,
       isNull,
     );
@@ -259,7 +261,9 @@ void main() {
     expect(find.byKey(const Key('ix_unsent_itx_F0000001')), findsOneWidget);
     expect(
       tester
-          .widget<FilledButton>(find.byKey(const Key('ix_confirm_itx_F0000001')))
+          .widget<FilledButton>(
+            find.byKey(const Key('ix_confirm_itx_F0000001')),
+          )
           .onPressed,
       isNull,
     );

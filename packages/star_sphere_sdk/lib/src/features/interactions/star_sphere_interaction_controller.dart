@@ -260,6 +260,10 @@ final class StarSphereInteractionController extends ChangeNotifier {
   final Set<String> _answered = {};
   final Map<String, StarSphereToolProgressMessage> _progress = {};
 
+  /// The last provider phrase per tool call, kept after the call finished
+  /// (the history's activity line says what was done). Cleared on [reset].
+  final Map<String, LText> _phrases = {};
+
   String? _sessionId;
   bool _granted = false;
   bool _fallback = false;
@@ -304,6 +308,11 @@ final class StarSphereInteractionController extends ChangeNotifier {
   /// Transient progress messages, by tool call.
   Map<String, StarSphereToolProgressMessage> get progressMessages =>
       Map.unmodifiable(_progress);
+
+  /// The last provider phrase of [toolCallId] (`tool_call_progress`: the
+  /// `finished` phrase when it carried one, else the `acknowledged` one),
+  /// kept after the call finished; null when the provider sent none.
+  LText? lastProgressPhrase(String toolCallId) => _phrases[toolCallId];
 
   // ------------------------------------------------------------ session
 
@@ -374,6 +383,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
     _order.clear();
     _hidden.clear();
     _progress.clear();
+    _phrases.clear();
   }
 
   void _closeAll({required String reason}) {
@@ -455,6 +465,9 @@ final class StarSphereInteractionController extends ChangeNotifier {
         }
       case ToolCallProgressEvent(:final toolCallId, :final tool):
         final text = e.messageText;
+        if (text != null && (e.isAcknowledged || e.isFinished)) {
+          _phrases[toolCallId] = text;
+        }
         if (e.isAcknowledged && text != null) {
           _progress[toolCallId] = StarSphereToolProgressMessage(
             toolCallId: toolCallId,
@@ -463,7 +476,8 @@ final class StarSphereInteractionController extends ChangeNotifier {
             acknowledgedAt: e.ackAt,
           );
           _notify();
-        } else if (e.isFinished && _progress.remove(toolCallId) != null) {
+        } else if (e.isFinished &&
+            (_progress.remove(toolCallId) != null || text != null)) {
           _notify();
         }
       case ContractToolCallEvent(:final phase, :final call):

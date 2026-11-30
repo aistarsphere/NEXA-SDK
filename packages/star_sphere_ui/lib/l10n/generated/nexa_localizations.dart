@@ -3013,6 +3013,48 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Send your changes first, then confirm.'**
   String get ixSendChangesFirst;
+
+  /// No description provided for @ixFilterHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search in results'**
+  String get ixFilterHint;
+
+  /// No description provided for @ixFilterMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Matches: {items}'**
+  String ixFilterMatches(String items);
+
+  /// No description provided for @ixFilterEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing here matches “{query}”'**
+  String ixFilterEmpty(String query);
+
+  /// No description provided for @ixFilterClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get ixFilterClear;
+
+  /// No description provided for @ixActivityNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No results'**
+  String get ixActivityNoResults;
+
+  /// No description provided for @ixActivityRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get ixActivityRetry;
+
+  /// No description provided for @ixUiDocument.
+  ///
+  /// In en, this message translates to:
+  /// **'Panel'**
+  String get ixUiDocument;
 }
 
 class _NexaLocalizationsDelegate

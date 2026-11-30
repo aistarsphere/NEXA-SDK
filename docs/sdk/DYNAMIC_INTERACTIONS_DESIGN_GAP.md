@@ -18,7 +18,10 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 | Android back | Missing | **Matched**: Sheet → Peek; review → pill; never leaves the chat while an overlay is up | device `after-02`; widget test |
 | State across detents (form drafts, sends, arming) | at risk | **Matched**: one element moves between dock and overlay (GlobalKey); size animation only while docked | `after-09`; widget test "draft survives" |
 | Keyboard | Matched | Peek takes ≤ 60 % of the space above the composer with the keyboard up | device `after-03` |
-| Typing collapses the surface to Peek | Missing | **Partial**: an expanded list collapses to Peek when a message is *sent* (`noteUserMessage`); not while typing (the composer is covered by a Sheet anyway) | unit test |
+| Typing collapses the surface to Peek | Missing | **Matched** (`di/chat-present`): composer focus or the first character calls `noteUserTyping()`: an expanded list (or nexa.ui/1 document) goes back to Peek; never cancels; reviews keep their detent; minimised stays minimised | unit + widget tests (`chat_presentation_test`) |
+| Activity line per turn, empty, retry | Partial | **Matched** (`di/chat-present`): see "Chat history & activity line" | widget tests |
+| Local list filter (Arabic normalisation) | Missing | **Matched** (`di/chat-present`) | unit + widget tests |
+| nexa.ui/1 documents through the surface | Missing | **Matched** (`di/chat-present`), see below | unit + widget tests |
 | Lifecycle: a list stays up while another tool call asks the user something (location, approval) | Missing | **Matched (client-only)**: the list steps aside to its pill ("مفتوحة"); nothing is sent; reviews never yield | device `after-04` → `after-05`; unit + widget tests |
 | Arming on a same-id revision of an unanswered review | **Safety gap** | **Fixed**: Confirm held again for the arming delay | unit test (fails without the fix); `after-10` → `after-11` (new-id revision path) |
 | Confirm while the review's form has unsent edits | Missing (Confirm enabled) | **Matched (safety)**: Confirm unavailable + "أرسل تعديلاتك أولاً، بعدين أكّد." until the edit is *applied* (a failed or refused edit keeps it off, `b86f025`); the "معدّل" pill and the "حدّث السلة" relabel are still missing | `after-07`, `after-14`; widget test |
@@ -48,10 +51,10 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 | Component | Artboard | Tag | Status | Evidence | What is missing |
 |---|---|---|---|---|---|
 | One quiet line per tool call (replaces tool card) | Overview 1; History; Library "Activity line" | SDK | Partial | `srf:362-460`, `chat:424-450`, `tcc:167`; ev1/01 | Done for quiet calls. Calls that need the user (Allow, recovery, assets) keep the card by design. |
-| Line text = provider phrase, ✓ + count when finished | Searching; History | SDK | Partial / owner unclear | `srf:415-425`; ev1/01 reads "أداة المساعد · 4 نتائج" | After finishing, the line shows the tool title from `GET /tools`; AMEER tools are missing there, hence "أداة المساعد" (AMEER backend). Whether AMEER sends `tool_call_progress` phrases was not verified (the SDK does not log them). |
-| Several calls in a turn merge into one line (latest phrase + count) | Overview 1; Library | SDK | Missing | `chat:424-450` renders one line per `NexaToolCallItem` | No per-turn grouping. |
-| Empty result ("ما في نتائج") as a line | ResultStates "Empty" | ST | Missing | `srf:391-396` adds a count only when a cards doc exists | No zero-result wording; the line just shows ✓ + title. |
-| Tool error line + "جرّب مرة ثانية" retry chip (sends a user message) | ResultStates "Tool error" | ST / SDK | Partial | `srf:397-422` (error glyph + `ixActivityFailed`) | No retry chip. |
+| Line text = provider phrase, ✓ + count when finished | Searching; History | SDK | **Matched (SDK side)** (`di/chat-present`) | `StarSphereInteractionController.lastProgressPhrase` keeps the last phrase per tool call (a `finished` phrase wins over the `acknowledged` one); the finished line shows it, else the tool title | Without a provider phrase the title is still "أداة المساعد" for AMEER tools missing from `GET /tools` (AMEER backend). Whether AMEER sends `tool_call_progress` phrases is still unverified on device. |
+| Several calls in a turn merge into one line (latest phrase + count) | Overview 1; Library | SDK | **Matched** (`di/chat-present`) | `chat` `_turns` folds adjacent `NexaToolCallItem`s into one `_ToolTurn`; `StarSphereActivityLine.merged`: spinner + newest live phrase (by `t_ack`) while any runs; ✓ + last call's phrase/title + total count when all finished | A turn is "adjacent tool items with no message between"; an assistant message created between two calls of one turn splits it. Calls that need the user keep their own card (by design). |
+| Empty result ("ما في نتائج") as a line | ResultStates "Empty" | ST | **Matched** (`di/chat-present`) | a cards doc with 0 items: the line says "ما في نتائج"; no surface, no chip (`act` `_eligible`) | "Tool finished · no document" cannot be told apart from a tool that never lists anything, so that case still shows ✓ + title. |
+| Tool error line + "جرّب مرة ثانية" retry chip (sends a user message) | ResultStates "Tool error" | ST / SDK | **Matched** (`di/chat-present`) | a failed call's error line (status `failed` only; not denied / cancelled / expired) has a retry chip that adds `ChatMessageSent(<previous user text>)`: a normal, visible message, no hidden resend. Only on the newest turn and only while sending is possible | Attachments of the original message are not re-sent (text only). |
 | Screen-reader: announced once per phase | Library | SDK | Partial | `srf:426-428` `liveRegion: running` | Live while running only; nothing de-duplicates per phase. |
 | Assistant text summarises, never re-lists | Overview 3; ResultsPeek | ST · SDK (board) | Blocked-backend | ev1/01, vf/after-01: the assistant re-lists names above the chip | Owner: AMEER prompt guidance (Implementation board, Phase 3). |
 
@@ -85,9 +88,9 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 | Executing: swipe-dismiss disabled | ReviewStates "Executing"; Outcome | ST | Missing | `srf:560-571` allows a fling to minimise in Sheet; ✕ always shown | Block dismiss while approved/executing. |
 | Android back: Sheet→Peek, Focus→minimise | (implied by detents) | SDK | **Matched** | no `PopScope` in HEAD `chat` | — |
 | Keyboard: composer stays visible; surface shrinks | Searching; Overview 5 | SDK | **Matched** | `chat:663-675` (area − inset − 96) | Peek ≤ 60 % of the space above the composer with the keyboard up (device `after-03`). |
-| Typing collapses the surface to Peek | Overview 5 | SDK | **Partial** | `NexaComposer` gets no `onChanged` (`chat:807-815`) | Collapses to Peek on *send* (`noteUserMessage`), not while typing. |
+| Typing collapses the surface to Peek | Overview 5 | SDK | **Matched** (`di/chat-present`) | the chat view owns the composer's controller + focus node; `noteUserTyping()` on focus gained / first character (edge-triggered) | — |
 | Sending a message never cancels a review | Overview 5; Searching | SDK | Matched | nothing in `chat:_send` touches interactions | — |
-| nexa.ui/1 renderer: presentation → detent (inlineCard/expandable→Peek/Sheet, bottomSheet→Sheet, modal/fullscreen→Focus) | Implementation | SDK | Missing | `chat` `_surfaceRow` still renders `NexaSurfaceCard`/`NexaSurfaceExpandable` inline in history | Older nexa.ui/1 documents do not use the Active Interaction Surface. |
+| nexa.ui/1 renderer: presentation → detent (inlineCard/expandable→Peek/Sheet, bottomSheet→Sheet, modal/fullscreen→Focus) | Implementation | SDK | **Matched** (`di/chat-present`) | adapter `StarSphereActiveUiDocumentController` + `starSphereDetentForUi`; `StarSphereUiDocumentSurface` (unchanged `NexaUiView` body, mounted once) in `StarSphereInteractionHost`; history chip `StarSphereUiDocumentReference` | An interaction on screen wins over a document: an open list steps aside to its pill when a fresh document arrives or its chip is tapped (client-only); a review on screen never yields, a fresh document waits behind it and its chip opens it as a bottom sheet above the review. A fresh chat document (added live, created within 2 min on the device clock) opens once; a restored history never auto-opens; ✕/back/scrim close it to its chip (no pill: documents have no lifecycle). A device approval makes it step aside (as `_CloseOnApproval` did). Without an interaction controller the inline `NexaUiDocumentCard` path is kept; voice/companion unchanged. `_surfaceRow` (host-local `NexaSurface`, e.g. the theme picker) is untouched: nothing in the SDK or app adds a `NexaSurfaceItem` to the timeline today. |
 | Server dismiss answer | StateModel | CX | Blocked-contract | `act:133` (client-only minimise) | `dismiss` → cancelled(user_dismissed). |
 | Presentation hint (provider detent, safety floor) | StateModel; Implementation | CX | Blocked-contract | — | — |
 
@@ -104,7 +107,7 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 | Unavailable: dimmed, action disabled with reason | ResultsSheet; ResultStates | ST + CX | Blocked-contract | badge only; select stays enabled | `item.availability`. AMEER can omit select meanwhile. |
 | Filter chips / sections / paging | ResultsSheet; Menu | CX | Blocked-contract | — | — |
 | ≤ 50 items, lazily | ResultsSheet | ST | Partial | `cards:96-104` (Column in a SingleChildScrollView) | Not lazy. |
-| Local filter with Arabic normalisation (پ→ب, چ→ج, …) | DishSearch | SDK | Missing | no normaliser in sdk/lib | Search box + normaliser. |
+| Local filter with Arabic normalisation (پ→ب, چ→ج, …) | DishSearch | SDK | **Matched** (`di/chat-present`) | `star_sphere_local_filter.dart`: `starSphereNormalizeForSearch` (پ چ ڤ گ ک ی ة ى أ إ آ ٱ ؤ ئ folded; tashkeel, tatweel, bidi marks removed; Latin lower-cased); field under the header in the Sheet of a list with ≥ 6 items; matches title/subtitle/badges/facts in every language sent; "يطابق: …" lists the matching titles; empty state; cleared on Peek; nothing sent | No synonym table (pacha ↔ باچة is the provider's matching, by design). |
 | Voice ordinals | Voice Results | SDK | Partial | `cards:527-552` | Always Western digits (`'$n'`, `cards:544`), ignoring `arabicIndicDigits`. |
 
 ### Reviews & forms
@@ -193,15 +196,15 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 1. **Local snapshot store** (per account + app, cleared on sign-out): chips survive restart / session end; closed chips open a "انتهت الجلسة — للعرض فقط" snapshot. Not started: a persistence feature with its own privacy rules.
 2. **Review safety polish:** block ✕ / swipe while approved / executing; inline executing row; "فهمت" body button for outcome_unknown; countdown warning tone under 60 s and close at local zero; "حدّث السلة" relabel and "معدّل" pill.
 3. **Pending skeleton** shaped like the layout (aria-busy, static under reduced motion).
-4. **Activity line:** merge the calls of one turn into one line; empty-result wording; retry chip on a tool error.
+4. ~~**Activity line:** merge the calls of one turn into one line; empty-result wording; retry chip on a tool error.~~ Done (`di/chat-present`).
 5. **Offline gating** of answers and a re-read of open interactions after a stream reconnect.
 6. **Compact call over chat:** call pill in chat hosting the call surface; call chips in history.
 7. **Voice in-call reviews:** forms read-only in a call ("عدّل من الشاشة"); lock + "التأكيد بالصوت متوقف"; ordinals respecting the digit setting; provider phrase in the progress pill.
 8. **Restore polish:** the "استُعيدت" notice (key exists); restored reviews in Peek with "فتح المراجعة".
 9. **Motion:** drag-follow detents (spring, 800 px/s snap), drag-linked scrim, open rise, FLIP fold of a choice into its chip, replace slide + 3 s notice, value flash, orb 120→64 px, arming fill.
-10. **Lists:** local filter with Arabic normalisation, ⋯ overflow, lazy list, per-row select error, carousel not cut to 2 in Peek.
-11. **nexa.ui/1 documents through the surface** (presentation → detent).
-12. Typing (not only sending) collapses the surface; review header meta ("مراجعة n"); stepper polish; no dark-mode outline border; review body order.
+10. **Lists:** ~~local filter with Arabic normalisation~~ (done, `di/chat-present`), ⋯ overflow, lazy list, per-row select error, carousel not cut to 2 in Peek.
+11. ~~**nexa.ui/1 documents through the surface** (presentation → detent).~~ Done (`di/chat-present`).
+12. ~~Typing (not only sending) collapses the surface~~ (done, `di/chat-present`); review header meta ("مراجعة n"); stepper polish; no dark-mode outline border; review body order.
 
 ## 4. Blocked
 **By contract (Star Sphere, interaction v1.1):**

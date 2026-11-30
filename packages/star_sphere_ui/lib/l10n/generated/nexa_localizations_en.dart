@@ -1597,4 +1597,29 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get ixSendChangesFirst => 'Send your changes first, then confirm.';
+
+  @override
+  String get ixFilterHint => 'Search in results';
+
+  @override
+  String ixFilterMatches(String items) {
+    return 'Matches: $items';
+  }
+
+  @override
+  String ixFilterEmpty(String query) {
+    return 'Nothing here matches “$query”';
+  }
+
+  @override
+  String get ixFilterClear => 'Clear search';
+
+  @override
+  String get ixActivityNoResults => 'No results';
+
+  @override
+  String get ixActivityRetry => 'Try again';
+
+  @override
+  String get ixUiDocument => 'Panel';
 }

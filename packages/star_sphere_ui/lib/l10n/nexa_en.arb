@@ -775,5 +775,26 @@
   "ixSendChangesFirst": "Send your changes first, then confirm.",
   "@ixSendChangesFirst": {
     "description": "Under a review whose form has unsent edits; Confirm is unavailable."
-  }
+  },
+  "ixFilterHint": "Search in results",
+  "ixFilterMatches": "Matches: {items}",
+  "@ixFilterMatches": {
+    "placeholders": {
+      "items": {
+        "type": "String"
+      }
+    }
+  },
+  "ixFilterEmpty": "Nothing here matches “{query}”",
+  "@ixFilterEmpty": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "ixFilterClear": "Clear search",
+  "ixActivityNoResults": "No results",
+  "ixActivityRetry": "Try again",
+  "ixUiDocument": "Panel"
 }

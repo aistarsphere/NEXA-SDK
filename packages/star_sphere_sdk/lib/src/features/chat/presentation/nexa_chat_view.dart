@@ -18,7 +18,9 @@ import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
 import 'package:star_sphere_sdk/src/features/history/nexa_history.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_host.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ui_document_surface.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_ui_document.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_conversation_media.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_device_actions.dart';
@@ -191,6 +193,29 @@ class _ChatBodyState extends State<_ChatBody> {
   int _mediaCount = 0;
   StreamSubscription<ConversationEvent>? _toolEvents;
 
+  /// The composer's field: typing in it collapses an expanded list.
+  final _composerText = TextEditingController();
+  final _composerFocus = FocusNode(debugLabel: 'nexa_composer');
+  bool _composerHadText = false;
+
+  /// The user started typing (focus gained, or the first character): an
+  /// expanded list goes back to Peek. Edge-triggered so a chip the user
+  /// opens while the keyboard is up still expands.
+  void _onComposerFocus() {
+    if (_composerFocus.hasFocus) _noteTyping();
+  }
+
+  void _onComposerText() {
+    final has = _composerText.text.trim().isNotEmpty;
+    if (has && !_composerHadText) _noteTyping();
+    _composerHadText = has;
+  }
+
+  void _noteTyping() {
+    _active?.noteUserTyping();
+    _documents?.noteUserTyping();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -218,6 +243,7 @@ class _ChatBodyState extends State<_ChatBody> {
   Future<void> _send(ChatBloc bloc, String text) async {
     // An expanded list goes back to Peek; nothing is cancelled.
     _active?.noteUserMessage();
+    _documents?.noteUserTyping();
     final media = widget.media;
     final ref = media?.reference.value;
     final tc = widget.toolCalls;
@@ -273,8 +299,14 @@ class _ChatBodyState extends State<_ChatBody> {
     _interactionCount = widget.interactions?.interactions.length ?? 0;
     if (widget.interactions case final ix?) {
       _active = StarSphereActiveInteractionController(ix);
+      if (widget.toolCalls case final tc?) {
+        _documents = StarSphereActiveUiDocumentController(tc);
+      }
     }
+    _seenDocuments.addAll(_documentIds());
     widget.toolCalls?.addListener(_onToolCalls);
+    _composerFocus.addListener(_onComposerFocus);
+    _composerText.addListener(_onComposerText);
   }
 
   /// Tool calls that already made an open list step aside.
@@ -337,16 +369,21 @@ class _ChatBodyState extends State<_ChatBody> {
     }
     return [
       for (final e in list)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: StarSphereInteractionReference(
-            active: active,
-            interactionId: e.id,
-            onOpenUrl: _openExternal,
+        // An empty list leaves no chip: its activity line says so.
+        if (!_emptyCards(e.view.document))
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: StarSphereInteractionReference(
+              active: active,
+              interactionId: e.id,
+              onOpenUrl: _openExternal,
+            ),
           ),
-        ),
     ];
   }
+
+  static bool _emptyCards(InteractionDocument? d) =>
+      d is CardsDocument && d.items.isEmpty;
 
   /// Whether interactions without a tool card exist (shown last).
   bool _hasLooseInteractions(Set<String> cards) {
@@ -362,6 +399,13 @@ class _ChatBodyState extends State<_ChatBody> {
     widget.interactions?.removeListener(_onInteractions);
     widget.toolCalls?.removeListener(_onToolCalls);
     _active?.dispose();
+    _documents?.dispose();
+    _composerFocus
+      ..removeListener(_onComposerFocus)
+      ..dispose();
+    _composerText
+      ..removeListener(_onComposerText)
+      ..dispose();
     // This view's sender goes away with it (the client's fallback takes
     // over); never clear one a newer chat view installed.
     final tc = widget.toolCalls;
@@ -375,8 +419,44 @@ class _ChatBodyState extends State<_ChatBody> {
     super.dispose();
   }
 
+  /// `nexa.ui/1` documents through the Active Interaction Surface (null:
+  /// no surface here; they stay inline cards).
+  StarSphereActiveUiDocumentController? _documents;
+
+  /// Documents already on screen: only a fresh one opens the surface (a
+  /// restored history never does).
+  final Set<String> _seenDocuments = {};
+
+  Iterable<String> _documentIds() => [
+    for (final i in widget.media?.items ?? const <NexaConversationItem>[])
+      if (i is NexaUiDocumentItem) i.uiId,
+  ];
+
+  void _presentFreshDocuments() {
+    final docs = _documents;
+    final now = DateTime.now().toUtc();
+    for (final i in widget.media?.items ?? const <NexaConversationItem>[]) {
+      if (i is! NexaUiDocumentItem || !_seenDocuments.add(i.uiId)) continue;
+      final fresh =
+          i.surface == NexaItemSurface.chat &&
+          now.difference(i.createdAt).abs() < const Duration(minutes: 2);
+      if (docs != null && fresh) {
+        // A fresh document takes the surface from an open list (it steps
+        // aside to its pill); a review on screen keeps it, and the
+        // document waits behind it.
+        final active = _active;
+        if (starSphereInteractionShown(active) &&
+            active!.active?.view.kind == InteractionKind.cards) {
+          active.yieldToPrompt();
+        }
+        docs.present(i.uiId);
+      }
+    }
+  }
+
   void _onMedia() {
     if (!mounted) return;
+    _presentFreshDocuments();
     final n = widget.media!.items.length;
     final added = n > _mediaCount;
     _mediaCount = n;
@@ -397,13 +477,46 @@ class _ChatBodyState extends State<_ChatBody> {
     }
   }
 
-  /// Messages and media items in time order.
+  /// Messages and media items in time order; the tool calls of one turn
+  /// (adjacent, no message between them) are one entry.
   List<Object> _timeline(List<ChatMessage> messages) {
-    final base = _ordered(messages);
+    final base = _turns(_ordered(messages));
     final cards = _toolCardIds;
     return _hasLooseInteractions(cards)
         ? [...base, _LooseInteractions(cards)]
         : base;
+  }
+
+  /// Folds adjacent tool call items into [_ToolTurn]s. A turn after the
+  /// last user message may offer a retry of that message.
+  static List<Object> _turns(List<Object> ordered) {
+    final out = <Object>[];
+    String? lastUser;
+    var userAfter = <int>[];
+    for (final o in ordered) {
+      if (o is ChatMessage && o.role == MessageRole.user) {
+        lastUser = o.text;
+        userAfter = [
+          for (final (i, e) in out.indexed)
+            if (e is _ToolTurn) i,
+        ];
+      }
+      if (o is NexaToolCallItem) {
+        final prev = out.lastOrNull;
+        if (prev is _ToolTurn) {
+          out[out.length - 1] = prev.add(o.toolCallId);
+        } else {
+          out.add(_ToolTurn([o.toolCallId], userText: lastUser));
+        }
+        continue;
+      }
+      out.add(o);
+    }
+    // Turns followed by a newer user message are history: no retry there.
+    for (final i in userAfter) {
+      out[i] = (out[i] as _ToolTurn).withoutRetry();
+    }
+    return out;
   }
 
   List<Object> _ordered(List<ChatMessage> messages) {
@@ -443,51 +556,18 @@ class _ChatBodyState extends State<_ChatBody> {
       ),
       NexaSurfaceItem(:final surfaceId) => _surfaceRow(context, surfaceId),
       NexaTranscriptRefItem() => const SizedBox.shrink(),
-      NexaToolCallItem(:final toolCallId) => switch (widget.toolCalls) {
-        final tc? => ListenableBuilder(
-          listenable: Listenable.merge([tc, ?widget.interactions]),
-          builder: (context, _) {
-            final a = tc.activity(toolCallId);
-            if (a == null) return const SizedBox.shrink();
-            final refs =
-                widget.interactions?.forToolCall(toolCallId) ??
-                const <StarSphereInteraction>[];
-            // A call answered by its interaction (the review is in the
-            // surface) needs nothing more from its own card.
-            final quiet =
-                StarSphereToolCallCard.isQuiet(a) ||
-                (refs.isNotEmpty &&
-                    _active != null &&
-                    a.phase == StarSphereLocalPhase.idle &&
-                    a.recovery == null &&
-                    a.assets.isEmpty);
-            // A call that needs nothing from the user is one quiet line;
-            // one that waits for the user keeps its card (Allow, Confirm,
-            // settings recovery, job cancel, files, result lists).
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (quiet)
-                  StarSphereActivityLine(
-                    controller: tc,
-                    toolCallId: toolCallId,
-                    interactions: widget.interactions,
-                  )
-                else
-                  StarSphereToolCallCard(
-                    toolCallId: toolCallId,
-                    controller: tc,
-                    openExternal: _openExternal,
-                  ),
-                ..._references(refs),
-              ],
-            );
-          },
-        ),
-        null => const SizedBox.shrink(),
-      },
+      NexaToolCallItem(:final toolCallId) => _toolTurn(
+        context,
+        _ToolTurn([toolCallId]),
+      ),
       NexaUiDocumentItem(:final uiId) => switch (widget.toolCalls) {
+        // Through the surface: the history keeps a chip.
+        final _? when _documents != null => StarSphereUiDocumentReference(
+          documents: _documents!,
+          uiId: uiId,
+          interactions: _active,
+          openExternal: _openExternal,
+        ),
         final tc? => NexaUiDocumentCard(
           uiId: uiId,
           controller: tc,
@@ -507,6 +587,77 @@ class _ChatBodyState extends State<_ChatBody> {
                 onDelete: widget.toolCalls!.deleteAsset,
               ),
     };
+  }
+
+  /// The tool calls of one turn: the calls that need nothing from the user
+  /// share one activity line (latest phrase, total count); a call that
+  /// waits for the user keeps its card (Allow, Confirm, settings recovery,
+  /// job cancel, files, result lists). Chips follow their call.
+  Widget _toolTurn(BuildContext context, _ToolTurn turn) {
+    final tc = widget.toolCalls;
+    if (tc == null) return const SizedBox.shrink();
+    final bloc = context.read<ChatBloc>();
+    return ListenableBuilder(
+      key: Key('labeeb_turn_${turn.ids.first}'),
+      listenable: Listenable.merge([tc, ?widget.interactions]),
+      builder: (context, _) {
+        final quiet = <String>[];
+        final calls = <String>[];
+        for (final id in turn.ids) {
+          final a = tc.activity(id);
+          if (a == null) continue;
+          calls.add(id);
+          final refs =
+              widget.interactions?.forToolCall(id) ??
+              const <StarSphereInteraction>[];
+          // A call answered by its interaction (the review is in the
+          // surface) needs nothing more from its own card.
+          if (StarSphereToolCallCard.isQuiet(a) ||
+              (refs.isNotEmpty &&
+                  _active != null &&
+                  a.phase == StarSphereLocalPhase.idle &&
+                  a.recovery == null &&
+                  a.assets.isEmpty)) {
+            quiet.add(id);
+          }
+        }
+        if (calls.isEmpty) return const SizedBox.shrink();
+        final text = turn.userText;
+        final retry = text == null || text.trim().isEmpty
+            ? null
+            : () {
+                if (!bloc.state.canSend) return;
+                _active?.noteUserMessage();
+                bloc.add(ChatMessageSent(text));
+              };
+        List<Widget> refsOf(Iterable<String> ids) => _references([
+          for (final id in ids) ...?widget.interactions?.forToolCall(id),
+        ]);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final id in calls)
+              if (!quiet.contains(id)) ...[
+                StarSphereToolCallCard(
+                  toolCallId: id,
+                  controller: tc,
+                  openExternal: _openExternal,
+                ),
+                ...refsOf([id]),
+              ] else if (id == quiet.first) ...[
+                StarSphereActivityLine.merged(
+                  controller: tc,
+                  toolCallIds: quiet,
+                  interactions: widget.interactions,
+                  onRetry: bloc.state.canSend ? retry : null,
+                ),
+                ...refsOf(quiet),
+              ],
+          ],
+        );
+      },
+    );
   }
 
   Widget _surfaceRow(BuildContext context, String surfaceId) {
@@ -743,6 +894,8 @@ class _ChatBodyState extends State<_ChatBody> {
       overlayHeight: full,
       bottomInset: bottomInset,
       onOpenUrl: _openExternal,
+      documents: _documents,
+      openExternal: _openExternal,
       builder: (context, docked) => _layout(
         context,
         state,
@@ -808,6 +961,7 @@ class _ChatBodyState extends State<_ChatBody> {
                               bloc.add(ChatToolActionSubmitted(a)),
                         ),
                         final NexaConversationItem it => _mediaRow(context, it),
+                        final _ToolTurn t => _toolTurn(context, t),
                         _LooseInteractions(:final cards) => ListenableBuilder(
                           key: const Key('nexa_loose_interactions'),
                           listenable: widget.interactions!,
@@ -868,6 +1022,8 @@ class _ChatBodyState extends State<_ChatBody> {
                 ),
               ?docked,
               NexaComposer(
+                controller: _composerText,
+                focusNode: _composerFocus,
                 enabled: state.canSend,
                 isGenerating: state.generating != null,
                 onSend: (text) => _send(bloc, text),
@@ -894,6 +1050,17 @@ class _ChatBodyState extends State<_ChatBody> {
   }
 
   ChatState? _lastState;
+}
+
+/// Timeline entry: the tool calls of one assistant turn (adjacent in the
+/// timeline), with the user message a retry would send again.
+final class _ToolTurn {
+  const _ToolTurn(this.ids, {this.userText});
+  final List<String> ids;
+  final String? userText;
+
+  _ToolTurn add(String id) => _ToolTurn([...ids, id], userText: userText);
+  _ToolTurn withoutRetry() => _ToolTurn(ids);
 }
 
 /// Timeline entry: the interactions whose tool call has no card here, in

@@ -231,6 +231,7 @@ class StarSphereInteractionCard extends StatefulWidget {
     this.onOpenUrl,
     this.frameless = false,
     this.cardsMaxItems,
+    this.cardsFilter,
     this.showCardsTitle = true,
     this.ordinals = false,
     this.cardsDense = false,
@@ -250,6 +251,9 @@ class StarSphereInteractionCard extends StatefulWidget {
 
   /// Cards: show only the first items (Peek).
   final int? cardsMaxItems;
+
+  /// Cards: show only the items it accepts (the surface's local filter).
+  final bool Function(InteractionCardItem item)? cardsFilter;
 
   /// Cards: show the document title (off when the surface header has it).
   final bool showCardsTitle;
@@ -764,6 +768,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
         StarSphereCardsView(
           document: d,
           maxItems: widget.cardsMaxItems,
+          itemFilter: widget.cardsFilter,
           showTitle: widget.showCardsTitle,
           ordinals: widget.ordinals,
           dense: widget.cardsDense,

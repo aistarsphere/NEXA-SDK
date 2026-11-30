@@ -6,6 +6,7 @@ import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphe
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_local_filter.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_call_card.dart';
@@ -357,54 +358,126 @@ class StarSphereInteractionReference extends StatelessWidget {
   }
 }
 
-/// One quiet line per tool call (design "Activity line"): the provider's
-/// progress phrase with a spinner while it runs, a check and the result
-/// count when it finished. Used only for calls that need nothing from the
-/// user (see [StarSphereToolCallCard.isQuiet]).
+/// One quiet line per tool call, or per turn (design "Activity line"):
+/// while a call runs, a spinner and the latest provider phrase
+/// (`tool_call_progress`); when every call finished, a check with the last
+/// call's phrase (kept after it finished) or its title and the total result
+/// count ("No results" when a list came back empty); when one failed, the
+/// error line with an optional retry chip ([onRetry]: the host sends the
+/// user's message again, visibly). Used only for calls that need nothing
+/// from the user (see [StarSphereToolCallCard.isQuiet]).
 class StarSphereActivityLine extends StatelessWidget {
   const StarSphereActivityLine({
     required this.controller,
     required this.toolCallId,
     this.interactions,
+    this.onRetry,
     super.key,
-  });
+  }) : toolCallIds = null;
+
+  /// Several calls of one assistant turn merged into one line.
+  StarSphereActivityLine.merged({
+    required this.controller,
+    required List<String> this.toolCallIds,
+    this.interactions,
+    this.onRetry,
+    super.key,
+  }) : assert(toolCallIds.isNotEmpty, 'at least one tool call'),
+       toolCallId = toolCallIds.first;
 
   final StarSphereToolCallController controller;
+
+  /// The (first) tool call of the line; it keys the line.
   final String toolCallId;
+
+  /// Every tool call of the line, in order (null: [toolCallId] only).
+  final List<String>? toolCallIds;
   final StarSphereInteractionController? interactions;
+
+  /// Shown as a "Try again" chip on a failed line. Never resends anything
+  /// hidden: the host sends a visible user message.
+  final VoidCallback? onRetry;
+
+  static bool _failed(NexaToolCallStatus s) => switch (s) {
+    NexaToolCallStatus.failed ||
+    NexaToolCallStatus.denied ||
+    NexaToolCallStatus.expired ||
+    NexaToolCallStatus.cancelled => true,
+    _ => false,
+  };
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([controller, ?interactions]),
       builder: (context, _) {
-        final a = controller.activity(toolCallId);
-        if (a == null) return const SizedBox.shrink();
+        final acts = [
+          for (final id in toolCallIds ?? [toolCallId])
+            ?controller.activity(id),
+        ];
+        if (acts.isEmpty) return const SizedBox.shrink();
         final l10n = NexaLocalizations.of(context);
         final theme = Theme.of(context);
         final scheme = theme.colorScheme;
         final colors = NexaColors.of(context);
         final loc = starSphereInteractionLocale(context);
-        final c = a.call;
-        final title = starSphereToolTitle(l10n, c.tool);
-        final phrase = interactions?.progressMessages[toolCallId]?.message.pick(
-          loc,
-        );
-        final count = [
-          for (final e
-              in interactions?.forToolCall(toolCallId) ??
-                  const <StarSphereInteraction>[])
-            if (e.view.document case final CardsDocument d) d.items.length,
-        ].lastOrNull;
-        final running = !c.status.terminal;
-        final failed = switch (c.status) {
-          NexaToolCallStatus.failed ||
-          NexaToolCallStatus.denied ||
-          NexaToolCallStatus.expired ||
-          NexaToolCallStatus.cancelled => true,
-          _ => false,
-        };
-        final Widget glyph = running
+        final ix = interactions;
+        final running = acts.where((a) => !a.call.status.terminal).toList();
+        final failedAct = acts.where((a) => _failed(a.call.status)).lastOrNull;
+        final failed = failedAct != null;
+
+        // Result count: every list of the line's calls (the newest of each
+        // call); null when none presented a list.
+        int? count;
+        for (final a in acts) {
+          final lists = [
+            for (final e
+                in ix?.forToolCall(a.call.id) ??
+                    const <StarSphereInteraction>[])
+              if (e.view.document case final CardsDocument d) d.items.length,
+          ];
+          if (lists.isNotEmpty) count = (count ?? 0) + lists.last;
+        }
+
+        String text;
+        if (failed) {
+          final c = failedAct.call;
+          final title = starSphereToolTitle(l10n, c.tool);
+          text = c.status == NexaToolCallStatus.failed
+              ? l10n.ixActivityFailed(title)
+              : '$title · ${switch (c.status) {
+                  NexaToolCallStatus.denied => l10n.tcDenied,
+                  NexaToolCallStatus.expired => l10n.tcExpired,
+                  _ => l10n.tcCancelled,
+                }}';
+        } else if (running.isNotEmpty) {
+          // The latest live phrase of the turn, else the last one kept.
+          final live = [
+            for (final a in running) ?ix?.progressMessages[a.call.id],
+          ];
+          live.sort((a, b) {
+            final x = a.acknowledgedAt, y = b.acknowledgedAt;
+            if (x == null || y == null) return 0;
+            return x.compareTo(y);
+          });
+          final phrase =
+              live.lastOrNull?.message ??
+              running.reversed
+                  .map((a) => ix?.lastProgressPhrase(a.call.id))
+                  .nonNulls
+                  .firstOrNull;
+          text =
+              phrase?.pick(loc) ??
+              '${l10n.panelWorking} '
+                  '${starSphereToolTitle(l10n, running.last.call.tool)}';
+        } else {
+          final last = acts.last.call;
+          text =
+              ix?.lastProgressPhrase(last.id)?.pick(loc) ??
+              starSphereToolTitle(l10n, last.tool);
+        }
+        final done = running.isEmpty && !failed;
+        final Widget glyph = running.isNotEmpty && !failed
             ? const SizedBox.square(
                 dimension: 14,
                 child: CircularProgressIndicator(strokeWidth: 1.8),
@@ -414,19 +487,11 @@ class StarSphereActivityLine extends StatelessWidget {
                 size: 16,
                 color: failed ? scheme.error : colors.success,
               );
-        final text = failed
-            ? (c.status == NexaToolCallStatus.failed
-                  ? l10n.ixActivityFailed(title)
-                  : '$title · ${switch (c.status) {
-                      NexaToolCallStatus.denied => l10n.tcDenied,
-                      NexaToolCallStatus.expired => l10n.tcExpired,
-                      _ => l10n.tcCancelled,
-                    }}')
-            : running
-            ? (phrase ?? '${l10n.panelWorking} $title')
-            : title;
+        final meta = done && count != null
+            ? (count == 0 ? l10n.ixActivityNoResults : l10n.ixRefCount(count))
+            : null;
         return Semantics(
-          liveRegion: running,
+          liveRegion: running.isNotEmpty,
           child: Padding(
             key: Key('labeeb_activity_$toolCallId'),
             padding: const EdgeInsets.symmetric(vertical: 2),
@@ -437,6 +502,7 @@ class StarSphereActivityLine extends StatelessWidget {
                 Flexible(
                   child: StarSphereBidiText(
                     text,
+                    key: Key('labeeb_activity_text_$toolCallId'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
@@ -445,13 +511,27 @@ class StarSphereActivityLine extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (!running && !failed && count != null)
+                if (meta != null)
                   Text(
-                    ' · ${l10n.ixRefCount(count)}',
+                    ' · $meta',
+                    key: Key('labeeb_activity_meta_$toolCallId'),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
+                // Retry only for a failure (design "Tool error"), never for
+                // a call the user denied or cancelled, or one that expired.
+                if (failedAct?.call.status == NexaToolCallStatus.failed &&
+                    onRetry != null) ...[
+                  const SizedBox(width: 8),
+                  ActionChip(
+                    key: Key('labeeb_activity_retry_$toolCallId'),
+                    avatar: const Icon(Icons.refresh_rounded, size: 16),
+                    label: Text(l10n.ixActivityRetry),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onRetry,
+                  ),
+                ],
               ],
             ),
           ),
@@ -685,19 +765,29 @@ class StarSphereInteractionSurface extends StatelessWidget {
       ),
     );
 
-    final body = StarSphereInteractionCard(
-      key: ValueKey('ix_surface_body_${v.interactionId}'),
-      controller: active.interactions,
-      interactionId: v.interactionId,
-      onOpenUrl: onOpenUrl,
-      frameless: true,
-      showCardsTitle: false,
-      cardsMaxItems: peek ? _peekRows : null,
-      ordinals: voice,
-      cardsDense: peek,
-      cardsReadOnly: voice,
-      stickyActions: review,
-    );
+    Widget bodyFor(bool Function(InteractionCardItem)? filter) =>
+        StarSphereInteractionCard(
+          key: ValueKey('ix_surface_body_${v.interactionId}'),
+          controller: active.interactions,
+          interactionId: v.interactionId,
+          onOpenUrl: onOpenUrl,
+          frameless: true,
+          showCardsTitle: false,
+          cardsMaxItems: peek ? _peekRows : null,
+          cardsFilter: filter,
+          ordinals: voice,
+          cardsDense: peek,
+          cardsReadOnly: voice,
+          stickyActions: review,
+        );
+
+    // Design "Local filter": a Sheet of a long list narrows the loaded
+    // items locally; nothing is sent.
+    final filterable =
+        cards != null &&
+        !voice &&
+        detent == StarSphereSurfaceDetent.sheet &&
+        cards.items.length >= starSphereLocalFilterMinItems;
 
     // Peek is sized like the design (≈ 40 % of the screen, two rows), not
     // 40 % of the space left above the composer.
@@ -743,81 +833,119 @@ class StarSphereInteractionSurface extends StatelessWidget {
                 ? maxHeight
                 : 0,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              header,
-              Flexible(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  child: review
-                      ? Padding(
-                          key: ValueKey('ix_surface_review_${v.interactionId}'),
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                          child: body,
-                        )
-                      : SingleChildScrollView(
-                          key: ValueKey('ix_surface_scroll_${v.interactionId}'),
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                          child: body,
+          child: StarSphereLocalFilterHost(
+            key: ValueKey('ix_filter_host_${v.interactionId}'),
+            enabled: filterable,
+            builder: (context, query, filterText, filterFocus) {
+              bool matches(InteractionCardItem i) =>
+                  starSphereCardItemMatches(i, query);
+              final filtered = query.isEmpty || cards == null
+                  ? null
+                  : cards.items.where(matches).toList();
+              final body = bodyFor(filtered == null ? null : matches);
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  header,
+                  if (filterable)
+                    StarSphereLocalFilterField(
+                      controller: filterText,
+                      focusNode: filterFocus,
+                      matches: [
+                        for (final i
+                            in filtered ?? const <InteractionCardItem>[])
+                          i.title.pick(loc),
+                      ],
+                    ),
+                  if (filtered != null && filtered.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                      child: StarSphereBidiText(
+                        l10n.ixFilterEmpty(query),
+                        key: const Key('ix_filter_empty'),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
                         ),
-                ),
-              ),
-              if (more != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: FilledButton.tonalIcon(
-                    key: const Key('ix_surface_show_all'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: scheme.surfaceContainerHigh,
-                      foregroundColor: scheme.onSurface,
-                      minimumSize: const Size.fromHeight(44),
-                      shape: const StadiumBorder(),
-                      textStyle: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    onPressed: active.expand,
-                    icon: const Icon(Icons.expand_less_rounded, size: 18),
-                    label: Text(l10n.ixSurfaceShowAll(more)),
-                  ),
-                ),
-              if (voice && cards != null)
-                Container(
-                  key: const Key('ix_surface_voice_hint'),
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      top: BorderSide(
-                        color: scheme.outlineVariant.withValues(alpha: 0.5),
-                      ),
+                  Flexible(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      child: review
+                          ? Padding(
+                              key: ValueKey(
+                                'ix_surface_review_${v.interactionId}',
+                              ),
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                              child: body,
+                            )
+                          : SingleChildScrollView(
+                              key: ValueKey(
+                                'ix_surface_scroll_${v.interactionId}',
+                              ),
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                              child: body,
+                            ),
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.mic_none_rounded,
-                        size: 16,
-                        color: scheme.onSurfaceVariant,
+                  if (more != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: FilledButton.tonalIcon(
+                        key: const Key('ix_surface_show_all'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: scheme.surfaceContainerHigh,
+                          foregroundColor: scheme.onSurface,
+                          minimumSize: const Size.fromHeight(44),
+                          shape: const StadiumBorder(),
+                          textStyle: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        onPressed: active.expand,
+                        icon: const Icon(Icons.expand_less_rounded, size: 18),
+                        label: Text(l10n.ixSurfaceShowAll(more)),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          l10n.ixVoiceSayHint,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontSize: 13,
-                            color: scheme.onSurfaceVariant,
+                    ),
+                  if (voice && cards != null)
+                    Container(
+                      key: const Key('ix_surface_voice_hint'),
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          top: BorderSide(
+                            color: scheme.outlineVariant.withValues(alpha: 0.5),
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-            ],
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.mic_none_rounded,
+                            size: 16,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              l10n.ixVoiceSayHint,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 13,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ),
