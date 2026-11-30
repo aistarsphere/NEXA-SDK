@@ -953,6 +953,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             locale: locale,
+            theme: NexaTheme.forBrightness(Brightness.light, locale),
             supportedLocales: NexaLocale.supported,
             localizationsDelegates: NexaLocale.delegates,
             builder: (context, child) => MediaQuery(
