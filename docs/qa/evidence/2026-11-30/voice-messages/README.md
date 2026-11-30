@@ -1,6 +1,6 @@
 # Voice messages — device check (2026-11-30)
 
-Nubia NX679J, AMEER, QA build of `feature/dynamic-interactions` at `37e4231`.
+Nubia NX679J, AMEER, QA build of `feature/dynamic-interactions` at `37e4231` (rows 1–9) and `a097c31` (rows 10–11).
 
 **Engine status (live):** the app requests `voiceMessages`; the production gateway does NOT grant it
 (`session.started … not_granted: richResults,liveVoice,voiceMessages`) — the switch `NEXA_CHAT_VOICE_MESSAGES` is off.
@@ -18,6 +18,8 @@ transcript, failures and the agent reply are simulated locally and never reach a
 | 6 | Sent ✓, "عرض النص" toggle, (stub) agent reply in the same conversation | PASS (stub) | `06-sent-bubble-stub-reply.jpg` |
 | 7 | Playback of the real recording: ❚❚, played bars advance, elapsed 0:02, speed chip 1× | PASS (real audio) | `07-playing-real-audio-speed-chip.jpg` |
 | 8 | Transcript inside the same bubble ("النص · تحويل تلقائي", copy) while audio keeps playing | PASS (stub transcript) | `08-transcript-in-bubble-audio-kept.jpg` |
-| 9 | Transcription failed: audio kept and playable, "تعذّر النص · إعادة" | PASS (stub) — visual gap: the error tint has low contrast on the bronze user bubble | `09-transcription-failed-retry-stub.jpg` |
+| 9 | Transcription failed: audio kept and playable, "تعذّر النص · إعادة" | PASS (stub) — low-contrast error tint found here, fixed in `a097c31` | `09-transcription-failed-retry-stub.jpg` |
+| 10 | After the fix: readable error tone + ↻ icon | PASS (stub) | `10-transcription-failed-readable-after-fix.jpg` |
+| 11 | Retry → same recording resent (no re-upload) → transcribed + reply | PASS (stub) | `11-retry-same-asset-transcribed-stub.jpg` |
 | — | Hold mode / slide-to-cancel / lock, near-limit auto-stop, permission-denied banner, offline queue, deleted audio, history restore | NOT TESTED on device (unit/widget-tested) |
 | — | Live end-to-end (gateway upload, `user_message_transcribed`, agent reply from the transcript, history playback) | BLOCKED: capability not granted by the server |
