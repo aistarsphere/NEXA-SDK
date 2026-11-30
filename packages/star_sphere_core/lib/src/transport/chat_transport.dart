@@ -13,6 +13,7 @@ final class OutgoingMessage {
     this.languageTag,
     this.attachments = const [],
     this.uiEvent,
+    this.voiceAssetId,
   });
 
   /// Idempotency key; identical across retries of the same message.
@@ -29,6 +30,10 @@ final class OutgoingMessage {
 
   /// A `nexa.ui/1` touch event (`NexaUiEvent.toJson`).
   final Map<String, Object?>? uiEvent;
+
+  /// `chat.voice_messages`: the uploaded recording (`ast_*`) this message
+  /// is. Sent with `text: ""` and no `ui_event`.
+  final String? voiceAssetId;
 }
 
 /// Transport-independent contract between the SDK and the NEXA gateway for

@@ -357,6 +357,7 @@ final class GatewayChatTransport implements ChatTransport {
                 ? null
                 : message.attachments,
             uiEvent: message.uiEvent,
+            voiceAssetId: message.voiceAssetId,
           ),
           message.clientMessageId.value,
         ),

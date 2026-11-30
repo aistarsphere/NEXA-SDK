@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -6,6 +7,7 @@ import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
 import 'package:star_sphere_sdk/src/data/network/gateway_scope.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_api.dart';
+import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_message_api.dart';
 
 /// REST surface of contract `labeeb.sdk/1` beyond the chat event stream:
 /// conversations and history, attachments, the tool catalogue and the
@@ -14,7 +16,8 @@ import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interactio
 /// Uses the SDK's [Dio] (bearer `nxs_` token, `X-Nexa-App-Id`,
 /// `X-Nexa-Sdk-Version`, installation id). Every failure is a mapped
 /// `NexaException`; the gateway's `error.code` is kept, never guessed.
-final class StarSphereSdkClient implements StarSphereInteractionApi {
+final class StarSphereSdkClient
+    implements StarSphereInteractionApi, StarSphereVoiceMessageApi {
   StarSphereSdkClient(this._dio);
 
   final Dio _dio;
@@ -314,15 +317,30 @@ final class StarSphereSdkClient implements StarSphereInteractionApi {
 
   /// Raw upload (`image/png|jpeg|webp`, `application/pdf`,
   /// `text/plain|markdown|csv`, `application/json`; 10 MB).
+  ///
+  /// [onProgress] receives the sent fraction (0..1); completing [cancel]
+  /// aborts the upload (it then throws `CancelledException`).
   Future<NexaAssetRef> uploadAsset(
     String conversationId,
     Uint8List bytes, {
     required String mime,
     String? filename,
+    void Function(double sent)? onProgress,
+    Future<void>? cancel,
   }) => _call(() async {
+    final token = cancel == null ? null : CancelToken();
+    unawaited(cancel?.then((_) => token?.cancel()));
     final r = await _dio.post<Object?>(
       '/v1/sdk/conversations/${_s(conversationId)}/assets',
-      data: Stream.fromIterable([bytes]),
+      // Chunked so the progress callback moves during the upload.
+      data: Stream.fromIterable(_chunks(bytes)),
+      cancelToken: token,
+      onSendProgress: onProgress == null
+          ? null
+          : (sent, total) {
+              final all = total > 0 ? total : bytes.length;
+              if (all > 0) onProgress((sent / all).clamp(0.0, 1.0));
+            },
       options: Options(
         contentType: mime,
         headers: {
@@ -334,6 +352,38 @@ final class StarSphereSdkClient implements StarSphereInteractionApi {
     return NexaAssetRef.fromJson(_map(r.data)) ??
         (throw const ContractViolationException('asset missing'));
   });
+
+  static Iterable<List<int>> _chunks(Uint8List bytes) sync* {
+    const size = 32 * 1024;
+    for (var i = 0; i < bytes.length; i += size) {
+      yield Uint8List.sublistView(
+        bytes,
+        i,
+        i + size > bytes.length ? bytes.length : i + size,
+      );
+    }
+    if (bytes.isEmpty) yield bytes;
+  }
+
+  // ------------------------------------------------------ voice messages
+
+  @override
+  Future<String> uploadVoice(
+    String conversationId,
+    Uint8List wav, {
+    void Function(double sent)? onProgress,
+    Future<void>? cancel,
+  }) async => (await uploadAsset(
+    conversationId,
+    wav,
+    mime: 'audio/wav',
+    filename: 'voice-message.wav',
+    onProgress: onProgress,
+    cancel: cancel,
+  )).id;
+
+  @override
+  Future<Uint8List> voiceContent(String assetId) => assetContent(assetId);
 
   Future<NexaAssetRef> asset(String id) => _call(() async {
     final r = await _dio.get<Object?>('/v1/sdk/assets/${_s(id)}');

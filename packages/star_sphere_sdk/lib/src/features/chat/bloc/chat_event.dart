@@ -94,3 +94,48 @@ final class ChatReconnectRequested extends ChatEvent {
 final class ChatSignedOut extends ChatEvent {
   const ChatSignedOut();
 }
+
+/// The user sent a voice message (`chat.voice_messages`): the recording is
+/// uploaded to the conversation, then sent as the message. Nothing leaves
+/// the device before this.
+final class ChatVoiceMessageSent extends ChatEvent {
+  const ChatVoiceMessageSent(this.recording);
+  final VoiceRecording recording;
+}
+
+/// The user asked to retry a voice message ([localId] of its recording):
+/// re-upload after a failed upload, resend the same request after a
+/// failed send, or send the same recording under a new key after a failed
+/// transcript.
+final class ChatVoiceMessageRetried extends ChatEvent {
+  const ChatVoiceMessageRetried(this.localId);
+  final String localId;
+}
+
+/// The user cancelled the upload of (or deleted the unsent) voice message
+/// [localId]: the bubble goes; the recording file is the host's to keep.
+final class ChatVoiceMessageDiscarded extends ChatEvent {
+  const ChatVoiceMessageDiscarded(this.localId);
+  final String localId;
+}
+
+/// Upload progress of a voice message (internal).
+final class ChatVoiceUploadProgressed extends ChatEvent {
+  const ChatVoiceUploadProgressed(this.localId, this.sent);
+  final String localId;
+  final double sent;
+}
+
+/// A voice message's upload finished (internal): [assetId] or [error].
+final class ChatVoiceUploadFinished extends ChatEvent {
+  const ChatVoiceUploadFinished(this.localId, {this.assetId, this.error});
+  final String localId;
+  final String? assetId;
+  final Object? error;
+}
+
+/// Back-off elapsed for an upload waiting for the network (internal).
+final class ChatVoiceUploadResumed extends ChatEvent {
+  const ChatVoiceUploadResumed(this.localId);
+  final String localId;
+}

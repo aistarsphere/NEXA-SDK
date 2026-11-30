@@ -70,6 +70,9 @@ abstract class MessageRequestDto with _$MessageRequestDto {
 
     /// A `nexa.ui/1` touch event (`NexaUiEvent.toJson`).
     Map<String, Object?>? uiEvent,
+
+    /// `chat.voice_messages`: the recording (`ast_*`) this message is.
+    String? voiceAssetId,
   }) = _MessageRequestDto;
 
   factory MessageRequestDto.fromJson(Map<String, Object?> json) =>

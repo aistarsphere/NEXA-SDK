@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:bloc/bloc.dart';
 import 'package:clock/clock.dart';
@@ -7,6 +9,7 @@ import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
 import 'package:star_sphere_sdk/src/features/chat/bloc/chat_event.dart';
 import 'package:star_sphere_sdk/src/features/chat/bloc/chat_state.dart';
+import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_message_api.dart';
 import 'package:star_sphere_sdk/src/permissions/nexa_permission_handler.dart';
 import 'package:star_sphere_sdk/src/session/session_manager.dart';
 import 'package:uuid/uuid.dart';
@@ -65,6 +68,15 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       transformer: _sequential(),
     );
     on<ChatSignedOut>(_onSignedOut, transformer: _sequential());
+    on<ChatVoiceMessageSent>(_onVoiceSent, transformer: _sequential());
+    on<ChatVoiceMessageRetried>(_onVoiceRetried, transformer: _sequential());
+    on<ChatVoiceMessageDiscarded>(
+      _onVoiceDiscarded,
+      transformer: _sequential(),
+    );
+    on<ChatVoiceUploadProgressed>(_onVoiceProgress, transformer: _sequential());
+    on<ChatVoiceUploadFinished>(_onVoiceUploaded, transformer: _sequential());
+    on<ChatVoiceUploadResumed>(_onVoiceResumed, transformer: _sequential());
     _signOutSub = _sessions.signOuts.listen((_) {
       if (!isClosed) add(const ChatSignedOut());
     });
@@ -74,6 +86,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   void _onSignedOut(ChatSignedOut event, Emitter<ChatState> emit) {
     _cancelReconnect();
+    _cancelVoiceUploads();
     _subscriptionGeneration++;
     unawaited(_subscription?.cancel());
     _subscription = null;
@@ -938,9 +951,469 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _reconnectAttempts = 0;
   }
 
+  // ------------------------------------------------------ voice messages
+
+  /// Uploads recordings and reads their content (`chat.voice_messages`).
+  /// Set by the chat view; null: voice messages cannot be sent.
+  StarSphereVoiceMessageApi? voiceApi;
+
+  /// Reads a recording from the device (a seam for tests).
+  Future<Uint8List> Function(String path) readVoiceFile = _readFile;
+
+  static Future<Uint8List> _readFile(String path) => File(path).readAsBytes();
+
+  /// Client-side limits, checked before anything is uploaded.
+  VoiceRecordingLimits voiceLimits = const VoiceRecordingLimits();
+
+  /// Automatic upload attempts while the network is unreachable, before
+  /// the bubble shows "not sent" with a retry.
+  static const maxVoiceNetworkAttempts = 5;
+
+  /// Whether the session was granted `voiceMessages` (the microphone is
+  /// shown only then).
+  bool get voiceMessagesGranted =>
+      grantedCapabilities.contains(NexaCapability.voiceMessages);
+
+  final Map<String, Completer<void>> _voiceCancels = {};
+  final Map<String, Timer> _voiceTimers = {};
+  final Map<String, int> _voiceNetworkAttempts = {};
+  final Map<String, double> _voiceReported = {};
+
+  ChatMessage? _voiceMessage(String localId) {
+    for (final m in state.conversation.messages) {
+      if (m.voice?.localId == localId) return m;
+    }
+    return null;
+  }
+
+  void _voiceUpdate(
+    Emitter<ChatState> emit,
+    String localId,
+    ChatMessage Function(ChatMessage m, VoiceMessagePart v) update,
+  ) {
+    emit(
+      state.copyWith(
+        conversation: _reducer.updateVoiceMessage(
+          state.conversation,
+          localId,
+          update,
+        ),
+      ),
+    );
+  }
+
+  void _voiceFailed(
+    Emitter<ChatState> emit,
+    String localId,
+    String code, {
+    required bool retryable,
+    bool upload = false,
+    bool clearAsset = false,
+  }) {
+    _diagnostics.record('chat.voice_failed', {
+      'local_id': idTail(localId),
+      'error_code': code,
+      'retryable': retryable,
+      'upload': upload,
+    });
+    _voiceUpdate(
+      emit,
+      localId,
+      (m, v) => m.copyWith(
+        status: MessageStatus.failed,
+        errorCode: code,
+        errorMessage: code,
+        retryable: retryable,
+        voice: v.copyWith(
+          assetId: clearAsset ? null : v.assetId,
+          uploadPhase: upload ? VoiceUploadPhase.failed : v.uploadPhase,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _onVoiceSent(
+    ChatVoiceMessageSent event,
+    Emitter<ChatState> emit,
+  ) async {
+    final sessionId = _sessionId;
+    final r = event.recording;
+    if (sessionId == null || !state.canSend || voiceApi == null) return;
+    final localId = _uuid.v4();
+    final clientId = ClientMessageId(_uuid.v4());
+    emit(
+      state.copyWith(
+        conversation: _reducer.addPendingUserMessage(
+          state.conversation,
+          clientMessageId: clientId,
+          text: '',
+          now: clock.now(),
+          voice: VoiceMessagePart(
+            localId: localId,
+            localPath: r.path,
+            durationMs: r.duration.inMilliseconds,
+            sizeBytes: r.sizeBytes,
+            peaks: r.peaks,
+            uploadPhase: VoiceUploadPhase.uploading,
+          ),
+        ),
+        clearError: true,
+      ),
+    );
+    _diagnostics.record('chat.voice_send', {
+      'session_id': sessionId.value,
+      'client_message_id': clientId.value,
+      'duration_ms': r.duration.inMilliseconds,
+      'size_bytes': r.sizeBytes,
+    });
+    await _startVoiceUpload(emit, localId);
+  }
+
+  Future<void> _startVoiceUpload(
+    Emitter<ChatState> emit,
+    String localId,
+  ) async {
+    final m = _voiceMessage(localId);
+    final v = m?.voice;
+    if (m == null || v == null) return;
+    final api = voiceApi;
+    final conversation = conversationId;
+    if (api == null || conversation == null) {
+      _voiceFailed(emit, localId, 'conversation_required', retryable: false);
+      return;
+    }
+    final path = v.localPath;
+    Uint8List bytes;
+    try {
+      if (path == null) throw const FileSystemException('no recording');
+      bytes = await readVoiceFile(path);
+    } on Object {
+      _voiceFailed(
+        emit,
+        localId,
+        'voice_audio_missing',
+        retryable: false,
+        upload: true,
+      );
+      return;
+    }
+    final problem = VoiceWav.validate(bytes, limits: voiceLimits);
+    if (problem != null) {
+      _voiceFailed(
+        emit,
+        localId,
+        switch (problem) {
+          VoiceRecordingProblem.tooLong => VoiceMessageErrorCodes.tooLong,
+          VoiceRecordingProblem.tooLarge => VoiceMessageErrorCodes.tooLarge,
+          VoiceRecordingProblem.tooShort => 'voice_message_too_short',
+          VoiceRecordingProblem.notWav ||
+          VoiceRecordingProblem.unsupportedFormat =>
+            VoiceMessageErrorCodes.formatUnsupported,
+        },
+        retryable: false,
+        upload: true,
+      );
+      return;
+    }
+    final cancel = Completer<void>();
+    _voiceCancels[localId]?.complete();
+    _voiceCancels[localId] = cancel;
+    _voiceReported[localId] = 0;
+    _voiceUpdate(
+      emit,
+      localId,
+      (m, v) => m.copyWith(
+        status: MessageStatus.pending,
+        errorCode: null,
+        errorMessage: null,
+        retryable: false,
+        voice: v.copyWith(
+          uploadPhase: VoiceUploadPhase.uploading,
+          uploadProgress: 0,
+        ),
+      ),
+    );
+    unawaited(
+      api
+          .uploadVoice(
+            conversation,
+            bytes,
+            cancel: cancel.future,
+            onProgress: (sent) {
+              // Every 5 % is enough for the ring.
+              final last = _voiceReported[localId] ?? 0;
+              if (isClosed || (sent - last < 0.05 && sent < 1)) return;
+              _voiceReported[localId] = sent;
+              add(ChatVoiceUploadProgressed(localId, sent));
+            },
+          )
+          .then(
+            (id) {
+              if (!isClosed && !cancel.isCompleted) {
+                add(ChatVoiceUploadFinished(localId, assetId: id));
+              }
+            },
+            onError: (Object e) {
+              if (!isClosed && !cancel.isCompleted) {
+                add(ChatVoiceUploadFinished(localId, error: e));
+              }
+            },
+          ),
+    );
+  }
+
+  void _onVoiceProgress(
+    ChatVoiceUploadProgressed event,
+    Emitter<ChatState> emit,
+  ) {
+    final v = _voiceMessage(event.localId)?.voice;
+    if (v == null || v.uploadPhase != VoiceUploadPhase.uploading) return;
+    _voiceUpdate(
+      emit,
+      event.localId,
+      (m, v) => m.copyWith(voice: v.copyWith(uploadProgress: event.sent)),
+    );
+  }
+
+  Future<void> _onVoiceUploaded(
+    ChatVoiceUploadFinished event,
+    Emitter<ChatState> emit,
+  ) async {
+    final localId = event.localId;
+    _voiceCancels.remove(localId);
+    final m = _voiceMessage(localId);
+    if (m == null) return; // discarded meanwhile
+    final error = event.error;
+    if (error != null) {
+      final e = error is NexaException
+          ? error
+          : UnknownNexaException(error.toString(), cause: error);
+      if (e is CancelledException) return;
+      final code = gatewayErrorCode(e) ?? e.code.name;
+      final attempts = _voiceNetworkAttempts[localId] ?? 0;
+      if ((e is NetworkException || e is TransportException) &&
+          attempts < maxVoiceNetworkAttempts) {
+        // The user's own pending send: resumed when the network is back.
+        _voiceNetworkAttempts[localId] = attempts + 1;
+        _diagnostics.record('chat.voice_waiting_network', {
+          'local_id': idTail(localId),
+          'attempt': attempts + 1,
+        });
+        _voiceUpdate(
+          emit,
+          localId,
+          (m, v) => m.copyWith(
+            voice: v.copyWith(uploadPhase: VoiceUploadPhase.waitingNetwork),
+          ),
+        );
+        _voiceTimers[localId]?.cancel();
+        _voiceTimers[localId] = Timer(_backoff(attempts + 2), () {
+          if (!isClosed) add(ChatVoiceUploadResumed(localId));
+        });
+        return;
+      }
+      _voiceNetworkAttempts.remove(localId);
+      _voiceFailed(
+        emit,
+        localId,
+        code,
+        retryable: !(const {
+          'unsupported_media_type',
+          'asset_too_large',
+          'forbidden',
+        }.contains(code)),
+        upload: true,
+      );
+      return;
+    }
+    _voiceNetworkAttempts.remove(localId);
+    _voiceUpdate(
+      emit,
+      localId,
+      (m, v) => m.copyWith(
+        voice: v.copyWith(
+          assetId: event.assetId,
+          uploadPhase: VoiceUploadPhase.none,
+          uploadProgress: 1,
+        ),
+      ),
+    );
+    await _sendVoice(emit, localId);
+  }
+
+  Future<void> _onVoiceResumed(
+    ChatVoiceUploadResumed event,
+    Emitter<ChatState> emit,
+  ) async {
+    _voiceTimers.remove(event.localId);
+    final v = _voiceMessage(event.localId)?.voice;
+    if (v?.uploadPhase != VoiceUploadPhase.waitingNetwork) return;
+    await _startVoiceUpload(emit, event.localId);
+  }
+
+  /// `POST /messages` with `text: ""` and `voice_asset_id` under the
+  /// message's idempotency key.
+  Future<void> _sendVoice(Emitter<ChatState> emit, String localId) async {
+    final m = _voiceMessage(localId);
+    final assetId = m?.voice?.assetId;
+    final clientId = m?.clientMessageId;
+    final sessionId = _sessionId;
+    if (m == null || clientId == null) return;
+    if (sessionId == null || assetId == null) {
+      _voiceFailed(emit, localId, 'session_not_found', retryable: true);
+      return;
+    }
+    final watch = Stopwatch()..start();
+    try {
+      await _sessions.transport.sendMessage(
+        sessionId,
+        OutgoingMessage(
+          clientMessageId: clientId,
+          text: '',
+          languageTag: _languageTag,
+          voiceAssetId: assetId,
+        ),
+      );
+      _diagnostics.record('chat.send_accepted', {
+        'client_message_id': clientId.value,
+        'ms': watch.elapsedMilliseconds,
+        'voice': true,
+      });
+    } on NexaException catch (e) {
+      final code = gatewayErrorCode(e) ?? e.code.name;
+      _diagnostics.record('chat.send_failed', {
+        'client_message_id': clientId.value,
+        'ms': watch.elapsedMilliseconds,
+        'voice': true,
+        ...nexaErrorFields(e),
+      });
+      if (isStaleStateError(e) && _staleRetried.add(clientId)) {
+        final gone = isConversationNotFound(e);
+        final fresh = await _recoverStale(emit, conversationGone: gone);
+        if (fresh != null) {
+          if (gone) {
+            // The recording belonged to the old conversation: upload the
+            // local file again into the new one.
+            _voiceUpdate(
+              emit,
+              localId,
+              (m, v) => m.copyWith(voice: v.copyWith(assetId: null)),
+            );
+            await _startVoiceUpload(emit, localId);
+          } else {
+            await _sendVoice(emit, localId);
+          }
+          return;
+        }
+      }
+      if (e is SessionExpiredException) {
+        _sessions.markEnded(sessionId, 'expired');
+      }
+      _voiceFailed(
+        emit,
+        localId,
+        code,
+        // 404: unknown or already answered recording; a retry uploads the
+        // local file again.
+        clearAsset: code == 'asset_not_found',
+        retryable:
+            e is! QuotaExceededException &&
+            !VoiceMessageErrorCodes.permanent.contains(code),
+      );
+      if (e is SessionExpiredException) _restartAfterExpiry(emit);
+    }
+  }
+
+  Future<void> _onVoiceRetried(
+    ChatVoiceMessageRetried event,
+    Emitter<ChatState> emit,
+  ) async {
+    final localId = event.localId;
+    final m = _voiceMessage(localId);
+    final v = m?.voice;
+    if (_sessionId == null ||
+        m == null ||
+        v == null ||
+        state.hasPendingUserMessage) {
+      return;
+    }
+    _voiceNetworkAttempts.remove(localId);
+    if (m.status == MessageStatus.failed) {
+      if (!m.retryable) return;
+      if (v.assetId == null || v.uploadPhase == VoiceUploadPhase.failed) {
+        await _startVoiceUpload(emit, localId);
+        return;
+      }
+      // The request's outcome is unknown: the same key is a safe replay.
+      _voiceUpdate(
+        emit,
+        localId,
+        (m, v) => m.copyWith(
+          status: MessageStatus.pending,
+          errorCode: null,
+          errorMessage: null,
+          retryable: false,
+        ),
+      );
+      await _sendVoice(emit, localId);
+      return;
+    }
+    if (v.status == VoiceTranscriptStatus.failed &&
+        v.transcriptRetryable &&
+        v.assetId != null) {
+      // Engine guide §4: the same recording under a NEW idempotency key.
+      final clientId = ClientMessageId(_uuid.v4());
+      _diagnostics.record('chat.voice_transcript_retry', {
+        'client_message_id': clientId.value,
+        'previous': m.clientMessageId?.value,
+      });
+      emit(
+        state.copyWith(
+          conversation: _reducer.rekeyVoiceMessage(
+            state.conversation,
+            localId,
+            clientId,
+          ),
+        ),
+      );
+      await _sendVoice(emit, localId);
+    }
+  }
+
+  void _onVoiceDiscarded(
+    ChatVoiceMessageDiscarded event,
+    Emitter<ChatState> emit,
+  ) {
+    final localId = event.localId;
+    _voiceCancels.remove(localId)?.complete();
+    _voiceTimers.remove(localId)?.cancel();
+    _voiceNetworkAttempts.remove(localId);
+    _diagnostics.record('chat.voice_discarded', {'local_id': idTail(localId)});
+    emit(
+      state.copyWith(
+        conversation: _reducer.removeLocalVoiceMessage(
+          state.conversation,
+          localId,
+        ),
+      ),
+    );
+  }
+
+  void _cancelVoiceUploads() {
+    for (final c in _voiceCancels.values) {
+      if (!c.isCompleted) c.complete();
+    }
+    _voiceCancels.clear();
+    for (final t in _voiceTimers.values) {
+      t.cancel();
+    }
+    _voiceTimers.clear();
+  }
+
   @override
   Future<void> close() {
     _cancelReconnect();
+    _cancelVoiceUploads();
     _subscriptionGeneration++;
     // Not awaited: cancelling a live socket subscription can take a round
     // trip, and `isClosed` must flip immediately so widgets can dispose.

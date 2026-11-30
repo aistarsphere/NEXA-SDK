@@ -84,6 +84,7 @@ _MessageRequestDto _$MessageRequestDtoFromJson(Map<String, dynamic> json) =>
           ?.map((e) => e as String)
           .toList(),
       uiEvent: json['ui_event'] as Map<String, dynamic>?,
+      voiceAssetId: json['voice_asset_id'] as String?,
     );
 
 Map<String, dynamic> _$MessageRequestDtoToJson(_MessageRequestDto instance) =>
@@ -93,6 +94,7 @@ Map<String, dynamic> _$MessageRequestDtoToJson(_MessageRequestDto instance) =>
       'language_tag': ?instance.languageTag,
       'attachments': ?instance.attachments,
       'ui_event': ?instance.uiEvent,
+      'voice_asset_id': ?instance.voiceAssetId,
     };
 
 _PermissionResultDto _$PermissionResultDtoFromJson(Map<String, dynamic> json) =>

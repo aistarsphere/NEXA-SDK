@@ -480,9 +480,25 @@ final class StarSphereClient {
   /// The chat row of a stored message, or null when it is not drawn: an
   /// empty message, or a cards selection's user turn (interaction/v1 §2.3;
   /// the card shows the choice and the turn's text names internal ids).
+  ///
+  /// A voice message (`parts[type=voice_message]`) is drawn as a voice
+  /// bubble even before it has a transcript. A `deleted_asset` part is a
+  /// deleted recording only when [voiceNote] knows the message as a voice
+  /// message recorded on this device (the part carries no kind); its
+  /// local details (peaks, duration) come from there too.
   @visibleForTesting
-  static ChatMessage? historyRow(StarSphereMessage m) {
-    if (m.text.isEmpty) return null;
+  static ChatMessage? historyRow(
+    StarSphereMessage m, {
+    VoiceMessagePart? Function(String messageId)? voiceNote,
+  }) {
+    final note = m.fromUser ? voiceNote?.call(m.id) : null;
+    var voice = m.fromUser
+        ? VoiceMessagePart.fromParts(m.parts, deletedIsVoice: note != null)
+        : null;
+    if (voice != null && note != null) {
+      voice = note.mergeServer(voice);
+    }
+    if (m.text.isEmpty && voice == null) return null;
     if (m.fromUser && InteractionSelectionTurn.isText(m.text)) return null;
     return ChatMessage(
       id: MessageId(m.id),
@@ -491,6 +507,7 @@ final class StarSphereClient {
       createdAt: m.createdAt ?? clock.now().toUtc(),
       text: m.text,
       origin: m.channel == 'voice' ? MessageOrigin.voice : MessageOrigin.text,
+      voice: voice,
     );
   }
 

@@ -886,7 +886,8 @@ mixin _$MessageRequestDto {
 
  String get clientMessageId; String? get text; String? get languageTag;/// Up to 4 asset ids (`ast_*`).
  List<String>? get attachments;/// A `nexa.ui/1` touch event (`NexaUiEvent.toJson`).
- Map<String, Object?>? get uiEvent;
+ Map<String, Object?>? get uiEvent;/// `chat.voice_messages`: the recording (`ast_*`) this message is.
+ String? get voiceAssetId;
 /// Create a copy of MessageRequestDto
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -899,16 +900,16 @@ $MessageRequestDtoCopyWith<MessageRequestDto> get copyWith => _$MessageRequestDt
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is MessageRequestDto&&(identical(other.clientMessageId, clientMessageId) || other.clientMessageId == clientMessageId)&&(identical(other.text, text) || other.text == text)&&(identical(other.languageTag, languageTag) || other.languageTag == languageTag)&&const DeepCollectionEquality().equals(other.attachments, attachments)&&const DeepCollectionEquality().equals(other.uiEvent, uiEvent));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is MessageRequestDto&&(identical(other.clientMessageId, clientMessageId) || other.clientMessageId == clientMessageId)&&(identical(other.text, text) || other.text == text)&&(identical(other.languageTag, languageTag) || other.languageTag == languageTag)&&const DeepCollectionEquality().equals(other.attachments, attachments)&&const DeepCollectionEquality().equals(other.uiEvent, uiEvent)&&(identical(other.voiceAssetId, voiceAssetId) || other.voiceAssetId == voiceAssetId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,clientMessageId,text,languageTag,const DeepCollectionEquality().hash(attachments),const DeepCollectionEquality().hash(uiEvent));
+int get hashCode => Object.hash(runtimeType,clientMessageId,text,languageTag,const DeepCollectionEquality().hash(attachments),const DeepCollectionEquality().hash(uiEvent),voiceAssetId);
 
 @override
 String toString() {
-  return 'MessageRequestDto(clientMessageId: $clientMessageId, text: $text, languageTag: $languageTag, attachments: $attachments, uiEvent: $uiEvent)';
+  return 'MessageRequestDto(clientMessageId: $clientMessageId, text: $text, languageTag: $languageTag, attachments: $attachments, uiEvent: $uiEvent, voiceAssetId: $voiceAssetId)';
 }
 
 
@@ -919,7 +920,7 @@ abstract mixin class $MessageRequestDtoCopyWith<$Res>  {
   factory $MessageRequestDtoCopyWith(MessageRequestDto value, $Res Function(MessageRequestDto) _then) = _$MessageRequestDtoCopyWithImpl;
 @useResult
 $Res call({
- String clientMessageId, String? text, String? languageTag, List<String>? attachments, Map<String, Object?>? uiEvent
+ String clientMessageId, String? text, String? languageTag, List<String>? attachments, Map<String, Object?>? uiEvent, String? voiceAssetId
 });
 
 
@@ -936,14 +937,15 @@ class _$MessageRequestDtoCopyWithImpl<$Res>
 
 /// Create a copy of MessageRequestDto
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? clientMessageId = null,Object? text = freezed,Object? languageTag = freezed,Object? attachments = freezed,Object? uiEvent = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? clientMessageId = null,Object? text = freezed,Object? languageTag = freezed,Object? attachments = freezed,Object? uiEvent = freezed,Object? voiceAssetId = freezed,}) {
   return _then(_self.copyWith(
 clientMessageId: null == clientMessageId ? _self.clientMessageId : clientMessageId // ignore: cast_nullable_to_non_nullable
 as String,text: freezed == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
 as String?,languageTag: freezed == languageTag ? _self.languageTag : languageTag // ignore: cast_nullable_to_non_nullable
 as String?,attachments: freezed == attachments ? _self.attachments : attachments // ignore: cast_nullable_to_non_nullable
 as List<String>?,uiEvent: freezed == uiEvent ? _self.uiEvent : uiEvent // ignore: cast_nullable_to_non_nullable
-as Map<String, Object?>?,
+as Map<String, Object?>?,voiceAssetId: freezed == voiceAssetId ? _self.voiceAssetId : voiceAssetId // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 
@@ -1028,10 +1030,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String clientMessageId,  String? text,  String? languageTag,  List<String>? attachments,  Map<String, Object?>? uiEvent)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String clientMessageId,  String? text,  String? languageTag,  List<String>? attachments,  Map<String, Object?>? uiEvent,  String? voiceAssetId)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _MessageRequestDto() when $default != null:
-return $default(_that.clientMessageId,_that.text,_that.languageTag,_that.attachments,_that.uiEvent);case _:
+return $default(_that.clientMessageId,_that.text,_that.languageTag,_that.attachments,_that.uiEvent,_that.voiceAssetId);case _:
   return orElse();
 
 }
@@ -1049,10 +1051,10 @@ return $default(_that.clientMessageId,_that.text,_that.languageTag,_that.attachm
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String clientMessageId,  String? text,  String? languageTag,  List<String>? attachments,  Map<String, Object?>? uiEvent)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String clientMessageId,  String? text,  String? languageTag,  List<String>? attachments,  Map<String, Object?>? uiEvent,  String? voiceAssetId)  $default,) {final _that = this;
 switch (_that) {
 case _MessageRequestDto():
-return $default(_that.clientMessageId,_that.text,_that.languageTag,_that.attachments,_that.uiEvent);case _:
+return $default(_that.clientMessageId,_that.text,_that.languageTag,_that.attachments,_that.uiEvent,_that.voiceAssetId);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1069,10 +1071,10 @@ return $default(_that.clientMessageId,_that.text,_that.languageTag,_that.attachm
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String clientMessageId,  String? text,  String? languageTag,  List<String>? attachments,  Map<String, Object?>? uiEvent)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String clientMessageId,  String? text,  String? languageTag,  List<String>? attachments,  Map<String, Object?>? uiEvent,  String? voiceAssetId)?  $default,) {final _that = this;
 switch (_that) {
 case _MessageRequestDto() when $default != null:
-return $default(_that.clientMessageId,_that.text,_that.languageTag,_that.attachments,_that.uiEvent);case _:
+return $default(_that.clientMessageId,_that.text,_that.languageTag,_that.attachments,_that.uiEvent,_that.voiceAssetId);case _:
   return null;
 
 }
@@ -1084,7 +1086,7 @@ return $default(_that.clientMessageId,_that.text,_that.languageTag,_that.attachm
 @JsonSerializable()
 
 class _MessageRequestDto implements MessageRequestDto {
-  const _MessageRequestDto({required this.clientMessageId, this.text, this.languageTag, final  List<String>? attachments, final  Map<String, Object?>? uiEvent}): _attachments = attachments,_uiEvent = uiEvent;
+  const _MessageRequestDto({required this.clientMessageId, this.text, this.languageTag, final  List<String>? attachments, final  Map<String, Object?>? uiEvent, this.voiceAssetId}): _attachments = attachments,_uiEvent = uiEvent;
   factory _MessageRequestDto.fromJson(Map<String, dynamic> json) => _$MessageRequestDtoFromJson(json);
 
 @override final  String clientMessageId;
@@ -1112,6 +1114,8 @@ class _MessageRequestDto implements MessageRequestDto {
   return EqualUnmodifiableMapView(value);
 }
 
+/// `chat.voice_messages`: the recording (`ast_*`) this message is.
+@override final  String? voiceAssetId;
 
 /// Create a copy of MessageRequestDto
 /// with the given fields replaced by the non-null parameter values.
@@ -1126,16 +1130,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _MessageRequestDto&&(identical(other.clientMessageId, clientMessageId) || other.clientMessageId == clientMessageId)&&(identical(other.text, text) || other.text == text)&&(identical(other.languageTag, languageTag) || other.languageTag == languageTag)&&const DeepCollectionEquality().equals(other._attachments, _attachments)&&const DeepCollectionEquality().equals(other._uiEvent, _uiEvent));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _MessageRequestDto&&(identical(other.clientMessageId, clientMessageId) || other.clientMessageId == clientMessageId)&&(identical(other.text, text) || other.text == text)&&(identical(other.languageTag, languageTag) || other.languageTag == languageTag)&&const DeepCollectionEquality().equals(other._attachments, _attachments)&&const DeepCollectionEquality().equals(other._uiEvent, _uiEvent)&&(identical(other.voiceAssetId, voiceAssetId) || other.voiceAssetId == voiceAssetId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,clientMessageId,text,languageTag,const DeepCollectionEquality().hash(_attachments),const DeepCollectionEquality().hash(_uiEvent));
+int get hashCode => Object.hash(runtimeType,clientMessageId,text,languageTag,const DeepCollectionEquality().hash(_attachments),const DeepCollectionEquality().hash(_uiEvent),voiceAssetId);
 
 @override
 String toString() {
-  return 'MessageRequestDto(clientMessageId: $clientMessageId, text: $text, languageTag: $languageTag, attachments: $attachments, uiEvent: $uiEvent)';
+  return 'MessageRequestDto(clientMessageId: $clientMessageId, text: $text, languageTag: $languageTag, attachments: $attachments, uiEvent: $uiEvent, voiceAssetId: $voiceAssetId)';
 }
 
 
@@ -1146,7 +1150,7 @@ abstract mixin class _$MessageRequestDtoCopyWith<$Res> implements $MessageReques
   factory _$MessageRequestDtoCopyWith(_MessageRequestDto value, $Res Function(_MessageRequestDto) _then) = __$MessageRequestDtoCopyWithImpl;
 @override @useResult
 $Res call({
- String clientMessageId, String? text, String? languageTag, List<String>? attachments, Map<String, Object?>? uiEvent
+ String clientMessageId, String? text, String? languageTag, List<String>? attachments, Map<String, Object?>? uiEvent, String? voiceAssetId
 });
 
 
@@ -1163,14 +1167,15 @@ class __$MessageRequestDtoCopyWithImpl<$Res>
 
 /// Create a copy of MessageRequestDto
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? clientMessageId = null,Object? text = freezed,Object? languageTag = freezed,Object? attachments = freezed,Object? uiEvent = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? clientMessageId = null,Object? text = freezed,Object? languageTag = freezed,Object? attachments = freezed,Object? uiEvent = freezed,Object? voiceAssetId = freezed,}) {
   return _then(_MessageRequestDto(
 clientMessageId: null == clientMessageId ? _self.clientMessageId : clientMessageId // ignore: cast_nullable_to_non_nullable
 as String,text: freezed == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
 as String?,languageTag: freezed == languageTag ? _self.languageTag : languageTag // ignore: cast_nullable_to_non_nullable
 as String?,attachments: freezed == attachments ? _self._attachments : attachments // ignore: cast_nullable_to_non_nullable
 as List<String>?,uiEvent: freezed == uiEvent ? _self._uiEvent : uiEvent // ignore: cast_nullable_to_non_nullable
-as Map<String, Object?>?,
+as Map<String, Object?>?,voiceAssetId: freezed == voiceAssetId ? _self.voiceAssetId : voiceAssetId // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 
