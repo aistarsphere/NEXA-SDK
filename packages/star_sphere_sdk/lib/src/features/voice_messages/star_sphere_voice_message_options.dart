@@ -24,6 +24,13 @@ final class StarSphereVoiceMessageOptions {
   final NexaVoiceRecorderPort Function()? recorder;
 
   /// Replaces the player (tests, previews).
+  ///
+  /// A player given here is not covered by the SDK's live-call gate, which
+  /// is part of `StarSphereVoicePlaybackController` (no start or resume
+  /// during a call, pause when one starts). The chat view still pauses it
+  /// when a call starts and turns Play off on voice messages during the
+  /// call; anything else that calls its `toggle` during a call is the
+  /// host's to refuse.
   final NexaVoicePlayback Function()? playback;
 
   /// Opens the OS settings after a microphone denial (default: the device
