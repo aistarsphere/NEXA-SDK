@@ -6,6 +6,7 @@
 // errors / Peek tiles, the executing strip above a usable composer, and the
 // flight of a choice into its chip.
 import 'package:clock/clock.dart';
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
@@ -431,6 +432,170 @@ void main() {
       final m = tester.widget<Material>(byKey('ix_surface'));
       final shape = m.shape! as RoundedRectangleBorder;
       expect(shape.side, isNot(BorderSide.none));
+    });
+  });
+
+  // ------------------------------------------------------------ stepper
+
+  group('quantity stepper', () {
+    FormDocument qtyForm({int min = 0, int max = 5, int step = 1, int? def}) =>
+        InteractionDocument.parse({
+              'schema': 'interaction/v1',
+              'kind': 'form',
+              'submit_label': {'en': 'Update'},
+              'fields': [
+                {
+                  'id': 'qty',
+                  'type': 'quantity',
+                  'label': {'en': 'Quantity'},
+                  'min': min,
+                  'max': max,
+                  'step': step,
+                  'unit': {'en': 'pcs'},
+                  'default': ?def,
+                },
+              ],
+            })
+            as FormDocument;
+
+    Future<List<Map<String, Object?>>> pumpForm(
+      WidgetTester tester,
+      FormDocument form, {
+      Map<String, Object?>? values,
+    }) async {
+      final sent = <Map<String, Object?>>[];
+      await tester.pumpWidget(
+        _app(
+          SingleChildScrollView(
+            child: StarSphereInteractionForm(
+              form: form,
+              initialValues: values,
+              onSubmit: sent.add,
+            ),
+          ),
+        ),
+      );
+      return sent;
+    }
+
+    String value(WidgetTester tester) =>
+        tester.widget<Text>(byKey('ix_qty_value_qty')).data!;
+
+    testWidgets('40 px pill, 44 px targets', (tester) async {
+      await pumpForm(tester, qtyForm(), values: {'qty': 2});
+      expect(tester.getSize(byKey('ix_qty_pill_qty')).height, 40);
+      expect(tester.getSize(byKey('ix_qty_dec_qty')), const Size(44, 44));
+      expect(tester.getSize(byKey('ix_qty_inc_qty')), const Size(44, 44));
+    });
+
+    testWidgets('at 1 (min 0) "−" is a trash icon that removes (0)', (
+      tester,
+    ) async {
+      await pumpForm(tester, qtyForm(), values: {'qty': 2});
+      expect(
+        find.descendant(
+          of: byKey('ix_qty_dec_qty'),
+          matching: find.byIcon(Icons.remove_rounded),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(byKey('ix_qty_dec_qty'));
+      await tester.pump();
+      expect(value(tester), '1');
+      expect(
+        find.descendant(
+          of: byKey('ix_qty_dec_qty'),
+          matching: find.byIcon(Icons.delete_outline_rounded),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(byKey('ix_qty_dec_qty'));
+      await tester.pump();
+      expect(value(tester), '0');
+      // At 0 nothing is left to remove.
+      final dec = tester.widget<GestureDetector>(byKey('ix_qty_dec_qty'));
+      expect(dec.onTap, isNull);
+    });
+
+    testWidgets('min 1: no trash, "−" disables at min', (tester) async {
+      await pumpForm(tester, qtyForm(min: 1), values: {'qty': 2});
+      await tester.tap(byKey('ix_qty_dec_qty'));
+      await tester.pump();
+      expect(value(tester), '1');
+      expect(find.byIcon(Icons.delete_outline_rounded), findsNothing);
+      expect(
+        tester.widget<GestureDetector>(byKey('ix_qty_dec_qty')).onTap,
+        isNull,
+      );
+    });
+
+    testWidgets('step and max are respected', (tester) async {
+      await pumpForm(tester, qtyForm(max: 6, step: 2), values: {'qty': 2});
+      await tester.tap(byKey('ix_qty_inc_qty'));
+      await tester.pump();
+      expect(value(tester), '4');
+      await tester.tap(byKey('ix_qty_inc_qty'));
+      await tester.pump();
+      expect(value(tester), '6');
+      expect(
+        tester.widget<GestureDetector>(byKey('ix_qty_inc_qty')).onTap,
+        isNull,
+      );
+    });
+
+    testWidgets('long-press repeats up to max', (tester) async {
+      await pumpForm(tester, qtyForm(max: 9), values: {'qty': 1});
+      final g = await tester.startGesture(
+        tester.getCenter(byKey('ix_qty_inc_qty')),
+      );
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 110));
+      }
+      await g.up();
+      await tester.pump();
+      expect(value(tester), '9');
+    });
+
+    testWidgets('long-press "−" stops before the remove step', (tester) async {
+      await pumpForm(tester, qtyForm(), values: {'qty': 5});
+      final g = await tester.startGesture(
+        tester.getCenter(byKey('ix_qty_dec_qty')),
+      );
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 110));
+      }
+      await g.up();
+      await tester.pump();
+      expect(value(tester), '1', reason: 'removing needs a deliberate tap');
+    });
+
+    testWidgets('the value is announced (adjustable, with unit)', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await pumpForm(tester, qtyForm(), values: {'qty': 3});
+      final node = tester.getSemantics(byKey('ix_qty_qty'));
+      expect(node.value, '3 pcs');
+      expect(node.label, contains('Quantity'));
+      expect(node.flagsCollection.isLiveRegion, isTrue);
+      await tester.tap(byKey('ix_qty_inc_qty'));
+      await tester.pump();
+      expect(tester.getSemantics(byKey('ix_qty_qty')).value, '4 pcs');
+      handle.dispose();
+    });
+
+    testWidgets('a step still marks the field edited and is sent', (
+      tester,
+    ) async {
+      final sent = await pumpForm(tester, qtyForm(), values: {'qty': 2});
+      await tester.tap(byKey('ix_qty_inc_qty'));
+      await tester.pump();
+      expect(byKey('ix_edited_qty'), findsOneWidget);
+      await tester.tap(find.text('Update'));
+      await tester.pump();
+      expect(sent.single['qty'], 3);
     });
   });
 }

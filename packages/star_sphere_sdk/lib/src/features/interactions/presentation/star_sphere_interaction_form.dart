@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -699,7 +700,14 @@ class _DecimalFormatter extends TextInputFormatter {
   }
 }
 
-class _QuantityStepper extends StatelessWidget {
+/// Design "Quantity stepper": a 40 px accent pill (the form's size)
+/// with − value +, each a 44 px target. At the last step above 0 (when the
+/// field allows 0) "−" becomes a trash icon that removes the item (sets
+/// 0); otherwise it disables at `min`. Holding − or + repeats the step
+/// (never through the remove step, never past `max`). The value is
+/// announced: the control is one adjustable semantics node whose value is
+/// the number (and unit).
+class _QuantityStepper extends StatefulWidget {
   const _QuantityStepper({
     required this.path,
     required this.field,
@@ -715,41 +723,217 @@ class _QuantityStepper extends StatelessWidget {
   final ValueChanged<int?> onChanged;
 
   @override
+  State<_QuantityStepper> createState() => _QuantityStepperState();
+}
+
+class _QuantityStepperState extends State<_QuantityStepper> {
+  static const _repeatDelay = Duration(milliseconds: 400);
+  static const _repeatEvery = Duration(milliseconds: 110);
+
+  Timer? _repeat;
+
+  /// The value as stepped (ahead of the parent's rebuild while repeating).
+  int? _value;
+
+  @override
+  void initState() {
+    super.initState();
+    _value = widget.value;
+  }
+
+  @override
+  void didUpdateWidget(_QuantityStepper old) {
+    super.didUpdateWidget(old);
+    _value = widget.value;
+    if (!widget.enabled) _stop();
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  InteractionQuantityField get _f => widget.field;
+
+  /// "−" removes (sets 0) instead of stepping down.
+  bool get _removes {
+    final v = _value;
+    return v != null && v > 0 && v - _f.step <= 0 && _f.min <= 0;
+  }
+
+  bool get _canDec {
+    final v = _value;
+    if (!widget.enabled || v == null) return false;
+    return _removes || v - _f.step >= _f.min;
+  }
+
+  bool get _canInc {
+    final v = _value;
+    return widget.enabled && (v == null || v + _f.step <= _f.max);
+  }
+
+  void _dec() {
+    final v = _value;
+    if (!_canDec || v == null) return;
+    _set(_removes ? 0 : v - _f.step);
+  }
+
+  void _inc() {
+    if (!_canInc) return;
+    final v = _value;
+    _set(v == null ? _f.min : v + _f.step);
+  }
+
+  void _set(int v) {
+    setState(() => _value = v);
+    widget.onChanged(v);
+  }
+
+  /// Holding a button: after a short delay the step repeats until the
+  /// finger lifts, a bound is reached, or the next "−" would remove.
+  void _startRepeat(bool up) {
+    _stop();
+    _repeat = Timer(_repeatDelay, () {
+      _repeat = Timer.periodic(_repeatEvery, (_) {
+        if (!mounted) return _stop();
+        final ok = up ? _canInc : _canDec && !_removes;
+        if (!ok) return _stop();
+        up ? _inc() : _dec();
+      });
+    });
+  }
+
+  void _stop() {
+    _repeat?.cancel();
+    _repeat = null;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
     final theme = Theme.of(context);
-    final f = field;
-    final v = value;
-    final canDec = enabled && v != null && v - f.step >= f.min;
-    final canInc = enabled && (v == null || v + f.step <= f.max);
-    final unit = f.unit?.pick(starSphereInteractionLocale(context));
-    return Row(
-      children: [
-        IconButton.outlined(
-          key: Key('ix_qty_dec_$path'),
-          tooltip: l10n.ixDecrease,
-          onPressed: canDec ? () => onChanged(v - f.step) : null,
-          icon: const Icon(Icons.remove_rounded),
-        ),
-        SizedBox(
-          width: 56,
+    final scheme = theme.colorScheme;
+    final path = widget.path;
+    final v = _value;
+    final unit = _f.unit?.pick(starSphereInteractionLocale(context));
+    final hasUnit = unit != null && unit.isNotEmpty;
+    const visual = 40.0;
+    final on = widget.enabled;
+    final fg = on ? scheme.onPrimary : scheme.onSurface.withValues(alpha: 0.38);
+    final bg = on ? scheme.primary : scheme.onSurface.withValues(alpha: 0.12);
+    final valueText = v == null ? '–' : starSphereDigits(context, '$v');
+    String say(int? n) => [if (n != null) '$n', if (hasUnit) unit].join(' ');
+    final spoken = say(v);
+    final up = _canInc ? (v == null ? _f.min : v + _f.step) : null;
+    final down = _canDec && !_removes && v != null ? v - _f.step : null;
+
+    Widget button({
+      required String key,
+      required String label,
+      required IconData icon,
+      required bool enabled,
+      required VoidCallback onTap,
+      required bool up,
+    }) => Semantics(
+      button: true,
+      enabled: enabled,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: Key(key),
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? onTap : null,
+        onLongPressStart: enabled ? (_) => _startRepeat(up) : null,
+        onLongPressEnd: (_) => _stop(),
+        onLongPressCancel: _stop,
+        child: SizedBox(
+          width: 44,
+          height: 44,
           child: Center(
-            child: StarSphereNumberText(
-              v == null ? '–' : '$v',
-              key: Key('ix_qty_value_$path'),
-              style: theme.textTheme.titleMedium,
+            child: Icon(
+              icon,
+              size: 18,
+              color: enabled ? fg : fg.withValues(alpha: on ? 0.45 : 1),
             ),
           ),
         ),
-        IconButton.outlined(
-          key: Key('ix_qty_inc_$path'),
-          tooltip: l10n.ixIncrease,
-          onPressed: canInc
-              ? () => onChanged(v == null ? f.min : v + f.step)
-              : null,
-          icon: const Icon(Icons.add_rounded),
+      ),
+    );
+
+    final removes = _removes;
+    return Row(
+      children: [
+        Semantics(
+          key: Key('ix_qty_$path'),
+          container: true,
+          liveRegion: true,
+          label: _f.label.pick(starSphereInteractionLocale(context)),
+          value: spoken,
+          increasedValue: up == null ? null : say(up),
+          decreasedValue: down == null ? null : say(down),
+          onIncrease: up == null ? null : _inc,
+          onDecrease: down == null ? null : _dec,
+          child: SizedBox(
+            height: 44,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned.fill(
+                  top: (44 - visual) / 2,
+                  bottom: (44 - visual) / 2,
+                  child: DecoratedBox(
+                    key: Key('ix_qty_pill_$path'),
+                    decoration: BoxDecoration(
+                      color: bg,
+                      borderRadius: BorderRadius.circular(visual / 2),
+                    ),
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    button(
+                      key: 'ix_qty_dec_$path',
+                      label: removes ? l10n.ixRemove : l10n.ixDecrease,
+                      icon: removes
+                          ? Icons.delete_outline_rounded
+                          : Icons.remove_rounded,
+                      enabled: _canDec,
+                      onTap: _dec,
+                      up: false,
+                    ),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 20),
+                      child: ExcludeSemantics(
+                        child: Text(
+                          valueText,
+                          key: Key('ix_qty_value_$path'),
+                          textAlign: TextAlign.center,
+                          textDirection: TextDirection.ltr,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: fg,
+                          ),
+                        ),
+                      ),
+                    ),
+                    button(
+                      key: 'ix_qty_inc_$path',
+                      label: l10n.ixIncrease,
+                      icon: Icons.add_rounded,
+                      enabled: _canInc,
+                      onTap: _inc,
+                      up: true,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
-        if (unit != null && unit.isNotEmpty) ...[
+        if (hasUnit) ...[
           const SizedBox(width: 10),
           Flexible(child: StarSphereBidiText(unit)),
         ],
