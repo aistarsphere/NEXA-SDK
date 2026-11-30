@@ -719,39 +719,72 @@ class _ItemRow extends StatelessWidget {
                 if (hasMeta)
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
-                    child: Row(
-                      children: [
-                        if (i.price != null)
-                          StarSphereMoneyText(
-                            i.price!,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontSize: 14,
-                              height: 18 / 14,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        if (inline)
-                          for (final (k, b) in i.badges.take(2).indexed)
-                            Padding(
-                              padding: EdgeInsetsDirectional.only(
-                                start: i.price == null && k == 0 ? 0 : 8,
+                    child: LayoutBuilder(
+                      builder: (context, box) {
+                        final lead =
+                            i.price != null || (inline && i.badges.isNotEmpty);
+                        final gap = lead && facts.isNotEmpty ? 10.0 : 0.0;
+                        return Row(
+                          children: [
+                            // Price and badges keep their own width up to
+                            // the line's; beyond it they are clipped (a
+                            // narrow Peek or call panel), never drawn
+                            // over the action.
+                            if (lead)
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: (box.maxWidth - gap).clamp(
+                                    0.0,
+                                    double.infinity,
+                                  ),
+                                ),
+                                child: SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (i.price != null)
+                                        StarSphereMoneyText(
+                                          i.price!,
+                                          style: theme.textTheme.titleSmall
+                                              ?.copyWith(
+                                                fontSize: 14,
+                                                height: 18 / 14,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                      if (inline)
+                                        for (final (k, b)
+                                            in i.badges.take(2).indexed)
+                                          Padding(
+                                            padding: EdgeInsetsDirectional.only(
+                                              start: i.price == null && k == 0
+                                                  ? 0
+                                                  : 8,
+                                            ),
+                                            child: _Badges(
+                                              badges: [b],
+                                              locale: locale,
+                                            ),
+                                          ),
+                                    ],
+                                  ),
+                                ),
                               ),
-                              child: _Badges(badges: [b], locale: locale),
-                            ),
-                        if ((i.price != null ||
-                                (inline && i.badges.isNotEmpty)) &&
-                            facts.isNotEmpty)
-                          const SizedBox(width: 10),
-                        if (facts.isNotEmpty)
-                          Flexible(
-                            child: StarSphereBidiText(
-                              facts,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: muted,
-                            ),
-                          ),
-                      ],
+                            if (gap > 0) SizedBox(width: gap),
+                            if (facts.isNotEmpty)
+                              Flexible(
+                                child: StarSphereBidiText(
+                                  facts,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: muted,
+                                ),
+                              ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                 if (i.badges.isNotEmpty && !inline)
