@@ -587,6 +587,75 @@ void main() {
       }
     });
 
+    testWidgets('QA-16: a position tick rebuilds only the bubble that is '
+        'playing; the waveform has its own repaint boundary', (tester) async {
+      final p = FakePlayback();
+      await tester.pumpWidget(
+        harness(
+          SingleChildScrollView(
+            child: Column(
+              children: [
+                for (var i = 0; i < 10; i++)
+                  NexaVoiceMessageBubble(
+                    message: voiceMessage(
+                      voice: VoiceMessagePart(
+                        localId: 'rec_$i',
+                        localPath: '/tmp/$i.wav',
+                        durationMs: 14000,
+                        peaks: const [0.2, 0.9, 0.4],
+                      ),
+                    ),
+                    playback: p,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('nexa_voice_play_rec_3')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      var rebuilt = 0;
+      debugOnRebuildDirtyWidget = (e, _) {
+        final w = e.widget;
+        if (w is NexaVoiceMessageBubble ||
+            w is ValueListenableBuilder<NexaVoicePlaybackState>) {
+          rebuilt++;
+        }
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = null);
+      for (var i = 1; i <= 5; i++) {
+        p.value = p.value.copyWith(position: Duration(seconds: i));
+        await tester.pump();
+      }
+      expect(rebuilt, 5, reason: 'one bubble per tick, not ten');
+      expect(find.text('0:05'), findsOneWidget, reason: 'elapsed still shown');
+
+      // A state that concerns another bubble still reaches it.
+      rebuilt = 0;
+      p.value = p.value.copyWith(unavailable: {'rec_7'});
+      await tester.pump();
+      expect(rebuilt, 2, reason: 'the active bubble and rec_7');
+      expect(
+        tester
+            .widget<NexaVoicePlayButton>(
+              find.byKey(const Key('nexa_voice_play_rec_7')),
+            )
+            .onPressed,
+        isNull,
+      );
+      debugOnRebuildDirtyWidget = null;
+
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('nexa_voice_waveform_rec_3')),
+          matching: find.byType(RepaintBoundary),
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('transcript toggle: expanded state, clamp, show all', (
       tester,
     ) async {

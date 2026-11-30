@@ -44,13 +44,16 @@ class NexaVoiceWaveform extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final values = VoiceWav.resample(peaks, bars);
-    final paint = CustomPaint(
-      size: Size(widthFor(bars), height),
-      painter: _WaveformPainter(
-        values,
-        color: color,
-        played: playedColor ?? color,
-        progress: progress.clamp(0.0, 1.0),
+    // Its own layer: a progress or level tick repaints the bars only.
+    final paint = RepaintBoundary(
+      child: CustomPaint(
+        size: Size(widthFor(bars), height),
+        painter: _WaveformPainter(
+          values,
+          color: color,
+          played: playedColor ?? color,
+          progress: progress.clamp(0.0, 1.0),
+        ),
       ),
     );
     final seek = onSeek;
