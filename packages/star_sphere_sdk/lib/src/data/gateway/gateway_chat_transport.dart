@@ -322,8 +322,8 @@ final class GatewayChatTransport implements ChatTransport {
     } else if (event is UnsupportedEvent) {
       _logger.log(
         NexaLogLevel.warning,
-        'Unsupported event "${event.originalType}" at ${event.sequence}: '
-        '${event.reason}',
+        // Not `event.reason`: the parser text can quote a field value.
+        'Unsupported event "${event.originalType}" at ${event.sequence}.',
       );
     }
     return event;
