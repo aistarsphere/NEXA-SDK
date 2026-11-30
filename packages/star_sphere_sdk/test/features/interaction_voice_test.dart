@@ -656,6 +656,7 @@ void main() {
     final ix = StarSphereInteractionController(
       api: StarSphereSdkClient(dio),
       reviewArmingDelay: Duration.zero,
+      presentArmingDelay: Duration.zero,
     );
     addTearDown(ix.dispose);
     final active = StarSphereActiveInteractionController(ix);

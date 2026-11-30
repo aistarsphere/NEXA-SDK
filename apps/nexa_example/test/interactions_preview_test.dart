@@ -116,6 +116,9 @@ void main() {
     Future<void> add(WidgetTester tester, String id) async {
       await tester.tap(find.byKey(Key('ix_preview_add_$id')));
       await tester.pumpAndSettle();
+      // A newly shown review holds Confirm for 1.5 s (design: arming after
+      // present / update / restore), as for a real user.
+      await tester.pump(const Duration(milliseconds: 1600));
     }
 
     Finder card(String id) => find.byKey(Key('ix_card_$id'));
@@ -169,15 +172,19 @@ void main() {
       );
       expect(card('itx_PREVIEW0001'), findsNothing);
       expect(card('itx_PREVIEW0002'), findsOneWidget);
-      // The user's own re-price: no "updated" notice, Confirm at once.
+      // The user's own re-price: no "updated" notice; like every newly
+      // shown revision, Confirm is held 1.5 s (design: arming after
+      // present / update / restore), then enabled.
       expect(
         find.byKey(const Key('ix_review_updated_itx_PREVIEW0002')),
         findsNothing,
       );
-      final confirm = tester.widget<FilledButton>(
+      FilledButton confirm() => tester.widget<FilledButton>(
         find.byKey(const Key('ix_confirm_itx_PREVIEW0002')),
       );
-      expect(confirm.onPressed, isNotNull);
+      expect(confirm().onPressed, isNull);
+      await tester.pump(const Duration(milliseconds: 1600));
+      expect(confirm().onPressed, isNotNull);
       expect(tester.takeException(), isNull);
     });
 

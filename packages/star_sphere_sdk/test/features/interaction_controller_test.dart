@@ -240,7 +240,12 @@ void main() {
     _seq = 0;
     api = _FakeApi();
     diagnostics = MemoryNexaDiagnostics();
-    c = StarSphereInteractionController(api: api, diagnostics: diagnostics);
+    // The present hold has its own test; the others answer at once.
+    c = StarSphereInteractionController(
+      api: api,
+      diagnostics: diagnostics,
+      presentArmingDelay: Duration.zero,
+    );
   });
 
   tearDown(() => c.dispose());
@@ -278,6 +283,35 @@ void main() {
       expect(c.enabled, isFalse);
       c.ingest(_presented('itx_B0000001'));
       expect(c.interaction('itx_B0000001'), isNull);
+    });
+  });
+
+  group('arming', () {
+    test('a newly presented review holds approve, then accepts it', () async {
+      final armed = StarSphereInteractionController(
+        api: api,
+        presentArmingDelay: const Duration(milliseconds: 80),
+      );
+      addTearDown(armed.dispose);
+      await armed.attachSession(_sid, grantedTokens: _granted);
+      armed.ingest(_presented('itx_A0000001'));
+      expect(
+        armed.interaction('itx_A0000001')!.canAnswer(InteractionAction.approve),
+        isFalse,
+      );
+      // Rejecting is never held.
+      expect(
+        armed.interaction('itx_A0000001')!.canAnswer(InteractionAction.reject),
+        isTrue,
+      );
+      final held = await armed.approve('itx_A0000001');
+      expect(held.status, isNot(StarSphereAnswerStatus.accepted));
+      expect(api.answers, isEmpty, reason: 'nothing sent while armed');
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      expect(
+        armed.interaction('itx_A0000001')!.canAnswer(InteractionAction.approve),
+        isTrue,
+      );
     });
   });
 

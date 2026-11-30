@@ -230,6 +230,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
     required this.api,
     NexaDiagnostics diagnostics = const NoopNexaDiagnostics(),
     this.reviewArmingDelay = const Duration(milliseconds: 1500),
+    this.presentArmingDelay = const Duration(milliseconds: 1500),
   }) : _diagnostics = diagnostics;
 
   final StarSphereInteractionApi api;
@@ -237,6 +238,12 @@ final class StarSphereInteractionController extends ChangeNotifier {
   /// How long Confirm stays disabled after a revision replaced one the user
   /// had already answered ([StarSphereInteraction.reviewUpdated]).
   final Duration reviewArmingDelay;
+
+  /// How long Confirm stays disabled after a review is first shown (an
+  /// event or a restore), so a tap meant for something else cannot approve
+  /// it (design "Confirm button": arming after present / update / restore).
+  /// Zero turns it off.
+  final Duration presentArmingDelay;
   final NexaDiagnostics _diagnostics;
 
   final Map<String, StarSphereInteraction> _entries = {};
@@ -553,6 +560,9 @@ final class StarSphereInteractionController extends ChangeNotifier {
       final older = _predecessorOf(view);
       if (older != null && _replacesAnswered(older)) {
         _markReviewUpdated(id, replaced: older);
+      } else if (view.kind == InteractionKind.proposal &&
+          view.answerable.contains(InteractionAction.approve)) {
+        _arm(id, presentArmingDelay);
       }
     }
     if (sequence != null) _sequence[id] = sequence;
@@ -586,6 +596,19 @@ final class StarSphereInteractionController extends ChangeNotifier {
     if (o == null) return true;
     if (o.answering == InteractionAction.edit) return false;
     return o.view.reason != 'edited';
+  }
+
+  /// Holds `approve` of [id] for [delay] (no notice).
+  void _arm(String id, Duration delay) {
+    if (delay <= Duration.zero) return;
+    final e = _entries[id];
+    if (e == null) return;
+    _entries[id] = e.copyWith(confirmArmedAt: clock.now().add(delay));
+    _armTimers.remove(id)?.cancel();
+    _armTimers[id] = Timer(delay, () {
+      _armTimers.remove(id);
+      _notify();
+    });
   }
 
   /// Flags [id] as replacing an answered revision: the notice shows and

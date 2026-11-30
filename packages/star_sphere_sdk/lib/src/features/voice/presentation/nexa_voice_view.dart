@@ -176,7 +176,7 @@ class _VoiceBodyState extends State<_VoiceBody> {
             if (widget.interactions case final ix?)
               StarSphereInteractionSurface(
                 active: ix,
-                availableHeight: MediaQuery.sizeOf(context).height * 0.8,
+                availableHeight: MediaQuery.sizeOf(context).height,
                 voice: true,
               ),
             Expanded(

@@ -680,13 +680,16 @@ class StarSphereInteractionSurface extends StatelessWidget {
     );
     final panel = Material(
       key: const Key('ix_surface'),
-      color: style.surfaceColor ?? scheme.surfaceContainerLowest,
+      color: style.surfaceColor ?? scheme.surfaceContainerLow,
       elevation: 8,
       shadowColor: Colors.black.withValues(alpha: 0.25),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(style.surfaceRadius),
         ),
+        // Separates the surface from the history also in dark themes,
+        // where the shadow does not show.
+        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.7)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Semantics(

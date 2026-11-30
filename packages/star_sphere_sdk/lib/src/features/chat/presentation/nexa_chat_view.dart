@@ -651,148 +651,172 @@ class _ChatBodyState extends State<_ChatBody> {
         final conv = state.conversation;
         final timeline = _timeline(conv.messages);
         final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-        // The surface sizes its detents from the conversation area.
-        final area = (MediaQuery.sizeOf(context).height - bottomInset) * 0.8;
-        return ColoredBox(
-          color: Theme.of(context).colorScheme.surface,
-          child: Padding(
-            // Keyboard: when the host did not wrap us in a Scaffold the inset
-            // is still here; a Scaffold body sees 0 (already consumed).
-            padding: EdgeInsets.only(bottom: bottomInset),
-            child: Column(
-              children: [
-                NexaLiveAnnouncer(message: _announcement),
-                _Banners(state: state, l10n: l10n),
-                Expanded(
-                  child: Stack(
-                    alignment: AlignmentDirectional.bottomCenter,
-                    children: [
-                      if (conv.messages.isEmpty &&
-                          (widget.media?.items.isEmpty ?? true) &&
-                          timeline.isEmpty)
-                        _EmptyState(
-                          l10n: l10n,
-                          suggestions: widget.suggestions,
-                          onSuggestion: state.canSend
-                              ? (text) => bloc.add(ChatMessageSent(text))
-                              : null,
-                        )
-                      else
-                        ListView.separated(
-                          key: const Key('nexa_message_list'),
-                          controller: _scroll,
-                          keyboardDismissBehavior:
-                              ScrollViewKeyboardDismissBehavior.onDrag,
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                          itemCount: timeline.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (context, i) => switch (timeline[i]) {
-                            final ChatMessage m => _MessageRow(
-                              message: m,
-                              state: state,
-                              onRetry: (id) => bloc.add(ChatMessageRetried(id)),
-                              onToolAction: (a) =>
-                                  bloc.add(ChatToolActionSubmitted(a)),
-                            ),
-                            final NexaConversationItem it => _mediaRow(
-                              context,
-                              it,
-                            ),
-                            _LooseInteractions(:final cards) =>
-                              ListenableBuilder(
-                                key: const Key('nexa_loose_interactions'),
-                                listenable: widget.interactions!,
-                                builder: (context, _) => Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: _references([
-                                    for (final e
-                                        in widget.interactions!.interactions)
-                                      if (!cards.contains(e.view.toolCallId)) e,
-                                  ]),
-                                ),
-                              ),
-                            _ => const SizedBox.shrink(),
-                          },
-                        ),
-                      if (state.loadingOlder)
-                        const Align(
-                          alignment: AlignmentDirectional.topCenter,
-                          child: LinearProgressIndicator(
-                            key: Key('nexa_older_loading'),
-                            minHeight: 2,
-                          ),
-                        ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: NexaJumpToLatestButton(
-                          visible: !_atBottom && _unseen,
-                          onPressed: () => _scrollToEnd(force: true),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (conv.phase == ConversationPhase.ended)
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      switch (conv.endReason) {
-                        SessionEndReason.quotaExceeded =>
-                          l10n.sessionEndedQuota,
-                        SessionEndReason.expired => l10n.sessionExpired,
-                        _ => l10n.sessionEnded,
-                      },
-                      key: const Key('nexa_session_ended'),
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  )
-                else ...[
-                  if (widget.media case final media?)
-                    ValueListenableBuilder(
-                      valueListenable: media.reference,
-                      builder: (context, ref, _) => ref == null
-                          ? const SizedBox.shrink()
-                          : NexaReferenceChip(
-                              attachment: ref,
-                              onClear: () => media.reference.value = null,
-                            ),
-                    ),
-                  if (_active case final active?)
-                    StarSphereInteractionSurface(
-                      active: active,
-                      availableHeight: area,
-                      onOpenUrl: _openExternal,
-                    ),
-                  NexaComposer(
-                    enabled: state.canSend,
-                    isGenerating: state.generating != null,
-                    onSend: (text) => _send(bloc, text),
-                    onStop: () => bloc.add(const ChatGenerationCancelled()),
-                    onVoice: widget.onVoice,
-                    onAttach: widget.actions == null
-                        ? null
-                        : () => showNexaAttachSheet(context, widget.actions!),
-                  ),
-                ],
-                if (widget.showEndAction &&
-                    conv.phase != ConversationPhase.ended)
-                  TextButton(
-                    key: const Key('nexa_end_session'),
-                    onPressed: () {
-                      bloc.add(const ChatEnded());
-                      widget.onEnded?.call();
-                    },
-                    child: Text(l10n.endSession),
-                  ),
-              ],
-            ),
-          ),
+        return LayoutBuilder(
+          builder: (context, box) {
+            // The surface sizes its detents (Peek ≈ 40 %, Sheet 85 %) from
+            // this view's height less the keyboard and the composer, so the
+            // composer always stays on screen.
+            final area =
+                (box.maxHeight.isFinite
+                    ? box.maxHeight
+                    : MediaQuery.sizeOf(context).height) -
+                bottomInset -
+                96;
+            return _content(
+              context,
+              state,
+              bloc,
+              conv,
+              timeline,
+              l10n,
+              bottomInset,
+              area,
+            );
+          },
         );
       },
+    );
+  }
+
+  Widget _content(
+    BuildContext context,
+    ChatState state,
+    ChatBloc bloc,
+    ConversationState conv,
+    List<Object> timeline,
+    NexaLocalizations l10n,
+    double bottomInset,
+    double area,
+  ) {
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surface,
+      child: Padding(
+        // Keyboard: when the host did not wrap us in a Scaffold the inset
+        // is still here; a Scaffold body sees 0 (already consumed).
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: Column(
+          children: [
+            NexaLiveAnnouncer(message: _announcement),
+            _Banners(state: state, l10n: l10n),
+            Expanded(
+              child: Stack(
+                alignment: AlignmentDirectional.bottomCenter,
+                children: [
+                  if (conv.messages.isEmpty &&
+                      (widget.media?.items.isEmpty ?? true) &&
+                      timeline.isEmpty)
+                    _EmptyState(
+                      l10n: l10n,
+                      suggestions: widget.suggestions,
+                      onSuggestion: state.canSend
+                          ? (text) => bloc.add(ChatMessageSent(text))
+                          : null,
+                    )
+                  else
+                    ListView.separated(
+                      key: const Key('nexa_message_list'),
+                      controller: _scroll,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      itemCount: timeline.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 12),
+                      itemBuilder: (context, i) => switch (timeline[i]) {
+                        final ChatMessage m => _MessageRow(
+                          message: m,
+                          state: state,
+                          onRetry: (id) => bloc.add(ChatMessageRetried(id)),
+                          onToolAction: (a) =>
+                              bloc.add(ChatToolActionSubmitted(a)),
+                        ),
+                        final NexaConversationItem it => _mediaRow(context, it),
+                        _LooseInteractions(:final cards) => ListenableBuilder(
+                          key: const Key('nexa_loose_interactions'),
+                          listenable: widget.interactions!,
+                          builder: (context, _) => Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: _references([
+                              for (final e in widget.interactions!.interactions)
+                                if (!cards.contains(e.view.toolCallId)) e,
+                            ]),
+                          ),
+                        ),
+                        _ => const SizedBox.shrink(),
+                      },
+                    ),
+                  if (state.loadingOlder)
+                    const Align(
+                      alignment: AlignmentDirectional.topCenter,
+                      child: LinearProgressIndicator(
+                        key: Key('nexa_older_loading'),
+                        minHeight: 2,
+                      ),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: NexaJumpToLatestButton(
+                      visible: !_atBottom && _unseen,
+                      onPressed: () => _scrollToEnd(force: true),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (conv.phase == ConversationPhase.ended)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  switch (conv.endReason) {
+                    SessionEndReason.quotaExceeded => l10n.sessionEndedQuota,
+                    SessionEndReason.expired => l10n.sessionExpired,
+                    _ => l10n.sessionEnded,
+                  },
+                  key: const Key('nexa_session_ended'),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              )
+            else ...[
+              if (widget.media case final media?)
+                ValueListenableBuilder(
+                  valueListenable: media.reference,
+                  builder: (context, ref, _) => ref == null
+                      ? const SizedBox.shrink()
+                      : NexaReferenceChip(
+                          attachment: ref,
+                          onClear: () => media.reference.value = null,
+                        ),
+                ),
+              if (_active case final active?)
+                StarSphereInteractionSurface(
+                  active: active,
+                  availableHeight: area,
+                  onOpenUrl: _openExternal,
+                ),
+              NexaComposer(
+                enabled: state.canSend,
+                isGenerating: state.generating != null,
+                onSend: (text) => _send(bloc, text),
+                onStop: () => bloc.add(const ChatGenerationCancelled()),
+                onVoice: widget.onVoice,
+                onAttach: widget.actions == null
+                    ? null
+                    : () => showNexaAttachSheet(context, widget.actions!),
+              ),
+            ],
+            if (widget.showEndAction && conv.phase != ConversationPhase.ended)
+              TextButton(
+                key: const Key('nexa_end_session'),
+                onPressed: () {
+                  bloc.add(const ChatEnded());
+                  widget.onEnded?.call();
+                },
+                child: Text(l10n.endSession),
+              ),
+          ],
+        ),
+      ),
     );
   }
 

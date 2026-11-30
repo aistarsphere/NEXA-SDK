@@ -153,7 +153,10 @@ void main() {
   setUp(() {
     _seq = 0;
     api = _FakeApi();
-    c = StarSphereInteractionController(api: api);
+    c = StarSphereInteractionController(
+      api: api,
+      presentArmingDelay: Duration.zero,
+    );
   });
 
   tearDown(() => c.dispose());
