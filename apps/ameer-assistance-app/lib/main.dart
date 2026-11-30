@@ -254,6 +254,9 @@ void _runAmeer({
     wipeLocalData: () async {
       // First (it never throws): temp files and the image cache.
       await wipeAmeerAppFiles();
+      // The SDK's own temp files (voice drafts, recordings, played audio):
+      // a sign-out without a client would otherwise leave them (AUTH-06).
+      await StarSphere.deleteTemporaryFiles();
       // Dev-tools builds: the QA evidence is per account too.
       if (ExampleConfig.devTools) {
         await wipeAmeerQaFiles(support: support, qa: qa);
