@@ -245,6 +245,7 @@ class _ChatBodyState extends State<_ChatBody> {
 
   void _noteTyping() {
     _active?.noteUserTyping();
+    widget.callInteractions?.noteUserTyping();
     _documents?.noteUserTyping();
   }
 
@@ -341,6 +342,7 @@ class _ChatBodyState extends State<_ChatBody> {
     widget.voice?.state.addListener(_onCall);
     _callLive = widget.voice?.state.value.isActive ?? false;
     widget.callInteractions?.interactions.addListener(_onCallInteractions);
+    widget.callInteractions?.addListener(_onCallActive);
     _composerFocus.addListener(_onComposerFocus);
     _composerText.addListener(_onComposerText);
   }
@@ -481,6 +483,29 @@ class _ChatBodyState extends State<_ChatBody> {
     _rebuildSoon();
   }
 
+  /// Call interactions that already made the chat's open list step aside.
+  final Set<String> _callYielded = {};
+
+  /// One docked surface at a time: when the call's interaction comes on
+  /// screen, the chat's open list steps aside to its pill (client-only;
+  /// a chat review never yields).
+  void _onCallActive() {
+    final call = widget.callInteractions;
+    final chat = _active;
+    final id = call?.activeId;
+    if (call == null ||
+        chat == null ||
+        id == null ||
+        !starSphereInteractionShown(call) ||
+        !_callYielded.add(id)) {
+      return;
+    }
+    if (starSphereInteractionShown(chat) &&
+        chat.active?.view.kind == InteractionKind.cards) {
+      chat.yieldToPrompt();
+    }
+  }
+
   /// The call's interactions changed (a new chip, a state): rebuild the
   /// history.
   void _onCallInteractions() => _rebuildSoon();
@@ -553,6 +578,7 @@ class _ChatBodyState extends State<_ChatBody> {
   void dispose() {
     widget.voice?.state.removeListener(_onCall);
     widget.callInteractions?.interactions.removeListener(_onCallInteractions);
+    widget.callInteractions?.removeListener(_onCallActive);
     widget.media?.removeListener(_onMedia);
     widget.interactions?.removeListener(_onInteractions);
     widget.toolCalls?.removeListener(_onToolCalls);
@@ -1119,12 +1145,20 @@ class _ChatBodyState extends State<_ChatBody> {
           timeline,
           l10n,
           bottomInset,
+          // Both docked (the chat's list steps aside to its pill when the
+          // call's comes, see _onCallActive): together they never push the
+          // composer off screen; when space is short they scroll.
           docked: callDocked == null || docked == null
               ? callDocked ?? docked
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [callDocked, docked],
+              : ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: math.max(0, area)),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [callDocked, docked],
+                    ),
+                  ),
                 ),
         ),
       );

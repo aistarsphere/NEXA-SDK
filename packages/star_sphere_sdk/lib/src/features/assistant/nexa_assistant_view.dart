@@ -180,6 +180,11 @@ final Expando<bool> _callRouteOpen = Expando<bool>('nexa call route open');
 /// Call pages mounted per client (SDK-pushed or on a host route).
 final Expando<int> _callPages = Expando<int>('nexa call pages');
 
+/// The call page handed its running call to the chat ("Chat"): only such a
+/// call ends with the chat. Calls hosted elsewhere (a compact panel, a bare
+/// `voiceView()`) are never ended by a chat page.
+final Expando<bool> _callInChat = Expando<bool>('nexa call in chat');
+
 /// Locale, direction and theme of the assistant chrome (the chat and voice
 /// views apply the same themselves).
 class _AssistantScope extends StatelessWidget {
@@ -352,10 +357,14 @@ class _ChatPageState extends State<_ChatPage> {
 
   @override
   void dispose() {
-    // A call left running for this chat (its pill) ends with it, unless a
-    // call page shows it: never a live microphone without any call UI.
+    // A call the call page left running for the chat (its pill) ends with
+    // it, unless a call page shows it again: never a live microphone
+    // without any call UI.
     final a = widget.assistant;
-    if (a.voiceEnabled && (_callPages[a.client] ?? 0) == 0) {
+    if (a.voiceEnabled &&
+        (_callInChat[a.client] ?? false) &&
+        (_callPages[a.client] ?? 0) == 0) {
+      _callInChat[a.client] = false;
       final voice = a.client.voice;
       if (voice.state.value.isActive) unawaited(voice.end());
     }
@@ -649,6 +658,7 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
     super.initState();
     final client = widget.assistant.client;
     _callPages[client] = (_callPages[client] ?? 0) + 1;
+    _callInChat[client] = false;
     _voice.state.addListener(_onState);
     // Re-opened on a call already live (from the chat's call pill).
     _syncTimer();
@@ -685,9 +695,11 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
     final history = widget.assistant.client.history;
     final voice = _voice;
     final conversationId = widget.assistant.client.conversationId;
+    final client = widget.assistant.client;
     void listener() {
       if (voice.state.value.isActive) return;
       voice.state.removeListener(listener);
+      _callInChat[client] = false;
       final id = voice.currentGrant?.voiceSessionId ?? _voiceSessionId;
       if (history == null || id == null) return;
       history.recordVoice(
@@ -703,6 +715,7 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
   /// To the chat with the call still running.
   void _toChat() {
     _keepCall = true;
+    _callInChat[widget.assistant.client] = true;
     final close = widget.onClose;
     if (close != null) {
       close();

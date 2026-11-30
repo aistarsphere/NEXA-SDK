@@ -4,6 +4,7 @@
 // digits, the provider phrase under the caption, the orb and the 42 % /
 // 70 % panel, and the call's pill and interactions over the chat.
 import 'dart:async';
+import 'dart:io';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
@@ -423,6 +424,40 @@ void main() {
       expect(InteractionSnapshot.fromJson(chat.toJson())!.fromCall, isFalse);
     });
 
+    test('the origin survives the device file store', () async {
+      final dir = Directory.systemTemp.createTempSync('ix_origin_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      JsonFileInteractionSnapshotStore store() =>
+          JsonFileInteractionSnapshotStore.forAccount(
+            dir,
+            applicationId: 'app',
+            accountKey: 'acc',
+          );
+      final v = InteractionView.tryParse({
+        'interaction_id': 'itx_S3',
+        'tool_call_id': 'tc_s',
+        'revision': 1,
+        'kind': 'cards',
+        'state': 'presented',
+        'document': {
+          'schema': 'interaction/v1',
+          'kind': 'cards',
+          'layout': 'list',
+          'items': const <Object?>[],
+        },
+      })!;
+      await store().save('cnv_9', [
+        InteractionSnapshot(
+          view: v,
+          seenAt: DateTime.utc(2026, 11, 30),
+          fromCall: true,
+        ),
+      ]);
+      // A new instance (as after a restart) reads it back marked.
+      final loaded = await store().load('cnv_9');
+      expect(loaded.single.fromCall, isTrue);
+    });
+
     testWidgets('the call writes its snapshots marked; only the chat draws '
         'them (one chip per id), marked "from the call"', (tester) async {
       final store = InMemoryInteractionSnapshotStore();
@@ -543,6 +578,23 @@ void main() {
       );
       await _settle(tester);
       expect(find.byKey(const Key('nexa_voice_progress')), findsNothing);
+      // No phrase: a running call tool shows the generic label again.
+      transport.emit(
+        const RealtimeToolEvent('tool_call_requested', {
+          'tool_call_id': 'tc_g',
+          'tool': StarSphereTools.webSearch,
+          'side': 'server',
+          'status': 'running',
+        }),
+      );
+      await _settle(tester);
+      expect(find.byKey(const Key('nexa_voice_progress')), findsNothing);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('nexa_voice_state_label')))
+            .data,
+        startsWith('Working on it'),
+      );
       await finish(tester);
     });
 
@@ -642,7 +694,7 @@ void main() {
     });
 
     testWidgets('call page: "Chat" leaves the call running; the pill '
-        'brings the call page back; leaving the chat ends it', (tester) async {
+        'brings the call page back; ✕ ends it', (tester) async {
       await init(tester);
       await tester.pumpWidget(
         MaterialApp(
@@ -668,6 +720,145 @@ void main() {
       await tester.tap(find.byKey(const Key('live_voice_close')));
       await _settle(tester, 40);
       expect(client.voice.state.value.isActive, isFalse);
+      await finish(tester);
+    });
+
+    Widget assistant() => MaterialApp(
+      supportedLocales: NexaLocale.supported,
+      localizationsDelegates: NexaLocale.delegates,
+      home: client.assistantView(brand: const NexaBrand(name: 'Brand')),
+    );
+
+    testWidgets('a call handed to the chat ends when that chat goes', (
+      tester,
+    ) async {
+      await init(tester);
+      await tester.pumpWidget(assistant());
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('assistant_voice')));
+      await _settle(tester, 40);
+      await tester.tap(find.byKey(const Key('live_voice_to_chat')));
+      await _settle(tester, 40);
+      expect(client.voice.state.value.isActive, isTrue);
+      await tester.pumpWidget(const SizedBox());
+      await _settle(tester);
+      expect(client.voice.state.value.isActive, isFalse);
+      await finish(tester);
+    });
+
+    testWidgets('a call hosted elsewhere (compact panel, bare voiceView) '
+        'survives a chat page going away', (tester) async {
+      await init(tester);
+      await tester.pumpWidget(assistant());
+      await _settle(tester);
+      await startCall(tester);
+      await tester.pumpWidget(const SizedBox());
+      await _settle(tester);
+      expect(client.voice.state.value.isActive, isTrue);
+      await finish(tester);
+    });
+
+    testWidgets('client wiring: the call controller writes marked snapshots '
+        'to the host store; a new conversation clears its chips', (
+      tester,
+    ) async {
+      final store = InMemoryInteractionSnapshotStore();
+      transport = MockRealtimeVoiceTransport();
+      client = (await tester.runAsync(
+        () => StarSphere.initialize(
+          config: testConfig().copyWith(
+            requestedCapabilities: const {
+              NexaCapability.textChat,
+              NexaCapability.liveVoice,
+            },
+          ),
+          auth: MockAuthProvider(),
+          interactionSnapshots: store,
+          overrides: NexaOverrides(
+            chatTransport: MockChatTransport(
+              tokenDelay: Duration.zero,
+              thinkDelay: Duration.zero,
+            ),
+            voiceTransport: transport,
+            voiceProvisioner: MockVoiceProvisioner(),
+            permissionHandler: _Grant(),
+          ),
+        ),
+      ))!;
+      final call = client.callInteractions.controller;
+      expect(call.fromCall, isTrue);
+      expect(call.snapshots, same(store));
+      call.conversation = () => 'cnv_w';
+      await tester.runAsync(
+        () => call.attachSession(_sid, grantedTokens: _granted),
+      );
+      _seq = 0;
+      call.ingest(_cards('itx_W1'));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      final saved = await tester.runAsync(() => store.load('cnv_w'));
+      expect(saved!.single.fromCall, isTrue);
+      // Outside a call the next conversation starts without them.
+      await tester.runAsync(client.newConversation);
+      expect(call.interactions, isEmpty);
+      await tester.runAsync(client.dispose);
+    });
+
+    testWidgets('a chat list and a call list docked together at 360 × 640 '
+        'with the keyboard up: the chat list steps aside, no overflow', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await init(tester);
+      await attach(tester);
+      final chatIx = StarSphereInteractionController(api: _NoApi());
+      addTearDown(chatIx.dispose);
+      await tester.runAsync(
+        () => chatIx.attachSession(_sid, grantedTokens: _granted),
+      );
+      final base = client.chatView() as NexaChatView;
+      Widget build(double keyboard) => MediaQuery(
+        data: MediaQueryData(
+          size: const Size(360, 640),
+          viewInsets: EdgeInsets.only(bottom: keyboard),
+        ),
+        child: MaterialApp(
+          supportedLocales: NexaLocale.supported,
+          localizationsDelegates: NexaLocale.delegates,
+          home: Scaffold(
+            body: NexaChatView(
+              createBloc: base.createBloc,
+              settings: base.settings,
+              media: base.media,
+              toolCalls: base.toolCalls,
+              interactions: chatIx,
+              voice: client.voice,
+              callInteractions: active,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(build(0));
+      await _settle(tester);
+      await startCall(tester);
+      _seq = 0;
+      chatIx.ingest(_cards('itx_D1', items: 6, tc: 'tc_d1'));
+      ix.ingest(_cards('itx_D2', items: 6, tc: 'tc_d2'));
+      await _settle(tester);
+      // One docked surface at a time: the chat's list stepped aside to its
+      // pill for the call's (client-only).
+      expect(find.byKey(const Key('ix_surface')), findsOneWidget);
+      expect(find.text('From the call · view only'), findsOneWidget);
+      expect(find.byKey(const Key('ix_surface_pill')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(build(280));
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byKey(const Key('star_sphere_call_pill_end')),
+        findsOneWidget,
+      );
       await finish(tester);
     });
 
