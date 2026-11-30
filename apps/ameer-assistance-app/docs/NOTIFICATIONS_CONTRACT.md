@@ -1,110 +1,112 @@
-# AMEER notifications contract: PROPOSED (mobile side)
+# AMEER notifications contract (mobile side)
 
-> **Status: PROPOSAL, not confirmed by AMEER Backend.** This is what the
-> mobile app parses today (`AmeerNotification.fromJson` / `fromPush`) and the
-> shape it would like for history and device routes. Route names, methods and
-> fields are suggestions for the backend team to accept or change. The app
-> makes **no** calls to these routes until they are confirmed.
+**Status: confirmed.** The authority is AMEER Backend's *AMEER Mobile
+Notifications Integration Handoff* (contract `ameer.notification/1`, release
+`5e6f409`, DB schema 9, deployed 2026-11-30). The live OpenAPI
+(`https://52.58.22.19/ameer/openapi.json`) has the same routes and request
+schemas. This page records how the app uses the contract, and answers the
+handoff's §11 checklist. The earlier mobile proposal is replaced: its
+`priority`, `status` object, `expires_at`, `recipient_id`, `icon`, flat
+`title`/`body` strings, `read_at`, delete route and `installation_id` /
+`app_version` / `tz` registration fields do not exist and are not used.
 
-## 1. Notification object `ameer.notification/1`
+## Routes the app calls
 
-```json
-{
-  "id": "ntf_01J…",
-  "type": "order.status_changed",
-  "category": "order",
-  "priority": "normal",
-  "title": "Your order is on its way",
-  "body": "Estimated arrival in 20 minutes.",
-  "status":   { "code": "out_for_delivery", "label": "في الطريق", "tone": "info" },
-  "resource": { "type": "order", "id": "1042", "service": "restaurant", "label": "الطلب 1042" },
-  "destination": { "kind": "resource" },
-  "icon": "delivery",
-  "created_at": "2026-11-30T10:00:00Z",
-  "read_at": null,
-  "expires_at": null,
-  "recipient_id": "usr_…"
-}
-```
+All of them use `Authorization: Bearer <AMEER access token>`, renewed on
+`401 session_expired` by `AmeerAuthSession.authorized` (code:
+`lib/notifications/notification_backend.dart`, `AmeerNotificationsApi`).
 
-| Field | Required | Meaning |
+| Call | When | Body / query |
 |---|---|---|
-| `id` | yes | Stable and unique per account. The same id in history and in the push. |
-| `title`, `body` | at least one | Already localised for the locale the device registered with. |
-| `type` | no | Defined by the service, dotted. Opaque to the app. |
-| `category` | no | A coarse family used for the icon: `chat`, `order`, `reservation`, `delivery`, `payment`, `account`, `security`, `reminder`, `promotion`, `system`, `alert`. Unknown values get a generic icon. |
-| `priority` | no | `low` (history only, no in-app banner), `normal`, `high`, `urgent`. Unknown values read as `normal`. |
-| `status` | no | `code` plus an optional localised `label`. `tone` is one of `neutral`, `info`, `success`, `warning`, `error` and picks the chip colour. **The backend chooses the tone**, so the app never interprets a service's status codes. |
-| `resource` | no | What the notification is about: `type` and `id` are required, `service` and `label` are optional. |
-| `destination` | no | Where a tap leads (§2). Without one: the resource handler if the app has one, else the details. |
-| `icon` | no | A name from the category list, overriding `category`. |
-| `created_at` | yes (history) | ISO-8601 UTC. Epoch milliseconds are accepted too. |
-| `read_at` | history | null while unread. |
-| `expires_at` | no | After this the app shows details only and never navigates. |
-| `recipient_id` | push | The AMEER user id the push is for. The app drops pushes for any other account. **Please always send it.** |
+| `GET /v1/notifications?limit=50` | First load for an account (no stored cursor) | – |
+| `GET /v1/notifications?limit=50&before=<next_before>` | "Show older" | – |
+| `GET /v1/notifications?after=<cursor>&limit=50` | Sync, repeated while `has_more` | – |
+| `POST /v1/notifications/read` | An item opened or removed / "Mark all as read" | `{"ids": […]}` (≤ 500) / `{"all": true}` |
+| `GET /v1/notifications/preferences` | Notification settings opened | – |
+| `PUT /v1/notifications/preferences` | A switch changed | `{"categories": {"<c>": {"push": <bool>}}}` (always with `push`) |
+| `POST /v1/push/devices` | Every cold start once signed in, FCM token refresh, app language change, retried on resume after a failure | `{"platform", "token", "locale", "app_id"}`, nothing else |
+| `DELETE /v1/push/devices/current` | Sign-out, before `POST /v1/auth/logout` (last access token; failure ignored, logout covers it) | – |
 
-## 2. Destinations
+Request bodies are strict on the server, so the app sends only the fields
+above. A wire test checks every body:
+`test/notifications/notification_api_test.dart`.
 
-| `kind` | Fields | The app opens |
-|---|---|---|
-| `conversation` | `id` = conversation id | `/c/<id>`. The SDK recovers a conversation that is gone on the server. |
-| `chat` | none | A new conversation |
-| `resource` | none (uses `resource`) | The page registered for `resource.type`. None exists today, so it shows details. |
-| `route` | `path` | An app path. Only `/settings` and `/notifications` are allowed. Anything else shows details. |
-| `center` | none | The Notification Center |
-| anything else | none | Details (forward compatible) |
+## Object → app
 
-`params` (a string map) is passed through to handlers.
+| Contract | App |
+|---|---|
+| `schema` other than `ameer.notification/1` | Item skipped (also in push data) |
+| `id` | Merge key (upsert) |
+| `cursor` (item) | Kept, never used as the sync cursor |
+| `title` / `body` `{ar, en}` | Shown in the app language, else `en`, else `ar` |
+| `read` | Read state; a local read not yet sent stays read until the server agrees |
+| `stale` | Dimmed, "Earlier update" chip, no unread dot, not counted, details say a newer update exists |
+| `occurred_at` | List order (as an instant, newest first, ties by `id`), day groups, relative time |
+| `created_at` | 180-day retention: older items are dropped on the device too |
+| `resource.number` | Outlined chip (`R-000260`, `RSV-000146`). `resource.status` is never shown |
+| `category`, `type` | Icon (orders, reservations, …); unknown values get a generic icon |
+| `data` | Stored, not shown (the text already says it) |
+| History `unread_count` | Badge (pushes carry no badge) |
 
-## 3. Push (FCM HTTP v1)
+## Sync rules
 
-Send a **notification + data** message, so the system shows it when the app is
-in the background or closed:
+* The sync `cursor` and the list are stored per account
+  (`ameer_notifications_<fnv64(user id)>.json`, version 2).
+* The cursor moves only from history and sync responses, never from a
+  push's `data.cursor` or the read response's `cursor` (the API client does
+  not even return the latter).
+* Sync runs on sign-in, every app start and resume, a push received while
+  open, a tap, the Center opening, pull to refresh, and after mark read.
+  There is no network-reconnect trigger (no connectivity plugin in the app);
+  resume and pull to refresh cover it.
+* Items are upserted by `id`; a newer copy replaces the stored one.
+* "Delete" (swipe) hides the item **on this device only**: there is no
+  delete route. It is marked read so the badge agrees, and sync does not
+  bring it back. Undo restores it.
 
-```json
-{
-  "message": {
-    "token": "<device token>",
-    "notification": { "title": "…", "body": "…" },
-    "data": {
-      "ameer_notification": "<the §1 object as a JSON string>"
-    },
-    "android": {
-      "priority": "HIGH",
-      "notification": { "channel_id": "ameer_updates" }
-    },
-    "apns": { "payload": { "aps": { "sound": "default" } } }
-  }
-}
-```
+## Tap mapping (§6) onto this app
 
-* `channel_id`: use `ameer_important` for `high` and `urgent` (heads-up),
-  else `ameer_updates`.
-* FCM `data` values must be strings. The app also accepts flat keys
-  (`id`/`notification_id`, `title`, `destination` as a JSON string, …).
-* `collapse_key` / `apns-collapse-id`: set to the resource, so that only the
-  latest status of one order is shown.
+| `destination.kind` | Opens |
+|---|---|
+| `order`, `reservation` with `conversation_id` | That conversation, `/c/<conversation_id>` (the SDK recovers one that is gone) |
+| `order`, `reservation` without it | The notification's details in the Notification Center (the app has no order or booking screen) |
+| `conversation` | `/c/<conversation_id or id>` |
+| `restaurant`, `none`, unknown | The Notification Center (details) |
 
-## 4. Routes (suggested)
+Then the item is marked read and synced. A screen added later registers its
+kind with `NotificationDestinations.register`.
 
-All routes use `Authorization: Bearer <AMEER access token>` and the existing
-error shape `{"error": {"code", "message", "retryable"}}`.
+Push taps use only the push `data` (`notification_id`, `destination_kind`,
+`destination_id`, `conversation_id`; empty strings mean absent):
 
-| Method & path | Body / query | Response |
-|---|---|---|
-| `PUT /v1/me/devices/{installation_id}/push` | `{provider: "fcm", token, platform: "android"/"ios", app_version, locale, tz}` | 204. Idempotent: replaces this installation's earlier token. |
-| `DELETE /v1/me/devices/{installation_id}/push` | none | 204. Idempotent. Called at sign-out **before** `/v1/auth/logout`, and must also work with an access token that has just expired. |
-| `GET /v1/me/notifications` | `?cursor=&limit=30&unread_only=false` | `{items: [§1], next_cursor: string/null, unread_count: int}`, newest first |
-| `POST /v1/me/notifications/read` | `{ids: [..]}` | 204. Idempotent. |
-| `POST /v1/me/notifications/read-all` | `{before?: ISO}` | 204 |
-| `DELETE /v1/me/notifications/{id}` | none | 204, or 404 if already gone (treated as success) |
+* Background tap (`onMessageOpenedApp`): opened at once.
+* Launch tap (`getInitialMessage`): held up to 5 minutes until the session
+  is ready and the first sync is done, then opened **only if that
+  `notification_id` is in the signed-in account's notifications**; otherwise
+  the Center opens. Pushes carry no recipient, so this is how a tap meant
+  for a previous account is kept away from the next one.
 
-The backend should also:
+A push is never stored by itself: the full item comes from sync.
 
-* drop push tokens when a refresh session is revoked or the account is
-  disabled (the app's unregister is best effort);
-* resolve and authorise every resource itself. The app never treats a
-  notification as proof of access, and the destination page loads the
-  resource with the user's own token.
-* write history rows and send pushes from the same event, with the same `id`,
-  so read state and deduplication line up.
+## Locale
+
+`locale` is the SDK's language tag (`ar` / `en`, as chosen in the app's
+settings). The device registers again when it changes, so pushes arrive in
+the app language. Before the signed-in app reports it, the build's initial
+language is used.
+
+## §11 checklist, answered
+
+* **Paths and bodies (§5):** as in the table above; no extra fields.
+* **Cursor rules (§5–6):** per account; never from a push or a read
+  response.
+* **Tap mapping (§6):** as above, `conversation_id` first.
+* **`locale`:** the app language; re-registered on change.
+* **`stale`, unknown types and kinds, 180-day retention:** handled as
+  above.
+* **Firebase and app items (§8):** Android app registered in `ameer-agent`
+  (`1:818556813421:android:0e0a1fb5388e3a9d1dbf64`); the default channel
+  metadata (`ameer_updates`) and `POST_NOTIFICATIONS` are in the build. The
+  app initialises Firebase from `lib/firebase_options.dart`, not from
+  `google-services.json` (see `NOTIFICATIONS.md`). iOS: app registered, APNs
+  key and Push Notifications capability still missing.
