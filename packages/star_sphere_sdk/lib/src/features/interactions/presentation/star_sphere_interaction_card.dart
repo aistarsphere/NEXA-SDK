@@ -550,7 +550,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
             key: Key('ix_review_updated_${view.interactionId}'),
           ),
         ),
-      StarSphereProposalBody(document: p),
+      StarSphereProposalBody(document: p, showTitle: !widget.frameless),
       if (form != null && open && !expired) ...[
         const SizedBox(height: 12),
         StarSphereInteractionForm(

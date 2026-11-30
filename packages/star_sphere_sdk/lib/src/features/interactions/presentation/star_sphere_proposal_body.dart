@@ -13,10 +13,15 @@ class StarSphereProposalBody extends StatelessWidget {
   const StarSphereProposalBody({
     required this.document,
     this.compact = false,
+    this.showTitle = true,
     super.key,
   });
 
   final ProposalDocument document;
+
+  /// Off inside the Active Interaction Surface, whose header already names
+  /// the review: the summary sentence comes first (design "Review block").
+  final bool showTitle;
 
   /// Voice panel: smaller header images.
   final bool compact;
@@ -81,18 +86,26 @@ class StarSphereProposalBody extends StatelessWidget {
             ],
           ),
         ),
-      StarSphereBidiText(
-        d.title.pick(loc),
-        key: const Key('ix_title'),
-        style: theme.textTheme.titleMedium?.copyWith(
-          fontWeight: FontWeight.w700,
+      if (showTitle) ...[
+        StarSphereBidiText(
+          d.title.pick(loc),
+          key: const Key('ix_title'),
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
         ),
-      ),
-      const SizedBox(height: 4),
+        const SizedBox(height: 4),
+      ],
       StarSphereBidiText(
         d.summary.pick(loc),
         key: const Key('ix_summary'),
-        style: theme.textTheme.bodyMedium,
+        style: showTitle
+            ? theme.textTheme.bodyMedium
+            : theme.textTheme.titleMedium?.copyWith(
+                fontSize: 17,
+                height: 26 / 17,
+                fontWeight: FontWeight.w600,
+              ),
       ),
       if (d.facts.isNotEmpty) ...[
         gap,
