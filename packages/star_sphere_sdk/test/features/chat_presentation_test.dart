@@ -184,4 +184,67 @@ void main() {
       await close(tester);
     });
   });
+  group('local filter', () {
+    final dishes = [
+      _item('d1', 'پاچة كاملة', subtitle: 'Haji · 25 min'),
+      _item('d2', 'باچة غنم', subtitle: 'Adhamiya · 35 min'),
+      _item('d3', 'كلّه وكراعين', subtitle: 'Furat · 40 min'),
+      _item('d4', 'Pacha Box', subtitle: 'Burger · 20 min'),
+      _item('d5', 'باچة الجمعة', subtitle: 'Friday only'),
+      _item('d6', 'تشريب', subtitle: 'Karrada'),
+    ];
+
+    testWidgets('a Sheet of six or more items filters locally with Arabic '
+        'normalisation; nothing is sent; Peek clears it', (tester) async {
+      await open(tester);
+      ix.ingest(_cards('itx_F0000001', 'tc_f', dishes));
+      await _settle(tester);
+      // Peek: no field.
+      expect(find.byKey(const Key('ix_filter_field')), findsNothing);
+      await tester.tap(find.byKey(const Key('ix_surface_show_all')));
+      await _settle(tester);
+      expect(find.byKey(const Key('ix_filter_field')), findsOneWidget);
+      expect(find.byKey(const Key('ix_item_d6')), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('ix_filter_field')), 'پاچه');
+      await _settle(tester);
+      for (final id in ['d1', 'd2', 'd5']) {
+        expect(find.byKey(Key('ix_item_$id')), findsOneWidget, reason: id);
+      }
+      for (final id in ['d3', 'd4', 'd6']) {
+        expect(find.byKey(Key('ix_item_$id')), findsNothing, reason: id);
+      }
+      expect(find.byKey(const Key('ix_filter_matches')), findsOneWidget);
+      // Typing in the filter is not typing in the composer: still a Sheet.
+      expect(find.byKey(const Key('ix_scrim')), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('ix_filter_field')), 'zzz');
+      await _settle(tester);
+      expect(find.byKey(const Key('ix_filter_empty')), findsOneWidget);
+      expect(find.byKey(const Key('ix_item_d1')), findsNothing);
+
+      // Back to Peek: the query is gone.
+      await tester.tap(find.byKey(const Key('ix_surface_collapse')));
+      await _settle(tester);
+      expect(find.byKey(const Key('ix_filter_field')), findsNothing);
+      expect(find.byKey(const Key('ix_filter_empty')), findsNothing);
+      expect(find.byKey(const Key('ix_item_d1')), findsOneWidget);
+      expect(
+        ix.interaction('itx_F0000001')!.view.state,
+        InteractionState.presented,
+      );
+      await close(tester);
+    });
+
+    testWidgets('a short list has no filter field', (tester) async {
+      await open(tester);
+      ix.ingest(_cards('itx_F0000002', 'tc_f', dishes.take(5).toList()));
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('ix_surface_show_all')));
+      await _settle(tester);
+      expect(find.byKey(const Key('ix_scrim')), findsOneWidget);
+      expect(find.byKey(const Key('ix_filter_field')), findsNothing);
+      await close(tester);
+    });
+  });
 }

@@ -22,10 +22,15 @@ class StarSphereCardsView extends StatelessWidget {
     this.ordinals = false,
     this.dense = false,
     this.readOnly = false,
+    this.itemFilter,
     super.key,
   });
 
   final CardsDocument document;
+
+  /// Shows only the items it accepts (the surface's local filter). Answers
+  /// still carry the item's own id.
+  final bool Function(InteractionCardItem item)? itemFilter;
 
   /// The recorded choice (`outcome.selected`): that item is marked and the
   /// other select buttons are disabled.
@@ -64,7 +69,9 @@ class StarSphereCardsView extends StatelessWidget {
     final theme = Theme.of(context);
     final loc = starSphereInteractionLocale(context);
     final d = document;
-    final shown = maxItems == null ? d.items : d.items.take(maxItems!).toList();
+    final filter = itemFilter;
+    final all = filter == null ? d.items : d.items.where(filter).toList();
+    final shown = maxItems == null ? all : all.take(maxItems!).toList();
     final enabled = selectEnabled && selected == null;
     Widget row(int n, InteractionCardItem i) => _ItemRow(
       item: i,

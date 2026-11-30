@@ -65,6 +65,7 @@ export 'src/features/interactions/presentation/star_sphere_interaction_text.dart
         StarSphereMoneyText,
         starSphereFirstStrongDirection,
         starSphereMoneyLabel;
+export 'src/features/interactions/presentation/star_sphere_local_filter.dart';
 export 'src/features/interactions/presentation/star_sphere_proposal_body.dart';
 export 'src/features/interactions/star_sphere_active_interaction.dart';
 export 'src/features/interactions/star_sphere_call_interactions.dart';

@@ -1582,4 +1582,29 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get ixSendChangesFirst => 'أرسل تعديلاتك أولاً، بعدين أكّد.';
+
+  @override
+  String get ixFilterHint => 'بحث ضمن النتائج';
+
+  @override
+  String ixFilterMatches(String items) {
+    return 'يطابق: $items';
+  }
+
+  @override
+  String ixFilterEmpty(String query) {
+    return 'ما في شي يطابق «$query»';
+  }
+
+  @override
+  String get ixFilterClear => 'مسح البحث';
+
+  @override
+  String get ixActivityNoResults => 'ما في نتائج';
+
+  @override
+  String get ixActivityRetry => 'جرّب مرة ثانية';
+
+  @override
+  String get ixUiDocument => 'لوحة';
 }

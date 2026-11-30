@@ -485,5 +485,12 @@
   "ixActivityFailed": "تعذّر الإكمال: {tool}",
   "ixVoiceViewOnly": "للعرض فقط",
   "ixVoiceSayHint": "قل الاسم أو الرقم — «الأول»، «الثاني»…",
-  "ixSendChangesFirst": "أرسل تعديلاتك أولاً، بعدين أكّد."
+  "ixSendChangesFirst": "أرسل تعديلاتك أولاً، بعدين أكّد.",
+  "ixFilterHint": "بحث ضمن النتائج",
+  "ixFilterMatches": "يطابق: {items}",
+  "ixFilterEmpty": "ما في شي يطابق «{query}»",
+  "ixFilterClear": "مسح البحث",
+  "ixActivityNoResults": "ما في نتائج",
+  "ixActivityRetry": "جرّب مرة ثانية",
+  "ixUiDocument": "لوحة"
 }

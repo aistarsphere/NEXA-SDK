@@ -6,6 +6,7 @@ import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphe
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_local_filter.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_call_card.dart';
@@ -685,19 +686,29 @@ class StarSphereInteractionSurface extends StatelessWidget {
       ),
     );
 
-    final body = StarSphereInteractionCard(
-      key: ValueKey('ix_surface_body_${v.interactionId}'),
-      controller: active.interactions,
-      interactionId: v.interactionId,
-      onOpenUrl: onOpenUrl,
-      frameless: true,
-      showCardsTitle: false,
-      cardsMaxItems: peek ? _peekRows : null,
-      ordinals: voice,
-      cardsDense: peek,
-      cardsReadOnly: voice,
-      stickyActions: review,
-    );
+    Widget bodyFor(bool Function(InteractionCardItem)? filter) =>
+        StarSphereInteractionCard(
+          key: ValueKey('ix_surface_body_${v.interactionId}'),
+          controller: active.interactions,
+          interactionId: v.interactionId,
+          onOpenUrl: onOpenUrl,
+          frameless: true,
+          showCardsTitle: false,
+          cardsMaxItems: peek ? _peekRows : null,
+          cardsFilter: filter,
+          ordinals: voice,
+          cardsDense: peek,
+          cardsReadOnly: voice,
+          stickyActions: review,
+        );
+
+    // Design "Local filter": a Sheet of a long list narrows the loaded
+    // items locally; nothing is sent.
+    final filterable =
+        cards != null &&
+        !voice &&
+        detent == StarSphereSurfaceDetent.sheet &&
+        cards.items.length >= starSphereLocalFilterMinItems;
 
     // Peek is sized like the design (≈ 40 % of the screen, two rows), not
     // 40 % of the space left above the composer.
@@ -743,81 +754,119 @@ class StarSphereInteractionSurface extends StatelessWidget {
                 ? maxHeight
                 : 0,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              header,
-              Flexible(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  child: review
-                      ? Padding(
-                          key: ValueKey('ix_surface_review_${v.interactionId}'),
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                          child: body,
-                        )
-                      : SingleChildScrollView(
-                          key: ValueKey('ix_surface_scroll_${v.interactionId}'),
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                          child: body,
+          child: StarSphereLocalFilterHost(
+            key: ValueKey('ix_filter_host_${v.interactionId}'),
+            enabled: filterable,
+            builder: (context, query, filterText, filterFocus) {
+              bool matches(InteractionCardItem i) =>
+                  starSphereCardItemMatches(i, query);
+              final filtered = query.isEmpty || cards == null
+                  ? null
+                  : cards.items.where(matches).toList();
+              final body = bodyFor(filtered == null ? null : matches);
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  header,
+                  if (filterable)
+                    StarSphereLocalFilterField(
+                      controller: filterText,
+                      focusNode: filterFocus,
+                      matches: [
+                        for (final i
+                            in filtered ?? const <InteractionCardItem>[])
+                          i.title.pick(loc),
+                      ],
+                    ),
+                  if (filtered != null && filtered.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                      child: StarSphereBidiText(
+                        l10n.ixFilterEmpty(query),
+                        key: const Key('ix_filter_empty'),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
                         ),
-                ),
-              ),
-              if (more != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: FilledButton.tonalIcon(
-                    key: const Key('ix_surface_show_all'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: scheme.surfaceContainerHigh,
-                      foregroundColor: scheme.onSurface,
-                      minimumSize: const Size.fromHeight(44),
-                      shape: const StadiumBorder(),
-                      textStyle: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    onPressed: active.expand,
-                    icon: const Icon(Icons.expand_less_rounded, size: 18),
-                    label: Text(l10n.ixSurfaceShowAll(more)),
-                  ),
-                ),
-              if (voice && cards != null)
-                Container(
-                  key: const Key('ix_surface_voice_hint'),
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      top: BorderSide(
-                        color: scheme.outlineVariant.withValues(alpha: 0.5),
-                      ),
+                  Flexible(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      child: review
+                          ? Padding(
+                              key: ValueKey(
+                                'ix_surface_review_${v.interactionId}',
+                              ),
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                              child: body,
+                            )
+                          : SingleChildScrollView(
+                              key: ValueKey(
+                                'ix_surface_scroll_${v.interactionId}',
+                              ),
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                              child: body,
+                            ),
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.mic_none_rounded,
-                        size: 16,
-                        color: scheme.onSurfaceVariant,
+                  if (more != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: FilledButton.tonalIcon(
+                        key: const Key('ix_surface_show_all'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: scheme.surfaceContainerHigh,
+                          foregroundColor: scheme.onSurface,
+                          minimumSize: const Size.fromHeight(44),
+                          shape: const StadiumBorder(),
+                          textStyle: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        onPressed: active.expand,
+                        icon: const Icon(Icons.expand_less_rounded, size: 18),
+                        label: Text(l10n.ixSurfaceShowAll(more)),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          l10n.ixVoiceSayHint,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontSize: 13,
-                            color: scheme.onSurfaceVariant,
+                    ),
+                  if (voice && cards != null)
+                    Container(
+                      key: const Key('ix_surface_voice_hint'),
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          top: BorderSide(
+                            color: scheme.outlineVariant.withValues(alpha: 0.5),
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-            ],
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.mic_none_rounded,
+                            size: 16,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              l10n.ixVoiceSayHint,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 13,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ),
