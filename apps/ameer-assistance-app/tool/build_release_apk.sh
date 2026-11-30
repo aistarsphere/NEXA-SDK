@@ -10,7 +10,7 @@
 # Refuses to build when the secrets file cannot sign in (instead of silently
 # producing an APK that shows "assistant not connected").
 #
-#   apps/nexa_example/tool/build_release_apk.sh [path/to/nexa_dev.json]
+#   apps/ameer-assistance-app/tool/build_release_apk.sh [path/to/nexa_dev.json]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SECRETS="${1:-$HOME/.nexa/nexa_dev.json}"

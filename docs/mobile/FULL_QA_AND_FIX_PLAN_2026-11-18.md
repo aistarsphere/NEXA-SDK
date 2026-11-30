@@ -109,7 +109,7 @@ found it and I have not re-read it line by line.
 | B-1 | Voice backend returns 503 "GPU Realtime plan is FAILED" | backend | Confirmed on device. Not an app change; needs the AWS team |
 | B-2 | Chat replies took 60–85 s in one run, normal in the next | backend incident; the app shows only typing dots meanwhile | Seen once, did not reproduce |
 | W-1 | Wake listener runs the mel and embedding models on every 80 ms of audio, including silence | `engine/EmbeddingWakeDetector.kt:64-82` | Confirmed (code and CPU measurement) |
-| S-1 | APK ships three architectures; no `abiFilters` or split | `apps/nexa_example/android/app/build.gradle.kts` | Confirmed |
+| S-1 | APK ships three architectures; no `abiFilters` or split | `apps/ameer-assistance-app/android/app/build.gradle.kts` | Confirmed |
 
 ### P1 — wrong behaviour a user will meet
 

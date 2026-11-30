@@ -11,14 +11,14 @@ coverage/
 .flutter-plugins-dependencies
 
 # example app platform build outputs
-apps/nexa_example/ios/Pods/
-apps/nexa_example/ios/.symlinks/
-apps/nexa_example/ios/Flutter/ephemeral/
-apps/nexa_example/android/.gradle/
-apps/nexa_example/android/local.properties
-apps/nexa_example/.flutter-plugins*
+apps/ameer-assistance-app/ios/Pods/
+apps/ameer-assistance-app/ios/.symlinks/
+apps/ameer-assistance-app/ios/Flutter/ephemeral/
+apps/ameer-assistance-app/android/.gradle/
+apps/ameer-assistance-app/android/local.properties
+apps/ameer-assistance-app/.flutter-plugins*
 
 # Development secrets for the example app (--dart-define-from-file).
 # Only the *.example.json template is committed.
-apps/nexa_example/config/*.json
-!apps/nexa_example/config/*.example.json
+apps/ameer-assistance-app/config/*.json
+!apps/ameer-assistance-app/config/*.example.json

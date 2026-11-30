@@ -17,9 +17,9 @@ if ! git diff --quiet -- packages apps; then
 fi
 
 echo "== android: debug APK"
-(cd apps/nexa_example && flutter build apk --debug)
+(cd apps/ameer-assistance-app && flutter build apk --debug)
 
 echo "== android: Kotlin unit tests"
-(cd apps/nexa_example/android && ./gradlew :star_sphere_assistant:testDebugUnitTest)
+(cd apps/ameer-assistance-app/android && ./gradlew :star_sphere_assistant:testDebugUnitTest)
 
 echo "CI PASSED"

@@ -26,7 +26,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-APP = os.path.join(ROOT, "apps", "nexa_example")
+APP = os.path.join(ROOT, "apps", "ameer-assistance-app")
 SRC = os.path.expanduser("~/.pub-cache/hosted/pub.dev/flutter_webrtc-1.6.2+hotfix.4")
 # Outside the repository (tool/check.sh formats and analyzes tools/), and
 # removed after the build.

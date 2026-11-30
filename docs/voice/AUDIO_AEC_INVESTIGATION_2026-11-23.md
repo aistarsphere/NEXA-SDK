@@ -183,7 +183,7 @@ section 2 (weak).
   (the send-stream audio level is computed on the processed frame). It is **not verified on the fork**. The C3
   control run would confirm it: under C3, `mic_dbfs` should rise while the agent speaks.
 
-### Test protocol, ready to run: `apps/nexa_example/tool/aec_device_test.sh <device-label> [serial]`
+### Test protocol, ready to run: `apps/ameer-assistance-app/tool/aec_device_test.sh <device-label> [serial]`
 - **Gate.** The gate fails closed. It installs only when every check positively matches:
   - `dumpsys audio` shows `Actual mode = MODE_NORMAL`;
   - a `Mode owner:` line is present, empty, and the next line names no owner;
@@ -342,7 +342,7 @@ networking, but **no number is claimed**.
 
 ### What the owner needs to provide
 1. **Connect the Nubia** (and ideally one more OEM / low-end phone), keep the screen unlocked, and run
-   `apps/nexa_example/tool/aec_device_test.sh nubia-NX679J`.
+   `apps/ameer-assistance-app/tool/aec_device_test.sh nubia-NX679J`.
 2. **A human tester** for a short confirmation pass after the TTS runs. TTS is not human speech.
 3. **Backend.** Check self-interruptions for the voice session ids and timestamps the run produces.
 4. **An iPhone**, for any iOS echo claim.

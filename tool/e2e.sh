@@ -43,7 +43,7 @@ case "$DEVICE" in emulator-*)
   GRANT_PID=$!;;
 esac
 trap 'kill $GW 2>/dev/null || true; [ -n "$LK_PID" ] && kill $LK_PID 2>/dev/null || true; [ -n "$GRANT_PID" ] && kill $GRANT_PID 2>/dev/null || true' EXIT
-cd apps/nexa_example
+cd apps/ameer-assistance-app
 # iOS simulators deadlock CoreAudio when WebRTC opens the microphone
 # (SetProperty RPC timeout); run the voice journey muted there and prove the
 # microphone path on Android / physical devices.

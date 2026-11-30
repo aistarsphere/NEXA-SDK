@@ -12,7 +12,7 @@ Status words: **VERIFIED ON DEVICE** (physical phone, evidence file), **VERIFIED
 
 | | |
 |---|---|
-| Repository | `/Users/devalqaasem/Documents/Mobile_PRJ/flutter_project/chat-boot-sdk` (Flutter pub workspace: `nexa_core`, `nexa_ui`, `nexa_realtime`, `nexa_device`, `nexa_assistant` (Kotlin), `nexa_sdk`; app `apps/nexa_example` = AMEER) |
+| Repository | `/Users/devalqaasem/Documents/Mobile_PRJ/flutter_project/chat-boot-sdk` (Flutter pub workspace: `nexa_core`, `nexa_ui`, `nexa_realtime`, `nexa_device`, `nexa_assistant` (Kotlin), `nexa_sdk`; app `apps/ameer-assistance-app` = AMEER) |
 | Branch / HEAD | `feature/phase5-3b-voice-contract-v1` @ `9d2d55a`; working tree clean; **never pushed** (local only) |
 | Since the Fable audit (`b680e41`) | 45 commits: 23 task commits + status/QA/branding/fix commits |
 | Toolchain | Flutter 3.44.4 stable, Dart 3.12.2, Gradle 9.1, AGP 9.0.1, Kotlin 2.3.20 |
@@ -53,7 +53,7 @@ IDs refer to `MOBILE_BETA_REQUIREMENTS.md` (M-xx) and the plan (task ids).
 
 | # | Feature | Status | Key source | Done since the audit | Tests (latest) | Device |
 |---|---|---|---|---|---|---|
-| 1 | AMEER branding, launcher, splash, notification | **PARTIALLY IMPLEMENTED** | `tool/branding/generate_ameer_assets.py`, `apps/nexa_example/android/app/src/main/res/**`, `lib/brand/ameer_logo.dart`, `nexa_assistant` `Notifications.smallIcon` | whole item (commit `34f87db`) | `branding_test` (resources, safe area, silhouettes, names) green | Emulator: launcher icon, light/dark splash ✔. Nubia: header logo, label ✔; launcher icon not looked at; **notification badge shows the Flutter logo** (open defect) |
+| 1 | AMEER branding, launcher, splash, notification | **PARTIALLY IMPLEMENTED** | `tool/branding/generate_ameer_assets.py`, `apps/ameer-assistance-app/android/app/src/main/res/**`, `lib/brand/ameer_logo.dart`, `nexa_assistant` `Notifications.smallIcon` | whole item (commit `34f87db`) | `branding_test` (resources, safe area, silhouettes, names) green | Emulator: launcher icon, light/dark splash ✔. Nubia: header logo, label ✔; launcher icon not looked at; **notification badge shows the Flutter logo** (open defect) |
 | 2 | Login, authentication, token refresh | **NOT IMPLEMENTED** (production) / refresh **IMPLEMENTED BUT UNVERIFIED** | `CredentialManager` (401 → one refresh, proactive), `DevTokenAuthProvider` (no refresh), `HostAuthProvider` | — (no change; backend B2: no host backend) | credential tests green | dev token works; real issuer never tested |
 | 3 | Home screen and history | **VERIFIED ON DEVICE** | `NexaConversationListPage`, `labeebListPage` (`labeeb_router.dart`), `NexaHistoryController`, `JsonFileHistoryStore.forAccount` | B-01, B-02, B-03 | `conversation_list_test` (8), `router_test`, `history_scope_test` (9), paging tests | Nubia list shows server conversations (incl. a 16-message voice conversation). Defect: failed call attempts leave **empty "0 messages" conversations** in the list |
 | 4 | New conversation | **VERIFIED ON DEVICE** | `ConversationCoordinator.ensureConversation` (stable `client_ref`), `_startNew` | A-01 | `conversation_coordinator_test` (9), `conversation_session_test` (5) | `POST /conversations` 201 seen in logs; offline-then-online single-conversation case (T-M01-01) not run |

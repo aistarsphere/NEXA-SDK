@@ -8,7 +8,7 @@
 # DEVELOPMENT ONLY. Echo-cancellation device test (tests A–I of
 # docs/voice/AUDIO_AEC_INVESTIGATION_2026-11-23.md, section "Test protocol").
 #
-#   apps/nexa_example/tool/aec_device_test.sh <device-label> [serial]
+#   apps/ameer-assistance-app/tool/aec_device_test.sh <device-label> [serial]
 #
 # What it does
 # * Gate: before installing it checks `dumpsys audio` and continues only
@@ -35,7 +35,7 @@ ADB=(adb)
 [ -n "$SERIAL" ] && ADB=(adb -s "$SERIAL")
 PKG=com.starsphere.ameer
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
-APP="$ROOT/apps/nexa_example"
+APP="$ROOT/apps/ameer-assistance-app"
 OUT="$ROOT/docs/qa/evidence/2026-11-23/audio-aec/$LABEL"
 mkdir -p "$OUT"
 CUES="$OUT/cues.tsv"

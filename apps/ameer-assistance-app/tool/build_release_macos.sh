@@ -8,7 +8,7 @@
 # verified by macos/AmeerHelper/fetch_onnxruntime.sh). Signed ad-hoc
 # ("Sign to Run Locally"): runs on this Mac, not notarised.
 #
-#   apps/nexa_example/tool/build_release_macos.sh [path/to/nexa_dev.json]
+#   apps/ameer-assistance-app/tool/build_release_macos.sh [path/to/nexa_dev.json]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SECRETS="${1:-$HOME/.nexa/nexa_dev.json}"

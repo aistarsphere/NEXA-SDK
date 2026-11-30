@@ -51,7 +51,7 @@ Everything else runs offline (`tool/check.sh`: unit, widget, contract and the lo
 | Test | Needs | How to run |
 |---|---|---|
 | `packages/star_sphere_sdk/test/live/labeeb_live_test.dart` | A deployed gateway, an application id and a developer session token with the scopes above | `flutter test test/live/labeeb_live_test.dart --dart-define-from-file=$HOME/.nexa/nexa_dev.json` (keys `NEXA_REAL_BACKEND=true`, `NEXA_GATEWAY_URL`, `NEXA_APP_ID`, `NEXA_DEV_SDK_TOKEN`; the file never enters the repo) |
-| `apps/nexa_example/integration_test/real_backend_voice_test.dart` | The above plus a LiveKit agent; a phone or simulator with a microphone | `flutter test integration_test/real_backend_voice_test.dart -d <device> --dart-define-from-file=...` |
+| `apps/ameer-assistance-app/integration_test/real_backend_voice_test.dart` | The above plus a LiveKit agent; a phone or simulator with a microphone | `flutter test integration_test/real_backend_voice_test.dart -d <device> --dart-define-from-file=...` |
 | Generic example against a gateway | A company token endpoint that mints session tokens | `apps/star_sphere_example/README.md` |
 | Device acceptance (voice): Huawei mic released after end, iPhone voice | Real phones and the new backend | `docs/qa/` sheets; not run on this branch |
 

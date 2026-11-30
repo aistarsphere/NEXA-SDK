@@ -5,7 +5,7 @@ Written for plan task G-03. Facts below were checked on the built artifacts on
 
 ## One-time: the release key
 
-Create `apps/nexa_example/android/key.properties` (never committed; ignored by
+Create `apps/ameer-assistance-app/android/key.properties` (never committed; ignored by
 `android/.gitignore` together with `*.jks` / `*.keystore`):
 
 ```properties
@@ -21,7 +21,7 @@ users cannot be updated. Play App Signing is recommended for the store.
 ## Build
 
 ```bash
-cd apps/nexa_example
+cd apps/ameer-assistance-app
 # Beta bundle (store) — uses key.properties, shrinks code and resources
 flutter build appbundle --release --dart-define-from-file=$HOME/.nexa/nexa_release.json \
   --build-name=1.1.0 --build-number=<CI run number> --obfuscate --split-debug-info=build/symbols

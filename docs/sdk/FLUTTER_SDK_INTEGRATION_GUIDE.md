@@ -990,7 +990,7 @@ and demos only. The SDK logs a warning when one is active outside `NexaEnvironme
 
 Generic: a backend at `api.example.com` and a Flutter app. The full generic example app in this repository is
 `apps/star_sphere_example`: managed and headless chat, voice, conversations, sign-out, user switch, and an offline
-demo mode. A client-specific reference integration also exists in `apps/nexa_example`.
+demo mode. A client-specific reference integration also exists in `apps/ameer-assistance-app`.
 
 **Backend:** the Express sketch in section 4.4, with these environment variables:
 

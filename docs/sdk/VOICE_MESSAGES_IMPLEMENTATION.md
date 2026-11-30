@@ -112,7 +112,7 @@ Gaps / deviations:
   clamp / a11y / RTL media row / large text / all states), `star_sphere_sdk/test/features/voice_message_bloc_test.dart`
   (request shapes: `audio/wav`, empty text, `voice_asset_id`, `Idempotency-Key`; every retry path; refusals; limits;
   waiting for network; cancel), `chat_voice_message_view_test.dart` (mic hidden when not granted / not opted in),
-  `voice_playback_test.dart`, `apps/nexa_example/test/voice_messages_preview_test.dart`.
+  `voice_playback_test.dart`, `apps/ameer-assistance-app/test/voice_messages_preview_test.dart`.
 * Device without the server: a devTools build → Settings → "Voice messages preview (dev)"; pick a scenario, record
   (tap or hold), play / seek / change speed, open the transcript.
 * Device with the server: needs `NEXA_CHAT_VOICE_MESSAGES` on at the gateway and a token with `assets:write`; then the

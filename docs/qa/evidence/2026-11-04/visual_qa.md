@@ -17,5 +17,5 @@ Layout checks that passed: RTL back arrow and actions, chat empty state, compose
 entries, Settings sections, About (AMEER logo, name, version), the "AMEER as assistant" page.
 
 200 % text: automated on small-phone sizes for list, chat, call, settings in en and ar
-(`apps/nexa_example/test/text_scale_test.dart`, 8 tests) and for the banner and capsule components;
+(`apps/ameer-assistance-app/test/text_scale_test.dart`, 8 tests) and for the banner and capsule components;
 not yet checked on the phone with the system font size at 200 % or with TalkBack.

@@ -394,7 +394,7 @@ To compare with the aligned segments here, capture per voice session:
 - `analyze_mic.py` (including `mic_class_gains.json`), `summarize_mic.py`, `route_readback.py`, `stt_clips.py`,
   `make_mic_refs.py` and `refs/mic_refs.sha256`.
 
-**App, dev-only.** `apps/nexa_example/lib/dev/aec_lab.dart` adds the RPCs `lab.set_capture` (with `restart`),
+**App, dev-only.** `apps/ameer-assistance-app/lib/dev/aec_lab.dart` adds the RPCs `lab.set_capture` (with `restart`),
 `lab.tap` and `lab.stop`. These work only with devTools and the lab URL/token defines; the tap also needs
 `NEXA_AEC_LAB_TAP_PORT`. **No production code or production default changed.**
 

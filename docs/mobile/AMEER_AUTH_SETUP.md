@@ -1,6 +1,6 @@
 # AMEER authentication: setup and run modes
 
-The AMEER app (`apps/nexa_example`, package/bundle `com.starsphere.ameer`) has two build-time modes.
+The AMEER app (`apps/ameer-assistance-app`, package/bundle `com.starsphere.ameer`) has two build-time modes.
 Reference for the API and SDK side: [AMEER_MOBILE_HANDOFF.md](../AMEER_MOBILE_HANDOFF.md).
 
 | | Development mode | AMEER mode |
@@ -36,7 +36,7 @@ Keep them in a local file outside the repository, for example `~/.nexa/ameer.jso
 `#include?`:
 
 ```sh
-cp apps/nexa_example/ios/Flutter/Google.xcconfig.example apps/nexa_example/ios/Flutter/Google.xcconfig
+cp apps/ameer-assistance-app/ios/Flutter/Google.xcconfig.example apps/ameer-assistance-app/ios/Flutter/Google.xcconfig
 # fill GOOGLE_IOS_CLIENT_ID, GOOGLE_WEB_CLIENT_ID, GOOGLE_REVERSED_CLIENT_ID
 ```
 
@@ -63,7 +63,7 @@ by the "Thin Binary" build phase. Only Debug builds keep it.
 
 ```sh
 F=~/development/flutter-3.47.7/bin/flutter
-cd apps/nexa_example
+cd apps/ameer-assistance-app
 # Development mode (dev SDK token, unchanged):
 $F run --dart-define-from-file=$HOME/.nexa/nexa_dev.json
 # AMEER mode:
@@ -87,7 +87,7 @@ Debug builds with `GOOGLE_WEB_CLIENT_ID` set also show **Settings → Developer 
 Google `authenticate()` only and shows the ID token's `aud`, `azp` and `iss`. The token itself is discarded:
 it is not sent anywhere and not logged.
 
-## How it works (code: `apps/nexa_example/lib/ameer/`)
+## How it works (code: `apps/ameer-assistance-app/lib/ameer/`)
 
 - `AmeerApi`: HTTP client for API v1. It decodes `{"error":{code,message,retryable}}`, reads `Retry-After`,
   and applies a 15 s timeout. Debug and dev-tools builds log only `method path -> status`.
@@ -124,4 +124,4 @@ it is not sent anywhere and not logged.
   a real gateway); `signOut()` empties the local cache (`star_sphere_history.json`, `star_sphere_pending.json`,
   `nexa_media/`).
 
-Tests: `apps/nexa_example/test/ameer/`.
+Tests: `apps/ameer-assistance-app/test/ameer/`.

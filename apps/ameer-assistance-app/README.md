@@ -42,7 +42,7 @@ NEXA backend operator, scopes incl. `voice:session`) comes from a **secrets file
 build time**. It is never typed into the app and never committed:
 
 * `~/.nexa/nexa_dev.json` (recommended, outside the repository, `chmod 600`), or
-* `apps/nexa_example/config/nexa_dev.json` (git-ignored). Start from the committed template
+* `apps/ameer-assistance-app/config/nexa_dev.json` (git-ignored). Start from the committed template
   `config/nexa_dev.example.json`.
 
 ```json
@@ -65,7 +65,7 @@ any long-lived credential, must never go in this file or anywhere in the app.
 
 1. Connect the phone (Android: USB debugging on; iPhone: Developer Mode on, signing team
    `86FVQ9663H` in Xcode). Check with `flutter devices`.
-2. Put a fresh token in the secrets file, then from `apps/nexa_example`:
+2. Put a fresh token in the secrets file, then from `apps/ameer-assistance-app`:
    ```bash
    flutter run -d <device-id> --dart-define-from-file=$HOME/.nexa/nexa_dev.json
    ```
@@ -95,7 +95,7 @@ transcripts (next session)* is switched on for that one session. Production buil
 contain none of it.
 
 Store on the device: `<app documents>/nexa_qa/index.jsonl` (one line per session, newest
-last, max 40) and `records/<record_id>.jsonl`. On a computer (from `apps/nexa_example`):
+last, max 40) and `records/<record_id>.jsonl`. On a computer (from `apps/ameer-assistance-app`):
 
 ```bash
 dart run tool/qa.dart pull                 # copy from the connected Android phone → ~/.nexa/qa/<serial>/

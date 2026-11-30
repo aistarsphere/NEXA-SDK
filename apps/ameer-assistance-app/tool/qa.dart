@@ -1,4 +1,4 @@
-// NEXA QA diagnostics CLI (development only). Run from apps/nexa_example:
+// NEXA QA diagnostics CLI (development only). Run from apps/ameer-assistance-app:
 //
 //   dart run tool/qa.dart pull [--device <serial>]   copy records from the Android phone
 //   dart run tool/qa.dart pull --ios [--device <udid>]  … from the iPhone (devicectl)

@@ -1,6 +1,6 @@
 """Reference numbers for the macOS helper's Swift wake engine.
 
-Writes apps/nexa_example/macos/AmeerHelper/Tests/WakeEngineTests/Fixtures/parity.json:
+Writes apps/ameer-assistance-app/macos/AmeerHelper/Tests/WakeEngineTests/Fixtures/parity.json:
   * head scores of the shipped amir.bin on fixed inputs (numpy float64 forward
     pass, independent of the Swift/Kotlin code), and
   * per-window scores of the full streaming pipeline (the Android detector's
@@ -24,7 +24,7 @@ import wakefeat
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "packages/star_sphere_assistant/android/src/main/assets/nexa_assistant/wake"
-FIX = ROOT / "apps/nexa_example/macos/AmeerHelper/Tests/WakeEngineTests/Fixtures"
+FIX = ROOT / "apps/ameer-assistance-app/macos/AmeerHelper/Tests/WakeEngineTests/Fixtures"
 
 
 def load_head(path):

@@ -25,7 +25,7 @@ pubspec.yaml (pub workspace)        analysis_options.yaml (shared strict lints) 
 packages/nexa_core   pure Dart      54 tests
 packages/nexa_ui     Flutter UI     40 tests
 packages/nexa_sdk    public SDK     32 tests
-apps/nexa_example    host app        1 test   + debug APK built (android)
+apps/ameer-assistance-app    host app        1 test   + debug APK built (android)
 docs/adr/0001-phase4-foundation.md  docs/contracts/{gpu-manager-api.v1.2.0.json, nexa-gateway-api.proposed.yaml, nexa-realtime-voice.proposed.md, gpu-manager-boundary.md, fixtures/}
 .ai/flutter-architecture.md         .ai/assumptions-and-blockers.md         README.md
 ```
@@ -34,7 +34,7 @@ Package decision: `nexa_tools` and `nexa_realtime` were folded into `nexa_core` 
 
 ## 3. Public SDK API (nexa_sdk)
 
-`Nexa.initialize(config, auth, overrides) → NexaClient`; `client.startSession() / endSession()`; `client.openChat(context)` (modal) or `client.chatView()` (embedded); `client.lifecycle` stream (`NexaInitialized`, `NexaSessionStarted/Ended`, `NexaCredentialRefreshed`, `NexaErrorOccurred`, `NexaDisposed`); `client.setLanguage('ar') / setThemeMode / setThemeOverrides(NexaThemeOverrides)`; `client.dispose()`. Host implements `NexaAuthProvider` (short-lived server-issued credential, never a long-lived key) and optionally `NexaPermissionHandler`. Sample integration: `apps/nexa_example/lib/main.dart`.
+`Nexa.initialize(config, auth, overrides) → NexaClient`; `client.startSession() / endSession()`; `client.openChat(context)` (modal) or `client.chatView()` (embedded); `client.lifecycle` stream (`NexaInitialized`, `NexaSessionStarted/Ended`, `NexaCredentialRefreshed`, `NexaErrorOccurred`, `NexaDisposed`); `client.setLanguage('ar') / setThemeMode / setThemeOverrides(NexaThemeOverrides)`; `client.dispose()`. Host implements `NexaAuthProvider` (short-lived server-issued credential, never a long-lived key) and optionally `NexaPermissionHandler`. Sample integration: `apps/ameer-assistance-app/lib/main.dart`.
 
 ## 4. Checks run
 

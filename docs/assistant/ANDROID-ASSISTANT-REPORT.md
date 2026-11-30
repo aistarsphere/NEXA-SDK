@@ -31,7 +31,7 @@ Android only. No backend, AWS or GPU change. Nothing is pushed.
 * **SDK (`nexa_sdk`).** `assistantView(voiceRequests:)`: each event opens
   the existing live-voice screen, at most one at a time. The voice
   pipeline and tool interfaces are unchanged.
-* **App (`apps/nexa_example`).**
+* **App (`apps/ameer-assistance-app`).**
   * `DeviceAssistant`: turns activations into voice requests, gives the
     microphone to calls, and holds the lock-screen state.
   * `DeviceAssistantLockGate`: covers all content above the lock screen

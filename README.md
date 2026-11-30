@@ -11,7 +11,7 @@ names (ADR 0009).
 > **Third-party developers:** the step-by-step integration guide (Star Sphere setup, server-side token issuance,
 > auth provider, chat, voice, errors, security) is [docs/sdk/FLUTTER_SDK_INTEGRATION_GUIDE.md](docs/sdk/FLUTTER_SDK_INTEGRATION_GUIDE.md).
 >
-> **AMEER** is the first reference client (`apps/nexa_example`, its own backend and Google sign-in). Migrating it:
+> **AMEER** is the first reference client (`apps/ameer-assistance-app`, its own backend and Google sign-in). Migrating it:
 > [docs/AMEER_MOBILE_HANDOFF.md](docs/AMEER_MOBILE_HANDOFF.md).
 >
 > **Backend team:** what the SDK expects from the new Client API:
@@ -34,7 +34,7 @@ Monorepo (pub workspace):
 | `packages/star_sphere_sdk` | Public API (`StarSphere`, `StarSphereClient`), session, chat engine (SSE and long-poll), headless chat, voice controller, conversations, chat and voice views |
 | `packages/nexa_*` | **Deprecated** re-export shims of the packages above (old import paths keep working) |
 | `apps/star_sphere_example` | **Generic example**: minimal host for any company (config, credential provider, managed and headless chat, voice, conversations, sign-out, user switch); offline demo mode |
-| `apps/nexa_example` | AMEER reference client (client-specific: AMEER branding, auth and tools) |
+| `apps/ameer-assistance-app` | AMEER reference client (client-specific: AMEER branding, auth and tools) |
 | `tools/nexa_reference_gateway` | **Development infrastructure, not a backend.** Local gateway with scripted replies |
 | `tools/legacy_consumer` | Test tooling: a host written against the pre-rename names, kept compiling by the shims |
 
@@ -43,7 +43,7 @@ Monorepo (pub workspace):
 ./tool/gen.sh         # freezed / json / retrofit / injectable / gen-l10n
 ./tool/check.sh       # format + analyze + all tests (incl. SDK ↔ reference-gateway contract tests)
 make gateway          # run the reference gateway on 127.0.0.1:8080
-cd apps/nexa_example && flutter run        # talks to the gateway above over HTTP/SSE
+cd apps/ameer-assistance-app && flutter run        # talks to the gateway above over HTTP/SSE
 make e2e              # on-device journey: tool/e2e.sh [device-id] [test-file]
 ```
 

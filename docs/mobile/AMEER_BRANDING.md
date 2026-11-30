@@ -8,7 +8,7 @@ documented here (§7). Facts in §10 were checked; anything not checked is in §
 
 | | |
 |---|---|
-| Approved asset | `apps/nexa_example/assets/new_logo.png` |
+| Approved asset | `apps/ameer-assistance-app/assets/new_logo.png` |
 | Note | The brief named `assets/new logo.png` (with a space). The file in the repository is `new_logo.png`, under the app's `assets/` folder. It is the only copy and is never edited or bundled. |
 | Format | PNG, RGBA, 1536 × 1024 (3:2), transparent background |
 | Visible symbol | x 344–1195, y 130–866 (≈ 851 × 736 px) once the invisible margin (alpha < 8) is trimmed; the soft glow is part of the logo and is kept |
@@ -31,10 +31,10 @@ python3 tool/branding/generate_ameer_assets.py --preview /tmp/ameer_preview
 `--preview` writes contact sheets (adaptive icon under circle / squircle /
 rounded masks with the safe circle drawn, themed monochrome, light and dark
 splash, notification icon). Re-run the script after any change to the source;
-`apps/nexa_example/test/branding_test.dart` fails if the outputs break the rules
+`apps/ameer-assistance-app/test/branding_test.dart` fails if the outputs break the rules
 below.
 
-| Output | Location (under `apps/nexa_example/`) |
+| Output | Location (under `apps/ameer-assistance-app/`) |
 |---|---|
 | In-app logo, 1024² transparent | `assets/brand/ameer_logo.png` |
 | Adaptive foreground, 108 dp per density | `android/app/src/main/res/drawable-{m,h,xh,xxh,xxxh}dpi/ic_launcher_foreground.png` |
@@ -89,7 +89,7 @@ below.
 
 ## 6. In-app branding and naming
 
-* **Component**: `AmeerLogo` (`apps/nexa_example/lib/brand/ameer_logo.dart`)
+* **Component**: `AmeerLogo` (`apps/ameer-assistance-app/lib/brand/ameer_logo.dart`)
   draws `assets/brand/ameer_logo.png` with `BoxFit.contain` in a square slot,
   never tinted, with the semantic label "AMEER" (`semanticLabel: null` for
   decorative use). `Labeeb.brand.logoBuilder` supplies it to the SDK, so the
@@ -138,8 +138,8 @@ dashboard displays that logo.** Nothing hardcodes AMEER for other companies.
   3. Check that the dashboard shows it wherever it shows the selected
      application's icon (list, details, settings, selector, headers, preview) and
      that other applications still show their own logo.
-* Handoff asset: `apps/nexa_example/assets/brand/ameer_logo.png`; original in
-  `apps/nexa_example/assets/new_logo.png`.
+* Handoff asset: `apps/ameer-assistance-app/assets/brand/ameer_logo.png`; original in
+  `apps/ameer-assistance-app/assets/new_logo.png`.
 * The mobile app currently shows its bundled AMEER logo and does not display a
   server-supplied `logo_url`; rendering a company-set logo in the app is a
   possible later change and would leave the approved bundled logo as fallback.

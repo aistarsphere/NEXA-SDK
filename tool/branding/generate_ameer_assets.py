@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generates every AMEER brand asset from the approved logo (single source).
 
-Source of truth : apps/nexa_example/assets/new_logo.png   (RGBA, never edited)
+Source of truth : apps/ameer-assistance-app/assets/new_logo.png   (RGBA, never edited)
 Run             : python3 tool/branding/generate_ameer_assets.py [--preview DIR]
 Needs           : Pillow (pip install pillow)
 
@@ -18,7 +18,7 @@ import sys
 from PIL import Image, ImageChops, ImageDraw
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-APP = os.path.join(ROOT, 'apps', 'nexa_example')
+APP = os.path.join(ROOT, 'apps', 'ameer-assistance-app')
 SRC = os.path.join(APP, 'assets', 'new_logo.png')
 RES = os.path.join(APP, 'android', 'app', 'src', 'main', 'res')
 

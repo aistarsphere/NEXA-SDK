@@ -314,7 +314,7 @@ final capsule = client.voiceView();                // managed Live Voice Capsule
 ```
 
 The SDK never calls OS permission APIs itself. Implement `NexaPermissionHandler` and pass it in
-`NexaOverrides.permissionHandler`. The repository example is `apps/nexa_example/lib/host_permission_handler.dart`,
+`NexaOverrides.permissionHandler`. The repository example is `apps/ameer-assistance-app/lib/host_permission_handler.dart`,
 built on `permission_handler`.
 
 Native configuration (from `docs/voice/flutter-voice-sdk.md`):
