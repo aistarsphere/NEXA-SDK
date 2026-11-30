@@ -103,38 +103,39 @@ String _title(InteractionView v, String loc) => switch (v.document) {
         ? p(l10n.ixStateCancelled, neutral)
         : p(l10n.ixRefSessionEnded, neutral);
   }
+  // Label, colour and icon of a lifecycle state come from the one table
+  // the review's own state line uses ([starSphereInteractionStateLabel]);
+  // the pill only adds its background.
+  ({String label, Color fg, Color bg, IconData? icon})? fromTable(
+    Color bg, {
+    bool expiredLocally = false,
+  }) {
+    final s = starSphereInteractionStateLabel(
+      context,
+      v,
+      expiredLocally: expiredLocally,
+    );
+    return s == null ? null : (label: s.$1, fg: s.$2, bg: bg, icon: s.$3);
+  }
+
   // Expired on the device clock; the platform's event follows.
   if (v.kind == InteractionKind.proposal &&
       InteractionLifecycle.rank(v.state) <= 1 &&
       e.isExpired()) {
-    return p(l10n.ixStateExpired, neutral);
+    return fromTable(neutral.bg, expiredLocally: true);
   }
   return switch (v.state) {
     InteractionState.pending || InteractionState.presented =>
       active && !minimised ? null : p(l10n.ixRefOpen, warn),
-    InteractionState.approved => p(
-      v.approvedVia == 'voice'
-          ? l10n.ixStateApprovedVoice
-          : l10n.ixStateApproved,
-      ok,
-      Icons.check_rounded,
-    ),
-    InteractionState.executing => p(l10n.ixStateInProgress, neutral),
-    InteractionState.succeeded => p(
-      l10n.ixStateSucceeded,
-      ok,
-      Icons.check_rounded,
-    ),
-    InteractionState.failed => p(l10n.ixStateFailed, bad),
-    InteractionState.outcomeUnknown => p(
-      l10n.ixStateOutcomeUnknown,
-      warn,
-      Icons.help_outline_rounded,
-    ),
-    InteractionState.rejected => p(l10n.ixStateRejected, neutral),
-    InteractionState.expired => p(l10n.ixStateExpired, neutral),
-    InteractionState.cancelled => p(l10n.ixStateCancelled, neutral),
-    InteractionState.superseded => p(l10n.ixRefReplaced, neutral),
+    InteractionState.approved ||
+    InteractionState.succeeded => fromTable(ok.bg),
+    InteractionState.failed => fromTable(bad.bg),
+    InteractionState.outcomeUnknown => fromTable(warn.bg),
+    InteractionState.executing ||
+    InteractionState.rejected ||
+    InteractionState.expired ||
+    InteractionState.cancelled ||
+    InteractionState.superseded => fromTable(neutral.bg),
     InteractionState.unknown => null,
   };
 }
@@ -1311,7 +1312,10 @@ class StarSphereInteractionSurface extends StatelessWidget {
           _ExecutingStrip(
             entry: e,
             title: titleText,
-            pill: pill,
+            // The strip has its own progress mark beside the text.
+            pill: pill == null
+                ? null
+                : (label: pill.label, fg: pill.fg, bg: pill.bg, icon: null),
             kindIcon: _kindIcon(v),
           ),
         Offstage(
