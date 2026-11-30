@@ -75,13 +75,19 @@ final class ChatTransportEventReceived extends ChatEvent {
 
 /// Transport stream failed (internal).
 final class ChatTransportFailed extends ChatEvent {
-  const ChatTransportFailed(this.error);
+  const ChatTransportFailed(this.error, {this.openFor});
   final NexaException error;
+
+  /// How long the subscription lived before it failed (null: not measured).
+  final Duration? openFor;
 }
 
 /// Transport stream closed without `sessionEnded` (internal).
 final class ChatTransportClosed extends ChatEvent {
-  const ChatTransportClosed();
+  const ChatTransportClosed({this.openFor});
+
+  /// How long the subscription lived before it closed (null: not measured).
+  final Duration? openFor;
 }
 
 /// Back-off elapsed; resubscribe to the event stream (internal).

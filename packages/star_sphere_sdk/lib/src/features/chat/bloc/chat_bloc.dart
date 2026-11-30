@@ -334,6 +334,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     // onDone that follows an onError) must not feed the bloc.
     final generation = ++_subscriptionGeneration;
     bool live() => generation == _subscriptionGeneration && !isClosed;
+    final since = clock.now();
     _diagnostics.record('chat.stream_subscribe', {
       'session_id': sessionId.value,
       'after': after,
@@ -351,12 +352,17 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
                 ? e
                 : UnknownNexaException(e.toString(), cause: e);
             _diagnostics.record('chat.stream_failed', nexaErrorFields(error));
-            add(ChatTransportFailed(error));
+            add(
+              ChatTransportFailed(
+                error,
+                openFor: clock.now().difference(since),
+              ),
+            );
           },
           onDone: () {
             if (!live()) return;
             _diagnostics.record('chat.stream_closed');
-            add(const ChatTransportClosed());
+            add(ChatTransportClosed(openFor: clock.now().difference(since)));
           },
         );
   }
@@ -839,6 +845,11 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (_restartAfterExpiry(emit)) return;
     }
     if (isStaleStateError(error) && _restartAfterStale(error, emit)) return;
+    // Only the interruption the transport reports for a stream that had
+    // opened: a network failure can take long without ever connecting.
+    if (error is TransportException && error.retryable) {
+      _forgiveIdleClose(event.openFor);
+    }
     // The gateway's stream for a deleted conversation closes at once with
     // no reason. On a repeated interruption, ask whether it is gone.
     if (error is TransportException &&
@@ -871,6 +882,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     // Closed without session_ended (e.g. long-poll `done` after an end the
     // reducer already saw is handled above): reconnect from the cursor.
+    _forgiveIdleClose(event.openFor);
     if (!_scheduleReconnect(emit)) {
       emit(
         state.copyWith(
@@ -881,6 +893,14 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
         ),
       );
     }
+  }
+
+  /// A stream that stayed open longer than the back-off before it worked:
+  /// the server closing an idle stream, not a failed attempt. Streams that
+  /// end sooner keep counting towards the budget.
+  void _forgiveIdleClose(Duration? openFor) {
+    if (openFor == null || _reconnectAttempts == 0) return;
+    if (openFor > _backoff(_reconnectAttempts)) _reconnectAttempts = 0;
   }
 
   /// Returns false when the attempt budget is exhausted.
