@@ -155,6 +155,78 @@ void main() {
     expect(device.callServiceHeld.value, isFalse);
   });
 
+  testWidgets('VOICE-02: a call service that failed to start is not held', (
+    tester,
+  ) async {
+    final (client, device) = await setUpApp(tester);
+    replies['callStarted'] = {'ok': true};
+    await tester.pumpWidget(app(client, device));
+    await device.start();
+    await tester.pumpAndSettle();
+    push({'type': 'activation', 'source': 'wake', 'locked': false});
+    await frames(tester);
+    expect(device.callServiceHeld.value, isTrue);
+    final held = client.voice.keepAliveInBackground!;
+    expect(held(), isTrue);
+
+    // The start intent was accepted, then startForeground failed inside
+    // the service: it stopped itself and says so.
+    push({'type': 'call', 'event': 'start_failed', 'reason': 'start_failed'});
+    await frames(tester);
+    expect(device.callServiceHeld.value, isFalse);
+    expect(held(), isFalse, reason: 'the 25 s background end applies again');
+    expect(client.voice.state.value.isActive, isTrue, reason: 'call goes on');
+    await client.voice.end();
+    await frames(tester);
+  });
+
+  testWidgets('VOICE-03: without the microphone permission the call service '
+      'waits and is started on a later state change', (tester) async {
+    final (client, device) = await setUpApp(tester);
+    replies['callStarted'] = {'ok': false, 'reason': 'permission_denied'};
+    await tester.pumpWidget(app(client, device));
+    await device.start();
+    await tester.pumpAndSettle();
+    push({'type': 'activation', 'source': 'wake', 'locked': false});
+    await frames(tester);
+    expect(client.voice.state.value.isActive, isTrue);
+    expect(device.callServiceHeld.value, isFalse);
+    final before = calls.where((c) => c == 'callStarted').length;
+
+    // The permission is granted now; the next change of the call's state
+    // asks again.
+    replies['callStarted'] = {'ok': true};
+    await client.voice.toggleMute();
+    await frames(tester);
+    expect(calls.where((c) => c == 'callStarted').length, before + 1);
+    expect(device.callServiceHeld.value, isTrue);
+
+    // Held: later state changes do not ask again.
+    await client.voice.toggleMute();
+    await frames(tester);
+    expect(calls.where((c) => c == 'callStarted').length, before + 1);
+    await client.voice.end();
+    await frames(tester);
+    expect(device.callServiceHeld.value, isFalse);
+  });
+
+  testWidgets('VOICE-03: a refusal for another reason is not asked again', (
+    tester,
+  ) async {
+    final (client, device) = await setUpApp(tester);
+    replies['callStarted'] = {'ok': false, 'reason': 'fgs_blocked'};
+    await tester.pumpWidget(app(client, device));
+    await device.start();
+    await tester.pumpAndSettle();
+    push({'type': 'activation', 'source': 'wake', 'locked': false});
+    await frames(tester);
+    await client.voice.toggleMute();
+    await frames(tester);
+    expect(calls.where((c) => c == 'callStarted'), hasLength(1));
+    await client.voice.end();
+    await frames(tester);
+  });
+
   testWidgets('End call in the notification ends the call', (tester) async {
     final (client, device) = await setUpApp(tester);
     replies['callStarted'] = {'ok': true};

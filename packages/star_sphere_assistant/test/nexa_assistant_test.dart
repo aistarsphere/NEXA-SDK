@@ -332,5 +332,15 @@ void main() {
       expect(e, isA<NexaCallEndRequested>());
       expect((e! as NexaCallEndRequested).reason, 'notification');
     });
+
+    test('VOICE-02: a failed service start arrives as an event', () {
+      final e = NexaAssistantEvent.fromMap({
+        'type': 'call',
+        'event': 'start_failed',
+        'reason': 'start_failed',
+      });
+      expect(e, isA<NexaCallServiceStartFailed>());
+      expect((e! as NexaCallServiceStartFailed).reason, 'start_failed');
+    });
   });
 }
