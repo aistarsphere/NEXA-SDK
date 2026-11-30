@@ -5,4 +5,6 @@
     <color name="ic_launcher_background">#2E1C13</color>
     <!-- Splash and window background (light), LabeebPalette.light.surface. -->
     <color name="labeeb_launch_background">#F7F3F0</color>
+    <!-- Push notification accent, LabeebPalette.light.primary. -->
+    <color name="ameer_notification_color">#7B5A49</color>
 </resources>

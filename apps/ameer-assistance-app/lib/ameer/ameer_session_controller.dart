@@ -64,6 +64,7 @@ final class AmeerSessionController extends ChangeNotifier {
     required this.createClient,
     required this.wipeLocalData,
     Future<void> Function()? beforeDispose,
+    this.onSigningOut,
     this.locale,
     this.logoutTimeout = const Duration(seconds: 10),
     this.retryDelays = const [
@@ -84,6 +85,11 @@ final class AmeerSessionController extends ChangeNotifier {
   /// (after the client's own `signOut()`, without a client from the
   /// retry screen, and at a start without a stored session).
   final Future<void> Function() wipeLocalData;
+
+  /// Runs at every sign-out after the SDK's, before AMEER logout, with the
+  /// last access token (null without a session): the app's own per-account
+  /// cleanup (e.g. unregistering the push token). Failures are ignored.
+  final Future<void> Function(String? accessToken)? onSigningOut;
 
   /// The language sent with the token request (`ar`/`en`).
   final String? Function()? locale;
@@ -119,6 +125,20 @@ final class AmeerSessionController extends ChangeNotifier {
   AmeerAuthProvider? get auth => _auth;
   AmeerUser? get user => _user;
   bool get hasSession => _session != null;
+
+  /// A sign-out is running (the phase is still [AmeerPhase.ready] until it
+  /// ends): nothing may bind to the outgoing account meanwhile.
+  bool get signingOut => _signingOut != null;
+
+  /// Runs [call] with a valid AMEER access token (one refresh on 401). An
+  /// ended session throws [AmeerSignedOutException].
+  Future<T> authorized<T>(Future<T> Function(String accessToken) call) {
+    final session = _session;
+    if (session == null) {
+      return Future.error(const AmeerSignedOutException('signed_out'));
+    }
+    return session.authorized(call);
+  }
 
   void _set(AmeerPhase phase, [AmeerIssue? issue, bool autoRetry = true]) {
     if (_disposed) return;
@@ -430,6 +450,9 @@ final class AmeerSessionController extends ChangeNotifier {
     // Also with a client: caches of other applications (and older builds)
     // are not the client's to clear.
     await _quietly('local data', wipeLocalData);
+    if (onSigningOut case final hook?) {
+      await _quietly('app sign-out', () => hook(session?.tokens.accessToken));
+    }
     if (session != null) {
       await _quietly(
         'ameer logout',

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:star_sphere_sdk/star_sphere_sdk.dart' show NexaEnvironment;
 
 /// AMEER Backend mode (build-time configuration, not a feature flag).
@@ -36,6 +37,18 @@ abstract final class AmeerConfig {
   static const bool interactions =
       enabled &&
       bool.fromEnvironment('STAR_SPHERE_INTERACTIONS', defaultValue: true);
+
+  /// AMEER notifications (Notification Center, push). On by default in
+  /// development builds; a store build opts in with
+  /// `--dart-define=AMEER_NOTIFICATIONS=true` until AMEER Backend's
+  /// notification contract is confirmed (docs/NOTIFICATIONS.md). Push
+  /// additionally needs a Firebase project (`lib/firebase_options.dart`).
+  static const bool notifications =
+      enabled &&
+      bool.fromEnvironment(
+        'AMEER_NOTIFICATIONS',
+        defaultValue: kDebugMode || bool.fromEnvironment('NEXA_DEV_TOOLS'),
+      );
 
   static Uri get baseUri => Uri.parse(baseUrl);
 

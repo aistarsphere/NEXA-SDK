@@ -21,6 +21,9 @@ import 'package:nexa_example/dev/voice_messages_preview/voice_messages_preview_p
 import 'package:nexa_example/dev/wake_benchmark_page.dart';
 import 'package:nexa_example/dev_token_auth_provider.dart';
 import 'package:nexa_example/example_config.dart';
+import 'package:nexa_example/notifications/notification_service.dart';
+import 'package:nexa_example/notifications/ui/notification_strings.dart';
+import 'package:nexa_example/notifications/ui/notification_widgets.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
@@ -68,6 +71,10 @@ class AssistantSettingsPage extends StatelessWidget {
             if (account case final account?) ...[
               _SectionLabel(s.account),
               _AccountCard(account: account),
+            ],
+            if (NotificationsScope.maybeOf(context) case final scope?) ...[
+              _SectionLabel(NotificationStrings.of(context).title),
+              _NotificationsTile(service: scope.service),
             ],
             _SectionLabel(s.language),
             SegmentedButton<String>(
@@ -726,4 +733,36 @@ Future<int> clearTemporaryFiles([Directory? directory]) async {
     // No temporary directory on this platform.
   }
   return removed;
+}
+
+/// Settings → Notifications: unread count and whether the OS allows them;
+/// opens the Notification Center.
+class _NotificationsTile extends StatelessWidget {
+  const _NotificationsTile({required this.service});
+
+  final AmeerNotificationService service;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = NotificationStrings.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final unread = service.unreadCount;
+    final state = !service.pushAvailable
+        ? s.settingsUnavailable
+        : service.permission.allowed
+        ? s.settingsOn
+        : s.settingsOff;
+    return Card(
+      child: ListTile(
+        key: const Key('settings_notifications'),
+        leading: Icon(Icons.notifications_outlined, color: scheme.primary),
+        title: Text(s.center),
+        subtitle: Text(
+          unread == 0 ? state : '$state · ${s.unreadBadge(unread)}',
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => context.push(notificationsPath),
+      ),
+    );
+  }
 }
