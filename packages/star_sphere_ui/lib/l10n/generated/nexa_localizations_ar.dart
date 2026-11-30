@@ -1879,4 +1879,7 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get vmCopy => 'انسخ النص';
+
+  @override
+  String get audioBusyInCall => 'غير متاح أثناء المكالمة';
 }

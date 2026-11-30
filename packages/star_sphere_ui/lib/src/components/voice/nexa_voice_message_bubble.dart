@@ -33,6 +33,7 @@ class NexaVoiceMessageBubble extends StatefulWidget {
     this.onDelete,
     this.style,
     this.animateIn = false,
+    this.playDisabledReason,
     super.key,
   });
 
@@ -54,6 +55,11 @@ class NexaVoiceMessageBubble extends StatefulWidget {
 
   /// Enter from the composer (280 ms emphasized-decelerate).
   final bool animateIn;
+
+  /// Non-null: Play is disabled for this reason (shown as the tooltip and
+  /// read by screen readers), for example during a live call. Pause still
+  /// works.
+  final String? playDisabledReason;
 
   @override
   State<NexaVoiceMessageBubble> createState() => _NexaVoiceMessageBubbleState();
@@ -204,15 +210,26 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
         onPressed: widget.onRetry!,
       );
     } else {
-      lead = NexaVoicePlayButton(
+      final blocked = widget.playDisabledReason != null && !playing;
+      final button = NexaVoicePlayButton(
         key: Key('nexa_voice_play_$_id'),
         playing: playing,
         background: accent,
         foreground: colors.userBubble,
-        onPressed: canPlay
+        onPressed: canPlay && !blocked
             ? () => unawaited(widget.playback!.toggle(_source))
             : null,
       );
+      lead = blocked && canPlay
+          ? Tooltip(
+              message: widget.playDisabledReason,
+              triggerMode: TooltipTriggerMode.tap,
+              child: Semantics(
+                hint: widget.playDisabledReason,
+                child: Opacity(opacity: 0.5, child: button),
+              ),
+            )
+          : button;
     }
 
     final clockStyle = theme.textTheme.labelMedium?.copyWith(

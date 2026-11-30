@@ -141,7 +141,11 @@ class _LabeebAudioAssetTileState extends State<StarSphereAudioAssetTile> {
               valueListenable: StarSphereLiveCallGate.active,
               builder: (context, inCall, _) => IconButton.filledTonal(
                 key: Key('labeeb_audio_toggle_${widget.asset.id}'),
-                tooltip: playing ? l10n.audioPause : l10n.audioPlay,
+                tooltip: playing
+                    ? l10n.audioPause
+                    : inCall
+                    ? l10n.audioBusyInCall
+                    : l10n.audioPlay,
                 // During a call only Pause is offered.
                 onPressed: inCall && !playing ? null : _toggle,
                 icon: Icon(

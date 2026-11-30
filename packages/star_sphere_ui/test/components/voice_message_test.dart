@@ -587,6 +587,39 @@ void main() {
       }
     });
 
+    testWidgets('VOICE-05: with a disabled reason Play does nothing and says '
+        'why; without it Play works', (tester) async {
+      final p = FakePlayback();
+      Widget bubble(String? reason) => harness(
+        NexaVoiceMessageBubble(
+          message: voiceMessage(
+            voice: const VoiceMessagePart(
+              localId: 'rec_c',
+              localPath: '/tmp/c.wav',
+              durationMs: 14000,
+              peaks: [0.2, 0.9, 0.4],
+            ),
+          ),
+          playback: p,
+          playDisabledReason: reason,
+        ),
+      );
+      await tester.pumpWidget(bubble('Not available during a call'));
+      await tester.tap(
+        find.byKey(const Key('nexa_voice_play_rec_c')),
+        warnIfMissed: false,
+      );
+      await tester.pump();
+      expect(p.value.playing, isFalse);
+      expect(find.byTooltip('Not available during a call'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+
+      await tester.pumpWidget(bubble(null));
+      await tester.tap(find.byKey(const Key('nexa_voice_play_rec_c')));
+      await tester.pump();
+      expect(p.value.playing, isTrue);
+    });
+
     testWidgets('QA-16: a position tick rebuilds only the bubble that is '
         'playing; the waveform has its own repaint boundary', (tester) async {
       final p = FakePlayback();

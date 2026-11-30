@@ -995,5 +995,9 @@
   "vmFormatUnsupported": "Recording format isn't supported",
   "vmUnavailable": "Voice messages aren't available now",
   "vmCopied": "Text copied",
-  "vmCopy": "Copy text"
+  "vmCopy": "Copy text",
+  "audioBusyInCall": "Not available during a call",
+  "@audioBusyInCall": {
+    "description": "Why Play is disabled on a voice message or audio preview while a live call is active."
+  }
 }

@@ -3529,6 +3529,12 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Copy text'**
   String get vmCopy;
+
+  /// Why Play is disabled on a voice message or audio preview while a live call is active.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available during a call'**
+  String get audioBusyInCall;
 }
 
 class _NexaLocalizationsDelegate

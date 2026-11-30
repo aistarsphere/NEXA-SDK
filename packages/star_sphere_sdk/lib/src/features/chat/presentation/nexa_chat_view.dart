@@ -31,6 +31,7 @@ import 'package:star_sphere_sdk/src/features/media/nexa_media_widgets.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_device_tools.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_call_card.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
+import 'package:star_sphere_sdk/src/features/voice/nexa_live_call_gate.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_controller.dart';
 import 'package:star_sphere_sdk/src/features/voice/presentation/star_sphere_call_pill.dart';
 import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_message_options.dart';
@@ -1645,15 +1646,26 @@ class _ChatBodyState extends State<_ChatBody> {
         !state.hasPendingUserMessage &&
         state.connection == ChatConnection.connected &&
         ((m.status == MessageStatus.failed && m.retryable) || transcriptRetry);
-    return NexaVoiceMessageBubble(
+    return ValueListenableBuilder<bool>(
       key: ValueKey('nexa_voice_row_${local ?? m.id.value}'),
-      message: m,
-      playback: _voicePlayback,
-      style: widget.voiceMessages?.style,
-      animateIn: m.id.value.startsWith('local:'),
-      onRetry: canRetry ? () => bloc.add(ChatVoiceMessageRetried(local)) : null,
-      onCancelUpload: local == null ? null : () => _cancelVoiceUpload(bloc, m),
-      onDelete: local == null ? null : () => _deleteUnsentVoice(bloc, m),
+      valueListenable: StarSphereLiveCallGate.active,
+      builder: (context, inCall, _) => NexaVoiceMessageBubble(
+        message: m,
+        playback: _voicePlayback,
+        style: widget.voiceMessages?.style,
+        animateIn: m.id.value.startsWith('local:'),
+        // A second player would take the call's audio focus.
+        playDisabledReason: inCall
+            ? NexaLocalizations.of(context).audioBusyInCall
+            : null,
+        onRetry: canRetry
+            ? () => bloc.add(ChatVoiceMessageRetried(local))
+            : null,
+        onCancelUpload: local == null
+            ? null
+            : () => _cancelVoiceUpload(bloc, m),
+        onDelete: local == null ? null : () => _deleteUnsentVoice(bloc, m),
+      ),
     );
   }
 }

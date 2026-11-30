@@ -571,5 +571,6 @@
   "vmFormatUnsupported": "صيغة التسجيل غير مدعومة",
   "vmUnavailable": "الرسائل الصوتية غير متاحة هسه",
   "vmCopied": "انتسخ النص",
-  "vmCopy": "انسخ النص"
+  "vmCopy": "انسخ النص",
+  "audioBusyInCall": "غير متاح أثناء المكالمة"
 }

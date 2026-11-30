@@ -1892,4 +1892,7 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get vmCopy => 'Copy text';
+
+  @override
+  String get audioBusyInCall => 'Not available during a call';
 }
