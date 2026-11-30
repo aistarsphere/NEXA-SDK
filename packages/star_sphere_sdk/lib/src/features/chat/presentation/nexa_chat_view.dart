@@ -16,6 +16,7 @@ import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_controller.
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_presentation.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
 import 'package:star_sphere_sdk/src/features/history/nexa_history.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_host.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
@@ -303,11 +304,6 @@ class _ChatBodyState extends State<_ChatBody> {
       }
     }
   }
-
-  /// The surface keeps one element (and so its form drafts, sends in
-  /// flight and arming) while it moves between the docked slot (Peek) and
-  /// the overlay (Sheet, Focus).
-  final GlobalKey _surfaceKey = GlobalKey(debugLabel: 'ix_surface');
 
   /// The chat's single active interaction (design: one surface above the
   /// composer; the history keeps chips).
@@ -739,21 +735,15 @@ class _ChatBodyState extends State<_ChatBody> {
   ) {
     final active = _active;
     if (active == null) {
-      return _layout(
-        context,
-        state,
-        bloc,
-        conv,
-        timeline,
-        l10n,
-        bottomInset,
-        area,
-        full,
-      );
+      return _layout(context, state, bloc, conv, timeline, l10n, bottomInset);
     }
-    return ListenableBuilder(
-      listenable: active,
-      builder: (context, _) => _layout(
+    return StarSphereInteractionHost(
+      active: active,
+      dockedHeight: area,
+      overlayHeight: full,
+      bottomInset: bottomInset,
+      onOpenUrl: _openExternal,
+      builder: (context, docked) => _layout(
         context,
         state,
         bloc,
@@ -761,8 +751,7 @@ class _ChatBodyState extends State<_ChatBody> {
         timeline,
         l10n,
         bottomInset,
-        area,
-        full,
+        docked: docked,
       ),
     );
   }
@@ -774,34 +763,10 @@ class _ChatBodyState extends State<_ChatBody> {
     ConversationState conv,
     List<Object> timeline,
     NexaLocalizations l10n,
-    double bottomInset,
-    double area,
-    double full,
-  ) {
-    final active = _active;
-    final detent = active?.detent;
-    // Sheet and Focus are drawn over the conversation and the composer
-    // (design "Expanded results", "Checkout · focused review"); Peek and
-    // the minimised pill stay docked above the composer.
-    final overlay =
-        active != null &&
-        active.activeId != null &&
-        !active.minimised &&
-        (detent == StarSphereSurfaceDetent.sheet ||
-            detent == StarSphereSurfaceDetent.focus);
-    final isCards = active?.active?.view.kind == InteractionKind.cards;
-    final surface = active == null
-        ? null
-        : StarSphereInteractionSurface(
-            key: _surfaceKey,
-            active: active,
-            availableHeight: overlay ? full : area,
-            overlay: overlay,
-            onOpenUrl: _openExternal,
-          );
-    void dismissOverlay() => isCards ? active!.collapse() : active!.minimise();
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final content = ColoredBox(
+    double bottomInset, {
+    Widget? docked,
+  }) {
+    return ColoredBox(
       color: Theme.of(context).colorScheme.surface,
       child: Padding(
         // Keyboard: when the host did not wrap us in a Scaffold the inset
@@ -901,7 +866,7 @@ class _ChatBodyState extends State<_ChatBody> {
                           onClear: () => media.reference.value = null,
                         ),
                 ),
-              if (surface != null && !overlay) surface,
+              ?docked,
               NexaComposer(
                 enabled: state.canSend,
                 isGenerating: state.generating != null,
@@ -924,42 +889,6 @@ class _ChatBodyState extends State<_ChatBody> {
               ),
           ],
         ),
-      ),
-    );
-    final focus = detent == StarSphereSurfaceDetent.focus;
-    // One tree in every state, so the history and the composer keep their
-    // scroll position and text when an overlay opens or closes. Android back
-    // collapses a Sheet (list → Peek) or minimises a review; it never leaves
-    // the chat while an overlay is up.
-    return PopScope(
-      canPop: !overlay,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && overlay) dismissOverlay();
-      },
-      child: Stack(
-        children: [
-          content,
-          if (overlay) ...[
-            Positioned.fill(
-              child: GestureDetector(
-                key: const Key('ix_scrim'),
-                behavior: HitTestBehavior.opaque,
-                // A scrim tap collapses a list Sheet or minimises a light
-                // review; Focus is never closed by accident.
-                onTap: focus ? null : dismissOverlay,
-                child: ColoredBox(
-                  color: Colors.black.withValues(alpha: dark ? 0.56 : 0.36),
-                ),
-              ),
-            ),
-            Positioned.fill(
-              child: Padding(
-                padding: EdgeInsets.only(bottom: bottomInset),
-                child: Align(alignment: Alignment.bottomCenter, child: surface),
-              ),
-            ),
-          ],
-        ],
       ),
     );
   }

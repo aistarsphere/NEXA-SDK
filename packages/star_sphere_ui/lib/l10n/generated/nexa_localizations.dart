@@ -3007,6 +3007,12 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Say the name or number: “the first”, “the second”…'**
   String get ixVoiceSayHint;
+
+  /// Under a review whose form has unsent edits; Confirm is unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Send your changes first, then confirm.'**
+  String get ixSendChangesFirst;
 }
 
 class _NexaLocalizationsDelegate

@@ -557,6 +557,11 @@ final class StarSphereInteractionController extends ChangeNotifier {
           merged.answerable.contains(InteractionAction.approve)) {
         // First answerable now (shown while pending): the same hold.
         _arm(id, presentArmingDelay);
+      } else if (merged.kind == InteractionKind.proposal &&
+          view.revision > old.revision) {
+        // A newer revision of a review the user has not answered: what
+        // Confirm would approve changed under them, so it is held again.
+        _arm(id, presentArmingDelay);
       }
     } else {
       _entries[id] = StarSphereInteraction(

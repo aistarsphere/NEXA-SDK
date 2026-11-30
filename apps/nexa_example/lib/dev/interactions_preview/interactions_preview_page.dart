@@ -208,6 +208,19 @@ class _InteractionsPreviewPageState extends State<InteractionsPreviewPage> {
                     onPressed: () => _add(s),
                   ),
                 ActionChip(
+                  key: const Key('ix_preview_chat_layout'),
+                  avatar: const Icon(Icons.chat_bubble_outline, size: 18),
+                  label: const Text('Chat layout'),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => _ChatLayoutPreview(
+                        controller: _controller,
+                        lang: _lang,
+                      ),
+                    ),
+                  ),
+                ),
+                ActionChip(
                   key: const Key('ix_preview_clear'),
                   avatar: const Icon(Icons.clear_all_rounded, size: 18),
                   label: const Text('Clear'),
@@ -309,6 +322,97 @@ class _StandaloneForm extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: StarSphereInteractionForm(form: doc, onSubmit: onSubmit),
+      ),
+    );
+  }
+}
+
+/// The same interactions in the SDK's chat layout: history chips, the
+/// docked Peek / pill above a composer stand-in, and Sheet / Focus drawn
+/// over it by [StarSphereInteractionHost] (the code path `NexaChatView`
+/// uses). Still the local fake platform: nothing is sent anywhere.
+class _ChatLayoutPreview extends StatefulWidget {
+  const _ChatLayoutPreview({required this.controller, required this.lang});
+
+  final StarSphereInteractionController controller;
+  final String lang;
+
+  @override
+  State<_ChatLayoutPreview> createState() => _ChatLayoutPreviewState();
+}
+
+class _ChatLayoutPreviewState extends State<_ChatLayoutPreview> {
+  late final StarSphereActiveInteractionController _active =
+      StarSphereActiveInteractionController(widget.controller);
+
+  @override
+  void dispose() {
+    _active.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Localizations.override(
+      context: context,
+      locale: Locale(widget.lang),
+      child: Directionality(
+        textDirection: widget.lang == 'ar'
+            ? TextDirection.rtl
+            : TextDirection.ltr,
+        child: Scaffold(
+          appBar: AppBar(title: const Text('Chat layout (dev preview)')),
+          body: StarSphereInteractionTheme(
+            style: const StarSphereInteractionStyle(
+              imageBuilder: _noNetworkImage,
+            ),
+            child: LayoutBuilder(
+              builder: (context, box) => StarSphereInteractionHost(
+                active: _active,
+                dockedHeight: box.maxHeight - 72,
+                overlayHeight: box.maxHeight,
+                builder: (context, docked) => Column(
+                  children: [
+                    Expanded(
+                      child: ListenableBuilder(
+                        listenable: widget.controller,
+                        builder: (context, _) => ListView(
+                          key: const Key('ix_preview_history'),
+                          padding: const EdgeInsets.all(16),
+                          children: [
+                            Text(
+                              'PREVIEW · SAMPLE data, local platform only.',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            for (final e in widget.controller.interactions)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: StarSphereInteractionReference(
+                                  active: _active,
+                                  interactionId: e.id,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    ?docked,
+                    Container(
+                      key: const Key('ix_preview_composer'),
+                      height: 56,
+                      margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(28),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

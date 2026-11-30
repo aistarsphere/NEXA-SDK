@@ -484,5 +484,6 @@
   "ixUnknownAcknowledge": "فهمت",
   "ixActivityFailed": "تعذّر الإكمال: {tool}",
   "ixVoiceViewOnly": "للعرض فقط",
-  "ixVoiceSayHint": "قل الاسم أو الرقم — «الأول»، «الثاني»…"
+  "ixVoiceSayHint": "قل الاسم أو الرقم — «الأول»، «الثاني»…",
+  "ixSendChangesFirst": "أرسل تعديلاتك أولاً، بعدين أكّد."
 }

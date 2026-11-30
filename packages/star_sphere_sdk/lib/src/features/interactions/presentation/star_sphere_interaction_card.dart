@@ -280,6 +280,10 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
   _Notice? _notice;
   ({String item, String action})? _retry;
 
+  /// The review's form has changes not sent yet: Confirm would approve the
+  /// old values, so it is unavailable until they are sent (design "Cart").
+  bool _formUnsent = false;
+
   StarSphereInteractionController get _c => widget.controller;
 
   @override
@@ -526,7 +530,9 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
     final left = e.remaining();
     final form = p.form;
     final notice = _noticeLine(context, e);
-    final canApprove = e.canAnswer(InteractionAction.approve);
+    final canApprove =
+        e.canAnswer(InteractionAction.approve) &&
+        !(_formUnsent && form != null);
     final canReject = e.canAnswer(InteractionAction.reject);
     final body = <Widget>[
       if (!open || expired)
@@ -558,11 +564,25 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
           onSubmit: view.answerable.contains(InteractionAction.edit)
               ? _edit
               : null,
+          onUnsentChanged: (v) {
+            if (mounted) setState(() => _formUnsent = v);
+          },
         ),
       ],
       ?notice,
     ];
     final footer = <Widget>[
+      if (open && !expired && _formUnsent && form != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text(
+            l10n.ixSendChangesFirst,
+            key: Key('ix_unsent_${view.interactionId}'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: NexaColors.of(context).warning,
+            ),
+          ),
+        ),
       if (open && !expired) ...[
         const SizedBox(height: 12),
         StarSphereConfirmHint(

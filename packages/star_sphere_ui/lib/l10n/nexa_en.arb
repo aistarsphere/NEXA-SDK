@@ -771,5 +771,9 @@
   },
   "@ixVoiceSayHint": {
     "description": "Footer of a numbered list during a voice call."
+  },
+  "ixSendChangesFirst": "Send your changes first, then confirm.",
+  "@ixSendChangesFirst": {
+    "description": "Under a review whose form has unsent edits; Confirm is unavailable."
   }
 }

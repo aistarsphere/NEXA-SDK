@@ -1594,4 +1594,7 @@ class NexaLocalizationsEn extends NexaLocalizations {
   @override
   String get ixVoiceSayHint =>
       'Say the name or number: “the first”, “the second”…';
+
+  @override
+  String get ixSendChangesFirst => 'Send your changes first, then confirm.';
 }

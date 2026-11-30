@@ -1579,4 +1579,7 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get ixVoiceSayHint => 'قل الاسم أو الرقم — «الأول»، «الثاني»…';
+
+  @override
+  String get ixSendChangesFirst => 'أرسل تعديلاتك أولاً، بعدين أكّد.';
 }

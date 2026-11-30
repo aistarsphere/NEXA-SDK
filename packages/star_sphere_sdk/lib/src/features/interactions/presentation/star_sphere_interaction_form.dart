@@ -22,10 +22,15 @@ class StarSphereInteractionForm extends StatefulWidget {
     this.fieldErrors = const [],
     this.enabled = true,
     this.busy = false,
+    this.onUnsentChanged,
     super.key,
   });
 
   final FormDocument form;
+
+  /// Whether the user changed values that were not submitted yet (a review
+  /// keeps Confirm unavailable meanwhile: it would approve the old values).
+  final ValueChanged<bool>? onUnsentChanged;
 
   /// Called with the values when the user submits and the local check
   /// passes. Null: no submit button (read-only display).
@@ -61,6 +66,13 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
   /// Local issues to show (touched fields, or all after a submit).
   List<InteractionIssue> _local = const [];
   bool _submitted = false;
+  bool _unsent = false;
+
+  void _markUnsent(bool v) {
+    if (_unsent == v) return;
+    _unsent = v;
+    widget.onUnsentChanged?.call(v);
+  }
 
   @override
   void didUpdateWidget(StarSphereInteractionForm old) {
@@ -180,6 +192,7 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
       _dirty.add(path);
       _local = _check(touchedOnly: !_submitted);
     });
+    _markUnsent(true);
   }
 
   List<InteractionIssue> _check({required bool touchedOnly}) {
@@ -198,7 +211,10 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
       _local = issues;
       _dirty.clear();
     });
-    if (issues.isEmpty) widget.onSubmit?.call(_payload());
+    if (issues.isEmpty) {
+      _markUnsent(false);
+      widget.onSubmit?.call(_payload());
+    }
   }
 
   /// What to show under [path]: the provider's message, else the local or

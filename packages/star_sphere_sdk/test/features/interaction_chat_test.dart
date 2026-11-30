@@ -243,6 +243,14 @@ void main() {
     );
     await tester.enterText(field, 'leave at the door');
     await _settle(tester);
+    // Unsent edits: Confirm would approve the old values, so it waits.
+    expect(find.byKey(const Key('ix_unsent_itx_F0000001')), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('ix_confirm_itx_F0000001')))
+          .onPressed,
+      isNull,
+    );
 
     // Android back minimises the review (it does not leave the chat).
     await tester.binding.handlePopRoute();

@@ -54,6 +54,7 @@ export 'src/features/history/nexa_history_view.dart';
 export 'src/features/interactions/presentation/star_sphere_cards_view.dart';
 export 'src/features/interactions/presentation/star_sphere_interaction_card.dart';
 export 'src/features/interactions/presentation/star_sphere_interaction_form.dart';
+export 'src/features/interactions/presentation/star_sphere_interaction_host.dart';
 export 'src/features/interactions/presentation/star_sphere_interaction_list.dart';
 export 'src/features/interactions/presentation/star_sphere_interaction_style.dart';
 export 'src/features/interactions/presentation/star_sphere_interaction_surface.dart';
