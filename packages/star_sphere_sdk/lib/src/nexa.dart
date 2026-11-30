@@ -1003,35 +1003,67 @@ final class StarSphereClient {
     final sessions = _sessions;
     final transport = _injector<ChatTransport>();
     final credentials = _credentials;
-    sessions.emit(NexaDisposed(clock.now()));
-    unawaited(_authSub?.cancel());
-    _voiceLifecycle?.detach();
-    unawaited(_voiceEnded?.cancel());
-    unawaited(_voiceTools?.cancel());
-    unawaited(_voiceCancelledReplies?.cancel());
-    unawaited(_voiceCall?.cancel());
-    unawaited(_voiceCallEnded?.cancel());
-    unawaited(_voiceActivation?.cancel());
-    unawaited(_interactionEvents?.cancel());
-    unawaited(_sessionLifecycle?.cancel());
-    await _callInteractions?.dispose();
-    if (_injector.isRegistered<NexaVoiceController>()) {
-      await _injector<NexaVoiceController>().dispose();
-      await _injector<RealtimeVoiceTransport>().dispose();
+    final logger = _injector<NexaLogger>();
+    Object? failure;
+    StackTrace? failureStack;
+    // Every step runs even when an earlier one throws, and the static
+    // reference is always released: a failed teardown must not leave
+    // `StarSphere.initialize` refusing every later call.
+    Future<void> step(String name, FutureOr<void> Function() run) async {
+      try {
+        await run();
+      } on Object catch (e, st) {
+        logger.log(
+          NexaLogLevel.warning,
+          'dispose step "$name" failed: ${e.runtimeType}',
+        );
+        failure ??= e;
+        failureStack ??= st;
+      }
     }
-    await sessions.dispose();
-    conversations.dispose();
-    await transport.dispose();
-    await credentials.dispose();
-    await _injector.reset();
-    _settings.dispose();
-    _authState.dispose();
-    media.dispose();
-    surfaces.dispose();
-    toolCalls.dispose();
-    interactions.dispose();
-    history?.dispose();
-    StarSphere._client = null;
+
+    try {
+      await step('lifecycle', () => sessions.emit(NexaDisposed(clock.now())));
+      await step('subscriptions', () {
+        unawaited(_authSub?.cancel());
+        _voiceLifecycle?.detach();
+        unawaited(_voiceEnded?.cancel());
+        unawaited(_voiceTools?.cancel());
+        unawaited(_voiceCancelledReplies?.cancel());
+        unawaited(_voiceCall?.cancel());
+        unawaited(_voiceCallEnded?.cancel());
+        unawaited(_voiceActivation?.cancel());
+        unawaited(_interactionEvents?.cancel());
+        unawaited(_sessionLifecycle?.cancel());
+      });
+      await step('call_interactions', () async {
+        await _callInteractions?.dispose();
+      });
+      if (_injector.isRegistered<NexaVoiceController>()) {
+        await step('voice', () => _injector<NexaVoiceController>().dispose());
+        await step(
+          'voice_transport',
+          () => _injector<RealtimeVoiceTransport>().dispose(),
+        );
+      }
+      await step('sessions', sessions.dispose);
+      await step('conversations', conversations.dispose);
+      await step('transport', transport.dispose);
+      await step('credentials', credentials.dispose);
+      await step('container', _injector.reset);
+      await step('settings', _settings.dispose);
+      await step('auth_state', _authState.dispose);
+      await step('media', media.dispose);
+      await step('surfaces', surfaces.dispose);
+      await step('tool_calls', toolCalls.dispose);
+      await step('interactions', interactions.dispose);
+      await step('history', () => history?.dispose());
+    } finally {
+      StarSphere._client = null;
+    }
+    if (failure case final Object error) {
+      Error.throwWithStackTrace(error, failureStack ?? StackTrace.current);
+    }
   }
 
   /// Internal container, exposed for SDK tests only.

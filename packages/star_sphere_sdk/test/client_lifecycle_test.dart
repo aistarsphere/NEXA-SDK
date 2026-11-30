@@ -107,4 +107,23 @@ void main() {
       expect(StarSphere.isInitialized, isTrue);
     });
   });
+
+  group('AUTH-09 dispose always releases the static client', () {
+    test('a throwing step is reported, the rest runs, re-init works', () async {
+      final logger = _RecordingLogger();
+      final client = await _init(
+        transport: _ThrowingDisposeTransport(),
+        logger: logger,
+      );
+      await expectLater(client.dispose(), throwsA(isA<StateError>()));
+      expect(StarSphere.isInitialized, isFalse);
+      // The container was still released (a later step than the transport).
+      expect(client.injector.isRegistered<ChatTransport>(), isFalse);
+      // Step name and error type only; never the error text.
+      expect(logger.lines.join('\n'), contains('transport'));
+      expect(logger.lines.join('\n'), isNot(contains('teardown failed')));
+      final next = await _init();
+      expect(identical(StarSphere.instance, next), isTrue);
+    });
+  });
 }
