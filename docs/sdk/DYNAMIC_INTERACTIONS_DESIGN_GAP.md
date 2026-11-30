@@ -1,8 +1,9 @@
 # Dynamic Interactions: design-to-Flutter gap assessment (2026-11-30)
 
-Design source of truth: `docs/Star Sphere SDK — Chat & Dynamic Interactions-project.zip` (uncommitted; byte-identical to the `~/Downloads` copy) (25 artboards). It is
-identical to the copy packaged earlier (`star-sphere-dynamic-interactions-design.zip`): the only body differences are
-`&amp;` escapes in three boards. Text of every board: that package's `HANDOFF.md`; rendered boards: its `screenshots/`.
+Design source of truth: the design package "Star Sphere SDK — Chat & Dynamic Interactions" (25 artboards). It is kept
+outside the repository; no copy is committed here. It is identical to the copy packaged earlier
+(`star-sphere-dynamic-interactions-design.zip`, also outside the repository): the only body differences are `&amp;`
+escapes in three boards. Text of every board: that package's `HANDOFF.md`; rendered boards: its `screenshots/`.
 
 The component table (section 1 onwards) was produced at baseline commit `18cfc61`; its file:line references point
 there. This section lists what changed after it on `feature/dynamic-interactions` (commits `3280065`, `d7bc838`,
