@@ -625,7 +625,7 @@ final class NexaHistoryController extends ChangeNotifier {
           ),
     );
     await _persist();
-    notifyListeners();
+    if (epoch == _epoch) notifyListeners();
   }
 
   /// Drops cached rows the server no longer has (data reset, retention
@@ -662,7 +662,7 @@ final class NexaHistoryController extends ChangeNotifier {
     if (epoch != _epoch) return;
     if (_cache.length + _serverItems.length == before) return;
     await _persist();
-    notifyListeners();
+    if (epoch == _epoch) notifyListeners();
   }
 
   void _upsertCache(NexaHistoryEntry e, {bool keepMessages = false}) {
@@ -733,11 +733,11 @@ final class NexaHistoryController extends ChangeNotifier {
 
   /// Saves [entries] after every write asked for before it, so two never
   /// overlap on the store. Skipped when the user signed out while it
-  /// waited.
+  /// waited (never the empty write of the sign-out itself).
   Future<void> _write(List<NexaHistoryEntry> entries) {
     final epoch = _epoch;
     final write = _writes.then((_) async {
-      if (epoch != _epoch) return;
+      if (epoch != _epoch && entries.isNotEmpty) return;
       await options.cache.save(entries);
     });
     _writes = write.then((_) {}, onError: (Object _) {});

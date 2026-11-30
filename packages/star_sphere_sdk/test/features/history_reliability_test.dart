@@ -379,6 +379,23 @@ void main() {
       expect(store.maxActive, 1);
     });
 
+    test('clearLocal then dispose still empties the store', () async {
+      store = _RecordingStore();
+      history = NexaHistoryController(NexaHistoryOptions(cache: store));
+      store.holdSaves = true;
+      final a = record([('a', sent)], id: 'conv_a');
+      await pump();
+      final clear = history.clearLocal();
+      history.dispose();
+      store.saveGates[0].complete();
+      await a;
+      await pump();
+      store.saveGates[1].complete(); // the clear's own save
+      await clear;
+      expect(store.saves.last, isEmpty);
+      expect(store.stored, isEmpty);
+    });
+
     test('a failed write goes to its caller and does not stop the next '
         'one', () async {
       local();
