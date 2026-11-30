@@ -961,13 +961,20 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
   }
 
-  /// A stream that stayed open longer than the back-off before it worked:
-  /// the server closing an idle stream, not a failed attempt. Streams that
-  /// end sooner keep counting towards the budget.
+  /// A stream that stayed open longer than the back-off before it (and at
+  /// least [minIdleStream]): the server closing an idle stream, not a
+  /// failed attempt. Streams that end sooner keep counting towards the
+  /// budget.
   void _forgiveIdleClose(Duration? openFor) {
     if (openFor == null || _reconnectAttempts == 0) return;
-    if (openFor > _backoff(_reconnectAttempts)) _reconnectAttempts = 0;
+    if (openFor > minIdleStream && openFor > _backoff(_reconnectAttempts)) {
+      _reconnectAttempts = 0;
+    }
   }
+
+  /// A stream that ends sooner than this is never taken for an idle close
+  /// (the transport's own window for an early stream failure).
+  static const Duration minIdleStream = Duration(seconds: 5);
 
   /// Returns false when the attempt budget is exhausted.
   bool _scheduleReconnect(Emitter<ChatState> emit) {

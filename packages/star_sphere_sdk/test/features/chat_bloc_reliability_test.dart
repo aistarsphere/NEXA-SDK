@@ -359,12 +359,13 @@ void main() {
       });
     });
 
-    test('streams that close at once still exhaust the budget', () {
+    test('streams that close early still exhaust the budget', () {
       return clocked(() async {
         final bloc = await idle();
         for (var i = 0; i < 6; i++) {
           if (bloc.state.connection == ChatConnection.disconnected) break;
-          await end(bloc, Duration.zero);
+          // Longer than the test's 1 ms back-off, still no idle close.
+          await end(bloc, const Duration(seconds: 4));
         }
         expect(bloc.state.connection, ChatConnection.disconnected);
         expect(bloc.state.error, isA<TransportException>());
