@@ -1024,6 +1024,8 @@ class _LinkTile extends StatelessWidget {
                     width: 56,
                     height: 56,
                     fit: BoxFit.cover,
+                    cacheWidth: (56 * MediaQuery.devicePixelRatioOf(context))
+                        .round(),
                     errorBuilder: (_, _, _) =>
                         const Icon(Icons.image_not_supported_outlined),
                   ),
@@ -1349,6 +1351,12 @@ class _ImageGrid extends StatelessWidget {
                             : Image.network(
                                 url.toString(),
                                 fit: BoxFit.cover,
+                                cacheWidth:
+                                    (140 *
+                                            MediaQuery.devicePixelRatioOf(
+                                              context,
+                                            ))
+                                        .round(),
                                 semanticLabel: it['alt'] as String?,
                                 errorBuilder: (_, _, _) => const Icon(
                                   Icons.image_not_supported_outlined,

@@ -734,6 +734,11 @@ class _UiImageState extends State<_UiImage> {
       alignment: Alignment.center,
       child: Icon(Icons.broken_image_outlined, color: scheme.onSurfaceVariant),
     );
+    // Never wider than the screen.
+    final cacheWidth =
+        (MediaQuery.sizeOf(context).width *
+                MediaQuery.devicePixelRatioOf(context))
+            .round();
     final Widget img;
     if (_data != null) {
       img = FutureBuilder<Uint8List>(
@@ -742,6 +747,7 @@ class _UiImageState extends State<_UiImage> {
             ? Image.memory(
                 snap.data!,
                 fit: BoxFit.cover,
+                cacheWidth: cacheWidth,
                 errorBuilder: (_, _, _) => broken(),
               )
             : snap.hasError
@@ -757,6 +763,7 @@ class _UiImageState extends State<_UiImage> {
       img = Image.network(
         widget.url!,
         fit: BoxFit.cover,
+        cacheWidth: cacheWidth,
         errorBuilder: (_, _, _) => broken(),
       );
     } else {

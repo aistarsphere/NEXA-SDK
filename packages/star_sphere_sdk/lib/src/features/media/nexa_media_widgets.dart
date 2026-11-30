@@ -139,15 +139,29 @@ class NexaAttachmentBubble extends StatelessWidget {
       _ => null,
     };
     final path = a.localPath;
-    final image = path != null && File(path).existsSync()
-        ? Image.file(File(path), fit: BoxFit.cover)
-        : a.remoteUrl != null
-        ? Image.network(a.remoteUrl.toString(), fit: BoxFit.cover)
+    final size = isReference ? 56.0 : 220.0;
+    // Decoded at the size shown, not at the size of the file.
+    final cacheWidth = (size * MediaQuery.devicePixelRatioOf(context)).round();
+    final Widget remote = a.remoteUrl != null
+        ? Image.network(
+            a.remoteUrl.toString(),
+            fit: BoxFit.cover,
+            cacheWidth: cacheWidth,
+          )
         : ColoredBox(
             color: scheme.surfaceContainerHigh,
             child: const Icon(Icons.image_not_supported_outlined),
           );
-    final size = isReference ? 56.0 : 220.0;
+    // A local file that is gone falls back when it fails to load (no
+    // file-system call during build).
+    final image = path != null
+        ? Image.file(
+            File(path),
+            fit: BoxFit.cover,
+            cacheWidth: cacheWidth,
+            errorBuilder: (_, _, _) => remote,
+          )
+        : remote;
     final ai =
         a.origin == NexaAttachmentOrigin.generated ||
         a.origin == NexaAttachmentOrigin.edited;
@@ -688,6 +702,8 @@ class NexaReferenceChip extends StatelessWidget {
                     width: 24,
                     height: 24,
                     fit: BoxFit.cover,
+                    cacheWidth: (24 * MediaQuery.devicePixelRatioOf(context))
+                        .round(),
                   ),
                 ),
           label: Text(l10n.imageReference),
@@ -727,8 +743,16 @@ class NexaMediaTray extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
               child: SizedBox.square(
                 dimension: 64,
-                child: path != null && File(path).existsSync()
-                    ? Image.file(File(path), fit: BoxFit.cover)
+                child: path != null
+                    ? Image.file(
+                        File(path),
+                        fit: BoxFit.cover,
+                        cacheWidth:
+                            (64 * MediaQuery.devicePixelRatioOf(context))
+                                .round(),
+                        errorBuilder: (_, _, _) =>
+                            const Icon(Icons.image_outlined),
+                      )
                     : const Icon(Icons.image_outlined),
               ),
             ),
