@@ -224,6 +224,12 @@ final class StarSphereToolCallController extends ChangeNotifier {
   /// nothing is persisted.
   StarSpherePendingStore? pendingStore;
 
+  /// The host's microphone permission request for device tools that
+  /// record (set by the chat view, read when a tool runs). It returns null
+  /// when the host supplied no `NexaPermissionHandler`: the recorder then
+  /// asks the OS itself, as it does when no chat view set this.
+  Future<bool> Function()? Function() microphonePermission = () => null;
+
   /// The view that can present device UI (camera, pickers, sheets).
   BuildContext? Function() _presenter = () => null;
   final List<BuildContext? Function()> _overlayPresenters = [];
@@ -862,6 +868,7 @@ final class StarSphereToolCallController extends ChangeNotifier {
           download: assetBytes,
           theme: host.theme,
           saveThemePreference: _saveTheme,
+          requestMicrophone: microphonePermission(),
         ),
         c,
       );

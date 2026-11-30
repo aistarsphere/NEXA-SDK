@@ -19,6 +19,7 @@ final class StarSphereToolRunContext {
     required this.download,
     this.theme,
     this.saveThemePreference,
+    this.requestMicrophone,
   });
 
   /// The view presenting device UI; null when none is on screen (only
@@ -36,6 +37,11 @@ final class StarSphereToolRunContext {
   /// Persists the applied theme with `PUT /me/preferences`.
   final Future<void> Function(String paletteId, NexaAppearance mode)?
   saveThemePreference;
+
+  /// Asks the host for the microphone permission (true: granted): the
+  /// host's `NexaPermissionHandler`, the SDK rule. Null when the host
+  /// supplied none; a tool that records then lets its recorder ask.
+  final Future<bool> Function()? requestMicrophone;
 }
 
 /// A `labeeb.sdk/1` client tool, implemented exactly as the contract

@@ -283,6 +283,9 @@ class _ChatBodyState extends State<_ChatBody> {
         ..chatSession = (() => bloc.sessionId?.value)
         ..conversation = (() => bloc.conversationId)
         ..presenter = (() => mounted ? context : null)
+        // A tool that records asks the host's permission handler.
+        ..microphonePermission = (() =>
+            mounted ? widget.voice?.microphonePermissionRequest : null)
         ..uiEventSink = bloc.sendUiEvent;
       _toolEvents = bloc.toolEvents.listen(tc.ingest);
     }
