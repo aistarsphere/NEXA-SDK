@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_core/testing.dart';
 import 'package:star_sphere_sdk/src/features/chat/presentation/nexa_chat_view.dart';
@@ -129,6 +130,23 @@ Future<void> _settle(WidgetTester tester, [int frames = 20]) async {
   for (var i = 0; i < frames; i++) {
     await tester.pump(const Duration(milliseconds: 50));
   }
+}
+
+/// The tooltips of every node in the semantics tree.
+Set<String> _semanticsTooltips(WidgetTester tester) {
+  final out = <String>{};
+  void visit(SemanticsNode n) {
+    if (n.tooltip.isNotEmpty) out.add(n.tooltip);
+    n.visitChildren((c) {
+      visit(c);
+      return true;
+    });
+  }
+
+  visit(
+    tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!,
+  );
+  return out;
 }
 
 Widget _app(Widget child, {StarSphereInteractionStyle? style}) => MaterialApp(
@@ -976,11 +994,19 @@ void main() {
       await attach(tester);
       await chat(tester);
       await startCall(tester);
+      final semantics = tester.ensureSemantics();
       ix.ingest(_cards('itx_X6', items: 6));
       await _settle(tester);
       await tester.tap(find.byKey(const Key('ix_surface_show_all')));
       await _settle(tester);
       expect(find.byKey(const Key('ix_scrim')), findsOneWidget);
+      // UI-02: the Sheet is modal for assistive technology, but the call
+      // controls stay reachable.
+      expect(
+        _semanticsTooltips(tester),
+        containsAll(['Mute microphone', 'End voice call']),
+      );
+      semantics.dispose();
       final pill = tester.getRect(
         find.byKey(const Key('star_sphere_call_pill')),
       );
@@ -1019,9 +1045,16 @@ void main() {
       await attach(tester);
       await chat(tester);
       await startCall(tester);
+      final semantics = tester.ensureSemantics();
       ix.ingest(_review('itx_X2', form: true));
       await _settle(tester);
       expect(find.byKey(const Key('ix_scrim')), findsOneWidget);
+      // UI-02: Focus blocks what is under it, never the call controls.
+      expect(
+        _semanticsTooltips(tester),
+        containsAll(['Mute microphone', 'End voice call']),
+      );
+      semantics.dispose();
       // In the chat the call's form is edited (not read-only).
       expect(find.byKey(const ValueKey('ix_form_itx_X2')), findsOneWidget);
       // The lock line: voice confirmation is off for this review.
