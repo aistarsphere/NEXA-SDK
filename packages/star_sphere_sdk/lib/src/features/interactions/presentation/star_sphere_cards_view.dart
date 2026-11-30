@@ -23,6 +23,7 @@ class StarSphereCardsView extends StatelessWidget {
     this.dense = false,
     this.readOnly = false,
     this.itemFilter,
+    this.hideActions = false,
     super.key,
   });
 
@@ -64,6 +65,10 @@ class StarSphereCardsView extends StatelessWidget {
   /// a call"); the platform would answer `select` with 409 anyway.
   final bool readOnly;
 
+  /// Full content without any action button, in every layout (a read-only
+  /// snapshot).
+  final bool hideActions;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -79,6 +84,7 @@ class StarSphereCardsView extends StatelessWidget {
       ordinal: ordinals ? n + 1 : null,
       dense: dense,
       readOnly: readOnly,
+      hideActions: hideActions,
       chosen: selected?.itemId == i.id,
       selectEnabled: enabled,
       sending: sendingItemId == i.id,
@@ -88,6 +94,7 @@ class StarSphereCardsView extends StatelessWidget {
     Widget tile(InteractionCardItem i) => _ItemTile(
       item: i,
       locale: loc,
+      hideActions: hideActions,
       chosen: selected?.itemId == i.id,
       selectEnabled: enabled,
       sending: sendingItemId == i.id,
@@ -364,12 +371,14 @@ class _ItemRow extends StatelessWidget {
     this.ordinal,
     this.dense = false,
     this.readOnly = false,
+    this.hideActions = false,
     this.onSelect,
     this.onOpenUrl,
   });
 
   final InteractionCardItem item;
   final String locale;
+  final bool hideActions;
   final int? ordinal;
   final bool chosen;
   final bool selectEnabled;
@@ -504,7 +513,7 @@ class _ItemRow extends StatelessWidget {
           if (chosen) ...[
             const SizedBox(width: 8),
             _ChosenMark(itemId: i.id),
-          ] else if (!readOnly && i.actions.isNotEmpty) ...[
+          ] else if (!readOnly && !hideActions && i.actions.isNotEmpty) ...[
             const SizedBox(width: 8),
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -566,12 +575,14 @@ class _ItemTile extends StatelessWidget {
     required this.chosen,
     required this.selectEnabled,
     required this.sending,
+    this.hideActions = false,
     this.onSelect,
     this.onOpenUrl,
   });
 
   final InteractionCardItem item;
   final String locale;
+  final bool hideActions;
   final bool chosen;
   final bool selectEnabled;
   final bool sending;
@@ -627,7 +638,7 @@ class _ItemTile extends StatelessWidget {
             padding: const EdgeInsets.only(top: 4),
             child: _Badges(badges: i.badges, locale: locale),
           ),
-        if (i.actions.isNotEmpty)
+        if (i.actions.isNotEmpty && !hideActions)
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Wrap(

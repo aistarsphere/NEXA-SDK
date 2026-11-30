@@ -62,10 +62,20 @@ String _title(InteractionView v, String loc) => switch (v.document) {
   if (v.kind == InteractionKind.cards && v.outcome?.selected != null) {
     return p(l10n.ixChosen, ok, Icons.check_rounded);
   }
-  if (e.closedLocally &&
+  // Ended with its session: a review that was still waiting reads
+  // "cancelled" (its meta says the session ended before confirming); other
+  // kinds say "session ended". A final state reached before the end (also
+  // from a stored snapshot) keeps its own pill.
+  final endedWithSession =
+      e.closedLocally &&
+      (!v.isTerminal || v.reason == _sessionEndedReason) &&
       v.state != InteractionState.succeeded &&
-      v.state != InteractionState.failed) {
-    return p(l10n.ixRefSessionEnded, neutral);
+      v.state != InteractionState.failed;
+  if (endedWithSession) {
+    return v.kind == InteractionKind.proposal &&
+            v.state == InteractionState.cancelled
+        ? p(l10n.ixStateCancelled, neutral)
+        : p(l10n.ixRefSessionEnded, neutral);
   }
   return switch (v.state) {
     InteractionState.pending || InteractionState.presented =>
@@ -135,6 +145,8 @@ class _Pill extends StatelessWidget {
   }
 }
 
+const _sessionEndedReason = 'session_ended';
+
 /// The interaction's one-line meta: item count and the choice, or the
 /// review's revision / summary.
 String _meta(
@@ -157,6 +169,11 @@ String _meta(
       }
       return parts.join(' · ');
     case final ProposalDocument p:
+      if (e.closedLocally &&
+          v.state == InteractionState.cancelled &&
+          v.reason == _sessionEndedReason) {
+        return l10n.ixRefEndedBeforeConfirm;
+      }
       return v.revision > 1
           ? '${l10n.ixRefRevision(v.revision)} · ${p.summary.pick(loc)}'
           : p.summary.pick(loc);
@@ -166,8 +183,10 @@ String _meta(
 }
 
 /// Opens a read-only view of an interaction that is no longer open (a
-/// closed chip). Nothing in it can be answered: the controller refuses
-/// every action of a closed interaction.
+/// closed chip, or a stored snapshot of an earlier session: "Session ended
+/// — view only"). Nothing in it can be answered: the controller refuses
+/// every action of a closed or stored interaction, and list actions are
+/// not drawn.
 Future<void> showStarSphereInteractionSnapshot(
   BuildContext context,
   StarSphereInteractionController controller,
@@ -189,6 +208,9 @@ Future<void> showStarSphereInteractionSnapshot(
       final e = controller.interaction(interactionId);
       final loc = starSphereInteractionLocale(context);
       final theme = Theme.of(context);
+      final l10n = NexaLocalizations.of(context);
+      // A stored snapshot, or one closed by the end of its session.
+      final ended = e != null && (e.stored || e.closedLocally);
       return ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * style.sheetMaxHeight,
@@ -210,7 +232,8 @@ Future<void> showStarSphereInteractionSnapshot(
               Padding(
                 padding: const EdgeInsets.only(top: 2, bottom: 12),
                 child: Text(
-                  NexaLocalizations.of(context).ixSnapshotReadOnly,
+                  ended ? l10n.ixSnapshotSessionEnded : l10n.ixSnapshotReadOnly,
+                  key: const Key('ix_snapshot_label'),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -222,6 +245,8 @@ Future<void> showStarSphereInteractionSnapshot(
                 onOpenUrl: onOpenUrl,
                 frameless: true,
                 showCardsTitle: false,
+                // A snapshot shows what was there; it has no actions.
+                cardsHideActions: true,
               ),
             ],
           ),
@@ -629,9 +654,16 @@ class StarSphereInteractionSurface extends StatelessWidget {
         ? cards.items.length
         : null;
     final pill = _pill(context, e, active: true, minimised: false);
-    final meta = voice && cards != null
+    final restoredPeek = !voice && active.restoredPeek;
+    final baseMeta = voice && cards != null
         ? '${_meta(context, e, live: false)} · ${l10n.ixVoiceViewOnly}'
         : _meta(context, e, live: false);
+    // Came back through a restore: the header says so until opened.
+    final meta = !e.restored || voice
+        ? baseMeta
+        : review
+        ? '${l10n.ixRefRevision(v.revision)} · ${l10n.ixSurfaceRestored}'
+        : '$baseMeta · ${l10n.ixSurfaceRestored}';
 
     Widget iconButton(String key, IconData icon, String tip, VoidCallback f) =>
         IconButton(
@@ -711,7 +743,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      if (cards != null && meta.isNotEmpty)
+                      if ((cards != null || e.restored) && meta.isNotEmpty)
                         StarSphereBidiText(
                           meta,
                           key: const Key('ix_surface_meta'),
@@ -765,21 +797,22 @@ class StarSphereInteractionSurface extends StatelessWidget {
       ),
     );
 
-    Widget bodyFor(bool Function(InteractionCardItem)? filter) =>
-        StarSphereInteractionCard(
-          key: ValueKey('ix_surface_body_${v.interactionId}'),
-          controller: active.interactions,
-          interactionId: v.interactionId,
-          onOpenUrl: onOpenUrl,
-          frameless: true,
-          showCardsTitle: false,
-          cardsMaxItems: peek ? _peekRows : null,
-          cardsFilter: filter,
-          ordinals: voice,
-          cardsDense: peek,
-          cardsReadOnly: voice,
-          stickyActions: review,
-        );
+    Widget bodyFor(bool Function(InteractionCardItem)? filter) => restoredPeek
+        ? _RestoredReviewPeek(active: active, entry: e)
+        : StarSphereInteractionCard(
+            key: ValueKey('ix_surface_body_${v.interactionId}'),
+            controller: active.interactions,
+            interactionId: v.interactionId,
+            onOpenUrl: onOpenUrl,
+            frameless: true,
+            showCardsTitle: false,
+            cardsMaxItems: peek ? _peekRows : null,
+            cardsFilter: filter,
+            ordinals: voice,
+            cardsDense: peek,
+            cardsReadOnly: voice,
+            stickyActions: review,
+          );
 
     // Design "Local filter": a Sheet of a long list narrows the loaded
     // items locally; nothing is sent.
@@ -1040,6 +1073,115 @@ class _SurfaceHostState extends State<_SurfaceHost> {
       curve: Curves.easeOutCubic,
       alignment: Alignment.bottomCenter,
       child: content,
+    );
+  }
+}
+
+/// Peek of a review that came back through a restore (design "Session
+/// recovery & end"): the notice, the review's summary, "Cancel" (when the
+/// review accepts a reject or cancel) and "Open review", which opens it in
+/// its own detent with Confirm held again. Confirm is never offered here.
+class _RestoredReviewPeek extends StatelessWidget {
+  const _RestoredReviewPeek({required this.active, required this.entry});
+
+  final StarSphereActiveInteractionController active;
+  final StarSphereInteraction entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = NexaLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = NexaColors.of(context);
+    final loc = starSphereInteractionLocale(context);
+    final v = entry.view;
+    final summary = v.proposal?.summary.pick(loc) ?? '';
+    final ix = active.interactions;
+    final InteractionAction? cancelAction =
+        entry.canAnswer(InteractionAction.reject)
+        ? InteractionAction.reject
+        : entry.canAnswer(InteractionAction.cancel)
+        ? InteractionAction.cancel
+        : null;
+    return Column(
+      key: Key('ix_restored_peek_${v.interactionId}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Container(
+            key: const Key('ix_restored_notice'),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: colors.infoContainer,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.history_rounded, size: 16, color: colors.info),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.ixRestoredNotice,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.info,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (summary.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: StarSphereBidiText(
+              summary,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(top: 12, bottom: 4),
+          child: Row(
+            children: [
+              if (cancelAction != null) ...[
+                FilledButton.tonal(
+                  key: Key('ix_restored_cancel_${v.interactionId}'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: scheme.surfaceContainerHigh,
+                    foregroundColor: scheme.onSurface,
+                    minimumSize: const Size(64, 48),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: entry.answering != null
+                      ? null
+                      : () => ix.answer(v.interactionId, cancelAction),
+                  child: Text(l10n.cancel),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: FilledButton.icon(
+                  key: Key('ix_restored_open_${v.interactionId}'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: active.expand,
+                  icon: const Icon(Icons.open_in_full_rounded, size: 18),
+                  label: Text(l10n.ixOpenReview),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

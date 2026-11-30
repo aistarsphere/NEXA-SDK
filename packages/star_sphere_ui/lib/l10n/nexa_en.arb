@@ -755,6 +755,10 @@
   },
   "ixSurfaceRestored": "Restored",
   "ixSnapshotReadOnly": "View only: this is no longer open",
+  "ixSnapshotSessionEnded": "Session ended — view only",
+  "ixRestoredNotice": "Back to your open review · check it before confirming",
+  "ixOpenReview": "Open review",
+  "ixRefEndedBeforeConfirm": "Session ended before confirming",
   "ixUnknownAcknowledge": "Got it",
   "ixActivityFailed": "Couldn't finish: {tool}",
   "@ixActivityFailed": {

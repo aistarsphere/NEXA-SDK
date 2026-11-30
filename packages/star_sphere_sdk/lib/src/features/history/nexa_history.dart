@@ -365,6 +365,24 @@ final class NexaHistoryController extends ChangeNotifier {
   bool _hasMore = false;
   Object? _error;
 
+  /// Called after the local part of a deletion (also a conversation the
+  /// server no longer knows) with the scope and the conversations removed,
+  /// so other on-device data of those conversations goes too (e.g. the
+  /// interaction snapshots). Set by the client.
+  Future<void> Function(NexaDeletionScope scope, Set<String> conversationIds)?
+  onLocalDeletion;
+
+  Future<void> _afterLocalDeletion(
+    NexaDeletionScope scope,
+    Set<String> ids,
+  ) async {
+    try {
+      await onLocalDeletion?.call(scope, ids);
+    } on Object {
+      // Best effort: the history part already happened.
+    }
+  }
+
   bool get loading => _loading;
   bool get hasMore => _hasMore;
   Object? get error => _error;
@@ -587,6 +605,7 @@ final class NexaHistoryController extends ChangeNotifier {
     final before = _cache.length + _serverItems.length;
     _cache.removeWhere((e) => e.conversationId == conversationId);
     _serverItems.removeWhere((e) => e.conversationId == conversationId);
+    await _afterLocalDeletion(NexaDeletionScope.conversation, {conversationId});
     if (_cache.length + _serverItems.length == before) return;
     await _persist();
     notifyListeners();
@@ -643,8 +662,13 @@ final class NexaHistoryController extends ChangeNotifier {
   }) async {
     await _loadCache();
     var local = 0;
+    final removed = <String>{};
     void removeWhere(bool Function(NexaHistoryEntry) test) {
       final before = _cache.length;
+      removed.addAll([
+        for (final e in [..._cache, ..._serverItems])
+          if (test(e)) e.conversationId,
+      ]);
       _cache.removeWhere(test);
       _serverItems.removeWhere(test);
       local += before - _cache.length;
@@ -653,6 +677,7 @@ final class NexaHistoryController extends ChangeNotifier {
     switch (scope) {
       case NexaDeletionScope.conversation:
         final id = conversation?.sessionId;
+        if (id != null) removed.add(id);
         removeWhere((e) => e.sessionId == id);
       case NexaDeletionScope.allConversations:
         removeWhere((_) => true);
@@ -673,6 +698,9 @@ final class NexaHistoryController extends ChangeNotifier {
         local += await options.onClearHostData?.call() ?? 0;
     }
     await _persist();
+    if (scope != NexaDeletionScope.assets) {
+      await _afterLocalDeletion(scope, removed);
+    }
     notifyListeners();
     if (scope == NexaDeletionScope.localCache ||
         !server.supportsDeletion(scope)) {

@@ -67,9 +67,9 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 | One chip per proposal chain | Library; Outcome | SDK | Matched | `ctl:_place`/`_hideSuperseded` (`ctl:655`) | — |
 | Old list chip → "استُبدلت" | History; ResultStates "Replaced" | SDK | Matched | `srf:92`; ev1/05 | — |
 | Tap an open chip → surface focuses it | History | SDK | Matched | `act:155-164`, `srf:277-286` | — |
-| Tap a closed chip → read-only snapshot sheet | History; Recovery | SDK | Partial | `srf:168-229` | Works only while in memory. Copy is "للعرض فقط: لم تعد مفتوحة", not "انتهت الجلسة — للعرض فقط". |
-| Local snapshot store (per account + app); chips survive restart / session end | History; Recovery; Implementation | SDK · local | Missing | no store in `interactions/`; ev1/08 (no chip after relaunch) | `InteractionSnapshotStore` not built. |
-| Session-end divider in history; chips "انتهت الجلسة · أمس ٩:١٠ م" | Recovery | SDK | Partial | `ctl:343,379`; `srf:62-66`; `chat:776-790` | Chips are relabelled in memory. The end is shown as text in place of the composer, not as a divider in the history; no timestamp. |
+| Tap a closed chip → read-only snapshot sheet | History; Recovery | SDK | **Matched (code, `di/snapshots`)** | `showStarSphereInteractionSnapshot` (surface); widget test `interaction_snapshots_test.dart` | Works for in-memory and stored chips. Stored or session-ended: "انتهت الجلسة — للعرض فقط" (`ixSnapshotSessionEnded`); closed within a live session keeps "للعرض فقط: لم تعد مفتوحة". Full rows/tiles without any action button in every layout (`cardsHideActions`); the controller refuses every answer. A stored review that was still waiting reads as cancelled by the session end. Known limit: an interaction that finished on the server while the app was closed keeps its last local state (needs the closed-history lookup). Not verified on device. |
+| Local snapshot store (per account + app); chips survive restart / session end | History; Recovery; Implementation | SDK · local | **Matched (code, `di/snapshots`)** | `star_sphere_interaction_snapshots.dart` (`InteractionSnapshotStore`, `JsonFileInteractionSnapshotStore`); `ctl` `loadSnapshots` / `_persistSnapshots`; `nexa.dart` (`interactionSnapshots:`, sign-out wipe, deletion hook); AMEER `main.dart` | One file per application + account (`interaction_snapshots_<sha(app)>_<sha(account)>.json`, both hashes checked inside), off the UI isolate, temp-file + rename, corrupt file = empty. Bounded 50 conversations / 200 interactions. Stores ids, kind, state, reason, revision, chain links, document and outcome; never `answerable`, `payload_version`, expiry or form values. Merged per interaction; replaced proposal revisions dropped. Cleared by `signOut()`, by history deletion (per conversation / all) and in AMEER by `wipeLocalData` (all files). AMEER key = hashed AMEER user id; without a user id no store. Null store = old behaviour. Not verified on device. |
+| Session-end divider in history; chips "انتهت الجلسة · أمس ٩:١٠ م" | Recovery | SDK | Partial | `ctl` `_closeAll`; `srf` `_pill` / `_meta` | **Chips (`di/snapshots`)**: kept after the end and after a restart from the store; lists say "انتهت الجلسة"; a review cancelled by the end says "أُلغي" + "انتهت الجلسة قبل التأكيد"; a final state reached before the end keeps its own pill. Stored chips whose tool call is not on a loaded page are placed by their first-seen time. **Still missing:** the divider in the history with a timestamp (the end is text in place of the composer). |
 | Durable cross-device history | Recovery; Implementation | CX | Blocked-contract | — | `GET ?closed=true` + message_id anchor. |
 
 ### Surface (Peek / Sheet / Focus, scrim, drag, dismiss, back, keyboard)
@@ -140,8 +140,8 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 | outcome_unknown: never auto-closes; "فهمت" button; chip in warning tone | ReviewStates | SDK | Partial | `act:183-185,137-141`; `srf:665-667`; `srf:84-88` | Acknowledging is only the ⌄ header icon (tooltip "فهمت"); there is no body button. |
 | Rejected / cancelled / expired / superseded → close, chip with state | ReviewStates "Closed" | SDK | Matched | `act:186`; `srf:89-92` | Close is the shared AnimatedSize, not a 220 ms slide. |
 | Cards superseded → cross-fade + one-time "استُبدلت القائمة السابقة بهذي" | ResultStates "Replaced" | SDK | Partial | `srf:731-738` (200 ms fade keyed by id); ev1/05 | No 8 px slide and no 3 s notice in the new list. |
-| Session end: nothing answerable; chips stay | Recovery; StateModel | SDK | Partial | `ctl:343-349,379-405` | Only in memory (see store). |
-| Restore: GET ?open=true → back in Peek with "استُعيدت" + arming hold, never pre-armed | Recovery | ST / SDK | Partial | `ctl:707-727` + `_arm` on upsert (`ctl:571-573`) | Arming is done. `ixSurfaceRestored` (nexa_ar.arb:482) is never used in Dart. A review reopens in Sheet/Focus, not in Peek with "فتح المراجعة". |
+| Session end: nothing answerable; chips stay | Recovery; StateModel | SDK | **Matched (code, `di/snapshots`)** | `ctl` `_closeAll`, stored entries (`StarSphereInteraction.stored`, never in the answer path) | Also across restarts through the snapshot store. |
+| Restore: GET ?open=true → back in Peek with "استُعيدت" + arming hold, never pre-armed | Recovery | ST / SDK | **Matched (code, `di/snapshots`)** | `ctl` `restore(knownBefore:)`, `acknowledgeRestored`; `act` `restoredPeek`; `srf` `_RestoredReviewPeek` | An open view not on screen before the attach is flagged restored once per interaction: header "مراجعة n · استُعيدت" / "… · استُعيدت" for a list. A review waits in Peek with "رجعنا لمراجعتك المفتوحة · راجعها قبل التأكيد", summary, "إلغاء" (reject/cancel when answerable) and "فتح المراجعة" (opens its own detent and re-arms Confirm); Confirm is never offered in that Peek. pending→presented refresh kept. A stored id that comes back open becomes live. Not verified on device. |
 | Restaurant chip "انتهت" vs "انتهت المهلة" | ReviewStates | SDK | Partial | `srf:90`, ar.arb:446 | Wording only. |
 
 ### Restaurant flow boards
@@ -185,7 +185,7 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 | Colours from ThemeData / NexaColors; bronze accent; dark elevation by tone | EnglishDark; CartEnglishDark | SDK | Matched | `cards:649-668`; `srf:703-713` | The dark surface adds an outline border (`srf:710-712`); the design says "tone, not borders". |
 | RTL/LTR mirroring via directional paddings, chevrons | EnglishDark | SDK | Matched (preview only) | `srf:290,345,590`; `cards:455` | LTR dark was not shown on a device. |
 | Arabic-Indic digits option | EnglishDark | SDK | Matched (option) | `style:28,63`; vf/after-02 shows "18,000 IQD" (Latin) | AMEER app setting (host config, not backend). Ordinals ignore it. |
-| l10n parity | — | — | Matched | 56 `ix*` keys in both nexa_en.arb and nexa_ar.arb | `ixSurfaceRestored` is unused. |
+| l10n parity | — | — | Matched | `ix*` keys in both nexa_en.arb and nexa_ar.arb | `ixSurfaceRestored` is used since `di/snapshots` (+ `ixSnapshotSessionEnded`, `ixRestoredNotice`, `ixOpenReview`, `ixRefEndedBeforeConfirm`). |
 
 ## 2. Design-internal conflicts (need a decision, not code)
 - **failed:** the StateModel says "Shows result 1.2 s, collapses into chip". The Outcome and ReviewStates boards say it stays open with the reason and "رجوع للمحادثة". The code follows the StateModel (`act:257-262`).
@@ -193,14 +193,14 @@ there. This section lists what changed after it on `feature/dynamic-interactions
 - **Voice expanded height:** 70 % on Voice Results, 50 % on Voice Dark. The code uses 70 % (`srf:530`).
 
 ## 3. SDK-owned, implementable without a contract change, not yet done (ranked by user impact)
-1. **Local snapshot store** (per account + app, cleared on sign-out): chips survive restart / session end; closed chips open a "انتهت الجلسة — للعرض فقط" snapshot. Not started: a persistence feature with its own privacy rules.
+1. ~~**Local snapshot store**~~ done on `di/snapshots` (code + tests; device check pending). Left: the session-end divider with a timestamp.
 2. **Review safety polish:** block ✕ / swipe while approved / executing; inline executing row; "فهمت" body button for outcome_unknown; countdown warning tone under 60 s and close at local zero; "حدّث السلة" relabel and "معدّل" pill.
 3. **Pending skeleton** shaped like the layout (aria-busy, static under reduced motion).
 4. ~~**Activity line:** merge the calls of one turn into one line; empty-result wording; retry chip on a tool error.~~ Done (`di/chat-present`).
 5. **Offline gating** of answers and a re-read of open interactions after a stream reconnect.
 6. **Compact call over chat:** call pill in chat hosting the call surface; call chips in history.
 7. **Voice in-call reviews:** forms read-only in a call ("عدّل من الشاشة"); lock + "التأكيد بالصوت متوقف"; ordinals respecting the digit setting; provider phrase in the progress pill.
-8. **Restore polish:** the "استُعيدت" notice (key exists); restored reviews in Peek with "فتح المراجعة".
+8. ~~**Restore polish**~~ done on `di/snapshots` (code + tests; device check pending).
 9. **Motion:** drag-follow detents (spring, 800 px/s snap), drag-linked scrim, open rise, FLIP fold of a choice into its chip, replace slide + 3 s notice, value flash, orb 120→64 px, arming fill.
 10. **Lists:** ~~local filter with Arabic normalisation~~ (done, `di/chat-present`), ⋯ overflow, lazy list, per-row select error, carousel not cut to 2 in Peek.
 11. ~~**nexa.ui/1 documents through the surface** (presentation → detent).~~ Done (`di/chat-present`).

@@ -236,6 +236,7 @@ class StarSphereInteractionCard extends StatefulWidget {
     this.ordinals = false,
     this.cardsDense = false,
     this.cardsReadOnly = false,
+    this.cardsHideActions = false,
     this.stickyActions = false,
     super.key,
   });
@@ -266,6 +267,10 @@ class StarSphereInteractionCard extends StatefulWidget {
 
   /// Cards: view only, no actions (a voice call).
   final bool cardsReadOnly;
+
+  /// Cards: full rows and tiles without any action button (a read-only
+  /// snapshot of a closed or stored interaction).
+  final bool cardsHideActions;
 
   /// Reviews: the content scrolls and the confirmation footer (hint,
   /// expiry, Reject / Confirm) stays pinned at the bottom (design: Sheet /
@@ -773,6 +778,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
           ordinals: widget.ordinals,
           dense: widget.cardsDense,
           readOnly: widget.cardsReadOnly,
+          hideActions: widget.cardsHideActions,
           selected: view.outcome?.selected,
           selectEnabled: !greyed && e.canAnswer(InteractionAction.select),
           sendingItemId: e.answering == InteractionAction.select

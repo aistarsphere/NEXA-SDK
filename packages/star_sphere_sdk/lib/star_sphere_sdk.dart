@@ -73,6 +73,7 @@ export 'src/features/interactions/star_sphere_active_ui_document.dart';
 export 'src/features/interactions/star_sphere_call_interactions.dart';
 export 'src/features/interactions/star_sphere_interaction_api.dart';
 export 'src/features/interactions/star_sphere_interaction_controller.dart';
+export 'src/features/interactions/star_sphere_interaction_snapshots.dart';
 export 'src/features/media/nexa_conversation_media.dart';
 export 'src/features/media/nexa_device_actions.dart';
 export 'src/features/media/nexa_media_widgets.dart';
