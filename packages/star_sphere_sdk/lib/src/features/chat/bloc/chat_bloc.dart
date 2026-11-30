@@ -284,7 +284,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   /// [ChatState.olderBefore] while the first page of a resumed conversation
   /// is still to load (its request failed). Never sent as `before_seq`.
-  static const int _firstPageRetry = 0;
+  static const int _firstPageRetry = ChatState.firstPageRetry;
 
   StreamSubscription<List<ChatMessage>>? _persistedSub;
 

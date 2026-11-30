@@ -38,6 +38,15 @@ final class ChatState {
   /// resumed conversation failed to load: "load older" asks for it again.
   final int? olderBefore;
 
+  /// [olderBefore] while the first page of a resumed conversation is still
+  /// to load (its request failed). Never sent as `before_seq`.
+  static const int firstPageRetry = 0;
+
+  /// The first history page of the resumed conversation failed to load and
+  /// can be asked for again (`ChatOlderRequested`): the view shows an error
+  /// with Retry.
+  bool get historyFirstPageFailed => olderBefore == firstPageRetry;
+
   /// An older page is being loaded.
   final bool loadingOlder;
 

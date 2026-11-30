@@ -1824,6 +1824,17 @@ class _Banners extends StatelessWidget {
                 ? () => context.read<ChatBloc>().add(const ChatStarted())
                 : null,
           ),
+        // The first page of a resumed conversation did not load: without
+        // this the chat opens empty with no way to ask again.
+        if (state.historyFirstPageFailed && !state.loadingOlder)
+          NexaStatusBanner(
+            key: const Key('nexa_history_failed_banner'),
+            tone: NexaBannerTone.warning,
+            message: l10n.historyLoadFailed,
+            actionLabel: l10n.retry,
+            onAction: () =>
+                context.read<ChatBloc>().add(const ChatOlderRequested()),
+          ),
         if (quota != null &&
             !state.conversation.quotaExceeded &&
             (quota.remaining ?? 99) <= 5)
