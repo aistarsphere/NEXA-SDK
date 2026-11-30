@@ -164,6 +164,22 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
     if (_pinned == e.id) _pinned = null;
   });
 
+  /// The user started typing (the composer gained focus, or its text became
+  /// non-empty): an expanded list goes back to Peek (design "Typing
+  /// collapses the surface to Peek"). Client-only and visual: nothing is
+  /// sent or cancelled, a minimised list stays minimised and a chip the user
+  /// opened stays the active one. A review is never collapsed (it keeps the
+  /// detent its risk asks for).
+  void noteUserTyping() {
+    final e = active;
+    if (e == null ||
+        e.view.kind != InteractionKind.cards ||
+        !_expanded.contains(e.id)) {
+      return;
+    }
+    _edit(() => _expanded.remove(e.id));
+  }
+
   /// The pill was tapped: show the active interaction again.
   void restore() => _edit(() {
     final id = _active;

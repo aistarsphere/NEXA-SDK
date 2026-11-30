@@ -321,47 +321,82 @@ void main() {
     expect(active.activeId, 'itx_A1');
   });
 
-  test('a newer revision of an unanswered review holds Confirm again', () async {
-    final held = StarSphereInteractionController(
-      api: _Api(),
-      presentArmingDelay: const Duration(milliseconds: 60),
-    );
-    addTearDown(held.dispose);
-    await held.attachSession(_sid, grantedTokens: _granted);
-    held.ingest(_presented('itx_R1', kind: 'proposal'));
-    await Future<void>.delayed(const Duration(milliseconds: 90));
-    expect(
-      held.interaction('itx_R1')!.canAnswer(InteractionAction.approve),
-      isTrue,
-    );
-    held.ingest(
-      ConversationEvent.tryParse({
-        'type': 'interaction_presented',
-        'event_id': 'evt_rev2',
-        'session_id': _sid,
-        'sequence': 99,
-        'occurred_at': DateTime.utc(2026, 11, 30, 10).toIso8601String(),
-        'interaction_id': 'itx_R1',
-        'tool_call_id': 'tc_1',
-        'revision': 2,
-        'kind': 'proposal',
-        'state': 'presented',
-        'requires_tap': false,
-        'payload_version': 'pv_2',
-        'answerable': ['approve', 'reject', 'cancel'],
-        'document': _proposal(lines: 2),
-        'confirmation': {'ui': true, 'voice': false},
-      })!,
-    );
-    expect(
-      held.interaction('itx_R1')!.canAnswer(InteractionAction.approve),
-      isFalse,
-      reason: 'rev 2 changed what Confirm approves',
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 90));
-    expect(
-      held.interaction('itx_R1')!.canAnswer(InteractionAction.approve),
-      isTrue,
-    );
+  test('typing collapses an expanded list to Peek and keeps the rest', () {
+    ix.ingest(_presented('itx_A1', kind: 'cards'));
+    var notified = 0;
+    active
+      ..open('itx_A1')
+      ..addListener(() => notified++);
+    expect(active.detent, StarSphereSurfaceDetent.sheet);
+    active.noteUserTyping();
+    expect(active.detent, StarSphereSurfaceDetent.peek);
+    expect(active.activeId, 'itx_A1');
+    expect(active.minimised, isFalse);
+    expect(notified, 1);
+    // Already at Peek: nothing changes, nothing is announced.
+    active.noteUserTyping();
+    expect(notified, 1);
+    // A minimised list stays minimised.
+    active
+      ..expand()
+      ..minimise()
+      ..noteUserTyping();
+    expect(active.minimised, isTrue);
+    expect(ix.interaction('itx_A1')!.view.state, InteractionState.presented);
   });
+
+  test('typing never collapses a review', () {
+    ix.ingest(_presented('itx_R1', kind: 'proposal'));
+    expect(active.detent, StarSphereSurfaceDetent.sheet);
+    active.noteUserTyping();
+    expect(active.detent, StarSphereSurfaceDetent.sheet);
+    expect(active.minimised, isFalse);
+  });
+
+  test(
+    'a newer revision of an unanswered review holds Confirm again',
+    () async {
+      final held = StarSphereInteractionController(
+        api: _Api(),
+        presentArmingDelay: const Duration(milliseconds: 60),
+      );
+      addTearDown(held.dispose);
+      await held.attachSession(_sid, grantedTokens: _granted);
+      held.ingest(_presented('itx_R1', kind: 'proposal'));
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+      expect(
+        held.interaction('itx_R1')!.canAnswer(InteractionAction.approve),
+        isTrue,
+      );
+      held.ingest(
+        ConversationEvent.tryParse({
+          'type': 'interaction_presented',
+          'event_id': 'evt_rev2',
+          'session_id': _sid,
+          'sequence': 99,
+          'occurred_at': DateTime.utc(2026, 11, 30, 10).toIso8601String(),
+          'interaction_id': 'itx_R1',
+          'tool_call_id': 'tc_1',
+          'revision': 2,
+          'kind': 'proposal',
+          'state': 'presented',
+          'requires_tap': false,
+          'payload_version': 'pv_2',
+          'answerable': ['approve', 'reject', 'cancel'],
+          'document': _proposal(lines: 2),
+          'confirmation': {'ui': true, 'voice': false},
+        })!,
+      );
+      expect(
+        held.interaction('itx_R1')!.canAnswer(InteractionAction.approve),
+        isFalse,
+        reason: 'rev 2 changed what Confirm approves',
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+      expect(
+        held.interaction('itx_R1')!.canAnswer(InteractionAction.approve),
+        isTrue,
+      );
+    },
+  );
 }

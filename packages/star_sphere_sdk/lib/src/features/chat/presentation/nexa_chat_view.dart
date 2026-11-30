@@ -191,6 +191,28 @@ class _ChatBodyState extends State<_ChatBody> {
   int _mediaCount = 0;
   StreamSubscription<ConversationEvent>? _toolEvents;
 
+  /// The composer's field: typing in it collapses an expanded list.
+  final _composerText = TextEditingController();
+  final _composerFocus = FocusNode(debugLabel: 'nexa_composer');
+  bool _composerHadText = false;
+
+  /// The user started typing (focus gained, or the first character): an
+  /// expanded list goes back to Peek. Edge-triggered so a chip the user
+  /// opens while the keyboard is up still expands.
+  void _onComposerFocus() {
+    if (_composerFocus.hasFocus) _noteTyping();
+  }
+
+  void _onComposerText() {
+    final has = _composerText.text.trim().isNotEmpty;
+    if (has && !_composerHadText) _noteTyping();
+    _composerHadText = has;
+  }
+
+  void _noteTyping() {
+    _active?.noteUserTyping();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -275,6 +297,8 @@ class _ChatBodyState extends State<_ChatBody> {
       _active = StarSphereActiveInteractionController(ix);
     }
     widget.toolCalls?.addListener(_onToolCalls);
+    _composerFocus.addListener(_onComposerFocus);
+    _composerText.addListener(_onComposerText);
   }
 
   /// Tool calls that already made an open list step aside.
@@ -362,6 +386,12 @@ class _ChatBodyState extends State<_ChatBody> {
     widget.interactions?.removeListener(_onInteractions);
     widget.toolCalls?.removeListener(_onToolCalls);
     _active?.dispose();
+    _composerFocus
+      ..removeListener(_onComposerFocus)
+      ..dispose();
+    _composerText
+      ..removeListener(_onComposerText)
+      ..dispose();
     // This view's sender goes away with it (the client's fallback takes
     // over); never clear one a newer chat view installed.
     final tc = widget.toolCalls;
@@ -868,6 +898,8 @@ class _ChatBodyState extends State<_ChatBody> {
                 ),
               ?docked,
               NexaComposer(
+                controller: _composerText,
+                focusNode: _composerFocus,
                 enabled: state.canSend,
                 isGenerating: state.generating != null,
                 onSend: (text) => _send(bloc, text),
