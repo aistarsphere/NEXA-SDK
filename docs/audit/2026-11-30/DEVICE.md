@@ -14,9 +14,17 @@ Wi-Fi. Install gate respected (audio mode NORMAL, no mode owner). App data kept 
 | 6 | End-call button in Arabic with the output button shown | UI-01 | PASS: icon only, no cut label (`device/03-…`) |
 | 7 | End the call | QA-04 order | PASS: `voice.ended {reason: user, rejected_events: 0}`, `DELETE 200`, service gone, audio mode NORMAL |
 | 8 | Start, end at once, start again | VOICE-01 | PASS: first `POST /voice/sessions 201` was followed by its `DELETE 200` (stale session released); the second call created its own session and reached `listening` |
-| 9 | Sign out from Settings | AUTH-06/07/13 wiring | PASS: `session.ended signed_out → auth.signed_out {local_data_cleared: true} → logout 204 → signed out everywhere`; sign-in screen |
-| 10 | Cold start signed out (runs the new wipe) | AUTH-05(a) | PASS: `stored session none`, sign-in screen, no error |
-| 11 | Sign in again | AUTH-01 handover code path | PASS: new grant fingerprint, SDK initialised, conversation list shown |
+| 9 | Sign out from Settings | regression of the sign-out path (it now also runs the AUTH-06/07/13 wipes) | PASS for the flow; file deletion itself NOT OBSERVED (a release build's private files cannot be listed): `session.ended signed_out → auth.signed_out {local_data_cleared: true} → logout 204 → signed out everywhere`; sign-in screen |
+| 10 | Cold start signed out (runs the new AUTH-05(a) wipe) | regression | PASS for the flow (deletion not observed): `stored session none`, sign-in screen, no error |
+| 11 | Sign in again | regression (the AUTH-01 race itself needs a sign-out during connect: tests only) | PASS: new grant fingerprint, SDK initialised, conversation list shown |
+
+Rerun on the merged result (build from `e8fe383`, includes the notifications commits), same device:
+| # | Check | Result |
+|---|---|---|
+| 12 | Cold start signed in | PASS: stored session, one grant fingerprint to the SDK, `firebase ready`, no crash |
+| 13 | Sign out | PASS: `auth.signed_out {local_data_cleared: true}` → `[notifications] signed out: token, tray and history cleared` → `logout 204` → sign-in screen |
+| 14 | Sign in again | PASS: new grant fingerprint, SDK initialised, no crash |
+This build is the one left on the Nubia, signed in.
 
 NOT TESTED on device in this pass: TalkBack on Sheet / Focus (UI-02); a review (AMEER sends none today; UI-03, UI-10,
 UI-11, UI-17 are covered by widget tests only); play blocked during a call (VOICE-05; no voice message or audio preview

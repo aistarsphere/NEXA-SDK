@@ -1,6 +1,6 @@
 # Star Sphere Flutter SDK + AMEER Mobile — audit and implementation report
 
-Dates: 2026-11-30 to 2026-12-01. Branch `feature/dynamic-interactions`, audit baseline `a27c49d`, final `af265a5` + this report.
+Dates: 2026-11-30 to 2026-12-01. Branch `feature/dynamic-interactions`, audit baseline `a27c49d`, final: the commit that contains this report.
 Nothing pushed, merged to `main` or released. Engine, AMEER Backend and MAIDA untouched.
 Issue tracker: `TRACKER.md` (every finding, status, decision). Area reports: `ARCH.md`, `UI.md`, `VOICE.md`, `AUTH.md`, `QA.md`. Device pass: `DEVICE.md`.
 
@@ -25,8 +25,9 @@ Full description: `.ai/flutter-architecture.md` (rewritten in this audit) and se
 | QA & performance | 22 | reconnect budget; history cache writes; blocked event queue; no contract pin; weak gate (no CI, silent skips); no performance guard |
 
 ## 3. Confirmed defects, debt and design gaps
-See `TRACKER.md`. By disposition: 45 fixed (some partially, stated per row), 1 rejected (AUTH-10, not a defect), 1 deferred in full (UI-06),
-about 20 owner decisions, 9 platform dependencies, about 20 measure-first / device-work rows.
+See `TRACKER.md`. By disposition: 43 code findings fixed (several partially, stated per row) and 4 documentation findings, 1 rejected (AUTH-10, not a
+defect), 1 deferred in full (UI-06), about 20 owner decisions, 9 platform dependencies, about 20 measure-first / device-work rows, and 13 rows
+opened during the fixes (FX-01…13, all open).
 
 ## 4. Corrections completed
 Each fix has a test that failed before it. One commit per finding (`git log --grep '<ID>'`).
@@ -49,7 +50,10 @@ Each fix has a test that failed before it. One commit per finding (`git log --gr
 - Docs / layout: architecture doc rewritten (ARCH-12); package descriptions (ARCH-09); gap doc rows (UI-19, ARCH-20); app folder renamed;
   nine merged worktree folders removed.
 Behaviour changes a host can notice: Confirm is refused on an interaction document the SDK could not show; tapping a list chip while a
-review runs does nothing; `NexaAssistant.callServiceFailures` is new (no enum or sealed-type additions; no public API removed).
+review runs does nothing; `NexaAssistant.callServiceFailures` is new. Checked on the package diff: no enum value and no subtype of an
+exported sealed class was added (one internal chat event, `ChatOlderLoaded`; `ChatEvent` is not exported); no public API removed.
+Review depth: every fix has a red-then-green test; the coordinator read five of the riskier diffs in full (listed in `TRACKER.md`), the rest
+was checked by tests, the full suites and the device pass.
 
 ## 5. Remaining platform-dependent limitations
 - `interaction/v1` cannot express item availability, sections, multi-select with quantities, an old / discounted price or fact icons (ARCH-18).
@@ -75,14 +79,15 @@ review runs does nothing; `NexaAssistant.callServiceFailures` is new (no enum or
 `flutter analyze packages apps`: 0 issues. Kotlin assistant unit tests: 45 pass (run by the voice stream).
 Device (Nubia, production backends): 11 checks PASS, see `DEVICE.md` — startup with token refresh, resume, live chat with an interaction list,
 200 % text, call with foreground service, End button, clean call end, quick end-and-restart, sign-out, signed-out start, sign-in.
-The device build predates the merge of the notifications commits (app-only); the merged result is covered by the test suites, not by a device run.
+Checks 1–11 ran on the build before the notifications commits were merged; startup, sign-out and sign-in were rerun on the merged build
+(checks 12–14). `tool/check.sh` passes end to end (its format step was fixed to skip `build/` checkouts).
 NOT TESTED on device: TalkBack; reviews (AMEER sends none); playback block during a call; failed-service path; first-call permission path;
 idle reconnect; offline resume; throttled upload; a second Google account; any iPhone check; audio quality (no audio code changed).
 
 ## 7. Production-readiness assessment
 Not ready for a store release yet. The code is in a better state (no known S1 defect; the confirmed S2 client defects that were safe to fix
 are fixed and tested), but these block a release decision:
-1. Owner decisions with privacy impact: Android backup of chat caches (AUTH-04), iOS Keychain after uninstall (AUTH-03), wake word and
+1. Owner decisions with privacy impact: Android backup of chat caches (AUTH-04; still open, only push files are excluded), iOS Keychain after uninstall (AUTH-03), wake word and
    always-on listening still shipped (ARCH-05), production logging in the app (AUTH-11), no guard against a dev-tools store build (AUTH-12).
 2. iPhone: no call, route, interruption or background measurement has ever been recorded (VOICE-18); calls end 25 s after lock (VOICE-04).
 3. Voice field risk: intermittent uplink ICE failure is unexplained (VOICE-06); mitigation not approved (VOICE-07).

@@ -14,7 +14,7 @@ Per-area findings: `ARCH.md`, `UI.md`, `VOICE.md`, `AUTH.md`, `QA.md` in this fo
 ## Coordinator rows
 | ID | Class | Sev | Finding | Action | Status |
 |---|---|---|---|---|---|
-| CO-01 | DECISION | S3 | Branch `worktree-agent-a3a6880c048e00815` (8 commits, 2026-11-26: "Remove the wake word and always-on listening") was never merged; 160 commits behind | Owner decides: merge / redo / drop | OPEN |
+| CO-01 | DECISION | S3 | Branch `worktree-agent-a3a6880c048e00815` (8 commits, 2026-11-26: "Remove the wake word and always-on listening") was never merged. It edits `packages/nexa_assistant/**`, now a shim, so it cannot be merged (ARCH-05) | Owner decides keep / remove; a removal must be redone on `star_sphere_assistant` paths | OPEN |
 | CO-02 | ENV | S2 | Intermittent voice uplink ICE failure on Wi-Fi "CTW" (`../../qa/evidence/2026-11-30/token-lifecycle/README.md`) | Proposed one ICE restart; not approved, not implemented | OPEN |
 | CO-03 | PLATFORM | S2 | Voice messages live path needs gateway switch `NEXA_CHAT_VOICE_MESSAGES` | Wait for platform | OPEN |
 | CO-04 | — | S3 | Account switch to a *different* Google account NOT TESTED on device (one account on the Nubia) | Needs a second account | OPEN |
@@ -76,12 +76,34 @@ Every FIXED row has a test that failed before the fix; test file names are in th
 | AUTH-14(a) | FIXED | No automatic retry loop on non-retryable 400/404/422. |
 | ARCH-09, ARCH-12, ARCH-20 (reference), UI-19 | see commits | Documentation corrections. ARCH-15(b): OPEN. |
 
+### Opened during the fixes (found by the fix streams; all OPEN)
+| ID | Class | Sev | Finding |
+|---|---|---|---|
+| FX-01 | DEBT | S3 | Stale docstrings: `gateway_chat_transport.dart` ("No production gateway exists yet"), `nexa_gateway_api.dart` ("STATUS: PROPOSED"), `core/.../transport/chat_transport.dart`, header of `star_sphere_sdk.dart`; `core/.../config/contract_ids.dart` cites a non-existent ADR 0009 |
+| FX-02 | DEBT | S3 | `features/tools/labeeb_record_sample.dart:168` asks for the microphone through the `record` plugin, not the host handler (same as VOICE-20); a host without a handler still gets the plugin prompt for voice messages |
+| FX-03 | DEBT | S3 | `outcome.raw` of an interaction is stored without a size bound (AUTH-19 covers documents only) |
+| FX-04 | DEFECT | S3 | VOICE-05 gaps: an audio tile already playing when a call starts is not paused; a host-supplied `playback` implementation is not gated; preview tiles in the in-call panel cannot play until the call ends |
+| FX-05 | PLATFORM | S3 | VOICE-01: on a fast restart the second `create` can be answered `voice_session_active` until the first one returns and is deleted |
+| FX-06 | DEBT | S3 | QA-02: after a failed cache write an identical re-record is skipped, so the file stays stale until the next real change |
+| FX-07 | DEFECT | S3 | `GatewayErrorDto` reads a missing `retryable` as false, so `internal_error`, `voice_unavailable`, `unavailable` are non-retryable when the body has no flag (needs the platform's rule first) |
+| FX-08 | DEBT | S3 | Gap doc: section 0 still says the arming fill is missing; the "Style tokens" row names `armingHold` and "No motion tokens" |
+| FX-09 | DEFECT | S3 | UI: review totals row overflows at 200 % text in a ~200 dp card (`star_sphere_proposal_body.dart:172`); at 200 % the second Peek row is cut by the "Show all" bar (device); a review minimised then approved by voice stays a pill through its failure; tapping a list chip while a review runs gives no feedback |
+| FX-10 | DEBT | S3 | QA-09: the chat view shows no visible error / retry for a failed first history page (logic fixed, UI not) |
+| FX-11 | DEBT | S3 | Not covered by a test: the native VOICE-03 permission guard (Kotlin), the `wipeLocalData` wiring in `main.dart`, the three early returns after `create` in VOICE-01 |
+| FX-12 | DEBT | S3 | AUTH-07 remainder: import sources (camera / picker copies) are not deleted after upload (`star_sphere_device/lib/src/media_store.dart`); QA-16 remainder: recorder tick rebuilds the composer |
+| FX-13 | DEBT | S3 | ARCH.md corrections: the app depends on `star_sphere_realtime` directly (only `dev/aec_lab.dart` imports it); `star_sphere_device` calls `Geolocator.requestPermission` itself; three SDK test files are unformatted at baseline |
+
+Review depth: every fix has a red-then-green test written by its stream. The coordinator read in full the diffs of the interaction controller /
+active interaction (AUTH-19, UI-03), the upload timeout (QA-14), the assistant event change (VOICE-02, reworked), the in-call playback gate
+(VOICE-05) and `ameer_session_controller.dart` at the merged HEAD. The other diffs were checked by their tests, the full suites and the device pass only.
+Totals: 43 code findings fixed (several partially, as stated per row), 4 documentation findings, 1 rejected, 1 deferred in full.
+
 ### Owner decisions (no change until decided)
 | ID | Question | Recommendation |
 |---|---|---|
 | ARCH-05 / CO-01 / ARCH-04 / AUTH-16 / AUTH-17 | Keep or remove wake word + always-on listening (still shipped; makes the assistant package AMEER-specific; device state survives sign-out) | Remove (redo on current paths), or move the models into the app |
 | AUTH-03 | iOS Keychain session survives uninstall: clear on first launch? | Yes, with a marker existing installs already have; needs an iPhone check |
-| AUTH-04 / AUTH-05(b) | Android backup includes chat caches; history files keyed by app, not account | `allowBackup=false`; per-account files |
+| AUTH-04 / AUTH-05(b) | Android backup includes chat caches (the notifications work, `a3abee9`, excluded only its own push files); history files keyed by app, not account | `allowBackup=false`; per-account files |
 | AUTH-12 / AUTH-18 | Fail store builds that carry `NEXA_DEV_TOOLS=true`; show a "not configured" screen | Yes (touches Gradle / `main.dart`, which have other uncommitted work now) |
 | AUTH-11 (app part) | Silence `debugPrint` in builds without dev tools | Yes |
 | VOICE-04 | iOS: call ends 25 s after background / lock | Keep calls alive while the audio session is active; needs an iPhone check |
