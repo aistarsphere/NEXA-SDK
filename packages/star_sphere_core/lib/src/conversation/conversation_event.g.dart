@@ -67,7 +67,11 @@ SessionEndedEvent _$SessionEndedEventFromJson(Map<String, dynamic> json) =>
       ),
       sequence: (json['sequence'] as num).toInt(),
       occurredAt: DateTime.parse(json['occurred_at'] as String),
-      reason: $enumDecode(_$SessionEndReasonEnumMap, json['reason']),
+      reason: $enumDecode(
+        _$SessionEndReasonEnumMap,
+        json['reason'],
+        unknownValue: SessionEndReason.serverEnded,
+      ),
       $type: json['type'] as String?,
     );
 

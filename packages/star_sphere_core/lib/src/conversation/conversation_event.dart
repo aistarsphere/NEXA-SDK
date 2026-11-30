@@ -121,6 +121,9 @@ sealed class ConversationEvent with _$ConversationEvent {
     @SessionIdConverter() required SessionId sessionId,
     required int sequence,
     required DateTime occurredAt,
+    // A reason this SDK does not know yet (e.g. `voice_ended` for a call's
+    // tool session) still ends the session instead of dropping the event.
+    @JsonKey(unknownEnumValue: SessionEndReason.serverEnded)
     required SessionEndReason reason,
   }) = SessionEndedEvent;
 
