@@ -457,7 +457,7 @@ final class NexaHistoryController extends ChangeNotifier {
     _error = null;
     _cacheLoaded = true;
     notifyListeners();
-    await options.cache.save(const []);
+    await _write(const []);
     return removed;
   }
 
@@ -611,6 +611,8 @@ final class NexaHistoryController extends ChangeNotifier {
     if (epoch != _epoch) return;
     final now = DateTime.now().toUtc();
     final existing = _cache.where((e) => e.sessionId == sessionId).firstOrNull;
+    // Nothing new to keep (e.g. a reply still being streamed): no write.
+    if (existing != null && _sameCached(existing.messages, messages)) return;
     _upsertCache(
       existing?.copyWith(messages: messages, updatedAt: now) ??
           NexaHistoryEntry(
@@ -699,7 +701,47 @@ final class NexaHistoryController extends ChangeNotifier {
         );
       }
     }
-    await options.cache.save(_cache);
+    await _write(List.of(_cache));
+  }
+
+  /// Whether [recorded] would be cached as [cached] (the cache keeps the
+  /// newest [NexaHistoryOptions.maxCachedMessages] of a conversation).
+  bool _sameCached(
+    List<NexaHistoryMessage> cached,
+    List<NexaHistoryMessage> recorded,
+  ) {
+    List<NexaHistoryMessage> tail(List<NexaHistoryMessage> m) =>
+        m.length > options.maxCachedMessages
+        ? m.sublist(m.length - options.maxCachedMessages)
+        : m;
+    final a = tail(cached);
+    final b = tail(recorded);
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].fromUser != b[i].fromUser ||
+          a[i].text != b[i].text ||
+          !a[i].at.isAtSameMomentAs(b[i].at)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// The last write asked for (never fails: a failure stays with its
+  /// caller).
+  Future<void> _writes = Future.value();
+
+  /// Saves [entries] after every write asked for before it, so two never
+  /// overlap on the store. Skipped when the user signed out while it
+  /// waited.
+  Future<void> _write(List<NexaHistoryEntry> entries) {
+    final epoch = _epoch;
+    final write = _writes.then((_) async {
+      if (epoch != _epoch) return;
+      await options.cache.save(entries);
+    });
+    _writes = write.then((_) {}, onError: (Object _) {});
+    return write;
   }
 
   // ------------------------------------------------------------- deletion

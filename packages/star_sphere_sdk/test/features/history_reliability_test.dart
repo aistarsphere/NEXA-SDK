@@ -1,6 +1,7 @@
 // History controller under races: a refresh during a page load (QA-20),
-// sign-out while a request or a cache read is in flight (AUTH-08). Every
-// step is driven by completers; nothing waits in real time.
+// sign-out while a request or a cache read is in flight (AUTH-08), and the
+// cache writes of a streamed reply (QA-02). Every step is driven by
+// completers; nothing waits in real time.
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -67,10 +68,34 @@ final class _RecordingStore implements NexaHistoryStore {
     return entries;
   }
 
+  /// When set, each save waits for the test to complete its gate.
+  bool holdSaves = false;
+  final List<Completer<void>> saveGates = [];
+  int _active = 0;
+
+  /// The most saves that ran at the same time.
+  int maxActive = 0;
+
+  /// Saves to fail (by position, from 0).
+  final Set<int> failing = {};
+
   @override
   Future<void> save(List<NexaHistoryEntry> entries) async {
+    final index = saves.length;
     saves.add([for (final e in entries) e.sessionId]);
-    stored = List.of(entries);
+    final snapshot = List.of(entries);
+    _active++;
+    if (_active > maxActive) maxActive = _active;
+    try {
+      if (holdSaves) {
+        saveGates.add(Completer());
+        await saveGates.last.future;
+      }
+      if (failing.contains(index)) throw StateError('disk');
+      stored = snapshot;
+    } finally {
+      _active--;
+    }
   }
 }
 
@@ -253,6 +278,115 @@ void main() {
       api.lists[1].complete(NexaHistoryPage([row('late')]));
       await more; // must not throw (no notify on a disposed controller)
       expect(store.saves.length, writes);
+    });
+  });
+
+  group('QA-02 cache writes', () {
+    const sent = MessageStatus.sent;
+    const done = MessageStatus.completed;
+    const streaming = MessageStatus.streaming;
+
+    NexaHistoryController local({int maxCachedMessages = 100}) {
+      store = _RecordingStore();
+      history = NexaHistoryController(
+        NexaHistoryOptions(cache: store, maxCachedMessages: maxCachedMessages),
+      );
+      addTearDown(history.dispose);
+      return history;
+    }
+
+    Future<void> record(List<(String, MessageStatus)> lines, {String? id}) =>
+        history.recordChat(chat(lines), conversationId: id ?? 'conv_1');
+
+    test('a streamed reply is written when it completes, not on each '
+        'delta', () async {
+      local();
+      var notified = 0;
+      history.addListener(() => notified++);
+      await record([('hi', MessageStatus.pending)]);
+      await record([('hi', sent)]);
+      await record([('hi', sent), ('He', streaming)]);
+      await record([('hi', sent), ('Hello', streaming)]);
+      await record([('hi', sent), ('Hello there', streaming)]);
+      expect(store.saves, hasLength(1), reason: 'the user message, once');
+      expect(notified, 1);
+      await record([('hi', sent), ('Hello there', done)]);
+      expect(store.saves, hasLength(2));
+      expect(notified, 2);
+      expect(history.cachedEntries.single.messages.map((m) => m.text), [
+        'hi',
+        'Hello there',
+      ]);
+      // The same conversation again (e.g. a rebuild): nothing to write.
+      await record([('hi', sent), ('Hello there', done)]);
+      expect(store.saves, hasLength(2));
+    });
+
+    test('a conversation longer than the cache bound still compares as '
+        'unchanged', () async {
+      local(maxCachedMessages: 2);
+      final lines = [('1', sent), ('2', done), ('3', sent), ('4', done)];
+      await record(lines);
+      await record(lines);
+      expect(store.saves, hasLength(1));
+      expect(history.cachedEntries.single.messages.map((m) => m.text), [
+        '3',
+        '4',
+      ]);
+      await record([...lines, ('5', sent)]);
+      expect(store.saves, hasLength(2));
+    });
+
+    test('writes run one at a time, in the order asked', () async {
+      local();
+      store.holdSaves = true;
+      final a = record([('a', sent)], id: 'conv_a');
+      final b = record([('b', sent)], id: 'conv_b');
+      await pump();
+      expect(store.saves, hasLength(1), reason: 'the second one waits');
+      store.saveGates[0].complete();
+      await a;
+      await pump();
+      expect(store.saves, hasLength(2));
+      store.saveGates[1].complete();
+      await b;
+      expect(store.maxActive, 1);
+      expect(store.stored.map((e) => e.sessionId).toSet(), {
+        'conv_a',
+        'conv_b',
+      });
+    });
+
+    test('clearLocal waits for the write in flight and drops the ones '
+        'queued behind it', () async {
+      local();
+      store.holdSaves = true;
+      final a = record([('a', sent)], id: 'conv_a');
+      final b = record([('b', sent)], id: 'conv_b');
+      await pump();
+      final clear = history.clearLocal();
+      await pump();
+      store.saveGates[0].complete();
+      await a;
+      await pump();
+      store.saveGates[1].complete(); // the clear's own save
+      await Future.wait([b, clear]);
+      expect(store.saves, [
+        ['conv_a'],
+        <String>[],
+      ], reason: 'the queued write of the signed-out user never ran');
+      expect(store.stored, isEmpty);
+      expect(store.maxActive, 1);
+    });
+
+    test('a failed write goes to its caller and does not stop the next '
+        'one', () async {
+      local();
+      store.failing.add(0);
+      await expectLater(record([('a', sent)]), throwsStateError);
+      await record([('a', sent), ('b', done)]);
+      expect(store.saves, hasLength(2));
+      expect(store.stored.single.messages, hasLength(2));
     });
   });
 }
