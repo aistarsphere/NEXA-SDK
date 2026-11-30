@@ -68,11 +68,12 @@ class NexaCompactVoicePanel extends StatefulWidget {
   final Duration? idleTimeout;
   final bool autoStart;
 
-  /// The wake phrase was accepted in the owner's voice (shows a chip).
+  /// The host verified the speaker by its own means (shows a chip). The SDK
+  /// does no speaker verification.
   final bool voiceVerified;
 
-  /// How the panel was opened (`wake`, `system`, ...): `wake` starts with
-  /// the orb's wake bloom.
+  /// How the host opened the panel (a host-defined label): `wake` starts
+  /// with the orb's bloom ([NexaOrbMode.wake]).
   final String? activationSource;
 
   @override

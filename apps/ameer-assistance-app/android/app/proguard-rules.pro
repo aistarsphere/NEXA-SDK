@@ -8,11 +8,7 @@
 -dontwarn org.webrtc.**
 -dontwarn io.livekit.**
 
-# ONNX Runtime (wake word + speaker verification): loaded through JNI.
--keep class ai.onnxruntime.** { *; }
--dontwarn ai.onnxruntime.**
-
-# The assistant plugin: services and receivers are named in the manifest.
+# The call-service plugin: its service is named in the manifest.
 -keep class com.nexa.assistant.** { *; }
 
 # Keep line numbers for crash reports (mapping.txt is uploaded with the build).

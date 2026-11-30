@@ -48,12 +48,6 @@ android {
         minSdk = 24
     }
 
-    // The speaker model is already compressed weights; keep it stored so it
-    // can be read without inflating 30 MB on the device.
-    androidResources {
-        noCompress += "onnx"
-    }
-
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -76,8 +70,5 @@ kotlin {
 }
 
 dependencies {
-    // On-device speaker embeddings (MIT licence). Used only after the wake
-    // phrase matched and only when the owner-voice check is on.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.29.0")
     testImplementation("org.jetbrains.kotlin:kotlin-test")
 }

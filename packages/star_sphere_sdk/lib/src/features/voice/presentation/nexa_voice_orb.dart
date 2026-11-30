@@ -7,10 +7,11 @@ import 'package:star_sphere_core/star_sphere_core.dart';
 
 /// What the orb shows. Each mode follows a real state of the assistant.
 enum NexaOrbMode {
-  /// Waiting for the wake phrase (not in a call).
+  /// Not in a call.
   idle,
 
-  /// The wake phrase was just recognised.
+  /// The host just opened the assistant by its own trigger (a short bloom
+  /// before the call connects). The SDK itself never listens for one.
   wake,
 
   /// Setting up the call.

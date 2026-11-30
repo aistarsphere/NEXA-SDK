@@ -1,5 +1,5 @@
 name: star_sphere_assistant
-description: Android default-assistant integration for Star Sphere SDK hosts - system assistant role, an on-device wake phrase and optional owner-voice check. Nothing is sent to a server; the host opens its voice session after a local activation.
+description: Android in-call foreground service for Star Sphere SDK hosts - keeps a live voice call (microphone) alive while the app is in the background, with an ongoing notification and an End call action.
 version: 0.2.0
 publish_to: none
 resolution: workspace
@@ -9,7 +9,6 @@ environment:
   flutter: ">=3.44.0"
 
 dependencies:
-  characters: ^1.4.0
   flutter:
     sdk: flutter
 

@@ -14,7 +14,6 @@ import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 NexaAssistantView labeebAssistantView(
   BuildContext context,
   StarSphereClient client, {
-  Stream<void>? voiceRequests,
   bool notificationsBell = false,
 }) => client.assistantView(
   brand: Labeeb.brand,
@@ -24,24 +23,14 @@ NexaAssistantView labeebAssistantView(
   onOpenSettings: () => context.push('/settings'),
   onOpenMicrophoneSettings: HostPermissionHandler.openSettings,
   headerBadge: _headerBadge(context, bell: notificationsBell),
-  voiceRequests: voiceRequests,
   onOpenCall: (ctx, {required fromHome}) =>
       unawaited(openLabeebCall(ctx, client, fromHome: fromHome)),
 );
 
 /// The conversation list (`/`): New opens `/c/new`, an entry resumes at
 /// `/c/:id`, Call opens the call over a chat over the list.
-Widget labeebListPage(
-  BuildContext context,
-  StarSphereClient client, {
-  Stream<void>? voiceRequests,
-}) =>
-    labeebAssistantView(
-      context,
-      client,
-      voiceRequests: voiceRequests,
-      notificationsBell: true,
-    ).listPage(
+Widget labeebListPage(BuildContext context, StarSphereClient client) =>
+    labeebAssistantView(context, client, notificationsBell: true).listPage(
       onNew: (ctx) => unawaited(_startNew(ctx, client)),
       onOpen: (ctx, entry) =>
           unawaited(ctx.push<void>('/c/${entry.conversationId}')),

@@ -16,7 +16,6 @@ class AssistantPage extends StatelessWidget {
   const AssistantPage({
     required this.client,
     required this.auth,
-    this.voiceRequests,
     this.chatOnly = false,
     this.list = false,
     super.key,
@@ -24,9 +23,6 @@ class AssistantPage extends StatelessWidget {
 
   final StarSphereClient client;
   final StarSphereAuthProvider auth;
-
-  /// Opens live voice (Android assistant gesture or «أمير»).
-  final Stream<void>? voiceRequests;
 
   /// `/c/:id`: always the chat page, whatever the launch mode.
   final bool chatOnly;
@@ -79,13 +75,9 @@ class AssistantPage extends StatelessWidget {
 
   Widget _assistant(BuildContext context) {
     if (list) {
-      return labeebListPage(context, client, voiceRequests: voiceRequests);
+      return labeebListPage(context, client);
     }
-    final view = labeebAssistantView(
-      context,
-      client,
-      voiceRequests: voiceRequests,
-    );
+    final view = labeebAssistantView(context, client);
     return chatOnly ? view.chatPage() : view;
   }
 }

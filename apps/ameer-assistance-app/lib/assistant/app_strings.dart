@@ -12,7 +12,15 @@ final class AppStrings {
   static AppStrings of(BuildContext context) =>
       AppStrings._(Localizations.localeOf(context).languageCode == 'ar');
 
+  /// Without a context (the call notification is built outside the tree).
+  static AppStrings ofCode(String languageCode) =>
+      AppStrings._(languageCode == 'ar');
+
   String _t(String en, String ar) => _ar ? ar : en;
+
+  // Call notification (Android in-call foreground service).
+  String get callNotificationTitle => _t('AMEER call', 'مكالمة أمير');
+  String get callNotificationEnd => _t('End call', 'إنهاء المكالمة');
 
   String get appName => _t('AMEER', 'أمير');
   String get assistantSubtitle => _t('Your assistant', 'مساعدك الذكي');

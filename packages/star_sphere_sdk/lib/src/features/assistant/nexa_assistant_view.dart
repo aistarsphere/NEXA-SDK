@@ -54,8 +54,8 @@ class NexaAssistantView extends StatelessWidget {
   /// Small widget after the brand name (e.g. a "DEV" tag).
   final Widget? headerBadge;
 
-  /// Each event opens live voice (e.g. the host's assistant button or wake
-  /// phrase), unless a call is already open. The host decides when to fire
+  /// Each event opens live voice (e.g. the host's own assistant button),
+  /// unless a call is already open. The host decides when to fire
   /// it; the SDK never listens to the microphone for it.
   final Stream<void>? voiceRequests;
 

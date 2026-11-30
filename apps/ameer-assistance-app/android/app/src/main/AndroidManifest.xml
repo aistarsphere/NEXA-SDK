@@ -42,16 +42,6 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- LABEEB as assistant (nexa_assistant): assist gesture/button
-                 and voice-command intents open the assistant screen. -->
-            <intent-filter>
-                <action android:name="android.intent.action.ASSIST"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VOICE_COMMAND"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-            </intent-filter>
         </activity>
         <!-- AMEER push (FCM): default channel (created by the app,
              AmeerPushChannels), small icon and accent colour for

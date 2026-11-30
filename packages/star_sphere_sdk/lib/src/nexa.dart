@@ -974,8 +974,8 @@ final class StarSphereClient {
   ///   (`NexaUiSettings.themeSource`); [setThemeOverrides] still applies.
   /// * [onOpenSettings] adds a settings action that opens the host's screen;
   ///   [onOpenMicrophoneSettings] opens the OS settings after a denial.
-  /// * [voiceRequests]: each event opens live voice (an assistant button or
-  ///   wake phrase handled by the host); ignored while a call is open.
+  /// * [voiceRequests]: each event opens live voice (for example the host's
+  ///   own assistant button); ignored while a call is open.
   /// * [onOpenCall]: the host's router owns the call route (show
   ///   [NexaAssistantView.callPage]); the SDK pushes nothing itself.
   NexaAssistantView assistantView({

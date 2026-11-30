@@ -7,8 +7,6 @@ import 'package:nexa_example/ameer/ameer_api.dart';
 import 'package:nexa_example/ameer/ameer_config.dart';
 import 'package:nexa_example/ameer/ameer_session_controller.dart';
 import 'package:nexa_example/assistant/app_strings.dart';
-import 'package:nexa_example/assistant/device_assistant.dart';
-import 'package:nexa_example/assistant/device_assistant_strings.dart';
 import 'package:nexa_example/assistant/voice/voice_diagnostics_section.dart';
 import 'package:nexa_example/brand/ameer_logo.dart';
 import 'package:nexa_example/dev/dev_client_tools_section.dart';
@@ -18,7 +16,6 @@ import 'package:nexa_example/dev/interactions_preview/interactions_preview_page.
 import 'package:nexa_example/dev/qa/dev_qa_section.dart';
 import 'package:nexa_example/dev/qa/qa_recorder.dart';
 import 'package:nexa_example/dev/voice_messages_preview/voice_messages_preview_page.dart';
-import 'package:nexa_example/dev/wake_benchmark_page.dart';
 import 'package:nexa_example/dev_token_auth_provider.dart';
 import 'package:nexa_example/example_config.dart';
 import 'package:nexa_example/notifications/notification_service.dart';
@@ -34,7 +31,6 @@ class AssistantSettingsPage extends StatelessWidget {
     required this.client,
     required this.auth,
     this.qa,
-    this.device,
     this.account,
     this.developerSection = true,
     super.key,
@@ -45,9 +41,6 @@ class AssistantSettingsPage extends StatelessWidget {
 
   /// AMEER mode: the signed-in account and Sign out.
   final AmeerSessionController? account;
-
-  /// Android assistant integration (null where unsupported).
-  final DeviceAssistant? device;
 
   /// Development builds only: the QA diagnostics store.
   final QaRecorder? qa;
@@ -92,26 +85,6 @@ class AssistantSettingsPage extends StatelessWidget {
             if (client.host.theme != null) ...[
               const SizedBox(height: 12),
               _ColorThemeTile(client: client),
-            ],
-            if (device?.supported ?? false) ...[
-              _SectionLabel(
-                DeviceAssistantStrings.of(context).defaultAssistant,
-              ),
-              Card(
-                child: ListTile(
-                  key: const Key('settings_device_assistant'),
-                  leading: Icon(
-                    Icons.assistant_outlined,
-                    color: scheme.primary,
-                  ),
-                  title: Text(DeviceAssistantStrings.of(context).title),
-                  subtitle: Text(
-                    DeviceAssistantStrings.of(context).entrySubtitle,
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => context.push('/settings/assistant'),
-                ),
-              ),
             ],
             _SectionLabel(s.conversations),
             _InfoCard(
@@ -371,25 +344,6 @@ class AssistantSettingsPage extends StatelessWidget {
         _InfoCard(
           icon: Icons.fact_check_outlined,
           child: DevQaSection(qa: qa),
-        ),
-      ],
-      if (device case final DeviceAssistant d when d.supported) ...[
-        const SizedBox(height: 8),
-        Card(
-          child: ListTile(
-            key: const Key('settings_wake_benchmark'),
-            leading: const Icon(Icons.graphic_eq_rounded),
-            title: const Text('Wake-word benchmark (dev)'),
-            subtitle: const Text(
-              'Record labelled clips for offline comparison',
-            ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => WakeBenchmarkPage(plugin: d.plugin),
-              ),
-            ),
-          ),
         ),
       ],
       const SizedBox(height: 8),

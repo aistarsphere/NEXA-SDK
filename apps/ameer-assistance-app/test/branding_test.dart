@@ -270,7 +270,7 @@ void main() {
 
     test('the plugin prefers it and the shrinker keeps it', () {
       final kt = File(
-        '../../packages/star_sphere_assistant/android/src/main/kotlin/com/nexa/assistant/Activation.kt',
+        '../../packages/star_sphere_assistant/android/src/main/kotlin/com/nexa/assistant/Notifications.kt',
       ).readAsStringSync();
       expect(kt, contains('"nexa_notification_icon"'));
       expect(kt, contains('R.drawable.nexa_assistant_mic'), reason: 'fallback');
@@ -296,19 +296,6 @@ void main() {
       expect(Labeeb.name('ar'), 'أمير');
       expect(Labeeb.logoAsset, AmeerLogo.asset);
     });
-
-    test(
-      'the wake phrase is a detector setting, not renamed with the brand',
-      () {
-        // The default phrase of the bundled acoustic model (`amir.bin`,
-        // «أمير» alone since 2026-11-23); a visible rename alone would not
-        // make it recognise another one (see AMEER_BRANDING.md).
-        final src = File(
-          'lib/assistant/device_assistant.dart',
-        ).readAsStringSync();
-        expect(src, contains("wakePhrase = 'أمير'"));
-      },
-    );
   });
 
   group('no old brand left in visible labels', () {
@@ -322,16 +309,11 @@ void main() {
       expect(src, isNot(contains('لبيب موكا')));
     });
 
-    test('user-facing string files only keep the wake phrase', () {
-      for (final f in [
-        'lib/assistant/app_strings.dart',
-        'lib/assistant/device_assistant_strings.dart',
-      ]) {
+    test('user-facing string files carry no old name', () {
+      for (final f in ['lib/assistant/app_strings.dart']) {
         final text = File(f).readAsStringSync();
         expect(text.contains('LABEEB'), isFalse, reason: f);
-        // «يا لبيب» is the detector's phrase; any other use is an old name.
-        final stripped = text.replaceAll('يا لبيب', '');
-        expect(stripped.contains('لبيب'), isFalse, reason: f);
+        expect(text.contains('لبيب'), isFalse, reason: f);
       }
     });
   });

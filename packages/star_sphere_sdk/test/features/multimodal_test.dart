@@ -167,7 +167,7 @@ void main() {
 
     requests
       ..add(null)
-      ..add(null); // a repeated wake must not stack a second call
+      ..add(null); // a repeated request must not stack a second call
     await frames(tester);
     expect(find.byKey(const Key('live_voice_view')), findsOneWidget);
 

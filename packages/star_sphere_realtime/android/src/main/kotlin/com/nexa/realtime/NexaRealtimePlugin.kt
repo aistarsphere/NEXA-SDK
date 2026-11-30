@@ -102,8 +102,8 @@ class NexaRealtimePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
      * audio source, whether it is silenced, the effects applied to it
      * (client = requested by the app's recorder, e.g. the platform AEC/NS
      * WebRTC enabled; device = applied by the HAL, API 29+), the number of
-     * active recordings visible to the app (a second recorder, such as a
-     * wake-word listener, shows here), and the voice-call stream volume.
+     * active recordings visible to the app (a second recorder shows
+     * here), and the voice-call stream volume.
      */
     private fun capture(am: AudioManager): Map<String, String> {
         val out = mutableMapOf<String, String>()

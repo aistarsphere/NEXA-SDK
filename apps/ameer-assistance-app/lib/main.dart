@@ -15,7 +15,6 @@ import 'package:nexa_example/ameer/google_id_tokens.dart';
 import 'package:nexa_example/assistant/assistant_page.dart';
 import 'package:nexa_example/assistant/assistant_settings_page.dart';
 import 'package:nexa_example/assistant/device_assistant.dart';
-import 'package:nexa_example/assistant/device_assistant_page.dart';
 import 'package:nexa_example/assistant/labeeb_router.dart';
 import 'package:nexa_example/brand/labeeb_brand.dart';
 import 'package:nexa_example/brand/labeeb_theme_controller.dart';
@@ -151,7 +150,7 @@ Future<void> main() async {
     ),
   );
 
-  // Android: default assistant + «أمير» (on-device). No-op elsewhere.
+  // Android: the in-call foreground service. No-op elsewhere.
   final device = DeviceAssistant(client: client);
   await device.start();
   // macOS: the wake helper's «أمير» opens the island at the notch.
@@ -354,7 +353,7 @@ Future<AmeerNotificationService> _startNotifications(
 }
 
 /// The signed-in app for one SDK client (AMEER mode): the existing routes,
-/// plus the per-client Android assistant and macOS island.
+/// plus the per-client Android call service and macOS quit guard.
 class AmeerSignedInApp extends StatefulWidget {
   const AmeerSignedInApp({
     required this.client,
@@ -578,7 +577,7 @@ class ExampleApp extends StatelessWidget {
   /// AMEER mode: the signed-in account (Settings shows it and Sign out).
   final AmeerSessionController? account;
 
-  /// Android assistant integration; null in tests and on other platforms.
+  /// Android in-call foreground service; null in tests.
   final DeviceAssistant? device;
 
   /// macOS island (wake helper); null in tests and on other platforms.
@@ -609,12 +608,8 @@ class ExampleApp extends StatelessWidget {
           client: client,
           alwaysResume: true,
           conversationId: state.pathParameters['id']!,
-          builder: (context) => AssistantPage(
-            client: client,
-            auth: auth,
-            voiceRequests: device?.voiceRequests,
-            chatOnly: true,
-          ),
+          builder: (context) =>
+              AssistantPage(client: client, auth: auth, chatOnly: true),
         ),
         routes: [
           GoRoute(
@@ -644,7 +639,6 @@ class ExampleApp extends StatelessWidget {
         builder: (context, state) => AssistantPage(
           client: client,
           auth: auth,
-          voiceRequests: device?.voiceRequests,
           list: ExampleConfig.launchMode == NexaLaunchMode.list,
         ),
         routes: [
@@ -654,17 +648,8 @@ class ExampleApp extends StatelessWidget {
               client: client,
               auth: auth,
               qa: qa,
-              device: device,
               account: account,
             ),
-            routes: [
-              if (device case final DeviceAssistant d when d.supported)
-                GoRoute(
-                  path: 'assistant',
-                  builder: (context, state) =>
-                      DeviceAssistantPage(assistant: d),
-                ),
-            ],
           ),
           if (notifications != null)
             GoRoute(
@@ -762,7 +747,6 @@ class ExampleApp extends StatelessWidget {
               },
           routerConfig: _router,
           builder: (context, child) {
-            final d = device;
             var app = child ?? const SizedBox.shrink();
             if (CallAudioDebugOverlay.enabled) {
               app = CallAudioDebugOverlay(voice: client.voice, child: app);
@@ -789,12 +773,7 @@ class ExampleApp extends StatelessWidget {
                 ),
               );
             }
-            return d == null
-                ? app
-                : DeviceAssistantLockGate(
-                    assistant: d,
-                    child: DeviceAssistantPanelHost(assistant: d, child: app),
-                  );
+            return app;
           },
         );
       },

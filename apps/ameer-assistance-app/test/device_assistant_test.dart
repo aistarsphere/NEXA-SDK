@@ -1,5 +1,5 @@
-// AMEER as Android assistant: device activations → live voice, the lock
-// gate, and the microphone hand-over. Channels are mocked (no device).
+// The Android in-call foreground service bridge: a call holds the service,
+// its failures and the "End call" action. Channels are mocked (no device).
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,20 +16,15 @@ void main() {
   late List<String> calls;
   late Map<String, Object?> replies;
   late void Function(Map<String, Object?>) push;
-  final closeReasons = <String>[];
 
   Future<(StarSphereClient, DeviceAssistant)> setUpApp(
     WidgetTester tester,
   ) async {
     calls = [];
-    closeReasons.clear();
-    replies = {'requestUnlock': 'unlocked'};
+    replies = {};
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(methods, (call) async {
       calls.add(call.method);
-      if (call.method == 'closePanel') {
-        closeReasons.add((call.arguments as Map)['reason'] as String);
-      }
       return replies[call.method];
     });
     messenger.setMockStreamHandler(
@@ -86,6 +81,12 @@ void main() {
     device: device,
   );
 
+  /// Starts a call the way the user does: the composer's voice button.
+  Future<void> startCall(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('nexa_composer_voice')));
+    await tester.pump();
+  }
+
   /// Live voice animates continuously: pump frames instead of settling.
   Future<void> frames(WidgetTester tester) async {
     for (var i = 0; i < 12; i++) {
@@ -102,7 +103,7 @@ void main() {
     await device.start();
     await tester.pumpAndSettle();
 
-    push({'type': 'activation', 'source': 'wake', 'locked': false});
+    await startCall(tester);
     await frames(tester);
     expect(calls.where((c) => c == 'callStarted'), hasLength(1));
     expect(device.callServiceHeld.value, isTrue);
@@ -113,32 +114,25 @@ void main() {
     expect(device.callServiceHeld.value, isFalse);
   });
 
-  testWidgets(
-    'the call is held in the background by the service or the panel',
-    (tester) async {
-      final (client, device) = await setUpApp(tester);
-      replies['callStarted'] = {'ok': false, 'reason': 'fgs_blocked'};
-      await tester.pumpWidget(app(client, device));
-      await device.start();
-      await tester.pumpAndSettle();
-      final held = client.voice.keepAliveInBackground!;
-      expect(held(), isFalse);
+  testWidgets('the call is held in the background only by the call service', (
+    tester,
+  ) async {
+    final (client, device) = await setUpApp(tester);
+    replies['callStarted'] = {'ok': false, 'reason': 'fgs_blocked'};
+    await tester.pumpWidget(app(client, device));
+    await device.start();
+    await tester.pumpAndSettle();
+    final held = client.voice.keepAliveInBackground!;
+    expect(held(), isFalse);
 
-      // The system panel over another app keeps the process alive.
-      push({'type': 'surface', 'surface': 'panel', 'reason': 'assist'});
-      await frames(tester);
-      expect(held(), isTrue);
-      push({'type': 'surface', 'surface': 'hidden', 'reason': 'closed'});
-      await frames(tester);
-      expect(held(), isFalse);
+    // Events of the removed assistant panel no longer hold anything.
+    push({'type': 'surface', 'surface': 'panel', 'reason': 'assist'});
+    await frames(tester);
+    expect(held(), isFalse);
 
-      // The call service does too.
-      device.callServiceHeld.value = true;
-      expect(held(), isTrue);
-      await client.voice.end();
-      await frames(tester);
-    },
-  );
+    device.callServiceHeld.value = true;
+    expect(held(), isTrue);
+  });
 
   testWidgets('a blocked call service leaves the call running unheld', (
     tester,
@@ -149,7 +143,7 @@ void main() {
     await device.start();
     await tester.pumpAndSettle();
 
-    push({'type': 'activation', 'source': 'wake', 'locked': false});
+    await startCall(tester);
     await frames(tester);
     expect(find.byKey(const Key('live_voice_view')), findsOneWidget);
     expect(device.callServiceHeld.value, isFalse);
@@ -163,7 +157,7 @@ void main() {
     await tester.pumpWidget(app(client, device));
     await device.start();
     await tester.pumpAndSettle();
-    push({'type': 'activation', 'source': 'wake', 'locked': false});
+    await startCall(tester);
     await frames(tester);
     expect(device.callServiceHeld.value, isTrue);
     final held = client.voice.keepAliveInBackground!;
@@ -187,7 +181,7 @@ void main() {
     await tester.pumpWidget(app(client, device));
     await device.start();
     await tester.pumpAndSettle();
-    push({'type': 'activation', 'source': 'wake', 'locked': false});
+    await startCall(tester);
     await frames(tester);
     expect(client.voice.state.value.isActive, isTrue);
     expect(device.callServiceHeld.value, isFalse);
@@ -218,7 +212,7 @@ void main() {
     await tester.pumpWidget(app(client, device));
     await device.start();
     await tester.pumpAndSettle();
-    push({'type': 'activation', 'source': 'wake', 'locked': false});
+    await startCall(tester);
     await frames(tester);
     await client.voice.toggleMute();
     await frames(tester);
@@ -233,159 +227,13 @@ void main() {
     await tester.pumpWidget(app(client, device));
     await device.start();
     await tester.pumpAndSettle();
-    push({'type': 'activation', 'source': 'wake', 'locked': false});
+    await startCall(tester);
     await frames(tester);
     expect(client.voice.state.value.isActive, isTrue);
 
     push({'type': 'call', 'event': 'end_requested', 'reason': 'notification'});
     await frames(tester);
     expect(client.voice.state.value.isActive, isFalse);
-  });
-
-  testWidgets('wake activation opens live voice; mic handed over', (
-    tester,
-  ) async {
-    final (client, device) = await setUpApp(tester);
-    await tester.pumpWidget(app(client, device));
-    await device.start();
-    await tester.pumpAndSettle();
-    expect(calls, containsAll(['configure', 'takePendingActivation']));
-
-    push({'type': 'activation', 'source': 'wake', 'locked': false});
-    await frames(tester);
-    expect(find.byKey(const Key('live_voice_view')), findsOneWidget);
-    expect(find.byKey(const Key('assistant_lock_gate')), findsNothing);
-    // The call took the microphone: the wake listener was paused.
-    expect(calls, contains('suspendListening'));
-
-    await tester.tap(find.byKey(const Key('live_voice_close')));
-    await frames(tester);
-    expect(calls, containsAllInOrder(['suspendListening', 'resumeListening']));
-  });
-
-  testWidgets('locked activation shows only the gate until unlocked', (
-    tester,
-  ) async {
-    final (client, device) = await setUpApp(tester);
-    await tester.pumpWidget(app(client, device));
-    await device.start();
-    await tester.pumpAndSettle();
-
-    push({'type': 'activation', 'source': 'system', 'locked': true});
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('assistant_lock_gate')), findsOneWidget);
-    // The conversation is not painted or readable behind the gate.
-    expect(find.byKey(const Key('nexa_composer_field')), findsNothing);
-    expect(find.byKey(const Key('live_voice_view')), findsNothing);
-
-    replies['requestUnlock'] = 'cancelled';
-    await tester.tap(find.byKey(const Key('assistant_lock_unlock')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('assistant_lock_gate')), findsOneWidget);
-
-    replies['requestUnlock'] = 'unlocked';
-    await tester.tap(find.byKey(const Key('assistant_lock_unlock')));
-    await frames(tester);
-    expect(find.byKey(const Key('assistant_lock_gate')), findsNothing);
-    expect(find.byKey(const Key('live_voice_view')), findsOneWidget);
-  });
-
-  testWidgets('"Not now" leaves the lock screen without opening anything', (
-    tester,
-  ) async {
-    final (client, device) = await setUpApp(tester);
-    await tester.pumpWidget(app(client, device));
-    await device.start();
-    await tester.pumpAndSettle();
-    push({'type': 'activation', 'source': 'keyguard', 'locked': true});
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('assistant_lock_cancel')));
-    await tester.pumpAndSettle();
-    expect(calls, containsAll(['endLockScreenSession', 'resumeListening']));
-    expect(find.byKey(const Key('live_voice_view')), findsNothing);
-  });
-
-  testWidgets('cold start by the assist gesture opens voice once ready', (
-    tester,
-  ) async {
-    final (client, device) = await setUpApp(tester);
-    replies['takePendingActivation'] = {
-      'type': 'activation',
-      'source': 'system',
-      'locked': false,
-    };
-    await device.start(); // before the UI exists
-    await tester.pumpWidget(app(client, device));
-    await frames(tester);
-    expect(find.byKey(const Key('live_voice_view')), findsOneWidget);
-  });
-  testWidgets('system panel: shared call, close ends it with user_closed', (
-    tester,
-  ) async {
-    final (client, device) = await setUpApp(tester);
-    await tester.pumpWidget(app(client, device));
-    await device.start();
-    await tester.pumpAndSettle();
-
-    push({
-      'type': 'surface',
-      'surface': 'panel',
-      'position': 'bottom',
-      'source': 'wake',
-      'verified': true,
-    });
-    await frames(tester);
-    expect(find.byKey(const Key('assistant_panel')), findsOneWidget);
-    // The app is kept but not painted behind the panel.
-    expect(find.byKey(const Key('nexa_composer_field')), findsNothing);
-    expect(client.voice.state.value.isActive, isTrue);
-    expect(calls, contains('suspendListening'));
-
-    await tester.tap(find.byKey(const Key('nexa_panel_close')));
-    await frames(tester);
-    expect(closeReasons, ['user_closed']);
-    expect(client.voice.state.value.isActive, isFalse);
-    // The panel is still on screen: the wake listener waits.
-    expect(calls, isNot(contains('resumeListening')));
-
-    push({'type': 'surface', 'surface': 'hidden', 'reason': 'closed'});
-    await tester.pumpAndSettle();
-    expect(calls.last, 'resumeListening');
-    expect(find.byKey(const Key('assistant_panel')), findsNothing);
-    expect(find.byKey(const Key('nexa_composer_field')), findsOneWidget);
-  });
-
-  testWidgets('panel dismissed by the system ends the call', (tester) async {
-    final (client, device) = await setUpApp(tester);
-    await tester.pumpWidget(app(client, device));
-    await device.start();
-    await tester.pumpAndSettle();
-    push({'type': 'surface', 'surface': 'panel', 'position': 'right'});
-    await frames(tester);
-    expect(client.voice.state.value.isActive, isTrue);
-    push({'type': 'surface', 'surface': 'hidden', 'reason': 'dismissed'});
-    await frames(tester);
-    expect(client.voice.state.value.isActive, isFalse);
-    expect(calls, contains('reportSessionEnd'));
-  });
-
-  testWidgets('expand continues the same call in the full app', (tester) async {
-    final (client, device) = await setUpApp(tester);
-    await tester.pumpWidget(app(client, device));
-    await device.start();
-    await tester.pumpAndSettle();
-    push({'type': 'surface', 'surface': 'panel', 'position': 'bottom'});
-    await frames(tester);
-    final grant = client.voice.currentGrant?.voiceSessionId;
-    await tester.tap(find.byKey(const Key('nexa_panel_expand')));
-    await frames(tester);
-    expect(calls, contains('expandPanel'));
-    push({'type': 'surface', 'surface': 'hidden', 'reason': 'expand'});
-    push({'type': 'activation', 'source': 'expand', 'locked': false});
-    await frames(tester);
-    expect(find.byKey(const Key('live_voice_view')), findsOneWidget);
-    expect(client.voice.state.value.isActive, isTrue);
-    expect(client.voice.currentGrant?.voiceSessionId, grant);
   });
 }
 

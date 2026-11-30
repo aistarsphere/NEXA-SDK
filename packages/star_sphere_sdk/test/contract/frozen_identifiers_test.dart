@@ -194,12 +194,6 @@ void main() {
     test('on-device storage keys and persistent ids', () {
       _expectSomewhere("/nexa_media'", 'lib', ['.dart']);
       _expectSomewhere(r'/history_$h.json', 'lib', ['.dart']);
-      _expectSomewhere('getSharedPreferences("nexa_assistant"', 'android', [
-        '.kt',
-      ]);
-      _expectSomewhere('getSharedPreferences("nexa_voice_setup"', 'android', [
-        '.kt',
-      ]);
       // Android notification channel id (renaming creates a second channel).
       _expectSomewhere('CHANNEL = "nexa_call"', 'android', ['.kt']);
       // Voice client_info `sdk` value on the wire.
