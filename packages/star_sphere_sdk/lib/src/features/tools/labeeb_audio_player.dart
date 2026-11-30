@@ -6,6 +6,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/tools/sdk_temp_files.dart';
+import 'package:star_sphere_sdk/src/features/voice/nexa_live_call_gate.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// Plays one local audio file (a seam for tests).
@@ -41,7 +42,8 @@ final class PluginAudioPlayback implements NexaAudioPlayback {
 
 /// An audio asset (e.g. a `voice.profile.preview` sample): downloaded on
 /// the first Play into a private temporary file, deleted again on
-/// dispose. The bytes are never logged.
+/// dispose. The bytes are never logged. Nothing starts or resumes while a
+/// live call is active (the player would take the call's audio focus).
 class StarSphereAudioAssetTile extends StatefulWidget {
   const StarSphereAudioAssetTile({
     required this.asset,
@@ -74,11 +76,13 @@ class _LabeebAudioAssetTileState extends State<StarSphereAudioAssetTile> {
         await _player?.pause();
         if (mounted) setState(() => _state = _Audio.paused);
       case _Audio.paused:
+        if (StarSphereLiveCallGate.active.value) return;
         await _player?.resume();
         if (mounted) setState(() => _state = _Audio.playing);
       case _Audio.loading:
         return;
       case _Audio.idle || _Audio.failed:
+        if (StarSphereLiveCallGate.active.value) return;
         setState(() => _state = _Audio.loading);
         try {
           final file = _file ??= await _write();
@@ -133,12 +137,16 @@ class _LabeebAudioAssetTileState extends State<StarSphereAudioAssetTile> {
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
             )
-          : IconButton.filledTonal(
-              key: Key('labeeb_audio_toggle_${widget.asset.id}'),
-              tooltip: playing ? l10n.audioPause : l10n.audioPlay,
-              onPressed: _toggle,
-              icon: Icon(
-                playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+          : ValueListenableBuilder<bool>(
+              valueListenable: StarSphereLiveCallGate.active,
+              builder: (context, inCall, _) => IconButton.filledTonal(
+                key: Key('labeeb_audio_toggle_${widget.asset.id}'),
+                tooltip: playing ? l10n.audioPause : l10n.audioPlay,
+                // During a call only Pause is offered.
+                onPressed: inCall && !playing ? null : _toggle,
+                icon: Icon(
+                  playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                ),
               ),
             ),
       title: Text(

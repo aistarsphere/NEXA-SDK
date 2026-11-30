@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
 import 'package:star_sphere_sdk/src/features/tools/sdk_temp_files.dart';
+import 'package:star_sphere_sdk/src/features/voice/nexa_live_call_gate.dart';
 import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_recorder_port.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
@@ -91,7 +92,9 @@ final class PluginAudioEngine implements StarSphereAudioEngine {
 /// * `404` / deleted → [NexaVoicePlaybackState.unavailable];
 /// * speed 1× / 1.5× / 2×, remembered per app;
 /// * pauses when the app is hidden, when the OS interrupts the player, and
-///   when the host calls [pause] (a live call starts, a recording starts).
+///   when the host calls [pause] (a live call starts, a recording starts);
+/// * starts or resumes nothing while a live call is active (the player
+///   would take the audio focus the call's microphone depends on).
 class StarSphereVoicePlaybackController
     extends ValueNotifier<NexaVoicePlaybackState>
     implements NexaVoicePlayback {
@@ -251,11 +254,13 @@ class StarSphereVoicePlaybackController
         await _player.pause();
         _set(value.copyWith(playing: false));
       } else {
+        if (StarSphereLiveCallGate.active.value) return;
         await _player.resume();
         _set(value.copyWith(playing: true));
       }
       return;
     }
+    if (StarSphereLiveCallGate.active.value) return;
     if (!await _load(source)) return;
     await _player.resume();
     _set(value.copyWith(playing: true));

@@ -274,8 +274,11 @@ class NexaAssistant {
   /// Keeps the microphone alive while a call runs in the background (an
   /// Android foreground service with an ongoing notification and an "End
   /// call" action; its press arrives as [NexaCallEndRequested]). Android
-  /// 14+ only allows the start while the app is on screen; otherwise the
-  /// result says why and the call continues without it.
+  /// 14+ only allows the start while the app is on screen and the
+  /// microphone permission is granted (`permission_denied`: ask again once
+  /// it is); otherwise the result says why and the call continues without
+  /// it. A service that was accepted and then failed to start reports
+  /// [NexaCallServiceStartFailed].
   Future<NexaCallServiceStart> callStarted({
     required String title,
     required String endLabel,

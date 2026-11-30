@@ -74,6 +74,11 @@ class DeviceAssistant extends ChangeNotifier {
   /// going to the background). False when Android refused it or no call.
   final ValueNotifier<bool> callServiceHeld = ValueNotifier(false);
   bool _callActive = false;
+
+  /// The service was refused because the microphone permission is not
+  /// granted yet (a first call asks for it after the call started).
+  bool _serviceAwaitsMic = false;
+  bool _serviceStarting = false;
   StreamSubscription<NexaAssistantEvent>? _events;
   VoidCallback? _unfollow;
 
@@ -99,6 +104,10 @@ class DeviceAssistant extends ChangeNotifier {
           if (client.voice.state.value.isActive) {
             unawaited(client.voice.end());
           }
+        case NexaCallServiceStartFailed():
+          // Accepted, then refused by Android: nothing holds the call.
+          callServiceHeld.value = false;
+          debugPrint('[assistant] call service stopped: ${e.reason}');
         default:
           break;
       }
@@ -142,6 +151,9 @@ class DeviceAssistant extends ChangeNotifier {
     if (active != _callActive) {
       _callActive = active;
       unawaited(active ? _startCallService() : _stopCallService());
+    } else if (active && _serviceAwaitsMic && !_serviceStarting) {
+      // The permission may be granted by now: ask again.
+      unawaited(_startCallService());
     }
   }
 
@@ -149,22 +161,30 @@ class DeviceAssistant extends ChangeNotifier {
     final strings = DeviceAssistantStrings.ofCode(
       client.uiSettings.value.languageTag.split('-').first,
     );
-    final r = await plugin.callStarted(
-      title: strings.callNotificationTitle,
-      endLabel: strings.callNotificationEnd,
-      conversationId: client.conversationId,
-    );
+    _serviceStarting = true;
+    final NexaCallServiceStart r;
+    try {
+      r = await plugin.callStarted(
+        title: strings.callNotificationTitle,
+        endLabel: strings.callNotificationEnd,
+        conversationId: client.conversationId,
+      );
+    } finally {
+      _serviceStarting = false;
+    }
     // The call may have ended while Android answered.
     if (!_callActive) {
       if (r.ok) unawaited(plugin.callEnded());
       return;
     }
     callServiceHeld.value = r.ok;
+    _serviceAwaitsMic = !r.ok && r.reason == 'permission_denied';
     if (!r.ok) debugPrint('[assistant] call service not held: ${r.reason}');
   }
 
   Future<void> _stopCallService() async {
     callServiceHeld.value = false;
+    _serviceAwaitsMic = false;
     await plugin.callEnded();
   }
 

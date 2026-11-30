@@ -1,8 +1,8 @@
 import 'dart:async';
 
-// Defect REL-04 (docs/mobile/ENGINEERING_QA_REPORT_2026-11-18.md): ending a
-// call waits for the server `DELETE` before it leaves the room, so the
-// microphone stays published for as long as that request takes.
+// End order of the voice-v1 contract (session-lifecycle §cleanup; QA-04,
+// formerly the REL-04 repro): the microphone track is silenced before the
+// server `DELETE` is sent, and the room is left only after it answered.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_core/testing.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
@@ -14,6 +14,9 @@ final class _SlowEnd implements VoiceProvisioner {
   final inner = MockVoiceProvisioner();
   final release = Completer<void>();
   bool endRequested = false;
+
+  /// Called at the moment the `DELETE` is sent.
+  void Function()? onEndRequested;
 
   @override
   Future<VoiceGrant> create({
@@ -45,6 +48,7 @@ final class _SlowEnd implements VoiceProvisioner {
   @override
   Future<VoiceSessionStatus?> end(String voiceSessionId) async {
     endRequested = true;
+    onEndRequested?.call();
     await release.future;
     return inner.end(voiceSessionId);
   }
@@ -56,45 +60,51 @@ final class _Allow implements NexaPermissionHandler {
 }
 
 void main() {
-  test(
-    'End releases the microphone without waiting for the server',
-    () async {
-      final transport = MockRealtimeVoiceTransport();
-      final provisioner = _SlowEnd();
-      final client = await StarSphere.initialize(
-        config: testConfig(),
-        auth: MockAuthProvider(),
-        overrides: NexaOverrides(
-          chatTransport: fastMock(),
-          voiceTransport: transport,
-          voiceProvisioner: provisioner,
-          permissionHandler: _Allow(),
-        ),
-      );
-      addTearDown(client.dispose);
-      final v = client.voice;
-      await v.start();
-      await waitFor(
-        () => v.state.value.phase == VoiceState.listening,
-        reason: 'listening',
-      );
-      expect(transport.isMicrophoneEnabled, isTrue);
+  test('user end: the track is silenced before the DELETE is sent, the room '
+      'is left after it answered', () async {
+    final transport = MockRealtimeVoiceTransport();
+    final provisioner = _SlowEnd();
+    final client = await StarSphere.initialize(
+      config: testConfig(),
+      auth: MockAuthProvider(),
+      overrides: NexaOverrides(
+        chatTransport: fastMock(),
+        voiceTransport: transport,
+        voiceProvisioner: provisioner,
+        permissionHandler: _Allow(),
+      ),
+    );
+    addTearDown(client.dispose);
+    final v = client.voice;
+    await v.start();
+    await waitFor(
+      () => v.state.value.phase == VoiceState.listening,
+      reason: 'listening',
+    );
+    expect(transport.isMicrophoneEnabled, isTrue);
+    expect(transport.isMicrophoneSilenced, isFalse);
 
-      final ending = v.end();
-      await waitFor(() => provisioner.endRequested, reason: 'DELETE sent');
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      // The server has not answered yet. The call is over for the user, so
-      // the room must already be left and the microphone off.
-      expect(transport.isConnected, isFalse);
-      expect(transport.isMicrophoneEnabled, isFalse);
+    // What the transport looked like when the DELETE left the device.
+    bool? silencedAtDelete;
+    bool? connectedAtDelete;
+    provisioner.onEndRequested = () {
+      silencedAtDelete = transport.isMicrophoneSilenced;
+      connectedAtDelete = transport.isConnected;
+    };
+    final ending = v.end();
+    await waitFor(() => provisioner.endRequested, reason: 'DELETE sent');
+    expect(silencedAtDelete, isTrue, reason: 'silence first, then DELETE');
+    expect(connectedAtDelete, isTrue, reason: 'DELETE before the room leave');
+    // The server has not answered yet: the room is still held (contract
+    // order), but nothing the user says leaves the device.
+    expect(transport.isConnected, isTrue);
+    expect(transport.isMicrophoneSilenced, isTrue);
 
-      provisioner.release.complete();
-      await ending;
-    },
-    skip:
-        'REL-04: fails today (teardown awaits DELETE before disconnect). '
-        'Remove the skip with the fix.',
-  );
+    provisioner.release.complete();
+    await ending;
+    await waitFor(() => !transport.isConnected, reason: 'room left');
+    expect(transport.isMicrophoneEnabled, isFalse);
+  });
 
   group('LiveKit ROOM_DELETED', () {
     late MockRealtimeVoiceTransport transport;

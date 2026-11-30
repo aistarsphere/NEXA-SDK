@@ -88,6 +88,9 @@ class NexaAssistantPlugin :
         CallForegroundService.onEndRequested = { reason ->
             emit(mapOf("type" to "call", "event" to "end_requested", "reason" to reason))
         }
+        CallForegroundService.onStartFailed = { reason ->
+            emit(mapOf("type" to "call", "event" to "start_failed", "reason" to reason))
+        }
     }
 
     override fun onDetachedFromEngine(b: FlutterPlugin.FlutterPluginBinding) {
@@ -98,6 +101,7 @@ class NexaAssistantPlugin :
         ActivationRouter.deliverToHost = null
         PanelBridge.emitter = null
         CallForegroundService.onEndRequested = null
+        CallForegroundService.onStartFailed = null
     }
 
     // ---------------------------------------------------------------- events
@@ -345,6 +349,13 @@ class NexaAssistantPlugin :
     private fun callStarted(title: String?, endLabel: String?, result: MethodChannel.Result) {
         if (!resumed) {
             result.success(mapOf("ok" to false, "reason" to "not_foreground"))
+            return
+        }
+        // Android 14+ refuses a `microphone` service without RECORD_AUDIO. On
+        // a first call the permission is asked after the call started: the
+        // host asks again once it is granted.
+        if (!micGranted()) {
+            result.success(mapOf("ok" to false, "reason" to "permission_denied"))
             return
         }
         try {

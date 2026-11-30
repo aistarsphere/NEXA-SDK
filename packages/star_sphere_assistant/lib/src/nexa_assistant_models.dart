@@ -186,6 +186,9 @@ sealed class NexaAssistantEvent {
         'call' when m['event'] == 'end_requested' => NexaCallEndRequested(
           reason: m['reason'] as String? ?? 'notification',
         ),
+        'call' when m['event'] == 'start_failed' => NexaCallServiceStartFailed(
+          reason: m['reason'] as String? ?? 'start_failed',
+        ),
         _ => null,
       };
 }
@@ -305,6 +308,15 @@ final class NexaWakeDecision extends NexaAssistantEvent {
 /// (`task_removed`). The host ends the call.
 final class NexaCallEndRequested extends NexaAssistantEvent {
   const NexaCallEndRequested({required this.reason});
+  final String reason;
+}
+
+/// The in-call foreground service was asked for and accepted
+/// (`NexaCallServiceStart.ok`), but Android then refused to put it in the
+/// foreground and it stopped itself: nothing holds the call in the
+/// background. The call itself goes on.
+final class NexaCallServiceStartFailed extends NexaAssistantEvent {
+  const NexaCallServiceStartFailed({required this.reason});
   final String reason;
 }
 

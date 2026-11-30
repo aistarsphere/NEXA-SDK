@@ -43,6 +43,13 @@ class CallForegroundService : Service() {
         @Volatile
         internal var onEndRequested: ((String) -> Unit)? = null
 
+        /**
+         * Plugin hook (main thread): the start intent was accepted but the
+         * service could not go to the foreground and stopped itself.
+         */
+        @Volatile
+        internal var onStartFailed: ((String) -> Unit)? = null
+
         /** Throws (e.g. ForegroundServiceStartNotAllowedException) when Android refuses. */
         internal fun start(context: Context, title: String, endLabel: String) {
             val i = Intent(context, CallForegroundService::class.java)
@@ -89,6 +96,7 @@ class CallForegroundService : Service() {
             // Missing permission or a background start Android refused.
             Log.w(TAG, "call service not started: ${e.javaClass.simpleName}")
             running = false
+            onStartFailed?.invoke("start_failed")
             stopSelf()
         }
     }

@@ -27,9 +27,18 @@ abstract final class StarSphereVoiceFiles {
 /// duration read from the file and 30 waveform peaks computed. Drafts are
 /// kept per conversation in a small JSON index next to the files. Nothing
 /// is uploaded and no audio is logged.
+///
+/// The microphone permission is asked through [requestMicrophone] when one
+/// is given (the host's `NexaPermissionHandler`, the SDK rule); without it
+/// the recorder plugin asks the OS itself.
 final class StarSphereVoiceRecorderPort implements NexaVoiceRecorderPort {
-  StarSphereVoiceRecorderPort({NexaMicrophoneRecorder Function()? recorder})
-    : _make = recorder ?? PluginMicrophoneRecorder.new;
+  StarSphereVoiceRecorderPort({
+    NexaMicrophoneRecorder Function()? recorder,
+    this.requestMicrophone,
+  }) : _make = recorder ?? PluginMicrophoneRecorder.new;
+
+  /// Asks the host for the microphone permission (true: granted).
+  final Future<bool> Function()? requestMicrophone;
 
   final NexaMicrophoneRecorder Function() _make;
   NexaMicrophoneRecorder? _recorder;
@@ -37,7 +46,8 @@ final class StarSphereVoiceRecorderPort implements NexaVoiceRecorderPort {
   NexaMicrophoneRecorder get _mic => _recorder ??= _make();
 
   @override
-  Future<bool> requestPermission() => _mic.requestPermission();
+  Future<bool> requestPermission() =>
+      (requestMicrophone ?? _mic.requestPermission)();
 
   @override
   Future<void> start() => _mic.start();
