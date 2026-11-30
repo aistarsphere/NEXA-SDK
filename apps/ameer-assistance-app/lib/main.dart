@@ -254,6 +254,10 @@ void _runAmeer({
     wipeLocalData: () async {
       // First (it never throws): temp files and the image cache.
       await wipeAmeerAppFiles();
+      // Dev-tools builds: the QA evidence is per account too.
+      if (ExampleConfig.devTools) {
+        await wipeAmeerQaFiles(support: support, qa: qa);
+      }
       for (final f in support.listSync().whereType<File>()) {
         final name = f.uri.pathSegments.last;
         if (RegExp(
