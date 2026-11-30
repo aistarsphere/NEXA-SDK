@@ -31,7 +31,9 @@ void main() {
   setUp(() => fetches = []);
   tearDown(() => client.dispose());
 
-  Future<ChatBloc> chatOpen() async {
+  Future<ChatBloc> chatOpen({
+    List<Duration> delays = const [Duration(milliseconds: 10)],
+  }) async {
     client = await StarSphere.initialize(
       config: testConfig(),
       auth: MockAuthProvider(),
@@ -41,9 +43,7 @@ void main() {
         voiceProvisioner: MockVoiceProvisioner(),
         permissionHandler: _Allow(),
       ),
-      voiceOptions: const NexaVoiceOptions(
-        postCallReconcileDelays: [Duration(milliseconds: 10)],
-      ),
+      voiceOptions: NexaVoiceOptions(postCallReconcileDelays: delays),
     );
     client.injector<SessionManager>().historyLoader = (cid, {beforeSeq}) async {
       fetches.add(beforeSeq);
@@ -96,6 +96,34 @@ void main() {
       await bloc.close();
     },
   );
+
+  // QA-18: one reconcile at a time; the newest call's wins.
+  test('a second call ended while the first reconcile waits replaces '
+      'it', () async {
+    const delays = [Duration(milliseconds: 300), Duration(milliseconds: 300)];
+    final bloc = await chatOpen(delays: delays);
+    client.injector<SessionManager>().coordinator!.open('conv_1');
+    final watch = Stopwatch()..start();
+    for (var call = 0; call < 2; call++) {
+      await client.voice.start();
+      await waitFor(
+        () => client.voice.state.value.phase == VoiceState.listening,
+        reason: 'listening $call',
+      );
+      await client.voice.end();
+    }
+    expect(
+      watch.elapsed,
+      lessThan(delays.first),
+      reason: 'both calls ended before the first fetch was due',
+    );
+    await waitFor(() => fetches.length >= 2, reason: 'second call reconciled');
+    // Past the last fetch the first call's loop would have made.
+    await Future<void>.delayed(delays.last + const Duration(milliseconds: 100));
+    expect(fetches, hasLength(2), reason: 'one loop, not two');
+    expect(bloc.state.conversation.messages, hasLength(3));
+    await bloc.close();
+  });
 
   test('no conversation: nothing is fetched after a call', () async {
     final bloc = await chatOpen();
