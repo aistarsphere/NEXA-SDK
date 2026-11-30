@@ -112,8 +112,10 @@ final class VoiceEventPipeline {
       return false;
     }
     final caps = decoded['capabilities'];
-    // Before the replayed events: they are filtered with it.
-    _latchCapabilities(caps);
+    // Before the replayed events: they are filtered with it. The resume
+    // answer is not named by the handoff (§2): it may only turn the
+    // capability on, never fix it off for the call.
+    if (caps is Map && caps['response_ids'] == true) _latchCapabilities(caps);
     final events = decoded['events'];
     if (events is List) {
       for (final entry in events) {

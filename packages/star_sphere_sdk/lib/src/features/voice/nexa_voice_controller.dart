@@ -193,6 +193,9 @@ final class NexaVoiceController {
   String? _playbackReply;
   bool _agentAudible = false;
   bool _playbackHeld = false;
+
+  /// Between the agent's `user_speech_started` and `user_speech_ended`.
+  bool _userSpeechActive = false;
   ({String state, int atMs, int sinceMs})? _netDown;
   Timer? _agentIssueTimer;
 
@@ -1233,6 +1236,7 @@ final class NexaVoiceController {
         if (!_agentSilent) _agentHeard = true;
         _armSpeakingWatchdog();
       case RealtimeUserSpeechStarted():
+        _userSpeechActive = true;
         _stats.value = _stats.value.copyWith(
           speechStarts: _stats.value.speechStarts + 1,
         );
@@ -1244,6 +1248,7 @@ final class NexaVoiceController {
         _clearAgentIssue(); // the user speaks again
         _dispatch(const VoiceUserSpeechStarted());
       case RealtimeUserSpeechEnded():
+        _userSpeechActive = false;
         _dispatch(const VoiceUserSpeechEnded());
       case RealtimeTranscript(:final text, :final isFinal):
         _transcript(VoiceSpeaker.user, text, isFinal);
@@ -1268,12 +1273,20 @@ final class NexaVoiceController {
             NexaVoiceToolEvent(type, fields, _grant?.tools.sessionId),
           );
         }
-      case RealtimeAssistantThinking():
+      case RealtimeAssistantThinking(:final responseId):
+        if (responseId != null) _leaveCancelledReplyState();
         _dispatch(const VoiceAssistantThinking());
       case RealtimeAssistantSpeakingStarted(:final responseId):
         _agentErrorRun = 0;
         _clearAgentIssue(); // a reply plays again
-        if (responseId != null) _onReplyAudioStarted(responseId);
+        if (responseId != null) {
+          _onReplyAudioStarted(responseId);
+          _leaveCancelledReplyState();
+        } else {
+          // A reply without an id (allowed): never held by a cancelled one.
+          _playbackHeld = false;
+          _playbackReply = null;
+        }
         _dispatch(const VoiceAssistantAudioStarted());
       case RealtimeAssistantSpeakingEnded():
         _dispatch(const VoiceAssistantTurnEnded());
@@ -1393,6 +1406,17 @@ final class NexaVoiceController {
     'response_id': ?(reply ?? _playbackReply),
     'at_ms': _atMs,
   };
+
+  /// Handoff §4 rule 4 (`response_ids` calls only): `interrupted(R)` of a
+  /// reply that was speaking leaves the machine in `userSpeaking`. When the
+  /// user is not actually speaking (the agent cancelled R itself), a
+  /// replacement reply's `assistant_thinking` / `assistant_audio_started`
+  /// must still move the call on: close that stale "user speaking" first.
+  void _leaveCancelledReplyState() {
+    if (_state.value.phase == VoiceState.userSpeaking && !_userSpeechActive) {
+      _dispatch(const VoiceUserSpeechEnded());
+    }
+  }
 
   /// Handoff §4 rule 8: the reply whose audio now plays.
   void _onReplyAudioStarted(String reply) {
@@ -1559,6 +1583,7 @@ final class NexaVoiceController {
     _playbackReply = null;
     _playbackHeld = false;
     _agentAudible = false;
+    _userSpeechActive = false;
     _netDown = null;
   }
 

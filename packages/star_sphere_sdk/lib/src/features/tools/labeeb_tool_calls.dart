@@ -471,9 +471,10 @@ final class StarSphereToolCallController extends ChangeNotifier {
 
   /// Voice: the agent cancelled the reply that requested [toolCallIds]
   /// (`interrupted` with `response_id`). Each of those calls that is still
-  /// open is re-read once over HTTPS and shown as the server has it now;
-  /// nothing is closed, answered or sent locally. Calls of other replies
-  /// are not touched.
+  /// open is re-read once over HTTPS; a terminal answer (cancelled, failed,
+  /// succeeded…) is applied, anything else leaves the card exactly as it is
+  /// (never re-run, re-prompted or re-armed). Nothing is closed, answered
+  /// or sent locally. Calls of other replies are not touched.
   Future<void> recheckCancelledVoiceCalls(
     List<String> toolCallIds, {
     required String? toolsSessionId,
@@ -490,7 +491,9 @@ final class StarSphereToolCallController extends ChangeNotifier {
           'tool_call_id': id,
           'status': c.status.wire,
         });
-        _onCall(c, surface: a.surface, sessionId: sid);
+        if (c.status.terminal) {
+          _onCall(c, surface: a.surface, sessionId: sid);
+        }
       } on Object catch (e) {
         _diagnostics.record('tool.reply_cancelled_reread_failed', {
           'tool_call_id': id,

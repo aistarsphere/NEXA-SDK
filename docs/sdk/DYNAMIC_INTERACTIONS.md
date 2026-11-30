@@ -181,11 +181,15 @@ it started and publish a **replacement reply for the same user turn**. Each repl
   `assistant_turn_ended(interrupted)` of `interrupted(R)` is recorded, not shown). A reply-side event of an
   interrupted turn is applied when it carries a new `response_id`. Without one, the v1 rule still ignores it.
   Audio start, turn end and caption assembly are counted per reply, so `thinking(R2)` → `ai_speaking` →
-  `listening` works after `interrupted(R1)`.
+  `listening` works after `interrupted(R1)`. If R1 was cut while speaking and the user is not speaking, the stale
+  `user_speaking` is closed first. The `resume` answer can only turn the capability on.
 - **Cards:** open tool calls are tracked per (`turn_id`, `response_id`, `tool_call_id`). On `interrupted(R)` only
   R's open calls are re-read once over HTTPS (`GET …/tool-calls/{id}`; `NexaVoiceController.cancelledReplies` →
-  `StarSphereToolCallController.recheckCancelledVoiceCalls`). Nothing is closed, answered or sent locally. Cards of
-  the replacement reply stay open and complete normally.
+  `StarSphereToolCallController.recheckCancelledVoiceCalls`). Only a terminal answer is applied. Otherwise the card
+  stays exactly as it was: it is not re-run, re-prompted or re-armed. Nothing is closed, answered or sent locally.
+  Cards of the replacement reply stay open and complete normally. **Open gap:** a re-read that is not terminal is
+  not followed further, and R's later events are dropped, so such a card keeps its last state until the
+  conversation is re-read.
 - **Audio:** the SDK holds no agent audio of its own: WebRTC plays the agent's track as it arrives. So "flush R's
   audio" means `playback stopped` is reported for R at once. The replacement reply's `assistant_thinking` changes
   nothing.

@@ -783,6 +783,58 @@ void main() {
       expect(pipeline.responseIdsEnabled, isTrue);
     });
 
+    test('a call stays open in its reply through progress events (no status '
+        'field) until the reply is cancelled', () {
+      feed(sequence(ids: true), capability: true, to: 24);
+      pipeline
+        ..onPacket(
+          signer.envelope(25, 'tool_call_requested', {
+            'turn_id': turn,
+            'response_id': r1,
+            'tool_call_id': 'tc_1',
+            'status': 'running',
+          }),
+        )
+        ..onPacket(
+          signer.envelope(26, 'tool_call_progress', {
+            'turn_id': turn,
+            'response_id': r1,
+            'tool_call_id': 'tc_1',
+            'state': 'waiting',
+          }),
+        )
+        ..onPacket(
+          signer.envelope(27, 'interrupted', {
+            'turn_id': turn,
+            'response_id': r1,
+            'cancel_id': 'cx_1',
+          }),
+        );
+      expect(out.whereType<RealtimeInterrupted>().single.pendingToolCallIds, [
+        'tc_1',
+      ]);
+    });
+
+    test('a resume answer without response_ids does not fix the capability '
+        'off; agent_ready still decides', () {
+      pipeline.onResumeResponse(
+        jsonEncode({
+          'state': 'listening',
+          'last_seq': 19,
+          'covers': true,
+          'capabilities': {'client_signals': <String, Object?>{}},
+          'events': <Object?>[],
+        }),
+      );
+      expect(pipeline.responseIdsEnabled, isFalse);
+      pipeline.onPacket(
+        signer.envelope(20, 'agent_ready', {
+          'capabilities': {'response_ids': true},
+        }),
+      );
+      expect(pipeline.responseIdsEnabled, isTrue);
+    });
+
     test('the resume answer\'s capabilities apply to its replayed events', () {
       pipeline.guard.skipTo(29);
       pipeline.onResumeResponse(

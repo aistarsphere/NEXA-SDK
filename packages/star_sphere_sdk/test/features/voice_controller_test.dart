@@ -1806,6 +1806,52 @@ void main() {
       expect(c.toolCallIds, ['tc_1']);
     });
 
+    test('R1 cancelled while speaking (no user speech): R2 still moves the '
+        'call thinking → speaking → listening', () async {
+      final v = await voice();
+      await v.start();
+      await phase(v, VoiceState.listening);
+      transport
+        ..emit(const RealtimeUserSpeechStarted())
+        ..emit(const RealtimeUserSpeechEnded())
+        ..emit(const RealtimeTranscript(text: 'x', isFinal: true))
+        ..emit(const RealtimeAssistantThinking(responseId: 'speech_r1'))
+        ..emit(const RealtimeAssistantSpeakingStarted(responseId: 'speech_r1'));
+      await phase(v, VoiceState.aiSpeaking);
+      transport.emit(
+        const RealtimeInterrupted(responseId: 'speech_r1', turnId: 'turn_7'),
+      );
+      await phase(v, VoiceState.userSpeaking);
+      transport.emit(const RealtimeAssistantThinking(responseId: 'speech_r2'));
+      await phase(v, VoiceState.thinking);
+      transport.emit(
+        const RealtimeAssistantSpeakingStarted(responseId: 'speech_r2'),
+      );
+      await phase(v, VoiceState.aiSpeaking);
+      transport.emit(
+        const RealtimeAssistantSpeakingEnded(responseId: 'speech_r2'),
+      );
+      await phase(v, VoiceState.listening);
+    });
+
+    test('a real barge-in (user still speaking) is not cut short by a reply '
+        'event', () async {
+      final v = await voice();
+      await v.start();
+      await phase(v, VoiceState.listening);
+      transport
+        ..emit(const RealtimeAssistantThinking(responseId: 'speech_r1'))
+        ..emit(const RealtimeAssistantSpeakingStarted(responseId: 'speech_r1'))
+        ..emit(const RealtimeUserSpeechStarted())
+        ..emit(
+          const RealtimeInterrupted(responseId: 'speech_r1', turnId: 'turn_7'),
+        );
+      await phase(v, VoiceState.userSpeaking);
+      transport.emit(const RealtimeAssistantThinking(responseId: 'speech_r2'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(v.state.value.phase, VoiceState.userSpeaking);
+    });
+
     test('a v1 interruption (no response_id) hands nothing on', () async {
       final v = await voice();
       final cancelled = <NexaVoiceReplyCancelled>[];

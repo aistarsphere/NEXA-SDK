@@ -1600,6 +1600,29 @@ void main() {
       await settle(tester);
       expect(gw.requests, hasLength(1));
     });
+
+    testWidgets('a re-read that is not terminal leaves the card exactly as '
+        'it was (no re-prompt, no re-run)', (tester) async {
+      c.ingestVoice(
+        'tool_call_requested',
+        _call('tc_5', 'device.location.get_current', 'awaiting_approval'),
+        toolsSessionId: 'ses_tools',
+      );
+      final before = c.activities.single;
+      expect(before.phase, StarSphereLocalPhase.awaitingUser);
+      gw.routes['GET $base/tc_5'] = (r) => (
+        200,
+        _call('tc_5', 'device.location.get_current', 'awaiting_client'),
+      );
+      unawaited(
+        c.recheckCancelledVoiceCalls(['tc_5'], toolsSessionId: 'ses_tools'),
+      );
+      await settle(tester);
+      expect(gw.requests.single.path, '$base/tc_5');
+      final after = c.activities.single;
+      expect(after.phase, StarSphereLocalPhase.awaitingUser);
+      expect(after.call.status, NexaToolCallStatus.awaitingApproval);
+    });
   });
 
   group('pending state across a restart (D-01)', () {
