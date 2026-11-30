@@ -280,6 +280,9 @@ final class AmeerSessionController extends ChangeNotifier {
     try {
       grant = await auth.prefetch();
     } on StarSphereSignedOutException catch (e) {
+      // Only the current session's end signs out: a session that was
+      // already replaced must not take the new account down with it.
+      if (_session != session) return _handOver(session);
       await signOut(
         issue: _blocked(e.reason) ? AmeerIssue.accountDisabled : null,
       );

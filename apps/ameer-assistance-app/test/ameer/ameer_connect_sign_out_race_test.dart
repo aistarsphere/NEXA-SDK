@@ -154,6 +154,32 @@ void main() {
       expect(credential.token, 'nxs_new');
     });
 
+    test('the old mint is refused (401, refresh 401) after another account '
+        'signed in: the new account is not signed out', () async {
+      final gate = Completer<http.Response>();
+      ameer
+        ..on(_mint, (_) => gate.future)
+        ..on(_mint, (_) => json(200, grantBody(token: 'nxs_new')))
+        ..on('/v1/auth/refresh', (_) => err(401, 'session_expired'))
+        ..on('/v1/auth/google', (_) => json(200, tokensBody('acc_g', 'amr_g')));
+      final c = controller(stored: _stored);
+      final starting = c.start();
+      await pumpEventQueue();
+      await c.signOut();
+      final signingIn = c.signIn();
+      await pumpEventQueue();
+      events.clear();
+
+      gate.complete(err(401, 'not_authenticated'));
+      await Future.wait([starting, signingIn]);
+      await pumpEventQueue();
+      expect(c.phase, AmeerPhase.ready);
+      expect(store.tokens!.refreshToken, 'amr_g');
+      expect(events, isNot(contains('storage.clear')));
+      expect(events, isNot(contains('local.wipe')));
+      expect(factory.providers.single.session.tokens.refreshToken, 'amr_g');
+    });
+
     test('control: no sign-out, the connect ends ready', () async {
       ameer.on(_mint, (_) => json(200, grantBody()));
       final c = controller(stored: _stored);
