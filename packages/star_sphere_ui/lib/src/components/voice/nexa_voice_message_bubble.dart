@@ -184,7 +184,7 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
       );
     } else if (sendFailed && m.retryable && widget.onRetry != null) {
       lead = _RetryButton(
-        color: theme.colorScheme.error,
+        color: _errorOnBubble(theme, colors.onUserBubble),
         background: theme.colorScheme.surface,
         tooltip: l10n.vmRetry,
         onPressed: widget.onRetry!,
@@ -331,14 +331,15 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
                     Text(
                       l10n.vmTapToRetry,
                       style: theme.textTheme.labelMedium?.copyWith(
-                        color: theme.colorScheme.error,
+                        color: _errorOnBubble(theme, colors.onUserBubble),
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(width: 4),
                     Icon(
                       Icons.refresh_rounded,
                       size: 16,
-                      color: theme.colorScheme.error,
+                      color: _errorOnBubble(theme, colors.onUserBubble),
                     ),
                   ],
                 ),
@@ -413,9 +414,7 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
       TimeOfDay.fromDateTime(m.createdAt.toLocal()),
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
     );
-    final error = theme.brightness == Brightness.dark
-        ? theme.colorScheme.error
-        : Color.alphaBlend(theme.colorScheme.error.withValues(alpha: 0.9), ink);
+    final error = _errorOnBubble(theme, ink);
 
     // Start side: the transcript toggle, or what the message is waiting for.
     Widget? start;
@@ -972,4 +971,15 @@ class _RetryButton extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// An error tone that stays readable on the user bubble: the theme's error
+/// colour pulled toward the bubble's ink (the plain error colour of a dark
+/// theme is too light on a light user bubble). Text and an icon carry the
+/// state too, never colour alone.
+Color _errorOnBubble(ThemeData theme, Color ink) {
+  final bubbleIsLight = ink.computeLuminance() < 0.5;
+  return bubbleIsLight
+      ? Color.lerp(ink, const Color(0xFFB0261E), 0.7)!
+      : Color.lerp(ink, theme.colorScheme.error, 0.85)!;
 }
