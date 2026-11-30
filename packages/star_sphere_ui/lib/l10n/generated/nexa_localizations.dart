@@ -2995,6 +2995,18 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t finish: {tool}'**
   String ixActivityFailed(String tool);
+
+  /// Meta of a cards list shown during a voice call (no actions).
+  ///
+  /// In en, this message translates to:
+  /// **'View only'**
+  String get ixVoiceViewOnly;
+
+  /// Footer of a numbered list during a voice call.
+  ///
+  /// In en, this message translates to:
+  /// **'Say the name or number: “the first”, “the second”…'**
+  String get ixVoiceSayHint;
 }
 
 class _NexaLocalizationsDelegate

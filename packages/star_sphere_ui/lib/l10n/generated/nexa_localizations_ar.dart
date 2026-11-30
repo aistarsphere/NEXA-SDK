@@ -1573,4 +1573,10 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String ixActivityFailed(String tool) {
     return 'تعذّر الإكمال: $tool';
   }
+
+  @override
+  String get ixVoiceViewOnly => 'للعرض فقط';
+
+  @override
+  String get ixVoiceSayHint => 'قل الاسم أو الرقم — «الأول»، «الثاني»…';
 }

@@ -1587,4 +1587,11 @@ class NexaLocalizationsEn extends NexaLocalizations {
   String ixActivityFailed(String tool) {
     return 'Couldn\'t finish: $tool';
   }
+
+  @override
+  String get ixVoiceViewOnly => 'View only';
+
+  @override
+  String get ixVoiceSayHint =>
+      'Say the name or number: “the first”, “the second”…';
 }

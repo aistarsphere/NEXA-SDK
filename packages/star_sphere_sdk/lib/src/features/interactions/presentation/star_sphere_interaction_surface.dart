@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_cards_view.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
@@ -537,7 +538,9 @@ class StarSphereInteractionSurface extends StatelessWidget {
         ? cards.items.length
         : null;
     final pill = _pill(context, e, active: true, minimised: false);
-    final meta = _meta(context, e, live: false);
+    final meta = voice && cards != null
+        ? '${_meta(context, e, live: false)} · ${l10n.ixVoiceViewOnly}'
+        : _meta(context, e, live: false);
 
     Widget iconButton(String key, IconData icon, String tip, VoidCallback f) =>
         IconButton(
@@ -591,13 +594,13 @@ class StarSphereInteractionSurface extends StatelessWidget {
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(
-                    color: scheme.primaryContainer,
+                    color: starSphereAccentSoft(context),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(
                     _kindIcon(v),
                     size: 17,
-                    color: scheme.onPrimaryContainer,
+                    color: starSphereAccentInk(context),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -612,15 +615,20 @@ class StarSphereInteractionSurface extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleSmall?.copyWith(
+                          fontSize: 15,
+                          height: 21 / 15,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                       if (cards != null && meta.isNotEmpty)
                         StarSphereBidiText(
                           meta,
+                          key: const Key('ix_surface_meta'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 12.5,
+                            height: 17 / 12.5,
                             color: scheme.onSurfaceVariant,
                           ),
                         ),
@@ -641,7 +649,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
                     expandedVoice) ...[
                   iconButton(
                     'ix_surface_collapse',
-                    Icons.remove_rounded,
+                    Icons.close_fullscreen_rounded,
                     l10n.duiMinimize,
                     active.collapse,
                   ),
@@ -649,7 +657,9 @@ class StarSphereInteractionSurface extends StatelessWidget {
                 ],
                 iconButton(
                   'ix_surface_close',
-                  detent == StarSphereSurfaceDetent.focus && !voice
+                  // Voice "⌄" (to the pill), Focus "⌄" (its own app bar),
+                  // chat Peek / Sheet "✕"; all only minimise.
+                  voice || detent == StarSphereSurfaceDetent.focus
                       ? Icons.keyboard_arrow_down_rounded
                       : Icons.close_rounded,
                   v.state == InteractionState.outcomeUnknown
@@ -673,21 +683,26 @@ class StarSphereInteractionSurface extends StatelessWidget {
       showCardsTitle: false,
       cardsMaxItems: peek ? _peekRows : null,
       ordinals: voice,
+      cardsDense: peek,
+      cardsReadOnly: voice,
     );
 
     final maxHeight = (availableHeight * fraction).clamp(
       160.0,
       availableHeight,
     );
+    // Chat: docked to the composer, rounded at the top only. Voice: a
+    // floating card inset 10 px above the call controls (design "Results
+    // during a call"), rounded all round.
     final panel = Material(
       key: const Key('ix_surface'),
       color: style.surfaceColor ?? scheme.surfaceContainerLow,
-      elevation: 8,
+      elevation: voice ? 4 : 8,
       shadowColor: Colors.black.withValues(alpha: 0.25),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(style.surfaceRadius),
-        ),
+        borderRadius: voice
+            ? BorderRadius.circular(style.surfaceRadius - 2)
+            : BorderRadius.vertical(top: Radius.circular(style.surfaceRadius)),
         // Separates the surface from the history also in dark themes,
         // where the shadow does not show.
         side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.7)),
@@ -723,9 +738,52 @@ class StarSphereInteractionSurface extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   child: FilledButton.tonalIcon(
                     key: const Key('ix_surface_show_all'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: scheme.surfaceContainerHigh,
+                      foregroundColor: scheme.onSurface,
+                      minimumSize: const Size.fromHeight(44),
+                      shape: const StadiumBorder(),
+                      textStyle: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     onPressed: active.expand,
                     icon: const Icon(Icons.expand_less_rounded, size: 18),
                     label: Text(l10n.ixSurfaceShowAll(more)),
+                  ),
+                ),
+              if (voice && cards != null)
+                Container(
+                  key: const Key('ix_surface_voice_hint'),
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(
+                        color: scheme.outlineVariant.withValues(alpha: 0.5),
+                      ),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.mic_none_rounded,
+                        size: 16,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          l10n.ixVoiceSayHint,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 13,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
             ],
@@ -780,7 +838,15 @@ class StarSphereInteractionSurface extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (minimised) minimisedPill,
-        Offstage(offstage: minimised, child: panel),
+        Offstage(
+          offstage: minimised,
+          child: voice
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+                  child: panel,
+                )
+              : panel,
+        ),
       ],
     );
   }

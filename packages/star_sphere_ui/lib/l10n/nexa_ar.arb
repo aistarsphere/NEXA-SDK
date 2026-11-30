@@ -482,5 +482,7 @@
   "ixSurfaceRestored": "استُعيدت",
   "ixSnapshotReadOnly": "للعرض فقط: لم تعد مفتوحة",
   "ixUnknownAcknowledge": "فهمت",
-  "ixActivityFailed": "تعذّر الإكمال: {tool}"
+  "ixActivityFailed": "تعذّر الإكمال: {tool}",
+  "ixVoiceViewOnly": "للعرض فقط",
+  "ixVoiceSayHint": "قل الاسم أو الرقم — «الأول»، «الثاني»…"
 }

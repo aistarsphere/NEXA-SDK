@@ -233,6 +233,8 @@ class StarSphereInteractionCard extends StatefulWidget {
     this.cardsMaxItems,
     this.showCardsTitle = true,
     this.ordinals = false,
+    this.cardsDense = false,
+    this.cardsReadOnly = false,
     super.key,
   });
 
@@ -253,6 +255,12 @@ class StarSphereInteractionCard extends StatefulWidget {
 
   /// Cards: number the rows (voice: "the second one").
   final bool ordinals;
+
+  /// Cards: Peek rows (no descriptions).
+  final bool cardsDense;
+
+  /// Cards: view only, no actions (a voice call).
+  final bool cardsReadOnly;
 
   @override
   State<StarSphereInteractionCard> createState() =>
@@ -652,6 +660,8 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
           maxItems: widget.cardsMaxItems,
           showTitle: widget.showCardsTitle,
           ordinals: widget.ordinals,
+          dense: widget.cardsDense,
+          readOnly: widget.cardsReadOnly,
           selected: view.outcome?.selected,
           selectEnabled: !greyed && e.canAnswer(InteractionAction.select),
           sendingItemId: e.answering == InteractionAction.select

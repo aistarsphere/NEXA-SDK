@@ -254,8 +254,9 @@ void main() {
       greaterThan(200),
     );
     expect(tester.takeException(), isNull);
-    final choose = find.byKey(const Key('ix_select_r0_choose'));
-    expect(choose, findsOneWidget);
-    expect(tester.widget<ButtonStyleButton>(choose).onPressed, isNull);
+    // Read-only in a call (design "Results during a call"): no Select
+    // buttons at all, numbered rows instead.
+    expect(find.byKey(const Key('ix_select_r0_choose')), findsNothing);
+    expect(find.byKey(const Key('ix_ordinal_1')), findsOneWidget);
   });
 }

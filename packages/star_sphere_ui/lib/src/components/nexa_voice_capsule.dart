@@ -55,8 +55,19 @@ class NexaVoiceCapsule extends StatefulWidget {
     this.hold,
     this.onResume,
     this.notice,
+    this.interaction,
+    this.compact = false,
     super.key,
   });
+
+  /// A host panel docked directly above the call controls (the SDK's Active
+  /// Interaction Surface). It never covers the controls: it takes at most
+  /// the area above them less a strip for the captions, and scrolls inside.
+  final Widget? interaction;
+
+  /// Something is shown in [interaction]: the state area shrinks (no hint
+  /// line, tighter spacing) so the panel and the captions get the room.
+  final bool compact;
 
   final VoiceState state;
 
@@ -264,6 +275,16 @@ class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule> {
                             ),
                           ),
                   ),
+                  if (widget.interaction case final panel?)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: (area.maxHeight - 88).clamp(
+                          0,
+                          area.maxHeight,
+                        ),
+                      ),
+                      child: panel,
+                    ),
                 ],
               ),
             ),
@@ -286,6 +307,7 @@ class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule> {
             onToggleOutput: widget.onToggleOutput,
             hold: widget.hold,
             onResume: widget.onResume,
+            compact: widget.compact,
           ),
         ],
       ),
@@ -433,7 +455,10 @@ class _Panel extends StatelessWidget {
     this.onToggleOutput,
     this.hold,
     this.onResume,
+    this.compact = false,
   });
+
+  final bool compact;
 
   final NexaVoiceOutput? output;
   final VoidCallback? onToggleOutput;
@@ -489,7 +514,7 @@ class _Panel extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
+          padding: EdgeInsets.fromLTRB(16, compact ? 12 : 20, 16, 10),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -504,9 +529,9 @@ class _Panel extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: compact ? 6 : 12),
               ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
+                constraints: BoxConstraints(minHeight: compact ? 0 : 48),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -537,44 +562,47 @@ class _Panel extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      waiting ? l10n.voiceAgentWaiting : hint,
-                      key: waiting
-                          ? const Key('nexa_voice_agent_waiting')
-                          : const Key('nexa_voice_state_hint'),
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                    if (!compact || waiting) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        waiting ? l10n.voiceAgentWaiting : hint,
+                        key: waiting
+                            ? const Key('nexa_voice_agent_waiting')
+                            : const Key('nexa_voice_state_hint'),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 26,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (inCall && muted)
-                      _Flag(
-                        icon: Icons.mic_off_rounded,
-                        text: l10n.voiceFlagMuted,
-                        bg: scheme.errorContainer,
-                        fg: scheme.onErrorContainer,
-                      ),
-                    if (inCall && muted && weak) const SizedBox(width: 6),
-                    if (weak)
-                      _Flag(
-                        icon: Icons.network_check_rounded,
-                        text: l10n.voiceFlagWeakNetwork,
-                        bg: colors.warningContainer,
-                        fg: colors.warning,
-                      ),
-                  ],
+              SizedBox(height: compact ? 4 : 8),
+              if (!compact || muted || weak)
+                SizedBox(
+                  height: 26,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (inCall && muted)
+                        _Flag(
+                          icon: Icons.mic_off_rounded,
+                          text: l10n.voiceFlagMuted,
+                          bg: scheme.errorContainer,
+                          fg: scheme.onErrorContainer,
+                        ),
+                      if (inCall && muted && weak) const SizedBox(width: 6),
+                      if (weak)
+                        _Flag(
+                          icon: Icons.network_check_rounded,
+                          text: l10n.voiceFlagWeakNetwork,
+                          bg: colors.warningContainer,
+                          fg: colors.warning,
+                        ),
+                    ],
+                  ),
                 ),
-              ),
               if (held == NexaVoiceHold.otherApp && onResume != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),

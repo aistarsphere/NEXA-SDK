@@ -763,5 +763,13 @@
         "type": "String"
       }
     }
+  },
+  "ixVoiceViewOnly": "View only",
+  "ixVoiceSayHint": "Say the name or number: “the first”, “the second”…",
+  "@ixVoiceViewOnly": {
+    "description": "Meta of a cards list shown during a voice call (no actions)."
+  },
+  "@ixVoiceSayHint": {
+    "description": "Footer of a numbered list during a voice call."
   }
 }

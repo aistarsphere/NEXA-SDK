@@ -944,13 +944,15 @@ void main() {
         'item_id': 'p1',
         'action_id': 'choose',
       });
+      // The chosen row's action becomes "✓ Chosen"; the others lock.
       expect(find.byKey(const Key('ix_chosen_p1')), findsOneWidget);
-      for (final k in ['ix_select_p1_choose', 'ix_select_p2_choose']) {
-        expect(
-          tester.widget<FilledButton>(find.byKey(Key(k))).onPressed,
-          isNull,
-        );
-      }
+      expect(find.byKey(const Key('ix_select_p1_choose')), findsNothing);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('ix_select_p2_choose')))
+            .onPressed,
+        isNull,
+      );
     });
 
     testWidgets('assistant_busy: transient notice and a retry', (tester) async {

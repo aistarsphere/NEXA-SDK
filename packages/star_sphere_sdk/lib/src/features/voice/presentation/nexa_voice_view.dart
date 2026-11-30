@@ -161,6 +161,7 @@ class _VoiceBodyState extends State<_VoiceBody> {
         widget.controller.state,
         ?widget.controller.callAudio?.state,
         ?widget.tools,
+        ?widget.interactions,
       ]),
       builder: (context, _) {
         final s = widget.controller.state.value;
@@ -173,12 +174,6 @@ class _VoiceBodyState extends State<_VoiceBody> {
           children: [
             NexaLiveAnnouncer(message: _announcement ?? issue),
             NexaVoiceIdentityNote(controller: widget.controller),
-            if (widget.interactions case final ix?)
-              StarSphereInteractionSurface(
-                active: ix,
-                availableHeight: MediaQuery.sizeOf(context).height,
-                voice: true,
-              ),
             Expanded(
               child: NexaVoiceCapsule(
                 state: s.phase,
@@ -205,6 +200,17 @@ class _VoiceBodyState extends State<_VoiceBody> {
                 notice: issue,
                 onRetry: widget.controller.start,
                 onOpenSettings: widget.onOpenSettings,
+                // Design "Results during a call": the panel sits directly
+                // above the call controls, captions above it.
+                interaction: switch (widget.interactions) {
+                  final ix? => StarSphereInteractionSurface(
+                    active: ix,
+                    availableHeight: MediaQuery.sizeOf(context).height,
+                    voice: true,
+                  ),
+                  null => null,
+                },
+                compact: widget.interactions?.activeId != null,
               ),
             ),
           ],
