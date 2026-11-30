@@ -158,31 +158,38 @@ class _StarSphereCallPillState extends State<StarSphereCallPill> {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          label,
-                          key: const Key('star_sphere_call_pill_state'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: fg,
-                            fontWeight: FontWeight.w700,
+                    // Two lines in a fixed 56 px pill: text grows to 130 %
+                    // at most, so large text never overflows it.
+                    child: MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.3,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            label,
+                            key: const Key('star_sphere_call_pill_state'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: fg,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
-                        Text(
-                          l10n.callPillLabel(_elapsed()),
-                          key: const Key('star_sphere_call_pill_time'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: fg.withValues(alpha: 0.8),
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                          Text(
+                            l10n.callPillLabel(_elapsed()),
+                            key: const Key('star_sphere_call_pill_time'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: fg.withValues(alpha: 0.8),
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   round(
@@ -203,8 +210,8 @@ class _StarSphereCallPillState extends State<StarSphereCallPill> {
                     key: const Key('star_sphere_call_pill_end'),
                     icon: Icons.call_end_rounded,
                     tooltip: l10n.semanticsEndCallButton,
-                    bg: const Color(0xFFC4342B),
-                    color: Colors.white,
+                    bg: scheme.error,
+                    color: scheme.onError,
                     onPressed: () => unawaited(widget.voice.end()),
                   ),
                 ],

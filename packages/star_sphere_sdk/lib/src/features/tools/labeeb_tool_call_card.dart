@@ -820,6 +820,11 @@ class _LabeebAssetViewState extends State<StarSphereAssetView> {
                       child: Image.memory(
                         snap.data!,
                         fit: BoxFit.cover,
+                        // Never wider than the screen.
+                        cacheWidth:
+                            (MediaQuery.sizeOf(context).width *
+                                    MediaQuery.devicePixelRatioOf(context))
+                                .round(),
                         errorBuilder: (_, _, _) => Container(
                           height: 160,
                           color: scheme.surfaceContainerHigh,

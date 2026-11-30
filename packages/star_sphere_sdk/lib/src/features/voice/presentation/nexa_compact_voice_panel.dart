@@ -494,7 +494,7 @@ class _NexaCompactVoicePanelState extends State<NexaCompactVoicePanel> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
       clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 12, 14),
         child: vertical
             ? Column(
                 children: [

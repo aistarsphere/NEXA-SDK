@@ -730,6 +730,36 @@ void main() {
     expect(find.text('Wikipedia'), findsOneWidget);
   });
 
+  testWidgets('QA-12: a nexa.ui/1 image decodes no wider than the screen', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 3;
+    tester.view.physicalSize = const Size(1080, 2400);
+    addTearDown(tester.view.reset);
+    c.ingest(
+      _event('ui_presented', {
+        'tool_call_id': 'tc_img',
+        'ui': {
+          'schema': 'nexa.ui/1',
+          'id': 'ui_img',
+          'category': 'places_maps',
+          'presentation': 'inline_card',
+          'title': {'en': 'Photo'},
+          'root': {
+            'id': 'img',
+            'type': 'image',
+            'url': 'https://example.com/p.png',
+            'alt': {'en': 'A photo'},
+          },
+        },
+      }, 1),
+    );
+    await host(tester, NexaUiDocumentCard(uiId: 'ui_img', controller: c));
+    final image = tester.widget<Image>(find.byType(Image)).image;
+    expect(image, isA<ResizeImage>());
+    expect((image as ResizeImage).width, 1080);
+  });
+
   testWidgets('nexa.ui/1: select sends ui_event with stable option ids', (
     tester,
   ) async {

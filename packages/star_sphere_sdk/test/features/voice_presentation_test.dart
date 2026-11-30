@@ -911,6 +911,87 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('UI-14: the pill ends the call in the theme error colour, '
+        'like the call screen', (tester) async {
+      await init(tester);
+      final theme = ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.teal,
+          brightness: Brightness.dark,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          supportedLocales: NexaLocale.supported,
+          localizationsDelegates: NexaLocale.delegates,
+          home: Scaffold(body: StarSphereCallPill(voice: client.voice)),
+        ),
+      );
+      await _settle(tester);
+      await startCall(tester);
+      final end = tester.widget<IconButton>(
+        find.byKey(const Key('star_sphere_call_pill_end')),
+      );
+      expect(
+        end.style!.backgroundColor!.resolve(const {}),
+        theme.colorScheme.error,
+      );
+      expect(
+        end.style!.foregroundColor!.resolve(const {}),
+        theme.colorScheme.onError,
+      );
+      await tester.tap(find.byKey(const Key('star_sphere_call_pill_end')));
+      await _settle(tester);
+      await finish(tester);
+    });
+
+    testWidgets('UI-05: the call pill at 200 % text keeps its height and '
+        'does not overflow (en + ar)', (tester) async {
+      await init(tester);
+      for (final locale in const [Locale('en'), Locale('ar')]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: locale,
+            theme: NexaTheme.forBrightness(Brightness.light, locale),
+            supportedLocales: NexaLocale.supported,
+            localizationsDelegates: NexaLocale.delegates,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 360,
+                  child: StarSphereCallPill(voice: client.voice),
+                ),
+              ),
+            ),
+          ),
+        );
+        await _settle(tester);
+        if (!client.voice.state.value.isActive) await startCall(tester);
+        expect(tester.takeException(), isNull, reason: '$locale');
+        final pill = find.byKey(const Key('star_sphere_call_pill'));
+        expect(tester.getSize(pill).height, StarSphereCallPill.height);
+        final box = tester.getRect(pill);
+        for (final key in const [
+          'star_sphere_call_pill_state',
+          'star_sphere_call_pill_time',
+        ]) {
+          final r = tester.getRect(find.byKey(Key(key)));
+          expect(r.top, greaterThanOrEqualTo(box.top), reason: key);
+          expect(r.bottom, lessThanOrEqualTo(box.bottom), reason: key);
+        }
+      }
+      await tester.tap(find.byKey(const Key('star_sphere_call_pill_end')));
+      await _settle(tester);
+      await finish(tester);
+    });
+
     testWidgets("chat: the call's list in the chat surface and a chip; at "
         'the end the surface closes and the chip stays', (tester) async {
       await init(tester);

@@ -838,19 +838,47 @@ class _Controls extends StatelessWidget {
                             ),
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                           ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(Icons.call_end_rounded, size: 26),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  l10n.voiceEnd,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                          child: Builder(
+                            builder: (context) {
+                              // The label is shown only when it fits whole
+                              // at the button's settled width (icon 26 +
+                              // gap 6 + padding 2 × 12); else the icon
+                              // alone carries it (tooltip + label stay).
+                              final label = TextPainter(
+                                text: TextSpan(
+                                  text: l10n.voiceEnd,
+                                  style: DefaultTextStyle.of(context).style,
                                 ),
-                              ),
-                            ],
+                                maxLines: 1,
+                                textDirection: Directionality.of(context),
+                                textScaler: MediaQuery.textScalerOf(context),
+                              )..layout();
+                              final fits =
+                                  label.width.ceil() + 26 + 6 + 24 <=
+                                  math.min(172, box.maxWidth);
+                              label.dispose();
+                              if (!fits) {
+                                return Icon(
+                                  Icons.call_end_rounded,
+                                  size: 26,
+                                  semanticLabel: l10n.voiceEnd,
+                                );
+                              }
+                              return Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(Icons.call_end_rounded, size: 26),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      l10n.voiceEnd,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
                           ),
                         ),
                       )

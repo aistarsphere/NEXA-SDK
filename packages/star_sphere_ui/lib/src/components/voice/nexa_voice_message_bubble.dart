@@ -8,6 +8,7 @@ import 'package:star_sphere_ui/src/components/voice/nexa_voice_composer.dart';
 import 'package:star_sphere_ui/src/components/voice/nexa_voice_playback.dart';
 import 'package:star_sphere_ui/src/components/voice/nexa_voice_style.dart';
 import 'package:star_sphere_ui/src/components/voice/nexa_voice_waveform.dart';
+import 'package:star_sphere_ui/src/theme/mocha_palette.dart';
 import 'package:star_sphere_ui/src/theme/nexa_colors.dart';
 import 'package:star_sphere_ui/src/theme/nexa_motion.dart';
 
@@ -64,6 +65,9 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
   bool _wasPlaying = false;
   String? _announcement;
 
+  /// The player state this bubble last looked at (see [_onPlayback]).
+  NexaVoicePlaybackState? _seen;
+
   VoiceMessagePart get _voice => widget.message.voice!;
 
   String get _id => _voice.localId ?? _voice.assetId ?? widget.message.id.value;
@@ -79,6 +83,7 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
   void initState() {
     super.initState();
     widget.playback?.addListener(_onPlayback);
+    _seen = widget.playback?.value;
   }
 
   @override
@@ -87,6 +92,7 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
     if (old.playback != widget.playback) {
       old.playback?.removeListener(_onPlayback);
       widget.playback?.addListener(_onPlayback);
+      _seen = widget.playback?.value;
     }
   }
 
@@ -96,29 +102,37 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
     super.dispose();
   }
 
-  /// Position announced when this message pauses.
+  /// The one player of the chat changed. This bubble rebuilds only when the
+  /// change concerns it (it is, or just stopped being, the loaded recording,
+  /// or its unavailable / failed mark changed), not on every position tick
+  /// of another message. Position announced when this message pauses.
   void _onPlayback() {
     final p = widget.playback?.value;
-    if (p == null) return;
-    final playing = p.isActive(_id) && p.playing;
-    if (_wasPlaying && !playing && p.isActive(_id) && mounted) {
-      final l10n = NexaLocalizations.of(context);
-      setState(
-        () => _announcement = l10n.vmPausedAt(nexaVoiceClock(p.position)),
-      );
-    }
+    if (p == null || !mounted) return;
+    final before = _seen;
+    _seen = p;
+    final active = p.isActive(_id);
+    final playing = active && p.playing;
+    final concerned =
+        active ||
+        before == null ||
+        before.isActive(_id) ||
+        before.unavailable.contains(_id) != p.unavailable.contains(_id) ||
+        before.failed.contains(_id) != p.failed.contains(_id);
+    final paused = _wasPlaying && !playing && active;
     _wasPlaying = playing;
+    if (!concerned) return;
+    setState(() {
+      if (paused) {
+        final l10n = NexaLocalizations.of(context);
+        _announcement = l10n.vmPausedAt(nexaVoiceClock(p.position));
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final playback = widget.playback;
-    final body = playback == null
-        ? _bubble(context, null)
-        : ValueListenableBuilder<NexaVoicePlaybackState>(
-            valueListenable: playback,
-            builder: (context, p, _) => _bubble(context, p),
-          );
+    final body = _bubble(context, widget.playback?.value);
     if (!widget.animateIn) return body;
     final reduced = NexaMotion.reduced(context);
     return TweenAnimationBuilder<double>(
@@ -277,7 +291,7 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
     final bubble = Container(
       key: Key('nexa_voice_bubble_$_id'),
       width: width,
-      padding: const EdgeInsets.fromLTRB(8, 8, 10, 6),
+      padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 10, 6),
       decoration: BoxDecoration(
         color: colors.userBubble,
         borderRadius: const BorderRadiusDirectional.only(
@@ -980,6 +994,6 @@ class _RetryButton extends StatelessWidget {
 Color _errorOnBubble(ThemeData theme, Color ink) {
   final bubbleIsLight = ink.computeLuminance() < 0.5;
   return bubbleIsLight
-      ? Color.lerp(ink, const Color(0xFFB0261E), 0.7)!
+      ? Color.lerp(ink, MochaPalette.lightError, 0.7)!
       : Color.lerp(ink, theme.colorScheme.error, 0.85)!;
 }

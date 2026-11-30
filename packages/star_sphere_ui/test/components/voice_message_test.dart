@@ -125,7 +125,6 @@ void main() {
       );
     }
 
-
     testWidgets('tap: record → stop → preview → send', (tester) async {
       make();
       await c.attach('cnv_1');
@@ -557,6 +556,106 @@ void main() {
       expect(play.dx, lessThan(rect.left), reason: '▶ left of the waveform');
     });
 
+    testWidgets('UI-23: the bubble padding mirrors in Arabic (8 at the '
+        'start, 10 at the end); the audio row stays LTR', (tester) async {
+      for (final locale in const [Locale('en'), Locale('ar')]) {
+        await tester.pumpWidget(
+          harness(
+            NexaVoiceMessageBubble(
+              message: voiceMessage(),
+              playback: FakePlayback(),
+            ),
+            locale: locale,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final box = tester.getRect(
+          find.byKey(const Key('nexa_voice_bubble_rec_1')),
+        );
+        final play = tester.getRect(
+          find.byKey(const Key('nexa_voice_play_rec_1')),
+        );
+        final wave = tester.getRect(
+          find.byKey(const Key('nexa_voice_waveform_rec_1')),
+        );
+        expect(play.left, lessThan(wave.left), reason: '▶ stays on the left');
+        expect(
+          play.left - box.left,
+          locale.languageCode == 'ar' ? 10 : 8,
+          reason: '$locale',
+        );
+      }
+    });
+
+    testWidgets('QA-16: a position tick rebuilds only the bubble that is '
+        'playing; the waveform has its own repaint boundary', (tester) async {
+      final p = FakePlayback();
+      await tester.pumpWidget(
+        harness(
+          SingleChildScrollView(
+            child: Column(
+              children: [
+                for (var i = 0; i < 10; i++)
+                  NexaVoiceMessageBubble(
+                    message: voiceMessage(
+                      voice: VoiceMessagePart(
+                        localId: 'rec_$i',
+                        localPath: '/tmp/$i.wav',
+                        durationMs: 14000,
+                        peaks: const [0.2, 0.9, 0.4],
+                      ),
+                    ),
+                    playback: p,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('nexa_voice_play_rec_3')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      var rebuilt = 0;
+      debugOnRebuildDirtyWidget = (e, _) {
+        final w = e.widget;
+        if (w is NexaVoiceMessageBubble ||
+            w is ValueListenableBuilder<NexaVoicePlaybackState>) {
+          rebuilt++;
+        }
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = null);
+      for (var i = 1; i <= 5; i++) {
+        p.value = p.value.copyWith(position: Duration(seconds: i));
+        await tester.pump();
+      }
+      expect(rebuilt, 5, reason: 'one bubble per tick, not ten');
+      expect(find.text('0:05'), findsOneWidget, reason: 'elapsed still shown');
+
+      // A state that concerns another bubble still reaches it.
+      rebuilt = 0;
+      p.value = p.value.copyWith(unavailable: {'rec_7'});
+      await tester.pump();
+      expect(rebuilt, 2, reason: 'the active bubble and rec_7');
+      expect(
+        tester
+            .widget<NexaVoicePlayButton>(
+              find.byKey(const Key('nexa_voice_play_rec_7')),
+            )
+            .onPressed,
+        isNull,
+      );
+      debugOnRebuildDirtyWidget = null;
+
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('nexa_voice_waveform_rec_3')),
+          matching: find.byType(RepaintBoundary),
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('transcript toggle: expanded state, clamp, show all', (
       tester,
     ) async {
@@ -716,6 +815,48 @@ void main() {
       await tester.tap(find.byKey(const Key('nexa_voice_retry')));
       await tester.tap(find.byKey(const Key('nexa_voice_tap_to_retry_rec_1')));
       expect(retried, 2);
+    });
+
+    testWidgets('UI-14: the error tone on a light bubble comes from the '
+        'palette error colour', (tester) async {
+      var onLight = 0;
+      for (final brightness in Brightness.values) {
+        await tester.pumpWidget(
+          harness(
+            NexaVoiceMessageBubble(
+              message: voiceMessage(
+                status: MessageStatus.failed,
+                retryable: true,
+                voice: const VoiceMessagePart(
+                  localId: 'rec_1',
+                  localPath: '/tmp/a.wav',
+                  durationMs: 14000,
+                  uploadPhase: VoiceUploadPhase.failed,
+                ),
+              ),
+              onRetry: () {},
+            ),
+            brightness: brightness,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final retry = find.byKey(const Key('nexa_voice_retry'));
+        final context = tester.element(retry);
+        final ink = NexaColors.of(context).onUserBubble;
+        final icon = tester.widget<Icon>(
+          find.descendant(of: retry, matching: find.byType(Icon)),
+        );
+        if (ink.computeLuminance() < 0.5) {
+          onLight++;
+          expect(icon.color, Color.lerp(ink, MochaPalette.lightError, 0.7));
+        } else {
+          expect(
+            icon.color,
+            Color.lerp(ink, Theme.of(context).colorScheme.error, 0.85),
+          );
+        }
+      }
+      expect(onLight, greaterThan(0), reason: 'a light user bubble is covered');
     });
 
     testWidgets('transcription failed: retry when retryable, else a note', (
