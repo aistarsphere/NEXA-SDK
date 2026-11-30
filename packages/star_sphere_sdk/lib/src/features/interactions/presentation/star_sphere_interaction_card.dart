@@ -515,7 +515,8 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
         ? l10n.ixChecking
         : switch (_notice) {
             // The updated-review notice already says it.
-            _Notice.stale => e.reviewUpdated ? null : l10n.ixStale,
+            _Notice.stale =>
+              e.reviewUpdated || e.valuesChanged ? null : l10n.ixStale,
             _Notice.notAnswerable => l10n.ixNotAnswerable,
             _Notice.failed => l10n.ixSendFailed,
             _Notice.busy => l10n.ixBusyRetry,
@@ -542,7 +543,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
           if (_notice == _Notice.busy && retry != null)
             TextButton(
               key: Key('ix_retry_${e.id}'),
-              onPressed: e.answering == null
+              onPressed: e.answering == null && _c.answersAvailable
                   ? () => _select(retry.item, retry.action)
                   : null,
               child: Text(l10n.ixRetry),

@@ -1619,9 +1619,6 @@ class NexaLocalizationsEn extends NexaLocalizations {
   String get ixOffline => 'Offline — actions come back when you\'re connected';
 
   @override
-  String get ixResyncing => 'Back online · refreshing…';
-
-  @override
   String get ixSurfaceLoading => 'Loading…';
 
   @override

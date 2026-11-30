@@ -1603,9 +1603,6 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get ixOffline => 'غير متصل — راح تتفعّل لما يرجع الاتصال';
 
   @override
-  String get ixResyncing => 'رجع الاتصال · يتم التحديث…';
-
-  @override
   String get ixSurfaceLoading => 'يتم التحميل…';
 
   @override

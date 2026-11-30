@@ -397,6 +397,22 @@ void main() {
       });
     });
 
+    test('two views on one controller: the older source is followed again '
+        'when the newer goes away', () {
+      fakeAsync((async) {
+        final first = ValueNotifier(true);
+        start(online: first);
+        async.flushMicrotasks();
+        final second = ValueNotifier(true);
+        final other = StarSphereActiveInteractionController(ix, online: second);
+        other.dispose();
+        async.flushMicrotasks();
+        first.value = false;
+        async.flushMicrotasks();
+        expect(ix.offline, isTrue, reason: 'still follows the first view');
+      });
+    });
+
     test('unbinding (the chat view went away) behaves as connected', () {
       fakeAsync((async) {
         final online = ValueNotifier(false);

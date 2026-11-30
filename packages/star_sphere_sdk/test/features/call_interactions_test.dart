@@ -173,6 +173,11 @@ void main() {
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
     expect(seen, isEmpty, reason: 'idle close: still online');
+    transport.streams.last.addError(
+      const NetworkException(NexaErrorCode.networkTimeout, 'slow'),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(seen, isEmpty, reason: 'a timeout is not offline');
     expect(call.controller.offline, isFalse);
     transport.streams.last.addError(
       const NetworkException(NexaErrorCode.networkOffline, 'down'),

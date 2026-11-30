@@ -137,7 +137,10 @@ final class StarSphereCallInteractions {
     if (_sessionId != sid) return;
     // The network is gone (not a routine idle interruption, which arrives
     // as a retryable TransportException or a plain close).
-    if (error is NetworkException) _online.value = false;
+    if (error is NetworkException &&
+        error.code != NexaErrorCode.networkTimeout) {
+      _online.value = false;
+    }
     final transient =
         error == null || (error is NexaException && error.retryable);
     if (!transient) {

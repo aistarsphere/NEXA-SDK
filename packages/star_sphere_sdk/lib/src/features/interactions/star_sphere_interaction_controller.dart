@@ -307,6 +307,11 @@ final class StarSphereInteractionController extends ChangeNotifier {
   Timer? _resyncRetry;
   ValueListenable<bool>? _onlineSource;
 
+  /// Sources bound before the current one (a second chat view on the same
+  /// controller): when the newest goes away the previous one is followed
+  /// again.
+  final List<ValueListenable<bool>> _onlineStack = [];
+
   /// The conversation's connection is down: nothing can be answered (no
   /// answer is queued or sent later). Show the offline banner.
   bool get offline => !_online;
@@ -319,12 +324,33 @@ final class StarSphereInteractionController extends ChangeNotifier {
   bool get answersAvailable => _online && !_resyncing;
 
   /// Follows [source] (true = connected) for [offline] / [resyncing]; null
-  /// unbinds and behaves as connected. Bound by the surface's
+  /// unbinds every source and behaves as connected. Bound by the surface's
   /// [StarSphereActiveInteractionController]: the chat binds its stream's
   /// connection, a call its tool session's stream.
   void bindOnline(ValueListenable<bool>? source) {
+    if (source == null) _onlineStack.clear();
+    _follow(source);
+  }
+
+  /// Unbinds [source]; the source bound before it (if any) is followed
+  /// again.
+  void unbindOnline(ValueListenable<bool> source) {
+    if (identical(source, _onlineSource)) {
+      _follow(_onlineStack.isEmpty ? null : _onlineStack.removeLast());
+    } else {
+      _onlineStack.removeWhere((s) => identical(s, source));
+    }
+  }
+
+  void _follow(ValueListenable<bool>? source) {
     if (identical(source, _onlineSource)) return;
-    _onlineSource?.removeListener(_onOnlineSource);
+    final previous = _onlineSource;
+    previous?.removeListener(_onOnlineSource);
+    if (source != null && previous != null) {
+      _onlineStack
+        ..removeWhere((s) => identical(s, source) || identical(s, previous))
+        ..add(previous);
+    }
     _onlineSource = source;
     // Bound and unbound while widgets build or unmount: never notify
     // synchronously from here.
@@ -347,11 +373,6 @@ final class StarSphereInteractionController extends ChangeNotifier {
     } else if (source.value != _online) {
       scheduleMicrotask(_onOnlineSource);
     }
-  }
-
-  /// Unbinds [source] if it is the one followed now.
-  void unbindOnline(ValueListenable<bool> source) {
-    if (identical(source, _onlineSource)) bindOnline(null);
   }
 
   void _onOnlineSource() {
@@ -449,6 +470,12 @@ final class StarSphereInteractionController extends ChangeNotifier {
     } on NexaException catch (e) {
       _diagnostics.record('chat.interactions_resync_failed', {
         ...nexaErrorFields(e),
+      });
+      return false;
+    } on Object catch (e) {
+      // Anything else: a failed read (retried), never answers left off.
+      _diagnostics.record('chat.interactions_resync_failed', {
+        'type': e.runtimeType.toString(),
       });
       return false;
     }

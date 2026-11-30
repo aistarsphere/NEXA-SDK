@@ -3050,12 +3050,6 @@ abstract class NexaLocalizations {
   /// **'Offline — actions come back when you\'re connected'**
   String get ixOffline;
 
-  /// Banner while open interactions are re-read after a reconnect.
-  ///
-  /// In en, this message translates to:
-  /// **'Back online · refreshing…'**
-  String get ixResyncing;
-
   /// Pending interaction: the skeleton's title/meta and its screen-reader label.
   ///
   /// In en, this message translates to:

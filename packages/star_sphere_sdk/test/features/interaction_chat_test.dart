@@ -2,16 +2,24 @@
 // tool call's card, one without a card is appended, and nothing renders
 // without the capability (the confirmation card path stays).
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:star_sphere_sdk/src/features/chat/bloc/chat_bloc.dart';
+import 'package:star_sphere_sdk/src/features/chat/bloc/chat_event.dart';
 import 'package:star_sphere_sdk/src/features/chat/presentation/nexa_chat_view.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 import '../helpers.dart';
 
 final class _NoApi implements StarSphereInteractionApi {
+  List<InteractionView> open = const [];
+  int openCalls = 0;
+
   @override
-  Future<List<InteractionView>> openInteractions(String sessionId) async =>
-      const [];
+  Future<List<InteractionView>> openInteractions(String sessionId) async {
+    openCalls++;
+    return open;
+  }
 
   @override
   Future<InteractionView> interaction(String sessionId, String id) =>
@@ -74,9 +82,10 @@ Future<void> _settle(WidgetTester tester) async {
 void main() {
   late StarSphereClient client;
   late StarSphereInteractionController ix;
+  late _NoApi api;
   const sid = 'ses_chat';
 
-  setUp(() => ix = StarSphereInteractionController(api: _NoApi()));
+  setUp(() => ix = StarSphereInteractionController(api: api = _NoApi()));
   tearDown(() async {
     ix.dispose();
     await client.dispose();
@@ -117,6 +126,56 @@ void main() {
     await close(tester);
     expect(ix.offline, isFalse);
     expect(ix.answersAvailable, isTrue);
+  });
+
+  testWidgets('a dropped event stream disables the open review with the '
+      'offline banner; the reconnect re-reads and re-arms it', (tester) async {
+    await open(tester, _granted);
+    ix.ingest(
+      _event(sid, 'interaction_presented', _view('itx_A0000001', 'tc_1', 'R')),
+    );
+    await _settle(tester);
+    await tester.pump(const Duration(seconds: 2));
+    FilledButton confirm() => tester.widget<FilledButton>(
+      find.byKey(const Key('ix_confirm_itx_A0000001')),
+    );
+    expect(confirm().onPressed, isNotNull);
+    expect(find.byKey(const Key('ix_surface_offline')), findsNothing);
+
+    final bloc = BlocProvider.of<ChatBloc>(
+      tester.element(find.byKey(const Key('ix_surface'))),
+    );
+    api.open = [InteractionView.tryParse(_view('itx_A0000001', 'tc_1', 'R'))!];
+    final reads = api.openCalls;
+    bloc.add(
+      const ChatTransportFailed(
+        TransportException('Event stream interrupted.', retryable: true),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(bloc.state.connection, isNot(ChatConnection.connected));
+    expect(find.byKey(const Key('ix_surface_offline')), findsOneWidget);
+    expect(confirm().onPressed, isNull);
+
+    // The bloc reconnects on its own (backoff); then the open review is
+    // re-read and Confirm is held again before it is enabled.
+    for (
+      var i = 0;
+      i < 40 && bloc.state.connection != ChatConnection.connected;
+      i++
+    ) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(bloc.state.connection, ChatConnection.connected);
+    await tester.pump();
+    await tester.pump();
+    expect(api.openCalls, greaterThan(reads));
+    expect(find.byKey(const Key('ix_surface_offline')), findsNothing);
+    expect(confirm().onPressed, isNull, reason: 're-armed');
+    await tester.pump(const Duration(seconds: 2));
+    expect(confirm().onPressed, isNotNull);
+    await close(tester);
   });
 
   testWidgets('chips under the tool call (or appended without one); the '

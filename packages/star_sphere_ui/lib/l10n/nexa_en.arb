@@ -800,10 +800,6 @@
   "@ixOffline": {
     "description": "Banner in the interaction surface while the connection is down; nothing is answered."
   },
-  "ixResyncing": "Back online · refreshing…",
-  "@ixResyncing": {
-    "description": "Banner while open interactions are re-read after a reconnect."
-  },
   "ixSurfaceLoading": "Loading…",
   "@ixSurfaceLoading": {
     "description": "Pending interaction: the skeleton's title/meta and its screen-reader label."

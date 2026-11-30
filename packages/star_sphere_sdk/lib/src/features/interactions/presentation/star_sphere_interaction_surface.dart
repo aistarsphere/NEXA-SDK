@@ -551,9 +551,6 @@ class StarSphereInteractionSurface extends StatelessWidget {
             StarSphereSurfaceDetent.focus => 1.0,
           };
     final peek = !voice && detent == StarSphereSurfaceDetent.peek;
-    final more = cards != null && peek && cards.items.length > _peekRows
-        ? cards.items.length
-        : null;
     final pill = _pill(context, e, active: true, minimised: false);
     // Presented while still `pending` (nothing answerable yet, maybe no
     // document): a skeleton shaped like the declared layout until the
@@ -561,6 +558,10 @@ class StarSphereInteractionSurface extends StatelessWidget {
     final loading =
         !e.closedLocally &&
         (v.state == InteractionState.pending || v.document == null);
+    final more =
+        cards != null && !loading && peek && cards.items.length > _peekRows
+        ? cards.items.length
+        : null;
     final metaText = loading
         ? l10n.ixSurfaceLoading
         : voice && cards != null
@@ -574,13 +575,9 @@ class StarSphereInteractionSurface extends StatelessWidget {
     final locked = active.locked;
     final ix = active.interactions;
     final open = !v.isTerminal && !e.closedLocally;
-    final banner = !open
-        ? null
-        : ix.offline
-        ? l10n.ixOffline
-        : ix.resyncing
-        ? l10n.ixResyncing
-        : null;
+    // One text until answers are back (connected and re-read), so a
+    // flapping connection does not alternate two banners.
+    final banner = open && !ix.answersAvailable ? l10n.ixOffline : null;
 
     Widget iconButton(String key, IconData icon, String tip, VoidCallback f) =>
         IconButton(
@@ -594,7 +591,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
           icon: Icon(icon, size: 18),
         );
 
-    final canExpand = cards != null || voice;
+    final canExpand = (cards != null && !loading) || voice;
     final header = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onVerticalDragEnd:
@@ -789,7 +786,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
               if (banner != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: _OfflineBanner(text: banner, offline: ix.offline),
+                  child: _OfflineBanner(text: banner),
                 ),
               Flexible(
                 child: AnimatedSwitcher(
@@ -959,45 +956,35 @@ class _SurfaceHostState extends State<_SurfaceHost> {
   }
 }
 
-/// "Offline — actions come back when you're connected" (or "refreshing"
-/// right after the connection came back) inside the surface: every answer
-/// is disabled meanwhile and nothing is queued.
+/// "Offline — actions come back when you're connected" inside the surface
+/// while answers are unavailable (offline, or re-reading after the
+/// connection came back): every answer is disabled and nothing is queued.
 class _OfflineBanner extends StatelessWidget {
-  const _OfflineBanner({required this.text, required this.offline});
+  const _OfflineBanner({required this.text});
 
   final String text;
-  final bool offline;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final colors = NexaColors.of(context);
-    final fg = offline ? colors.warning : scheme.onSurfaceVariant;
     return Semantics(
       liveRegion: true,
       child: Container(
-        key: Key(offline ? 'ix_surface_offline' : 'ix_surface_resyncing'),
+        key: const Key('ix_surface_offline'),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: offline
-              ? colors.warningContainer
-              : scheme.surfaceContainerHigh,
+          color: colors.warningContainer,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           children: [
-            Icon(
-              offline ? Icons.cloud_off_rounded : Icons.sync_rounded,
-              size: 16,
-              color: fg,
-            ),
+            Icon(Icons.cloud_off_rounded, size: 16, color: colors.warning),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 text,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: offline ? null : fg,
                   fontWeight: FontWeight.w600,
                 ),
               ),
