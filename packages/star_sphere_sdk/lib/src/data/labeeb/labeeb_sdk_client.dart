@@ -343,6 +343,8 @@ final class StarSphereSdkClient
             },
       options: Options(
         contentType: mime,
+        // Uploads only: a stalled link ends as the retryable timeout.
+        sendTimeout: uploadSendTimeout(bytes.length),
         headers: {
           Headers.contentLengthHeader: bytes.length,
           'X-Nexa-Filename': ?filename,
@@ -352,6 +354,14 @@ final class StarSphereSdkClient
     return NexaAssetRef.fromJson(_map(r.data)) ??
         (throw const ContractViolationException('asset missing'));
   });
+
+  /// Send timeout of an upload of [bytes] bytes. The HTTP client applies it
+  /// to the **whole** body (not to the gap between chunks), so it grows
+  /// with the size: 60 s plus the time the body takes at 8 kB/s. A slow
+  /// upload that keeps moving at that rate is never cut.
+  @visibleForTesting
+  static Duration uploadSendTimeout(int bytes) =>
+      Duration(seconds: 60 + (bytes / (8 * 1024)).ceil());
 
   static Iterable<List<int>> _chunks(Uint8List bytes) sync* {
     const size = 32 * 1024;

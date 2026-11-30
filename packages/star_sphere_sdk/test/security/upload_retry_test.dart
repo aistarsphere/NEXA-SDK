@@ -3,6 +3,8 @@
 // already listened to"); it does not: `Stream.fromIterable` can be listened
 // to more than once and the chunk iterable is re-iterated. These tests pin
 // that, so a change of the body type cannot break the retry unnoticed.
+// QA-14: uploads (and only uploads) carry a send timeout, reported as the
+// retryable network timeout.
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -133,6 +135,60 @@ void main() {
       );
       expect([for (final a in gateway.attempts) a.token], ['tok1', 'tok2']);
       expect(provider.calls, 2);
+    });
+  });
+
+  group('QA-14 upload send timeout', () {
+    test('uploads carry a send timeout sized for the body', () async {
+      final gateway = _Gateway();
+      final api = _api(_Provider(), gateway);
+      await api.uploadAsset('cnv_1', bytes, mime: 'application/pdf');
+      final timeout = gateway.attempts.single.sendTimeout;
+      expect(timeout, StarSphereSdkClient.uploadSendTimeout(bytes.length));
+      expect(timeout, greaterThanOrEqualTo(const Duration(seconds: 60)));
+    });
+
+    test('the timeout covers the whole body, so it grows with it', () {
+      // Dio's send timeout is for the complete body, not a gap between
+      // chunks: an upload that keeps moving at the floor rate must fit.
+      const floorBytesPerSecond = 8 * 1024;
+      for (final size in [0, 1, 300 * 1024, 10 * 1024 * 1024]) {
+        final t = StarSphereSdkClient.uploadSendTimeout(size);
+        expect(
+          t.inSeconds * floorBytesPerSecond,
+          greaterThanOrEqualTo(size),
+          reason: '$size bytes',
+        );
+        expect(t, greaterThanOrEqualTo(const Duration(seconds: 60)));
+      }
+      // Bounded for the largest upload (10 MB).
+      expect(
+        StarSphereSdkClient.uploadSendTimeout(10 * 1024 * 1024),
+        lessThan(const Duration(minutes: 25)),
+      );
+    });
+
+    test('other requests have no send timeout', () async {
+      final gateway = _Gateway();
+      await _api(_Provider(), gateway).contract();
+      expect(gateway.attempts.single.path, '/v1/sdk/contract');
+      expect(gateway.attempts.single.sendTimeout, isNull);
+    });
+
+    test('a send timeout is the retryable network timeout', () async {
+      final gateway = _Gateway(sendTimesOut: true);
+      await expectLater(
+        _api(
+          _Provider(),
+          gateway,
+        ).uploadAsset('cnv_1', bytes, mime: 'application/pdf'),
+        throwsA(
+          isA<NetworkException>()
+              .having((e) => e.code, 'code', NexaErrorCode.networkTimeout)
+              .having((e) => e.retryable, 'retryable', isTrue),
+        ),
+      );
+      expect(gateway.attempts, hasLength(1));
     });
   });
 }
