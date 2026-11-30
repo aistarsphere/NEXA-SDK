@@ -34,3 +34,19 @@ expired token renewed before sending). Existing AMEER tests cover login refresh 
 | Voice session created with AMEER's token: `POST /v1/sdk/voice/sessions` 201, no 401 | PASS (`01-…`) |
 | Call media | FAIL, not auth: first call `room_connect_failed MediaConnectException`; second call connected the downlink (sub ICE connected) but the uplink (pub) stayed ICE "checking" with 0 packets → "Microphone audio is not reaching the voice server" on Wi-Fi "CTW" (`02-…`). Separate network/media issue. |
 | Also seen | `Unsupported event "session_ended": voice_ended is not one of the supported values` — the platform sends a reason the SDK parser does not know; the event is dropped (separate compatibility defect). |
+
+## Follow-ups (same day)
+- Playground app `com.nexa.nexa_example` uninstalled from the Nubia (user approved); only AMEER remains.
+- `session_ended {reason: voice_ended}` is now parsed (unknown reasons → `serverEnded`), commit `909d6fd`.
+- Call media on Wi-Fi "CTW", investigated:
+  - Failed call (17:50): the publisher (uplink) connection only formed host-candidate pairs to LiveKit UDP 7882;
+    217 STUN checks, 0 responses (`diagnosis: no_stun_responses`); the ICE-TCP pair (7881) stayed `waiting` and was
+    never tried. The subscriber (downlink) on the same server port connected via its srflx candidate.
+  - Retest at 18:34 on the same Wi-Fi: the publisher connected at once via `local=srflx → host/udp 7882`, the call
+    reached `listening` with audio flowing, and the user hang-up ended cleanly (`voice.ended {reason: user}`, no
+    error, no unsupported event).
+  - Conclusion: intermittent uplink ICE failure (NAT mapping / UDP path or server not answering the publisher's
+    checks), not authentication and not deterministic. Candidate client mitigation (not implemented, needs approval):
+    when the publisher stays `checking` with `no_stun_responses` while the subscriber is connected, trigger one ICE
+    restart / LiveKit reconnect before ending the call with "Microphone audio is not reaching the voice server".
+    Server-side check for the Star Sphere/LiveKit owner: publisher STUN handling on UDP 7882 and ICE-TCP 7881 availability.
