@@ -120,14 +120,14 @@ final class AmeerSessionController extends ChangeNotifier {
   AmeerUser? get user => _user;
   bool get hasSession => _session != null;
 
-  void _set(AmeerPhase phase, [AmeerIssue? issue]) {
+  void _set(AmeerPhase phase, [AmeerIssue? issue, bool autoRetry = true]) {
     if (_disposed) return;
     _phase = phase;
     _issue = issue;
     _retryTimer?.cancel();
     _retryTimer = null;
     if (phase == AmeerPhase.unavailable) {
-      _scheduleRetry();
+      if (autoRetry) _scheduleRetry();
     } else if (phase != AmeerPhase.starting) {
       _retryAttempt = 0;
     }
@@ -292,6 +292,7 @@ final class AmeerSessionController extends ChangeNotifier {
         e is AmeerApiException && e.assistantUnavailable
             ? AmeerIssue.assistantUnavailable
             : AmeerIssue.temporarilyUnavailable,
+        !_wontImprove(e),
       );
       return;
     }
@@ -366,6 +367,14 @@ final class AmeerSessionController extends ChangeNotifier {
     if (_session == null || _disposed) return;
     await _connect();
   }
+
+  /// An answer that repeating the request cannot change (an app bug or a
+  /// deployment mistake): the session is kept and the retry screen stays,
+  /// with "Try again" and "Sign out", but no automatic retry runs.
+  static bool _wontImprove(Object e) =>
+      e is AmeerApiException &&
+      !e.retryable &&
+      (e.status == 400 || e.status == 404 || e.status == 422);
 
   static bool _blocked(String? code) =>
       code == 'account_disabled' || code == 'subject_blocked';
