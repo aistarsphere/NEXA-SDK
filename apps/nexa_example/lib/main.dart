@@ -132,6 +132,12 @@ Future<void> main() async {
     // One file per account (`history_<hash>.json`). Without AMEER sign-in
     // the single account key is `default`.
     historyCache: JsonFileHistoryStore.forAccount(support, _accountKey),
+    // History chips of ended sessions (per application and account).
+    interactionSnapshots: JsonFileInteractionSnapshotStore.forAccount(
+      support,
+      applicationId: ExampleConfig.applicationId,
+      accountKey: _accountKey,
+    ),
   );
 
   // Android: default assistant + «أمير» (on-device). No-op elsewhere.
@@ -229,6 +235,18 @@ void _runAmeer({
         File('${support.path}/star_sphere_installation_id'),
       ),
       historyCache: JsonFileHistoryStore(historyFile(grant.applicationId)),
+      // History chips of ended sessions, per application and per AMEER
+      // account (the store hashes the stable user id; the e-mail is never
+      // used). Without a known user id nothing is kept rather than shared.
+      interactionSnapshots: switch (auth.session.tokens.user?.id) {
+        final String id when id.isNotEmpty =>
+          JsonFileInteractionSnapshotStore.forAccount(
+            support,
+            applicationId: grant.applicationId,
+            accountKey: 'ameer:$id',
+          ),
+        _ => null,
+      },
     ),
     // On every sign-out: the SDK's
     // cached conversation data is removed directly.
@@ -241,6 +259,9 @@ void _runAmeer({
           await f.delete();
         }
       }
+      // Interaction snapshots of every account and application (sign-out
+      // and account switch both pass here).
+      await JsonFileInteractionSnapshotStore.deleteAll(support);
       final media = Directory('${support.path}/nexa_media');
       if (media.existsSync()) await media.delete(recursive: true);
     },
@@ -330,6 +351,7 @@ Future<StarSphereClient> _initialize({
   required StarSpherePendingStore pendingStore,
   required NexaInstallationIdStore installationStore,
   required NexaHistoryStore historyCache,
+  InteractionSnapshotStore? interactionSnapshots,
 }) async {
   final client = await StarSphere.initialize(
     config: StarSphereConfig(
@@ -377,6 +399,7 @@ Future<StarSphereClient> _initialize({
     ),
     pendingStore: pendingStore,
     installationStore: installationStore,
+    interactionSnapshots: interactionSnapshots,
     // Server-owned conversations (labeeb.sdk/1, wired by the SDK for a real
     // gateway); the file is a bounded UI cache only, emptied by signOut().
     // The unscoped `history.json` of older builds held ses_/vs_ rows that

@@ -98,10 +98,13 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
   /// Whether the user minimised the active interaction to its pill.
   bool get minimised => _active != null && _minimised.contains(_active);
 
-  /// The detent the active interaction shows in now.
+  /// The detent the active interaction shows in now. A review that came
+  /// back through a restore waits in Peek ("Open review") until the user
+  /// opens it (design "Session recovery & end").
   StarSphereSurfaceDetent? get detent {
     final a = active;
     if (a == null) return null;
+    if (restoredPeek) return StarSphereSurfaceDetent.peek;
     final base = starSphereDetentFor(a.view);
     if (base == StarSphereSurfaceDetent.peek && _expanded.contains(a.id)) {
       return StarSphereSurfaceDetent.sheet;
@@ -118,10 +121,24 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
     return e != null && _eligible(e);
   }
 
-  /// Peek → Sheet.
+  /// The active interaction is a review that came back through a restore
+  /// and was not opened yet: Peek shows its summary, the notice and "Open
+  /// review" (never Confirm).
+  bool get restoredPeek {
+    final a = active;
+    return a != null &&
+        a.restored &&
+        a.view.kind == InteractionKind.proposal &&
+        !a.closedLocally;
+  }
+
+  /// Peek → Sheet (a restored review: to its own detent; the notice goes
+  /// and Confirm is held again).
   void expand() => _edit(() {
     final id = _active;
-    if (id != null) _expanded.add(id);
+    if (id == null) return;
+    _expanded.add(id);
+    interactions.acknowledgeRestored(id);
   });
 
   /// Sheet → Peek.
@@ -180,6 +197,7 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
       _pinned = id;
       _minimised.remove(id);
       if (e.view.kind == InteractionKind.cards) _expanded.add(id);
+      interactions.acknowledgeRestored(id);
     });
     return true;
   }

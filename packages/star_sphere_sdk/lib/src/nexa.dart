@@ -24,6 +24,7 @@ import 'package:star_sphere_sdk/src/features/history/labeeb_conversations_api.da
 import 'package:star_sphere_sdk/src/features/history/nexa_history.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_call_interactions.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_snapshots.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_conversation_media.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_device_actions.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_device_tools.dart';
@@ -72,6 +73,7 @@ abstract final class StarSphere {
     NexaInstallationIdStore? installationStore,
     NexaHostCapabilities host = const NexaHostCapabilities(),
     StarSpherePendingStore? pendingStore,
+    InteractionSnapshotStore? interactionSnapshots,
   }) async {
     if (_client != null) {
       throw const ConfigurationException(
@@ -128,6 +130,11 @@ abstract final class StarSphere {
       ..fallbackUiEventSink = client._sendUiEventOnChatSession;
     // interaction/v1 (reviews, forms, cards): session events from the open
     // chats; bound to each session as it starts (restore when granted).
+    // With a snapshot store (per account and application, from the host)
+    // the chips of earlier sessions survive a session end and a restart.
+    client.interactions
+      ..snapshots = interactionSnapshots
+      ..conversation = (() => client.conversations.conversationId);
     client
       .._interactionEvents = client._sessions.interactionEvents.listen(
         client.interactions.ingest,
@@ -143,6 +150,25 @@ abstract final class StarSphere {
     if (cachedHistory != null) {
       client.conversations.onStaleConversation = (id) =>
           unawaited(cachedHistory.forgetConversation(id));
+      if (interactionSnapshots != null) {
+        cachedHistory.onLocalDeletion = (scope, ids) async {
+          switch (scope) {
+            case NexaDeletionScope.conversation || NexaDeletionScope.allVoice:
+              client.interactions.forgetSnapshots(ids);
+              for (final id in ids) {
+                await interactionSnapshots.remove(id);
+              }
+            case NexaDeletionScope.assets:
+              break;
+            case NexaDeletionScope.allConversations ||
+                NexaDeletionScope.allChats ||
+                NexaDeletionScope.localCache ||
+                NexaDeletionScope.everything:
+              client.interactions.forgetSnapshots();
+              await interactionSnapshots.clear();
+          }
+        };
+      }
     }
     if (contract) {
       client._sessions
@@ -410,7 +436,11 @@ final class StarSphereClient {
     // Attachments, generated files, tool results and documents come back
     // as media items at their original time. Pending calls first learn
     // their sessions from the last run (a call's hidden tools session).
-    if (beforeSeq == null) await toolCalls.importPending(conversationId);
+    if (beforeSeq == null) {
+      await toolCalls.importPending(conversationId);
+      // Chips of earlier sessions, before their tool calls come back.
+      await interactions.loadSnapshots(conversationId);
+    }
     toolCalls.restore(page.items);
     return ChatHistoryPage([
       for (final m in page.items) ?historyRow(m),
@@ -641,6 +671,10 @@ final class StarSphereClient {
 
     await wipe('history', () async => history?.clearLocal());
     await wipe('pending', () async => toolCalls.pendingStore?.clear());
+    await wipe(
+      'interaction_snapshots',
+      () async => interactions.snapshots?.clear(),
+    );
     await wipe('temp_files', SdkTempFiles.deleteAll);
     if (deviceActions.anyEnabled) {
       await wipe('media', deviceActions.store.deleteAll);

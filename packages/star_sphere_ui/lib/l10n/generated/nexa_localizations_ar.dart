@@ -1567,6 +1567,18 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get ixSnapshotReadOnly => 'للعرض فقط: لم تعد مفتوحة';
 
   @override
+  String get ixSnapshotSessionEnded => 'انتهت الجلسة — للعرض فقط';
+
+  @override
+  String get ixRestoredNotice => 'رجعنا لمراجعتك المفتوحة · راجعها قبل التأكيد';
+
+  @override
+  String get ixOpenReview => 'فتح المراجعة';
+
+  @override
+  String get ixRefEndedBeforeConfirm => 'انتهت الجلسة قبل التأكيد';
+
+  @override
   String get ixUnknownAcknowledge => 'فهمت';
 
   @override

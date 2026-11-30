@@ -348,12 +348,29 @@ class _ChatBodyState extends State<_ChatBody> {
     ];
   }
 
-  /// Whether interactions without a tool card exist (shown last).
+  /// Whether live interactions without a tool card exist (shown last).
   bool _hasLooseInteractions(Set<String> cards) {
     final ix = widget.interactions;
     if (ix == null || ix.capabilityFallback) return false;
-    return ix.interactions.any((i) => !cards.contains(i.view.toolCallId)) ||
+    return ix.interactions.any(
+          (i) => !i.stored && !cards.contains(i.view.toolCallId),
+        ) ||
         ix.progressMessages.keys.any((id) => !cards.contains(id));
+  }
+
+  /// Stored snapshots of earlier sessions whose tool call is not on a
+  /// loaded page: placed by the time they were first shown.
+  List<_StoredInteraction> _storedLoose(Set<String> cards) {
+    final ix = widget.interactions;
+    if (ix == null || ix.capabilityFallback || _active == null) return const [];
+    return [
+      for (final e in ix.interactions)
+        if (e.stored && !cards.contains(e.view.toolCallId))
+          _StoredInteraction(
+            e.id,
+            e.firstSeenAt ?? DateTime.fromMillisecondsSinceEpoch(0),
+          ),
+    ];
   }
 
   @override
@@ -399,21 +416,26 @@ class _ChatBodyState extends State<_ChatBody> {
 
   /// Messages and media items in time order.
   List<Object> _timeline(List<ChatMessage> messages) {
-    final base = _ordered(messages);
     final cards = _toolCardIds;
+    final base = _ordered(messages, _storedLoose(cards));
     return _hasLooseInteractions(cards)
         ? [...base, _LooseInteractions(cards)]
         : base;
   }
 
-  List<Object> _ordered(List<ChatMessage> messages) {
+  List<Object> _ordered(
+    List<ChatMessage> messages, [
+    List<_StoredInteraction> stored = const [],
+  ]) {
     final items = widget.media?.items ?? const <NexaConversationItem>[];
-    if (items.isEmpty) return messages;
+    if (items.isEmpty && stored.isEmpty) return messages;
+    final n = messages.length + items.length;
     final out =
         <(DateTime, int, Object)>[
           for (final (i, m) in messages.indexed) (m.createdAt, i, m),
           for (final (i, it) in items.indexed)
             (it.createdAt, messages.length + i, it),
+          for (final (i, s) in stored.indexed) (s.at, n + i, s),
         ]..sort((a, b) {
           final c = a.$1.compareTo(b.$1);
           return c != 0 ? c : a.$2.compareTo(b.$2);
@@ -816,9 +838,20 @@ class _ChatBodyState extends State<_ChatBody> {
                             mainAxisSize: MainAxisSize.min,
                             children: _references([
                               for (final e in widget.interactions!.interactions)
-                                if (!cards.contains(e.view.toolCallId)) e,
+                                if (!e.stored &&
+                                    !cards.contains(e.view.toolCallId))
+                                  e,
                             ]),
                           ),
+                        ),
+                        _StoredInteraction(:final id) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (widget.interactions!.interaction(id)
+                                case final e?)
+                              ..._references([e]),
+                          ],
                         ),
                         _ => const SizedBox.shrink(),
                       },
@@ -901,6 +934,14 @@ class _ChatBodyState extends State<_ChatBody> {
 final class _LooseInteractions {
   const _LooseInteractions(this.cards);
   final Set<String> cards;
+}
+
+/// Timeline entry: a stored snapshot of an earlier session whose tool call
+/// is not on a loaded page, at the time it was first shown.
+final class _StoredInteraction {
+  const _StoredInteraction(this.id, this.at);
+  final String id;
+  final DateTime at;
 }
 
 class _Banners extends StatelessWidget {

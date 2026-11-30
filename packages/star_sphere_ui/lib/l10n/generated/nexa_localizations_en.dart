@@ -1581,6 +1581,19 @@ class NexaLocalizationsEn extends NexaLocalizations {
   String get ixSnapshotReadOnly => 'View only: this is no longer open';
 
   @override
+  String get ixSnapshotSessionEnded => 'Session ended — view only';
+
+  @override
+  String get ixRestoredNotice =>
+      'Back to your open review · check it before confirming';
+
+  @override
+  String get ixOpenReview => 'Open review';
+
+  @override
+  String get ixRefEndedBeforeConfirm => 'Session ended before confirming';
+
+  @override
   String get ixUnknownAcknowledge => 'Got it';
 
   @override

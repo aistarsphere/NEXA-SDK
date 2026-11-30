@@ -2984,6 +2984,30 @@ abstract class NexaLocalizations {
   /// **'View only: this is no longer open'**
   String get ixSnapshotReadOnly;
 
+  /// No description provided for @ixSnapshotSessionEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Session ended — view only'**
+  String get ixSnapshotSessionEnded;
+
+  /// No description provided for @ixRestoredNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to your open review · check it before confirming'**
+  String get ixRestoredNotice;
+
+  /// No description provided for @ixOpenReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Open review'**
+  String get ixOpenReview;
+
+  /// No description provided for @ixRefEndedBeforeConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Session ended before confirming'**
+  String get ixRefEndedBeforeConfirm;
+
   /// No description provided for @ixUnknownAcknowledge.
   ///
   /// In en, this message translates to:
