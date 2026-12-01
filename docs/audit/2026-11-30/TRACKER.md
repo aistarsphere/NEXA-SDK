@@ -244,3 +244,27 @@ Gate (`tool/ci.sh`, Flutter 3.47.7) at the merged code: PASS at `e40dc4e`: forma
 |---|---|
 | `flutter build ios --simulator --debug` with the new "Check Dev Tools" phase and the edited `ar.lproj/InfoPlist.strings` (`plutil -lint` OK; built bundle has `CFBundleDisplayName` = أمير) | PASS |
 | Arabic Home Screen label seen on this build | NOT TESTED (icon page not reached; seen on the 2026-12-01 build, name keys unchanged) |
+
+## Closure (2026-12-02)
+The audit workstream is closed at `a19a097` plus this note. No further audit or cleanup phase is planned.
+Ownership: the AMEER Mobile application session owns notifications, Firebase, the Notification Center and application-specific localization;
+none of that was reviewed or changed for the closure.
+
+| Decision | Result |
+|---|---|
+| GitHub | Branch pushed and a pull request to `main` opened for the first run of the new gate; not merged. Result and branch-protection status are in the pull request |
+| Privacy wording | Verified, no SDK change needed. The SDK's built-in microphone text covers only what the SDK does today: live calls (`permissionMicrophoneBody`, mute, `voiceStateMicrophoneDenied`), voice messages (`vm*`, `composerMicBusy`) and the requested voice sample (`recMicDenied`). No built-in string or README presents the removed wake phrase, owner-voice check or assistant role as available (the assistant package README documents the removal and the one-time cleanup). `voiceIdentityApplied` / `tcToolVoiceProfile` refer to the platform's voice profile used for replies, which is a current server feature, not the removed on-device owner voice |
+| Localization | SDK Arabic stays Modern Standard Arabic (guarded by `packages/star_sphere_ui/test/l10n/` dialect test); hosts override through `NexaLocale.delegatesWith` (`docs/sdk/BUILT_IN_TEXT.md`). The SDK ships no application wording |
+| QA signing | Unchanged: `NEXA_DEBUG_SIGN=1` forces the debug key; dev tools only in a debug-signed APK; bundles and release-key builds with dev tools refused; iOS archive guard. Covered by the gate stage "android: build rules" |
+| CO-02 | Stays OPEN as a separate voice-diagnostics issue (uplink ICE stuck in "checking", downlink connected; reproduced 2026-12-02). No audio or networking change |
+
+### Independent SDK items that remain open
+| ID | Item |
+|---|---|
+| CO-02 / VOICE-06 / VOICE-08 | Intermittent uplink ICE failure; needs the voice server's ICE logs (platform) before any client change |
+| VOICE-04, VOICE-18 | iOS: call ends 25 s after lock; no measurement on a physical iPhone |
+| Platform contract | FX-05, FX-07, ARCH-18, ARCH-19, UI-21, AUTH-15, AUTH-19 limit, QA-05 mismatches, QA-10, CO-03 (Engine owner) |
+| QA-21 | Timed waits in `call_interactions_test` (failed once under load) |
+| ARCH-01/02/03/07/08 | Legacy public tool model, naming generations and shim packages (deprecation plan, next minor) |
+| Residual naming | `NexaOrbMode.wake` and the panel's `activationSource == 'wake'` are public rendering API (a start animation); kept to avoid a breaking change |
+| FX-12(b), QA-16 | Recorder tick rebuild needs new public API |
