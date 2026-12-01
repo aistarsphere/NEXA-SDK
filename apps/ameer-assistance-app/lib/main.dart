@@ -53,7 +53,8 @@ import 'package:star_sphere_core/testing.dart'
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 /// The account whose local cache is used in the development path (no
-/// sign-in there). AMEER mode uses device-wide files that signOut() empties.
+/// sign-in there). AMEER mode keeps files per signed-in account
+/// (`ameerConversationStores`).
 const _accountKey = 'default';
 
 /// LABEEB | لبيب: the assistant app, built on the NEXA SDK (its example host).
@@ -219,16 +220,11 @@ Future<void> _runAmeer({
   final notifications = AmeerConfig.notifications
       ? await _startNotifications(support, AmeerNotificationsApi(api))
       : null;
-  // Per application (AMEER can move a user to another Star Sphere
-  // application): conversations cached for one application are never shown
-  // or resumed under another. signOut() empties the current ones;
-  // wipeLocalData removes every application's (and the pre-0.2 device-wide
-  // files).
-  String safe(String id) => id.replaceAll(RegExp('[^A-Za-z0-9_-]'), '_');
-  File historyFile(String app) =>
-      File('${support.path}/star_sphere_history_${safe(app)}.json');
-  File pendingFile(String app) =>
-      File('${support.path}/star_sphere_pending_${safe(app)}.json');
+  // Per AMEER account and per application (AMEER can move a user to
+  // another Star Sphere application): conversations cached for one account
+  // or application are never loaded under another (AUTH-05). signOut()
+  // empties the current ones; wipeLocalData removes every account's and
+  // application's (and the files of earlier builds).
   final controller = AmeerSessionController(
     api: api,
     store: SecureAmeerSessionStore(),
@@ -236,32 +232,45 @@ Future<void> _runAmeer({
     locale: () => StarSphere.isInitialized
         ? StarSphere.instance.uiSettings.value.languageTag
         : ExampleConfig.initialLanguage,
-    createClient: (auth, grant) => _initialize(
-      // AMEER says which application and gateway this user's SDK uses.
-      applicationId: grant.applicationId,
-      gatewayBaseUri: grant.baseUrl,
-      environment: AmeerConfig.environmentFor(AmeerConfig.baseUri),
-      auth: auth,
-      qa: qa,
-      theme: theme,
-      pendingStore: JsonFilePendingStore(pendingFile(grant.applicationId)),
-      installationStore: FileInstallationIdStore(
-        File('${support.path}/star_sphere_installation_id'),
-      ),
-      historyCache: JsonFileHistoryStore(historyFile(grant.applicationId)),
-      // History chips of ended sessions, per application and per AMEER
-      // account (the store hashes the stable user id; the e-mail is never
-      // used). Without a known user id nothing is kept rather than shared.
-      interactionSnapshots: switch (auth.session.tokens.user?.id) {
-        final String id when id.isNotEmpty =>
-          JsonFileInteractionSnapshotStore.forAccount(
-            support,
-            applicationId: grant.applicationId,
-            accountKey: 'ameer:$id',
-          ),
-        _ => null,
-      },
-    ),
+    createClient: (auth, grant) async {
+      // The stable AMEER user id (the e-mail is never used). Without one
+      // nothing is kept on disk rather than shared between accounts.
+      final userId = auth.session.tokens.user?.id;
+      final stores = ameerConversationStores(
+        support,
+        userId: userId,
+        applicationId: grant.applicationId,
+      );
+      // Earlier builds kept one cache per application for every account.
+      try {
+        await deleteLegacyAmeerConversationFiles(support);
+      } on Object {
+        // The sign-out wipe covers them too.
+      }
+      return _initialize(
+        // AMEER says which application and gateway this user's SDK uses.
+        applicationId: grant.applicationId,
+        gatewayBaseUri: grant.baseUrl,
+        environment: AmeerConfig.environmentFor(AmeerConfig.baseUri),
+        auth: auth,
+        qa: qa,
+        theme: theme,
+        pendingStore: stores.pending,
+        installationStore: FileInstallationIdStore(
+          File('${support.path}/star_sphere_installation_id'),
+        ),
+        historyCache: stores.history,
+        // History chips of ended sessions, per application and per AMEER
+        // account (the store hashes the id).
+        interactionSnapshots: userId != null && userId.isNotEmpty
+            ? JsonFileInteractionSnapshotStore.forAccount(
+                support,
+                applicationId: grant.applicationId,
+                accountKey: 'ameer:$userId',
+              )
+            : null,
+      );
+    },
     // Push token, tray and notification history (before AMEER logout).
     onSigningOut: notifications == null
         ? null
@@ -278,14 +287,7 @@ Future<void> _runAmeer({
       if (ExampleConfig.devTools) {
         await wipeAmeerQaFiles(support: support, qa: qa);
       }
-      for (final f in support.listSync().whereType<File>()) {
-        final name = f.uri.pathSegments.last;
-        if (RegExp(
-          r'^star_sphere_(history|pending)(_[A-Za-z0-9_-]+)?\.json$',
-        ).hasMatch(name)) {
-          await f.delete();
-        }
-      }
+      await wipeAmeerConversationFiles(support);
       // Interaction snapshots of every account and application (sign-out
       // and account switch both pass here).
       await JsonFileInteractionSnapshotStore.deleteAll(support);
