@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa_example/ameer/ameer_api.dart';
 import 'package:nexa_example/ameer/ameer_gate.dart';
 import 'package:nexa_example/ameer/ameer_session_controller.dart';
+import 'package:nexa_example/ameer/ameer_sign_in_page.dart';
 import 'package:nexa_example/ameer/google_id_tokens.dart';
 import 'package:nexa_example/main.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
@@ -79,6 +80,27 @@ void main() {
       expect(find.text('Sign in with Google'), findsOneWidget);
       expect(find.byKey(const Key('nexa_list')), findsNothing);
       expect(find.byKey(const Key('assistant_voice')), findsNothing);
+    });
+
+    testWidgets('a developer-tools build is marked DEV, a store build is not', (
+      tester,
+    ) async {
+      await phone(tester);
+      final c = controller();
+      await tester.runAsync(c.start);
+      await tester.pumpWidget(
+        MaterialApp(home: AmeerSignInPage(controller: c, devTools: true)),
+      );
+      expect(find.byKey(const Key('ameer_sign_in')), findsOneWidget);
+      expect(find.byKey(const Key('ameer_sign_in_dev_badge')), findsOneWidget);
+      expect(find.text('DEV'), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(home: AmeerSignInPage(controller: c, devTools: false)),
+      );
+      expect(find.byKey(const Key('ameer_sign_in')), findsOneWidget);
+      expect(find.byKey(const Key('ameer_sign_in_dev_badge')), findsNothing);
+      expect(find.text('DEV'), findsNothing);
     });
 
     testWidgets('Arabic', (tester) async {
