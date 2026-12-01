@@ -1,24 +1,92 @@
-# Written for plan task G-05. NOT pushed or enabled: this repository has no
-# remote CI yet. Before enabling, pin every `uses:` to a commit SHA.
+# The merge gate (plan task G-05). It runs tool/ci.sh, the same script a
+# developer runs locally: format, analyze, every package's tests, generated
+# files in sync, a debug APK and the Kotlin unit tests.
+#
+# State: a first version of this file has run on GitHub since 2026-11-19
+# (ubuntu-latest, Flutter 3.44.4, actions referenced by tag). This version
+# installs the Flutter version of tool/flutter-version, references every
+# action by commit SHA and uploads the logs. It needs no secret: no token,
+# no signing key, no google-services.json, no dart-define.
+#
+# Not covered here (see .ai/mobile.md §11): device and simulator integration
+# tests, iOS / macOS builds, tests against the live backend, the voice tests
+# that need a local livekit-server.
+#
+# Updating an action: resolve the new tag to its commit
+# (`gh api repos/<owner>/<repo>/git/ref/tags/<tag>`) and change SHA and
+# comment together.
 name: ci
+
 on:
   pull_request:
+    branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
+
+# Nothing here writes to the repository or needs a token beyond reading it.
+permissions:
+  contents: read
+
+# A newer commit on the same pull request or branch replaces the older run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The gate took 12 to 14 minutes on this runner before the Gradle cache
+    # was added; a first run that downloads everything stays far below this.
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the pinned Flutter version
+        id: pin
+        run: echo "flutter=$(tr -d '[:space:]' < tool/flutter-version)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
-      - uses: subosito/flutter-action@v2
+          # Downloaded Gradle distribution and dependency jars only (no build
+          # outputs: the Gradle build cache is off). The key is the hash of
+          # the files below, so a dependency change starts from a new cache.
+          cache: gradle
+          cache-dependency-path: |
+            apps/ameer-assistance-app/android/**/*.gradle.kts
+            apps/ameer-assistance-app/android/gradle/wrapper/gradle-wrapper.properties
+            packages/*/android/build.gradle.kts
+            pubspec.lock
+            tool/flutter-version
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
-          flutter-version: '3.47.7'
+          flutter-version: ${{ steps.pin.outputs.flutter }}
+          # Caches the SDK (key: version) and the pub cache (key: hash of
+          # pubspec.lock). `flutter pub get` still verifies every package
+          # against the hashes in pubspec.lock.
           cache: true
-      - run: ./tool/bootstrap.sh
-      - run: ./tool/ci.sh
+
+      - name: Resolve packages
+        run: ./tool/bootstrap.sh
+
+      - name: Gate
+        run: ./tool/ci.sh
+
+      - name: Upload logs and test reports
+        # Also when the gate failed or timed out: that is when they matter.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/ci-reports/
+          if-no-files-found: warn
+          retention-days: 14

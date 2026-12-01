@@ -74,7 +74,7 @@ Background behaviour of a call (A-03/A-04, `NexaVoiceController.notePaused/noteR
 ## 10. Environment and build
 
 ```bash
-./tool/bootstrap.sh && ./tool/gen.sh && ./tool/check.sh
+./tool/bootstrap.sh && ./tool/gen.sh && ./tool/check.sh   # needs the Flutter of tool/flutter-version first on PATH; the full gate is ./tool/ci.sh (§11)
 cd apps/ameer-assistance-app && flutter run -d <device> --profile --dart-define-from-file=$HOME/.nexa/nexa_dev.json --dart-define=NEXA_DEV_TOOLS=true
 make gateway   # local reference gateway; make e2e for device journeys
 cd apps/ameer-assistance-app/android && ./gradlew :star_sphere_assistant:testDebugUnitTest   # Kotlin tests
@@ -84,6 +84,8 @@ Defines: `NEXA_REAL_BACKEND`, `NEXA_GATEWAY_URL`, `NEXA_APP_ID`, `NEXA_LANGUAGE`
 ## 11. QA commands and gates
 
 Q1 `flutter analyze packages apps tools`; Q3 `tool/check.sh` or the touched package's `flutter test`; Q4 Kotlin tests; Q5 `tool/e2e.sh <device> integration_test/<file>`; Q10 `packages/nexa_sdk/test/live/labeeb_live_test.dart` against production when a contract changes. Device evidence: `dart run tool/qa.dart pull|report`, `adb shell dumpsys audio`. Full matrix in the QA plan.
+
+**The merge gate.** `./tool/bootstrap.sh && ./tool/ci.sh` is the gate, locally and on GitHub (`.github/workflows/ci.yml`, on pull requests to `main`, pushes to `main` and manual runs; ubuntu-latest, JDK 17). It needs the Flutter version written in `tool/flutter-version` first on `PATH` (`tool/toolchain.sh` stops with a clear message otherwise, because another `dart` formats differently) and no secret, token, signing key or untracked file. Stages: format, analyze, the tests of every package (`tool/check.sh`; a package with a `test/` folder that is missing from its lists fails the gate, and so does a package in which no test ran), generated files equal to what `tool/gen.sh` produces, a debug APK, the Kotlin unit tests. Every stage runs even after a failure; the output ends with one PASS/FAIL line per stage, the count of skipped tests per package (18 today: 12 need the live backend, 6 need a local `livekit-server`; a larger number means someone added a skip) and `RESULT`, and the exit status is 1 when any stage failed. Logs, JSON test reports and JUnit XML are in `build/ci-reports/`, which CI uploads as an artifact. The gate does NOT cover: integration tests on a device or simulator (Q5, `tool/e2e.sh`), any iOS or macOS build, tests against the live backend (Q10), the voice tests that need `livekit-server`, release builds and signing, and anything audible or visible on a phone. A green gate is therefore necessary for a merge and not evidence for those.
 
 ## 12. Known exceptions and platform facts
 
