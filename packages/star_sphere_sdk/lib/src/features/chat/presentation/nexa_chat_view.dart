@@ -18,6 +18,7 @@ import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_controller.
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_presentation.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
 import 'package:star_sphere_sdk/src/features/history/nexa_history.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_host.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
@@ -509,7 +510,7 @@ class _ChatBodyState extends State<_ChatBody> {
     if (active == null ||
         tc == null ||
         current == null ||
-        current.view.kind != InteractionKind.cards) {
+        !active.activeYields) {
       return;
     }
     for (final a in tc.activities) {
@@ -584,14 +585,31 @@ class _ChatBodyState extends State<_ChatBody> {
         if (!_emptyCards(e.view.document))
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: StarSphereInteractionReference(
-              active: active,
-              interactionId: e.id,
-              onOpenUrl: _openExternal,
-            ),
+            child: _reference(active, e),
           ),
     ];
   }
+
+  /// An interaction's trace in the history: its reference chip, or, for a
+  /// receipt (Draft 9: history that is never the active surface), the
+  /// receipt itself as a card at its place.
+  Widget _reference(
+    StarSphereActiveInteractionController owner,
+    StarSphereInteraction e, {
+    bool fromCall = false,
+  }) => e.view.kind == InteractionKind.receipt
+      ? StarSphereInteractionCard(
+          key: ValueKey('ix_receipt_card_${e.id}'),
+          controller: owner.interactions,
+          interactionId: e.id,
+          onOpenUrl: _openExternal,
+        )
+      : StarSphereInteractionReference(
+          active: owner,
+          interactionId: e.id,
+          onOpenUrl: _openExternal,
+          fromCall: fromCall,
+        );
 
   static bool _emptyCards(InteractionDocument? d) =>
       d is CardsDocument && d.items.isEmpty;
@@ -675,8 +693,7 @@ class _ChatBodyState extends State<_ChatBody> {
         !_callYielded.add(id)) {
       return;
     }
-    if (starSphereInteractionShown(chat) &&
-        chat.active?.view.kind == InteractionKind.cards) {
+    if (starSphereInteractionShown(chat) && chat.activeYields) {
       chat.yieldToPrompt();
     }
   }
@@ -723,12 +740,7 @@ class _ChatBodyState extends State<_ChatBody> {
         if (!_emptyCards(e.view.document))
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: StarSphereInteractionReference(
-              active: call,
-              interactionId: e.id,
-              onOpenUrl: _openExternal,
-              fromCall: true,
-            ),
+            child: _reference(call, e, fromCall: true),
           ),
     ];
   }
@@ -813,8 +825,7 @@ class _ChatBodyState extends State<_ChatBody> {
         // aside to its pill); a review on screen keeps it, and the
         // document waits behind it.
         final active = _active;
-        if (starSphereInteractionShown(active) &&
-            active!.active?.view.kind == InteractionKind.cards) {
+        if (starSphereInteractionShown(active) && active!.activeYields) {
           active.yieldToPrompt();
         }
         docs.present(i.uiId);

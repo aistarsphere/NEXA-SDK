@@ -54,6 +54,9 @@ IconData _kindIcon(InteractionView v) => switch (v.document) {
   },
   final ProposalDocument p =>
     p.form != null ? Icons.edit_note_rounded : Icons.receipt_long_outlined,
+  DetailDocument() => Icons.article_outlined,
+  FormDocument() => Icons.edit_note_rounded,
+  ReceiptDocument() => Icons.receipt_outlined,
   _ => Icons.auto_awesome_outlined,
 };
 
@@ -62,6 +65,11 @@ String _title(InteractionView v, String loc) => switch (v.document) {
     d.title?.pick(loc) ??
         (d.items.isEmpty ? '' : d.items.first.title.pick(loc)),
   final ProposalDocument p => p.title.pick(loc),
+  final DetailDocument d => d.title.pick(loc),
+  final FormDocument f =>
+    f.title?.pick(loc) ??
+        (f.fields.isEmpty ? '' : f.fields.first.label.pick(loc)),
+  final ReceiptDocument r => r.title.pick(loc),
   _ => '',
 };
 
@@ -86,8 +94,21 @@ String _title(InteractionView v, String loc) => switch (v.document) {
     ({Color fg, Color bg}) tone, [
     IconData? icon,
   ]) => (label: label, fg: tone.fg, bg: tone.bg, icon: icon);
-  if (v.kind == InteractionKind.cards && v.outcome?.selected != null) {
+  if ((v.kind == InteractionKind.cards || v.kind == InteractionKind.detail) &&
+      v.outcome?.selected != null) {
     return p(l10n.ixChosen, ok, Icons.check_rounded);
+  }
+  // A submitted standalone form is a record of what was sent.
+  if (v.kind == InteractionKind.form && v.outcome?.submitted != null) {
+    return p(l10n.ixSent, ok, Icons.check_rounded);
+  }
+  // A list, detail or form past its time on the device clock (the
+  // platform's event follows).
+  if (v.kind != InteractionKind.proposal &&
+      !v.isTerminal &&
+      !e.closedLocally &&
+      e.isExpired()) {
+    return p(l10n.ixStateExpired, neutral, Icons.timer_off_outlined);
   }
   // Ended with its session: a review that was still waiting reads
   // "cancelled" (its meta says the session ended before confirming); other
@@ -211,6 +232,14 @@ String _meta(
       return v.revision > 1
           ? '${l10n.ixRefRevision(v.revision)} · ${p.summary.pick(loc)}'
           : p.summary.pick(loc);
+    case final DetailDocument d:
+      final chosen = v.outcome?.selected;
+      final action = chosen == null ? null : d.action(chosen.actionId);
+      return action?.label.pick(loc) ?? d.subtitle?.pick(loc) ?? '';
+    case final FormDocument f:
+      return f.description?.pick(loc) ?? '';
+    case final ReceiptDocument r:
+      return r.summary?.pick(loc) ?? '';
     default:
       return '';
   }
@@ -872,6 +901,11 @@ class StarSphereInteractionSurface extends StatelessWidget {
     // A review keeps its confirmation footer pinned (design "sticky
     // Confirm"); its own content scrolls above it.
     final review = v.document is ProposalDocument;
+    // Draft 9: a detail (over the list it came from) or a standalone form.
+    final detail = v.document is DetailDocument;
+    final page = detail || v.document is FormDocument;
+    // The live list under a detail: ✕ becomes "back to the list".
+    final back = detail && active.beneathId != null;
     final focus = detent == StarSphereSurfaceDetent.focus && !voice;
     // Voice: every kind starts at 42 %; only the user's tap expands it.
     final expandedVoice = voice && active.expanded;
@@ -934,6 +968,13 @@ class StarSphereInteractionSurface extends StatelessWidget {
                   l10n.ixFromCall,
                   if (reviewMeta.isNotEmpty) reviewMeta,
                 ].join(' · '))
+        : voice && page
+        // Display only in a call: the user says what they want.
+        ? [
+            if (_meta(context, e, live: false).isNotEmpty)
+              _meta(context, e, live: false),
+            l10n.ixVoiceViewOnly,
+          ].join(' · ')
         : voice && cards != null
         ? '${_meta(context, e, live: false)} · ${l10n.ixVoiceViewOnly}'
         : review
@@ -970,7 +1011,9 @@ class StarSphereInteractionSurface extends StatelessWidget {
 
     final canExpand = (cards != null && !loading) || voice;
     final g = voice ? null : gestures;
-    final doMinimise = g?.minimise ?? active.minimise;
+    // A detail over a live list goes back to it; anything else to its
+    // pill ([StarSphereActiveInteractionController.dismiss]).
+    final doMinimise = g?.minimise ?? active.dismiss;
     final doCollapse = g?.collapse ?? active.collapse;
     // Chat lists: the header resizes Peek ↔ Sheet under the finger (design
     // "Expand / collapse"); the host springs it to a detent on release.
@@ -1059,6 +1102,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
                       ),
                       if ((cards != null ||
                               review ||
+                              page ||
                               loading ||
                               e.restored ||
                               fromCall) &&
@@ -1101,7 +1145,20 @@ class StarSphereInteractionSurface extends StatelessWidget {
                   const SizedBox(width: 6),
                 ],
                 // Focus has its "⌄" leading (its own app bar).
-                if (!locked && !focus)
+                if (!locked && !focus && back)
+                  // A detail over its list: back to the list (client-only;
+                  // the detail's chip opens it again).
+                  IconButton(
+                    key: const Key('ix_surface_back'),
+                    tooltip: l10n.ixBackToList,
+                    style: IconButton.styleFrom(
+                      backgroundColor: scheme.surfaceContainerHigh,
+                      minimumSize: const Size(40, 40),
+                    ),
+                    onPressed: doMinimise,
+                    icon: const BackButtonIcon(),
+                  )
+                else if (!locked && !focus)
                   iconButton(
                     'ix_surface_close',
                     // Voice "⌄" (to the pill), chat Peek / Sheet "✕"; all

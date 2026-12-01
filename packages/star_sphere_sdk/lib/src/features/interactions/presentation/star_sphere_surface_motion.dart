@@ -110,7 +110,9 @@ StarSphereSurfaceExit starSphereSurfaceExitFor(
   if (newId != null) return StarSphereSurfaceExit.replace;
   final v = ix.interaction(oldId)?.view;
   if (v == null) return StarSphereSurfaceExit.close;
-  if (v.kind == InteractionKind.cards && v.outcome?.selected != null) {
+  // A choice (a list's, a detail's) or a submitted form folds into its
+  // chip.
+  if (v.kind != InteractionKind.proposal && (v.outcome?.isRecorded ?? false)) {
     return StarSphereSurfaceExit.fold;
   }
   if (v.state == InteractionState.succeeded) return StarSphereSurfaceExit.fold;

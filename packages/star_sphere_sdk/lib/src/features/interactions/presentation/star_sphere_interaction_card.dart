@@ -3,11 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_cards_view.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_detail_body.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_form.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_proposal_body.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_receipt_body.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_surface_motion.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_typed_value.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
@@ -427,7 +430,17 @@ class StarSphereInteractionCard extends StatefulWidget {
       _StarSphereInteractionCardState();
 }
 
-enum _Notice { stale, notAnswerable, failed, busy, fixFields }
+enum _Notice {
+  stale,
+  notAnswerable,
+  failed,
+  busy,
+  fixFields,
+  // Draft 9 (`invoke` / `more`).
+  rateLimited,
+  notInvokable,
+  voiceSession,
+}
 
 class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
   Timer? _tick;
@@ -470,6 +483,9 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
     final e = _c.interaction(widget.interactionId);
     final ticking =
         e != null &&
+        // Only a review shows a countdown; a list, detail or form rebuilds
+        // once at its expiry (the controller notifies).
+        e.view.kind == InteractionKind.proposal &&
         e.remaining() != null &&
         !e.view.isTerminal &&
         InteractionLifecycle.rank(e.view.state) <= 1 &&
@@ -499,6 +515,9 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
         StarSphereAnswerStatus.failed => _Notice.failed,
         StarSphereAnswerStatus.assistantBusy => _Notice.busy,
         StarSphereAnswerStatus.invalidValues => _Notice.fixFields,
+        StarSphereAnswerStatus.rateLimited => _Notice.rateLimited,
+        StarSphereAnswerStatus.notInvokable => _Notice.notInvokable,
+        StarSphereAnswerStatus.voiceSession => _Notice.voiceSession,
         _ => null,
       };
     });
@@ -541,14 +560,99 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
         final e = _c.interaction(widget.interactionId);
         if (e == null) return const SizedBox.shrink();
         final view = e.view;
-        return switch (view.document) {
+        final body = switch (view.document) {
           final ProposalDocument p => _proposal(context, e, p),
           final CardsDocument d => _cards(context, e, d),
+          // Draft 9: drawn only when its token was granted for the session
+          // (a stored entry was already filtered for the one that showed
+          // it).
+          final DetailDocument d
+              when _grants(e, InteractionCapabilities.detail) =>
+            _detail(context, e, d),
+          final FormDocument f when _grants(e, InteractionCapabilities.form2) =>
+            _form(context, e, f),
+          final ReceiptDocument r
+              when _grants(e, InteractionCapabilities.receipt) =>
+            _receipt(context, e, r),
           _ => const SizedBox.shrink(),
         };
+        // `interactions.values/1`: typed facts, status chips and original
+        // prices are drawn only for a session that negotiated them.
+        return StarSphereTypedValuesScope(
+          enabled: _grants(e, InteractionCapabilities.values),
+          child: body,
+        );
       },
     );
   }
+
+  /// Whether [token]'s members are drawn for [e]: granted for this
+  /// session, or a stored entry (an earlier session or a call, already
+  /// filtered by the platform for the session that showed it).
+  bool _grants(StarSphereInteraction e, String token) =>
+      e.stored || _c.grants(token);
+
+  /// Runs a Draft 9 answer and shows its refusal inline (never blocking).
+  Future<void> _run(
+    Future<StarSphereAnswerResult> Function() send, {
+    String? item,
+  }) async {
+    setState(() {
+      _notice = null;
+      _retry = null;
+      _selectedItem = item;
+    });
+    final r = await send();
+    if (!mounted) return;
+    _show(r);
+    if (r.status == StarSphereAnswerStatus.notAllowed) {
+      setState(() => _notice = _Notice.notAnswerable);
+    }
+  }
+
+  /// The picked items of a multi-selection (widget state only: nothing is
+  /// sent until the one submit control).
+  final Set<String> _picked = {};
+
+  void _openUrl(Uri uri) {
+    final opener = widget.onOpenUrl;
+    if (opener == null || uri.scheme != 'https') return;
+    final r = opener(uri);
+    if (r is Future<void>) unawaited(r);
+  }
+
+  /// "Expired": the short note of a list, detail or form past its time.
+  Widget _expiredNote(BuildContext context, String id) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return Padding(
+      key: Key('ix_expired_$id'),
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.timer_off_outlined, size: 16, color: muted),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              NexaLocalizations.of(context).ixStateExpired,
+              style: theme.textTheme.labelLarge?.copyWith(color: muted),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A list, detail or form that is closed for answers: superseded,
+  /// cancelled, expired (the platform's state, or the device clock ahead
+  /// of its event), or ended with its session.
+  static bool _closed(StarSphereInteraction e) =>
+      e.view.isTerminal || e.closedLocally || e.isExpired();
+
+  static bool _expired(StarSphereInteraction e) =>
+      e.view.state == InteractionState.expired ||
+      (!e.view.isTerminal && e.isExpired());
 
   Widget _frame(
     BuildContext context, {
@@ -634,6 +738,9 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
             _Notice.failed => l10n.ixSendFailed,
             _Notice.busy => l10n.ixBusyRetry,
             _Notice.fixFields => l10n.ixFixFields,
+            _Notice.rateLimited => l10n.ixRateLimited,
+            _Notice.notInvokable => l10n.duiDisabled,
+            _Notice.voiceSession => l10n.audioBusyInCall,
             null => null,
           };
     if (text == null) return null;
@@ -1065,12 +1172,39 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
     CardsDocument d,
   ) {
     final view = e.view;
+    final l10n = NexaLocalizations.of(context);
+    // Draft 9 (`interactions.cards/2`): selection, pages, `invoke`, expiry.
+    final cards2 = _grants(e, InteractionCapabilities.cards2);
+    final expired = cards2 && _expired(e);
     final greyed =
         view.state == InteractionState.superseded ||
         view.state == InteractionState.cancelled ||
+        expired ||
         e.closedLocally;
     final notice = _noticeLine(context, e);
     final opener = widget.onOpenUrl;
+    final recorded = view.outcome?.selected;
+    // Controls exist only where they can be used: not on a closed list,
+    // not in a read-only place (a call, a snapshot), and each only when
+    // its action is in `answerable`.
+    final controls =
+        cards2 &&
+        !greyed &&
+        !view.isTerminal &&
+        recorded == null &&
+        !widget.cardsReadOnly &&
+        !widget.cardsHideActions &&
+        !widget.cardsViewOnly;
+    bool may(InteractionAction a) => view.answerable.contains(a);
+    final online = _c.answersAvailable;
+    final selection = d.selection;
+    final multi = controls && d.isMultiSelect && may(InteractionAction.select);
+    final ids = {for (final i in d.items) i.id};
+    _picked.removeWhere((id) => !ids.contains(id));
+    final max = selection?.maxSelected;
+    final limited = e.isRateLimited();
+    final busy = e.busy;
+    final page = cards2 ? d.page : null;
     // A failed choice is said under its own row (design "Select failed");
     // "Checking…" is about the list.
     final rowItem = _selectedItem;
@@ -1097,7 +1231,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
       viewOnlyReason: widget.cardsViewOnly
           ? NexaLocalizations.of(context).ixFromCallViewOnly
           : null,
-      selected: view.outcome?.selected,
+      selected: recorded,
       selectEnabled:
           !greyed &&
           _c.answersAvailable &&
@@ -1111,7 +1245,63 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
               final r = opener(uri);
               if (r is Future<void>) unawaited(r);
             },
+      // A multi-selection is never reduced to a single choice (contract
+      // §15.2); with `cards/2` a `select` that is not answerable has no
+      // button. Without it the Draft 8 buttons are unchanged.
+      showSelect: d.isMultiSelect
+          ? false
+          : !cards2 || (may(InteractionAction.select) && !greyed),
+      onInvoke: controls && may(InteractionAction.invoke)
+          ? (item, action) => unawaited(
+              _run(
+                () => _c.invoke(
+                  widget.interactionId,
+                  itemId: item.id,
+                  actionId: action.id,
+                ),
+                item: item.id,
+              ),
+            )
+          : null,
+      invokeEnabled: online && e.canAnswer(InteractionAction.invoke),
+      invokeBusy:
+          busy != null &&
+              busy.action == InteractionAction.invoke &&
+              busy.itemId != null &&
+              busy.actionId != null
+          ? (itemId: busy.itemId!, actionId: busy.actionId!)
+          : null,
+      invokeDisabledReason: limited ? l10n.ixRateLimited : null,
+      picked: multi ? _picked : null,
+      onTogglePick: (item) => setState(() {
+        if (!_picked.remove(item.id)) _picked.add(item.id);
+      }),
+      pickEnabled: online && e.canAnswer(InteractionAction.select),
+      canPickMore: max == null || _picked.length < max,
     );
+    final footer = <Widget>[
+      if (multi && selection != null) _selectionBar(context, e, d, selection),
+      if (page != null && !widget.cardsHideActions)
+        _pager(
+          context,
+          e,
+          d,
+          page,
+          more: controls && page.hasNext && may(InteractionAction.more),
+        ),
+      // Held after a 429: the reason stays until the controls come back.
+      if (controls && limited && _notice != _Notice.rateLimited)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            l10n.ixRateLimited,
+            key: Key('ix_rate_limited_${e.id}'),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+    ];
     return _frame(
       context,
       view: view,
@@ -1122,14 +1312,352 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
             padding: const EdgeInsets.only(bottom: 8),
             child: StarSphereInteractionStateChip(view: view),
           ),
+        if (expired) _expiredNote(context, e.id),
         if (lazy && !widget.cardsLazyShrinkWrap)
           Flexible(child: cardsView)
         else
           cardsView,
+        ...footer,
         if (rowNotice == null) ?notice,
       ],
     );
   }
+
+  /// A multi-selection's count and its one submit control. Nothing is sent
+  /// before the tap, and the tap sends one `select` with every picked id.
+  Widget _selectionBar(
+    BuildContext context,
+    StarSphereInteraction e,
+    CardsDocument d,
+    InteractionCardsSelection selection,
+  ) {
+    final theme = Theme.of(context);
+    final l10n = NexaLocalizations.of(context);
+    final loc = starSphereInteractionLocale(context);
+    final picked = [
+      for (final i in d.items)
+        if (_picked.contains(i.id)) i,
+    ];
+    final n = picked.length;
+    final min = selection.minSelected ?? 1;
+    final max = selection.maxSelected;
+    String digits(int v) => starSphereDigits(context, '$v');
+    final count = max == null
+        ? l10n.ixSelectedCount(digits(n))
+        : l10n.ixSelectedCountOf(digits(n), digits(max));
+    final sending =
+        e.answering == InteractionAction.select && e.busy?.itemIds != null;
+    final name = selection.submitLabel?.pick(loc) ?? l10n.ixSubmitSelection;
+    // Every item of a multi-selection carries the same select action.
+    final actionId = picked
+        .expand((i) => i.actions)
+        .where((a) => a.kind == InteractionCardActionKind.select)
+        .firstOrNull
+        ?.id;
+    final ready =
+        actionId != null &&
+        selection.allows(n) &&
+        _c.answersAvailable &&
+        e.canAnswer(InteractionAction.select);
+    return Padding(
+      key: Key('ix_selection_${e.id}'),
+      padding: const EdgeInsets.only(top: 10),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 8,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  count,
+                  key: Key('ix_selection_count_${e.id}'),
+                  style: theme.textTheme.labelLarge,
+                ),
+                if (n < min)
+                  Text(
+                    l10n.ixSelectAtLeast(digits(min)),
+                    key: Key('ix_selection_min_${e.id}'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          FilledButton(
+            key: Key('ix_selection_submit_${e.id}'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(64, 44),
+              shape: const StadiumBorder(),
+            ),
+            onPressed: ready
+                ? () => unawaited(
+                    _run(
+                      () => _c.selectMany(
+                        widget.interactionId,
+                        itemIds: [for (final i in picked) i.id],
+                        actionId: actionId,
+                      ),
+                    ),
+                  )
+                : null,
+            child: _busyLabel(sending, StarSphereBidiText(name), name),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A paged list's total and its "more" control (`page`): the platform
+  /// runs the provider's next read; nothing but the action is sent.
+  Widget _pager(
+    BuildContext context,
+    StarSphereInteraction e,
+    CardsDocument d,
+    InteractionCardsPage page, {
+    required bool more,
+  }) {
+    final theme = Theme.of(context);
+    final l10n = NexaLocalizations.of(context);
+    final loc = starSphereInteractionLocale(context);
+    final total = page.total;
+    final name = page.label?.pick(loc) ?? l10n.ixShowMore;
+    final busy = e.isBusy(InteractionAction.more);
+    final on = _c.answersAvailable && e.canAnswer(InteractionAction.more);
+    final button = FilledButton.tonal(
+      key: Key('ix_page_more_${e.id}'),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(64, 44),
+        shape: const StadiumBorder(),
+      ),
+      onPressed: on
+          ? () => unawaited(_run(() => _c.more(widget.interactionId)))
+          : null,
+      child: _busyLabel(busy, StarSphereBidiText(name), name),
+    );
+    final reason = e.isRateLimited() ? l10n.ixRateLimited : null;
+    if (total == null && !more) return const SizedBox.shrink();
+    return Padding(
+      key: Key('ix_page_${e.id}'),
+      padding: const EdgeInsets.only(top: 10),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 8,
+        children: [
+          if (total != null)
+            Text(
+              l10n.ixShownOfTotal(
+                starSphereDigits(context, '${d.items.length}'),
+                starSphereDigits(context, '$total'),
+              ),
+              key: Key('ix_page_total_${e.id}'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          if (more)
+            reason == null || on || busy
+                ? button
+                : Tooltip(
+                    message: reason,
+                    child: Semantics(hint: reason, child: button),
+                  ),
+        ],
+      ),
+    );
+  }
+
+  // --------------------------------------------------------- Draft 9 kinds
+
+  /// A `detail` (`interactions.detail/1`): display, plus its actions while
+  /// it is open and each is in `answerable`.
+  Widget _detail(
+    BuildContext context,
+    StarSphereInteraction e,
+    DetailDocument d,
+  ) {
+    final view = e.view;
+    final l10n = NexaLocalizations.of(context);
+    final expired = _expired(e);
+    final greyed = _closed(e);
+    final recorded = view.outcome?.selected;
+    final controls =
+        !greyed &&
+        recorded == null &&
+        !widget.cardsReadOnly &&
+        !widget.cardsHideActions &&
+        !widget.cardsViewOnly;
+    bool may(InteractionAction a) => controls && view.answerable.contains(a);
+    final online = _c.answersAvailable;
+    final busy = e.busy;
+    final notice = _noticeLine(context, e);
+    return _frame(
+      context,
+      view: view,
+      greyed: greyed,
+      children: [
+        if (expired)
+          _expiredNote(context, e.id)
+        else if (view.isTerminal)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: StarSphereInteractionStateChip(view: view),
+          ),
+        StarSphereDetailBody(
+          document: d,
+          showTitle: widget.showCardsTitle,
+          chosenActionId: recorded?.actionId,
+          onSelect: may(InteractionAction.select)
+              ? (a) => unawaited(
+                  _run(
+                    () => _c.selectAction(widget.interactionId, actionId: a.id),
+                  ),
+                )
+              : null,
+          selectEnabled: online && e.canAnswer(InteractionAction.select),
+          busyActionId: busy != null && busy.itemId == null
+              ? busy.actionId
+              : null,
+          // `invoke` belongs to `interactions.cards/2`.
+          onInvoke:
+              may(InteractionAction.invoke) &&
+                  _grants(e, InteractionCapabilities.cards2)
+              ? (a) => unawaited(
+                  _run(() => _c.invoke(widget.interactionId, actionId: a.id)),
+                )
+              : null,
+          invokeEnabled: online && e.canAnswer(InteractionAction.invoke),
+          invokeDisabledReason: e.isRateLimited() ? l10n.ixRateLimited : null,
+          onOpenUrl: greyed || widget.onOpenUrl == null ? null : _openUrl,
+        ),
+        ?notice,
+      ],
+    );
+  }
+
+  /// A standalone `form` (`interactions.form/2`): submit and cancel. It is
+  /// never a review: nothing arms, nothing is approved. Once submitted it
+  /// shows what was sent, without controls.
+  Widget _form(BuildContext context, StarSphereInteraction e, FormDocument f) {
+    final view = e.view;
+    final l10n = NexaLocalizations.of(context);
+    final theme = Theme.of(context);
+    final expired = _expired(e);
+    final greyed = _closed(e);
+    final submitted = view.outcome?.submitted;
+    final controls =
+        !greyed &&
+        submitted == null &&
+        !widget.cardsReadOnly &&
+        !widget.cardsHideActions &&
+        !widget.cardsViewOnly;
+    final canSubmit =
+        controls && view.answerable.contains(InteractionAction.submit);
+    final canCancel =
+        controls && view.answerable.contains(InteractionAction.cancel);
+    final online = _c.answersAvailable;
+    final sent = submitted?.values;
+    final notice = _noticeLine(context, e);
+    final form = StarSphereInteractionForm(
+      // Remounted when the submission is recorded: it then shows what
+      // was sent.
+      key: ValueKey('ix_form2_${view.interactionId}_${submitted != null}'),
+      form: f,
+      initialValues: sent != null && sent.isNotEmpty ? sent : e.lastValues,
+      issues: e.issues,
+      enabled: canSubmit && online && e.canAnswer(InteractionAction.submit),
+      busy: e.answering == InteractionAction.submit,
+      onSubmit: canSubmit
+          ? (values) => unawaited(
+              _run(() => _c.submitForm(widget.interactionId, values)),
+            )
+          : null,
+      submitFallbackLabel: l10n.send,
+      submitIcon: Icons.send_rounded,
+      submitPrimary: true,
+      secondary: canCancel
+          ? TextButton(
+              key: Key('ix_form_cancel_${e.id}'),
+              style: TextButton.styleFrom(minimumSize: const Size(64, 44)),
+              onPressed: online && e.canAnswer(InteractionAction.cancel)
+                  ? () => unawaited(_run(() => _c.cancel(widget.interactionId)))
+                  : null,
+              child: Text(l10n.cancel),
+            )
+          : null,
+    );
+    return _frame(
+      context,
+      view: view,
+      greyed: greyed,
+      children: [
+        if (expired)
+          _expiredNote(context, e.id)
+        else if (view.isTerminal)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: StarSphereInteractionStateChip(view: view),
+          ),
+        if (submitted != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Semantics(
+              liveRegion: true,
+              child: Row(
+                key: Key('ix_form_sent_${e.id}'),
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.check_rounded,
+                    size: 18,
+                    color: NexaColors.of(context).success,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      l10n.ixSent,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: NexaColors.of(context).success,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        // Display only (a call, a recorded or closed form): no field takes
+        // input.
+        if (canSubmit) form else IgnorePointer(child: form),
+        ?notice,
+      ],
+    );
+  }
+
+  /// A `receipt` (`interactions.receipt/1`): history. No answer control,
+  /// never greyed, never closed by a session end or a newer interaction.
+  Widget _receipt(
+    BuildContext context,
+    StarSphereInteraction e,
+    ReceiptDocument r,
+  ) => _frame(
+    context,
+    view: e.view,
+    children: [
+      StarSphereReceiptBody(
+        document: r,
+        onOpenUrl: widget.onOpenUrl == null ? null : _openUrl,
+      ),
+    ],
+  );
 
   String? _sending;
 

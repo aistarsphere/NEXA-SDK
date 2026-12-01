@@ -28,7 +28,7 @@ bool starSphereShowUiDocument(
   NexaExternalOpener? openExternal,
 }) {
   if (starSphereInteractionShown(interactions)) {
-    if (interactions!.active?.view.kind == InteractionKind.cards) {
+    if (interactions!.activeYields) {
       interactions.yieldToPrompt();
     } else {
       unawaited(

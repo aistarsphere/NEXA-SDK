@@ -1606,10 +1606,8 @@ void main() {
     });
   });
 
-  group('the Draft 8 widgets with Draft 9 documents present', () {
-    testWidgets('nothing throws; the new kinds draw nothing yet', (
-      tester,
-    ) async {
+  group('the widgets with Draft 9 documents present', () {
+    testWidgets('nothing throws; the new kinds are drawn', (tester) async {
       // Its own controller, disposed inside the test (expiry timers).
       final c = StarSphereInteractionController(
         api: api,
@@ -1645,6 +1643,9 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 1));
       expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('ix_detail')), findsWidgets);
+      expect(find.byKey(const Key('ix_form')), findsWidgets);
+      expect(find.byKey(const Key('ix_receipt')), findsOneWidget);
       active.closeDetail();
       c.ingest(_updated('itx_F1', 'expired', reason: 'expired'));
       await tester.pump(const Duration(seconds: 1));

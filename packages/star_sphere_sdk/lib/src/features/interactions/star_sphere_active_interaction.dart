@@ -25,7 +25,11 @@ enum StarSphereSurfaceDetent {
 /// * cards → [StarSphereSurfaceDetent.peek] (expand to sheet on demand);
 /// * proposal, `risk: high`, `requires_tap`, a form or more than 4 lines →
 ///   [StarSphereSurfaceDetent.focus];
-/// * other proposals → [StarSphereSurfaceDetent.sheet].
+/// * other proposals → [StarSphereSurfaceDetent.sheet];
+/// * Draft 9: a detail → [StarSphereSurfaceDetent.sheet] (one entity in
+///   full, over the list it came from); a standalone form →
+///   [StarSphereSurfaceDetent.focus] (like a review with a form: the
+///   fields and the keyboard need the room).
 StarSphereSurfaceDetent starSphereDetentFor(InteractionView view) {
   final doc = view.document;
   if (doc is ProposalDocument) {
@@ -39,6 +43,8 @@ StarSphereSurfaceDetent starSphereDetentFor(InteractionView view) {
         ? StarSphereSurfaceDetent.focus
         : StarSphereSurfaceDetent.sheet;
   }
+  if (doc is DetailDocument) return StarSphereSurfaceDetent.sheet;
+  if (doc is FormDocument) return StarSphereSurfaceDetent.focus;
   return StarSphereSurfaceDetent.peek;
 }
 
@@ -123,6 +129,9 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
   /// Failed reviews the user is looking at: they stay until read.
   final Set<String> _failedShown = {};
   final Set<String> _knownReviews = {};
+
+  /// Details and standalone forms already seen open (Draft 9).
+  final Set<String> _knownSurfaces = {};
 
   /// Details the user closed ([closeDetail]): still open on the platform,
   /// no longer on the surface.
@@ -294,20 +303,51 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
   /// its pill. Client-only and visual: nothing is sent, the list stays open
   /// on the platform and its chip keeps saying "open". A review (proposal)
   /// never yields: it stays where the user must answer it.
+  ///
+  /// Draft 9: a detail and a standalone form step aside the same way (see
+  /// [activeYields]); what the user typed in the form is kept.
   void yieldToPrompt() => _edit(() {
     final e = active;
-    if (e == null || e.view.kind != InteractionKind.cards) return;
+    if (e == null || !_surfaceKinds.contains(e.view.kind)) return;
     _minimised.add(e.id);
     _expanded.remove(e.id);
   });
 
+  /// Whether the active interaction steps aside for a prompt
+  /// ([yieldToPrompt]): a list, a detail or a standalone form. A review
+  /// never does.
+  bool get activeYields {
+    final e = active;
+    return e != null && _surfaceKinds.contains(e.view.kind);
+  }
+
+  /// ✕ / ⌄ / swipe down / the scrim: a detail over a live list closes back
+  /// to that list ([closeDetail]); anything else shrinks to its pill
+  /// ([minimise]). Client-only: never an answer.
+  void dismiss() {
+    final a = active;
+    if (a != null &&
+        a.view.kind == InteractionKind.detail &&
+        beneathId != null &&
+        !minimised) {
+      closeDetail();
+      return;
+    }
+    minimise();
+  }
+
   /// The user sent a message: an expanded list goes back to Peek (design:
   /// "sending a message never cancels an open review"; the list stays).
+  ///
+  /// Draft 9: a detail (a Sheet over the conversation) shrinks to its pill
+  /// so the message and its reply are visible; a standalone form keeps its
+  /// place. Neither is cancelled, and a pin of the user is released.
   void noteUserMessage() => _edit(() {
     final e = active;
-    if (e == null || e.view.kind != InteractionKind.cards) return;
+    if (e == null || !_surfaceKinds.contains(e.view.kind)) return;
     _expanded.remove(e.id);
     if (_pinned == e.id) _pinned = null;
+    if (e.view.kind == InteractionKind.detail) _minimised.add(e.id);
   });
 
   /// The user started typing (the composer gained focus, or its text became
@@ -418,11 +458,24 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
         _pinned = null;
       }
     }
+    // A detail or a standalone form that just arrived wins over a list
+    // (or an older detail) the user pinned from its chip: an `invoke` from
+    // a pinned list must show what it opened.
+    for (final e in all) {
+      final k = e.view.kind;
+      if ((k == InteractionKind.detail || k == InteractionKind.form) &&
+          _eligible(e) &&
+          _knownSurfaces.add(e.id) &&
+          _pinned != e.id) {
+        _pinned = null;
+      }
+    }
     // A review that runs, failed (unread) or has an unknown outcome stays
-    // visible: it wins over a list the user opened from its chip.
+    // visible: it wins over a list, detail or form the user opened from
+    // its chip.
     final pin = _pinned;
     if (pin != null &&
-        interactions.interaction(pin)?.view.kind == InteractionKind.cards &&
+        _surfaceKinds.contains(interactions.interaction(pin)?.view.kind) &&
         all.any((e) => e.id != pin && _mustStayVisible(e))) {
       _pinned = null;
       _expanded.remove(pin);

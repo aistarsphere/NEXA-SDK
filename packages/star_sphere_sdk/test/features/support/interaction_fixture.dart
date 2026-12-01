@@ -1,5 +1,8 @@
 // Shared fixture of the 2026-11-30 audit's interaction UI tests: a fake
 // interaction API, event builders and a small app shell.
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +14,69 @@ const fxGranted = {
   'interactions.proposal/1',
   'interactions.form/1',
   'interactions.cards/1',
+};
+
+/// The Draft 8 tokens plus every Draft 9 one (contract §15).
+const fxGranted9 = {
+  ...fxGranted,
+  'interactions.values/1',
+  'interactions.cards/2',
+  'interactions.form/2',
+  'interactions.detail/1',
+  'interactions.receipt/1',
+};
+
+Object? _asView(Object? v, [String? key]) {
+  if (v is List) return [for (final e in v) _asView(e)];
+  if (v is! Map) return v;
+  if (key == 'next') return <String, Object?>{};
+  final invoke = v['kind'] == 'invoke';
+  return {
+    for (final MapEntry(key: k, :value) in v.entries)
+      if (!(invoke && (k == 'tool' || k == 'arguments')))
+        k as String: _asView(value, k),
+  };
+}
+
+/// A vendored contract fixture (Engine commit e33936f) in its client VIEW
+/// shape: `invoke` without `tool` / `arguments`, `page.next: {}`. The
+/// fixture's own `expires_at` (a fixed instant) is left out unless
+/// [expiresAt] gives one.
+Map<String, Object?> fxContractDoc(String name, {DateTime? expiresAt}) {
+  final doc =
+      (_asView(
+                jsonDecode(
+                  File(
+                    '../star_sphere_core/test/fixtures/interaction_v1/'
+                    'fixtures/valid/$name.json',
+                  ).readAsStringSync(),
+                ),
+              )!
+              as Map)
+          .cast<String, Object?>()
+        ..remove('expires_at');
+  return {...doc, 'expires_at': ?expiresAt?.toUtc().toIso8601String()};
+}
+
+/// A Draft 9 view (`detail`, `form`, `receipt`, or a `cards` with the
+/// Draft 9 members).
+Map<String, Object?> fxView9(
+  String id, {
+  required String kind,
+  required Map<String, Object?> document,
+  List<String> answerable = const [],
+  String state = 'presented',
+  Map<String, Object?>? outcome,
+}) => {
+  'interaction_id': id,
+  'tool_call_id': 'tc_$id',
+  'revision': 1,
+  'kind': kind,
+  'state': state,
+  'requires_tap': false,
+  'answerable': answerable,
+  'document': document,
+  'outcome': ?outcome,
 };
 
 final class FxApi implements StarSphereInteractionApi {
@@ -141,6 +207,7 @@ ConversationEvent fxUpdated(
   String id,
   String state, {
   Map<String, Object?>? outcome,
+  String? reason,
 }) => ConversationEvent.tryParse({
   'type': 'interaction_updated',
   'event_id': 'evt_${++_seq}',
@@ -152,6 +219,7 @@ ConversationEvent fxUpdated(
   'revision': 1,
   'state': state,
   'outcome': ?outcome,
+  'reason': ?reason,
 })!;
 
 Widget fxApp(
@@ -211,14 +279,18 @@ Future<
     StarSphereActiveInteractionController active,
   })
 >
-fxStart(WidgetTester tester, {Duration arming = Duration.zero}) async {
+fxStart(
+  WidgetTester tester, {
+  Duration arming = Duration.zero,
+  Set<String> granted = fxGranted,
+}) async {
   final api = FxApi();
   final ix = StarSphereInteractionController(
     api: api,
     presentArmingDelay: arming,
   );
   await tester.runAsync(
-    () => ix.attachSession(fxSession, grantedTokens: fxGranted),
+    () => ix.attachSession(fxSession, grantedTokens: granted),
   );
   final active = StarSphereActiveInteractionController(ix);
   addTearDown(() {

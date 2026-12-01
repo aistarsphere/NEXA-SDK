@@ -350,14 +350,14 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
     if (isCards && _active.detent == StarSphereSurfaceDetent.sheet) {
       collapse();
     } else {
-      _dismissAnimated(_active.minimise);
+      _dismissAnimated(_active.dismiss);
     }
   }
 
   // ------------------------------------------------- StarSphereSurfaceGestures
 
   @override
-  void minimise() => _dismissAnimated(_active.minimise);
+  void minimise() => _dismissAnimated(_active.dismiss);
 
   @override
   void collapse() {
