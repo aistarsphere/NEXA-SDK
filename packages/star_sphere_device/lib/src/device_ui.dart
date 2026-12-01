@@ -5,10 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_device/src/media_store.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// Picks one image from the photo library (the system picker handles its
 /// own permission). Returns the picked file path or null when cancelled.
+///
+/// A file your own implementation returns stays yours: the SDK copies or
+/// uploads it and never deletes it. Only [PluginImagePicker]'s temporary
+/// copy is deleted after use.
 abstract interface class NexaImagePicker {
   Future<String?> pickFromLibrary();
 }
@@ -17,18 +22,26 @@ final class PluginImagePicker implements NexaImagePicker {
   const PluginImagePicker();
 
   @override
-  Future<String?> pickFromLibrary() async => (await ImagePicker().pickImage(
-    source: ImageSource.gallery,
-    maxWidth: 2560,
-    maxHeight: 2560,
-    imageQuality: 90,
-  ))?.path;
+  Future<String?> pickFromLibrary() async {
+    final path = (await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 2560,
+      maxHeight: 2560,
+      imageQuality: 90,
+    ))?.path;
+    // The plugin's copy in the app's temporary directory, made for the SDK.
+    return path == null ? null : NexaMediaStore.markOwnedTemporary(path);
+  }
 }
 
 /// A file the user picked (not yet imported).
 typedef PickedFile = ({String path, String name, int size});
 
 /// Picks one document/file with the system picker. Null when cancelled.
+///
+/// A file your own implementation returns stays yours: the SDK copies or
+/// uploads it and never deletes it. Only [PluginFilePicker]'s temporary
+/// copy is deleted after use.
 abstract interface class NexaFilePicker {
   Future<PickedFile?> pickFile();
 }
@@ -41,6 +54,8 @@ final class PluginFilePicker implements NexaFilePicker {
     final f = await fp.FilePicker.pickFile();
     final path = f?.path;
     if (f == null || path == null) return null;
+    // The plugin's copy in the app's temporary directory, made for the SDK.
+    NexaMediaStore.markOwnedTemporary(path);
     return (path: path, name: f.name, size: File(path).lengthSync());
   }
 }

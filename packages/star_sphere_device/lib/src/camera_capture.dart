@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:camera/camera.dart' as cam;
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_device/src/media_store.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// Why the camera could not open.
@@ -18,7 +19,9 @@ abstract interface class NexaCameraSession {
   Future<void> open();
   Widget buildPreview(BuildContext context);
 
-  /// Returns the path of the captured JPEG.
+  /// Returns the path of the captured JPEG. A file your own session
+  /// returns stays yours (never deleted by the SDK); only
+  /// [PluginCameraSession]'s temporary capture is deleted after use.
   Future<String> takePicture();
   Future<void> close();
 }
@@ -79,7 +82,9 @@ final class PluginCameraSession implements NexaCameraSession {
   Future<String> takePicture() async {
     final c = _controller;
     if (c == null) throw StateError('camera not open');
-    return (await c.takePicture()).path;
+    // The plugin writes the capture into the app's temporary directory; it
+    // was made for the SDK, which deletes it once stored or uploaded.
+    return NexaMediaStore.markOwnedTemporary((await c.takePicture()).path);
   }
 
   @override

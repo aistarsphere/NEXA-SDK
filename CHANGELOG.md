@@ -25,6 +25,17 @@ Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier chang
 - Path traversal: the share tool, the asset card and the audio player wrote downloaded bytes to
   `systemTemp/<asset id or server file name>`. Names are now one sanitised component in `systemTemp/nexa_tmp/`;
   shared files are deleted after the share sheet, and `signOut()` deletes the directory.
+- Temporary files, ownership rule (owner decision 2026-12-01): the SDK deletes a file only when the SDK owns it.
+  That is a file in its own directories (`systemTemp/nexa_tmp/`, `nexa_media/`), or a temporary copy its own picker
+  or camera call made (`PluginImagePicker`, `PluginFilePicker`, `PluginCameraSession` register the path with
+  `NexaMediaStore.markOwnedTemporary`); such a copy is deleted after a successful import, after an upload (also a
+  failed one) and after a cancelled or refused pick, and only while it lies in the app's temporary or cache
+  directory. A failed import keeps it. A host's file is never deleted, wherever it
+  lies: a path passed to `NexaMediaStore.importImage` / `importFile`, or returned by a host `imagePicker`,
+  `filePicker` or `cameraSessionFactory`. This replaces the location-only rule of the unreleased
+  `NexaMediaStore.discardSource` (removed; `discardOwnedTemporary` takes its place), which deleted any source inside
+  the cache or temporary directory. `NexaMediaStore.delete` no longer accepts a file in a sibling directory whose
+  name starts like the store's.
 - Logging: an unparseable event was logged with the `FormatException` text, which quotes the payload (message
   content). Only the reason and offset are logged now. The idle-timeout trace is debug-only.
 

@@ -10,10 +10,12 @@ import 'package:star_sphere_core/star_sphere_core.dart';
 /// directory (`nexa_media/`) so "Clear all data" can remove them. Nothing
 /// here is uploaded.
 ///
-/// An import copies its source. When the source is itself a copy that a
-/// system picker or the camera made in the app's temporary directories, it
-/// is deleted after the import ([discardSource]); a source anywhere else
-/// may be the user's own file and is never deleted.
+/// Ownership rule: an import copies its source and never deletes a file the
+/// host owns, wherever that file lies (also inside the app's cache or
+/// temporary directory). The only source the SDK deletes is a temporary
+/// copy the SDK itself obtained: one its own picker or camera
+/// ([PluginImagePicker], [PluginFilePicker], [PluginCameraSession])
+/// returned and registered with [markOwnedTemporary].
 final class NexaMediaStore {
   NexaMediaStore({Directory? root}) : _root = root;
 
@@ -28,7 +30,7 @@ final class NexaMediaStore {
   }
 
   /// The app's temporary directories, where the system pickers and the
-  /// Android camera write their copies (tests replace them).
+  /// camera write their copies (tests replace them).
   @visibleForTesting
   static List<Directory>? temporaryRoots;
 
@@ -44,47 +46,76 @@ final class NexaMediaStore {
     return roots;
   }
 
-  /// Deletes the file at [path] when it is a copy made for the SDK: a file
-  /// inside the app's temporary directories (where the system pickers put
-  /// what the user chose), or, with [sdkCapture], a photo the SDK's own
-  /// camera screen just took (iOS keeps those outside the temporary
-  /// directory). Any other file may be the user's original (a host picker
-  /// can return one) and is left alone. Best effort: never throws.
+  /// Paths of the temporary copies the SDK itself obtained and has not
+  /// discarded yet (in memory only: after a restart nothing is owned and
+  /// nothing is deleted).
+  static final Set<String> _owned = {};
+
+  /// Records that the file at [path] is a temporary copy the SDK itself
+  /// just obtained (from its own picker or camera call) and returns [path].
+  /// Only such a path can later be deleted by [discardOwnedTemporary].
   ///
-  /// Called after an import, and by callers that drop a picked file without
-  /// importing it (cancelled preview, refused type or size).
-  static Future<void> discardSource(
-    String path, {
-    bool sdkCapture = false,
-  }) async {
+  /// Called by the SDK's own plugin adapters. A host must not register a
+  /// file it still needs: registering hands the file to the SDK.
+  static String markOwnedTemporary(String path) {
+    _owned.add(path);
+    return path;
+  }
+
+  /// Forgets every registered path (tests).
+  @visibleForTesting
+  static void forgetOwnedTemporaries() => _owned.clear();
+
+  /// Deletes the file at [path] only when both hold: the SDK itself
+  /// obtained it as a temporary copy ([markOwnedTemporary]), and it lies
+  /// inside the app's temporary or cache directory. Any other file (a host
+  /// file, whatever its location; a registered path outside those
+  /// directories) is left alone. Returns whether a file was deleted. Best
+  /// effort: never throws.
+  ///
+  /// Called after an import, and by SDK code that drops a picked file
+  /// without importing it (cancelled preview, refused type or size, upload
+  /// finished or failed).
+  static Future<bool> discardOwnedTemporary(String path) async {
+    if (!_owned.remove(path)) return false;
     try {
       final file = File(path);
-      if (!file.existsSync()) return;
-      if (!sdkCapture && !await _isTemporary(file)) return;
+      if (!file.existsSync()) return false;
+      if (!await _isTemporary(file)) return false;
       await file.delete();
+      return true;
     } on Object {
       // Stays until the OS or "Clear cache" removes it.
+      return false;
     }
   }
 
-  /// Whether [file] really lies inside a temporary directory (links and
-  /// `..` resolved; a sibling whose name only starts the same is outside).
+  /// Whether [file] really lies inside a temporary directory.
   static Future<bool> _isTemporary(File file) async {
-    final real = file.resolveSymbolicLinksSync();
     for (final root in await _temporaryRoots()) {
-      if (!root.existsSync()) continue;
-      final dir = root.resolveSymbolicLinksSync();
-      final prefix = dir.endsWith(Platform.pathSeparator)
-          ? dir
-          : '$dir${Platform.pathSeparator}';
-      if (real.startsWith(prefix)) return true;
+      if (_isInside(file, root)) return true;
     }
     return false;
   }
 
-  /// Copies [sourcePath] into the store and returns its attachment. A
-  /// source that is a picker's temporary copy is then deleted
-  /// ([discardSource]).
+  /// Whether [file] really lies inside [dir] (links and `..` resolved; a
+  /// sibling whose name only starts the same is outside).
+  static bool _isInside(File file, Directory dir) {
+    if (!dir.existsSync() || !file.existsSync()) return false;
+    final real = file.resolveSymbolicLinksSync();
+    final root = dir.resolveSymbolicLinksSync();
+    final prefix = root.endsWith(Platform.pathSeparator)
+        ? root
+        : '$root${Platform.pathSeparator}';
+    return real.startsWith(prefix);
+  }
+
+  /// Copies [sourcePath] into the store and returns its attachment.
+  ///
+  /// The source is the caller's file and is not deleted, wherever it lies.
+  /// The one exception is a temporary copy the SDK itself obtained
+  /// ([markOwnedTemporary]): that copy is removed once it is stored
+  /// ([discardOwnedTemporary]).
   Future<NexaAttachment> importImage(
     String sourcePath, {
     required NexaAttachmentOrigin origin,
@@ -97,7 +128,7 @@ final class NexaMediaStore {
     final id = 'att_${DateTime.now().microsecondsSinceEpoch}_${_hex()}';
     final file = File('${(await _dir()).path}/$id.$ext');
     await file.writeAsBytes(bytes, flush: true);
-    await discardSource(sourcePath);
+    await discardOwnedTemporary(sourcePath);
     int? width;
     int? height;
     try {
@@ -149,15 +180,18 @@ final class NexaMediaStore {
     return null;
   }
 
-  /// Copies an accepted file into the store (call [checkFile] first). A
-  /// source that is a picker's temporary copy is then deleted
-  /// ([discardSource]).
+  /// Copies an accepted file into the store (call [checkFile] first).
+  ///
+  /// The source is the caller's file and is not deleted, wherever it lies.
+  /// The one exception is a temporary copy the SDK itself obtained
+  /// ([markOwnedTemporary]): that copy is removed once it is stored
+  /// ([discardOwnedTemporary]).
   Future<NexaAttachment> importFile(String sourcePath, String name) async {
     final ext = name.split('.').last.toLowerCase();
     final id = 'att_${DateTime.now().microsecondsSinceEpoch}_${_hex()}';
     final file = File('${(await _dir()).path}/$id.$ext');
     await File(sourcePath).copy(file.path);
-    await discardSource(sourcePath);
+    await discardOwnedTemporary(sourcePath);
     return NexaAttachment(
       id: id,
       kind: NexaAttachmentKind.file,
@@ -174,13 +208,14 @@ final class NexaMediaStore {
   Future<void> delete(NexaAttachment a) async {
     final path = a.localPath;
     if (path == null) return;
-    final dir = await _dir();
-    if (!path.startsWith(dir.path)) return;
     final f = File(path);
-    if (f.existsSync()) await f.delete();
+    if (!_isInside(f, await _dir())) return;
+    await f.delete();
   }
 
-  /// Deletes every stored file; returns how many were removed.
+  /// Deletes every file directly inside the store directory (which belongs
+  /// to the SDK; do not point `root` at a directory that also holds host
+  /// files); returns how many were removed.
   Future<int> deleteAll() async {
     final dir = await _dir();
     var n = 0;

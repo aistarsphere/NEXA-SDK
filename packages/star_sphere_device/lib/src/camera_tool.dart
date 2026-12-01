@@ -103,8 +103,6 @@ final class CameraCaptureTool implements ClientToolExecutor {
           origin: NexaAttachmentOrigin.captured,
           toolCallId: request.callId,
         );
-        // The capture was made for this call: only the stored copy stays.
-        await NexaMediaStore.discardSource(path, sdkCapture: true);
         onAttachment?.call(attachment, request);
         return ClientToolResult.success(request, {
           'attachment': attachment.toJson(),

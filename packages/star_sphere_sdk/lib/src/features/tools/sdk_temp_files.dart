@@ -38,7 +38,8 @@ abstract final class SdkTempFiles {
     return File('${dir.path}/${safeName(name, fallback: fallback)}');
   }
 
-  /// Deletes every SDK temporary file (sign-out).
+  /// Deletes every SDK temporary file (sign-out): [directory] only, never
+  /// anything else in the system temp folder.
   static Future<void> deleteAll() async {
     final dir = directory;
     if (dir.existsSync()) await dir.delete(recursive: true);
