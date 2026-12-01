@@ -233,7 +233,9 @@ controller and drawn as nothing by the Draft 8 widgets). Contract fixtures: Engi
 - What was GRANTED to a session: `StarSphereInteractionController.grantedTokens` / `grants(token)` (the chat's
   controller for the chat session, `StarSphereCallInteractions.controller` for a call's tool session). The platform
   never sends a member that was not negotiated; a renderer that wants to be defensive draws a member only when its
-  token is granted.
+  token is granted. That check is for live entries only: a stored snapshot (`StarSphereInteraction.stored`) was
+  filtered by the platform for the session that showed it, which may have negotiated other tokens than the current
+  one, so it is drawn as its document is.
 - A `form`, `detail` or `receipt` interaction is kept only when its token was granted to that session; otherwise it
   is dropped, as every unknown kind was before Draft 9.
 

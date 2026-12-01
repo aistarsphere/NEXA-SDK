@@ -48,7 +48,10 @@ Rules the widgets must follow, and the state that carries them:
 - **Receipts** are in `c.interactions` / `c.forToolCall(toolCallId)`, never `active`. `e.closedLocally` is never
   true for a receipt, also after the session ended and for a stored one (`e.stored`): draw it normally.
 - **Granted tokens:** `c.grants(InteractionCapabilities.values)` etc. for that session. Members that were not
-  negotiated do not arrive; use this only to be defensive (e.g. ignore `fact.typed` without `values/1`).
+  negotiated do not arrive; use this only to be defensive (e.g. ignore `fact.typed` without `values/1`), and
+  **only for live entries of that controller**. For a stored entry (`e.stored`: an earlier session, or a call) draw
+  what the document contains: the platform already filtered it for the session that showed it, and the current
+  session's grant may differ. Gating a stored receipt on `c.grants` would strip its typed facts and status.
 - **Recorded answers:** `v.outcome?.selected` (`itemIds`, `actionId`), `v.outcome?.submitted` (`values`, `at`),
   `v.outcome?.isRecorded` → reference mode (no controls; the platform also sends `answerable: []`).
 

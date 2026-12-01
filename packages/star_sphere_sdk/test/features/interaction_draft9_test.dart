@@ -1258,6 +1258,47 @@ void main() {
       expect(e.view.receipt!.actions.single.url, startsWith('https://'));
     });
 
+    test('whatever state a receipt carries (the contract names none), it '
+        'is kept, survives the session end and is stored unchanged', () async {
+      final store = InMemoryInteractionSnapshotStore();
+      c
+        ..snapshots = store
+        ..conversation = () => 'conv_r';
+      for (final (id, s) in [
+        ('itx_R1', 'succeeded'),
+        ('itx_R2', 'state_from_2031'),
+        ('itx_R3', 'pending'),
+      ]) {
+        c.ingest(
+          _event('interaction_presented', _viewJson(id, 'receipt', state: s)),
+        );
+      }
+      expect(c.interactions.map((e) => e.id), ['itx_R1', 'itx_R2', 'itx_R3']);
+      c.ingest(_event('session_ended', {'reason': 'ended'}));
+      expect(state('itx_R1'), InteractionState.succeeded);
+      expect(state('itx_R2'), InteractionState.unknown);
+      expect(state('itx_R3'), InteractionState.pending);
+      for (final e in c.interactions) {
+        expect(e.closedLocally, isFalse, reason: e.id);
+        expect(e.view.receipt, isNotNull, reason: e.id);
+        expect(e.canAnswer(InteractionAction.select), isFalse, reason: e.id);
+      }
+      await Future<void>.delayed(Duration.zero);
+      final c2 = StarSphereInteractionController(api: _FakeApi())
+        ..snapshots = store
+        ..conversation = () => 'conv_r';
+      addTearDown(c2.dispose);
+      await c2.attachSession('ses_2', grantedTokens: _d9);
+      expect(c2.interaction('itx_R1')!.view.state, InteractionState.succeeded);
+      expect(c2.interaction('itx_R3')!.view.state, InteractionState.pending);
+      for (final id in ['itx_R1', 'itx_R2', 'itx_R3']) {
+        final e = c2.interaction(id)!;
+        expect(e.view.receipt!.reference, isNotNull, reason: id);
+        expect(e.view.reason, isNull, reason: id);
+        expect(e.closedLocally, isFalse, reason: id);
+      }
+    });
+
     test('never superseded, cancelled or expired by an update', () {
       c.ingest(_presented('itx_R1', 'receipt'));
       for (final s in ['superseded', 'cancelled', 'expired']) {
