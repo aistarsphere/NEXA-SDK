@@ -47,7 +47,7 @@ class NotConfiguredApp extends StatelessWidget {
                       Directionality(
                         textDirection: TextDirection.rtl,
                         child: Text(
-                          'هذه النسخة غير مهيأة.',
+                          'هذي النسخة مو مهيأة.',
                           key: const Key('not_configured_ar'),
                           textAlign: TextAlign.center,
                           style: style,

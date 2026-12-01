@@ -28,9 +28,9 @@ void main() {
     await tester.pumpWidget(screen!);
 
     expect(find.text('This build is not configured.'), findsOneWidget);
-    expect(find.text('هذه النسخة غير مهيأة.'), findsOneWidget);
+    expect(find.text('هذي النسخة مو مهيأة.'), findsOneWidget);
     expect(
-      Directionality.of(tester.element(find.text('هذه النسخة غير مهيأة.'))),
+      Directionality.of(tester.element(find.text('هذي النسخة مو مهيأة.'))),
       TextDirection.rtl,
     );
     // Nothing about the configuration itself.

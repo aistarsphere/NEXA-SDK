@@ -3,7 +3,8 @@ import 'package:star_sphere_sdk/star_sphere_sdk.dart'
     show NexaEffectiveConfigUnavailableReason, VoiceIsolationRuntimeState;
 
 /// Host-app chrome strings (the SDK localises its own widgets). English and
-/// Modern Standard Arabic, following the SDK's language setting.
+/// Iraqi Arabic (see docs/ARABIC_COPY.md), following the SDK's language
+/// setting.
 final class AppStrings {
   const AppStrings._(this._ar);
 
@@ -42,13 +43,13 @@ final class AppStrings {
   String get historyUnavailable => _t(
     'Conversation history isn\'t available yet. A conversation lasts until '
         'you start a new one.',
-    'سجل المحادثات غير متاح بعد. تستمر المحادثة حتى تبدأ محادثة جديدة.',
+    'سجل المحادثات مو متوفر لحد هسه. المحادثة تستمر إلى أن تبدأ محادثة جديدة.',
   );
   String get historyServer => _t(
     'Your conversations are kept by the service. Open History to continue '
         'one, rename it or delete it.',
-    'تحتفظ الخدمة بمحادثاتك. افتح السجل لمتابعة محادثة أو إعادة تسميتها أو '
-        'حذفها.',
+    'الخدمة تحتفظ بمحادثاتك. افتح السجل حتى تكمل محادثة أو تغيّر اسمها أو '
+        'تحذفها.',
   );
   String get deleteAllConversations =>
       _t('Delete all conversations', 'حذف كل المحادثات');
@@ -60,41 +61,41 @@ final class AppStrings {
   String get clearCacheBody => _t(
     'Removes temporary files and images kept on this device. Your '
         'conversations stay on the service.',
-    'يحذف الملفات المؤقتة والصور المحفوظة على هذا الجهاز. تبقى محادثاتك '
-        'لدى الخدمة.',
+    'يحذف الملفات المؤقتة والصور المحفوظة على هذا الجهاز. محادثاتك تبقى '
+        'عند الخدمة.',
   );
-  String get about => _t('About', 'حول التطبيق');
+  String get about => _t('About', 'عن التطبيق');
   String get privacy => _t('Privacy', 'الخصوصية');
   String get deleteData =>
-      _t('Delete my assistant data', 'حذف بياناتي لدى المساعد');
+      _t('Delete my assistant data', 'حذف بياناتي عند المساعد');
   String get deleteDataBody => _t(
     'Deletes your conversations, files, saved voices and preferences in '
         'this app. This can\'t be undone.',
-    'يحذف محادثاتك وملفاتك وأصواتك المحفوظة وتفضيلاتك في هذا التطبيق. '
-        'لا يمكن التراجع عن ذلك.',
+    'يحذف محادثاتك وملفاتك وأصواتك المحفوظة وتفضيلاتك بهذا التطبيق. '
+        'ما تگدر تتراجع عن هذا.',
   );
   String get delete => _t('Delete', 'حذف');
   String get cancel => _t('Cancel', 'إلغاء');
   String get deleteDataDone =>
-      _t('Your assistant data was deleted.', 'تم حذف بياناتك لدى المساعد.');
+      _t('Your assistant data was deleted.', 'انحذفت بياناتك عند المساعد.');
   String get deleteDataFailed => _t(
     "Your data couldn't be deleted. Try again.",
-    'تعذّر حذف بياناتك. حاول مرة أخرى.',
+    'ما گدرنا نحذف بياناتك. جرّب مرة ثانية.',
   );
   String version(String v) => _t('Version $v', 'الإصدار $v');
   String get privacyNote => _t(
     'The microphone is used only during a live conversation.',
-    'يُستخدم الميكروفون فقط أثناء المحادثة الصوتية المباشرة.',
+    'المايك يُستخدم فقط أثناء المحادثة الصوتية المباشرة.',
   );
 
   String get notConnectedTitle =>
-      _t('Assistant not connected', 'المساعد غير متصل');
+      _t('Assistant not connected', 'المساعد مو متصل');
   String get notConnectedBody => _t(
     'This build has no sign-in service yet, so it can\'t start a '
         'conversation. Access to AMEER is issued by your organisation\'s '
         'server.',
-    'هذه النسخة لا تحتوي على خدمة تسجيل دخول بعد، لذلك لا يمكنها بدء '
-        'محادثة. يمنح خادم مؤسستك الوصول إلى أمير.',
+    'هذي النسخة ما بيها خدمة تسجيل دخول لحد هسه، لذلك ما تگدر تبدأ '
+        'محادثة. الوصول إلى أمير يمنحه خادم مؤسستك.',
   );
   String get tokenExpiredTitle => _t('Access expired', 'انتهت صلاحية الوصول');
   String get devTokenBody => _t(
@@ -105,45 +106,45 @@ final class AppStrings {
   );
 
   // AMEER sign-in (AMEER mode only).
-  String get signInTitle => _t('Welcome to AMEER', 'مرحبًا بك في أمير');
+  String get signInTitle => _t('Welcome to AMEER', 'هلا بيك بأمير');
   String get signInBody => _t(
     'Sign in to continue your conversations on every device.',
-    'سجّل الدخول لمتابعة محادثاتك على كل أجهزتك.',
+    'سجّل دخولك حتى تكمل محادثاتك على كل أجهزتك.',
   );
   String get signInWithGoogle =>
       _t('Sign in with Google', 'تسجيل الدخول باستخدام Google');
   String get signInCancelled =>
-      _t('Sign-in was cancelled.', 'تم إلغاء تسجيل الدخول.');
+      _t('Sign-in was cancelled.', 'انلغى تسجيل الدخول.');
   String get signInFailed => _t(
     "Couldn't sign you in. Try again.",
-    'تعذّر تسجيل دخولك. حاول مرة أخرى.',
+    'ما گدرنا نسجّل دخولك. جرّب مرة ثانية.',
   );
   String get signInUnavailable => _t(
     'Sign-in is temporarily unavailable. Try again in a moment.',
-    'تسجيل الدخول غير متاح مؤقتًا. حاول بعد قليل.',
+    'تسجيل الدخول مو متوفر مؤقتًا. جرّب بعد شوية.',
   );
   String get accountDisabled => _t(
     'This account is disabled. Contact your administrator.',
-    'هذا الحساب معطّل. تواصل مع المسؤول.',
+    'هذا الحساب معطّل. تواصل ويا المسؤول.',
   );
   String get assistantUnavailableTitle =>
-      _t('Assistant unavailable', 'المساعد غير متاح');
+      _t('Assistant unavailable', 'المساعد مو متوفر');
   String get assistantUnavailableBody => _t(
     "You're signed in, but the assistant isn't available right now. Try "
         'again in a moment.',
-    'أنت مسجّل الدخول، لكن المساعد غير متاح حاليًا. حاول بعد قليل.',
+    'إنت مسجّل دخولك، لكن المساعد مو متوفر هسه. جرّب بعد شوية.',
   );
-  String get connectionProblemTitle => _t("Can't connect", 'تعذّر الاتصال');
+  String get connectionProblemTitle => _t("Can't connect", 'ما گدرنا نتصل');
   String get connectionProblemBody => _t(
     "You're still signed in. Check your connection and try again.",
-    'ما زلت مسجّل الدخول. تحقّق من اتصالك وحاول مرة أخرى.',
+    'بعدك مسجّل دخولك. تأكد من اتصالك وجرّب مرة ثانية.',
   );
-  String get tryAgain => _t('Try again', 'حاول مرة أخرى');
+  String get tryAgain => _t('Try again', 'جرّب مرة ثانية');
   String get account => _t('Account', 'الحساب');
   String get signOut => _t('Sign out', 'تسجيل الخروج');
   String get signOutConfirmBody => _t(
     'You will need to sign in again to use the assistant on this device.',
-    'ستحتاج إلى تسجيل الدخول مرة أخرى لاستخدام المساعد على هذا الجهاز.',
+    'راح تحتاج تسجّل دخولك مرة ثانية حتى تستخدم المساعد على هذا الجهاز.',
   );
 
   String get developer => _t('Developer', 'المطوّر');
@@ -164,33 +165,33 @@ final class AppStrings {
   String get refresh => _t('Refresh', 'تحديث');
   String get copyDiagnostics => _t('Copy diagnostics', 'نسخ التشخيص');
   String get diagnosticsCopied =>
-      _t('Diagnostics copied', 'تم نسخ معلومات التشخيص');
+      _t('Diagnostics copied', 'انتسخت معلومات التشخيص');
   String get diagNoCall => _t(
     'No call yet. Start a call to see its configuration.',
-    'لا توجد مكالمة بعد. ابدأ مكالمة لعرض إعداداتها.',
+    'ماكو مكالمة لحد هسه. ابدأ مكالمة حتى تشوف إعداداتها.',
   );
-  String get diagLoading => _t('Loading…', 'جارٍ التحميل…');
+  String get diagLoading => _t('Loading…', 'جاري التحميل…');
   String get diagAvailable => _t(
     'As reported by the service for this call.',
-    'كما أبلغت عنها الخدمة لهذه المكالمة.',
+    'مثل ما بلّغت عنها الخدمة لهذي المكالمة.',
   );
   String diagUnavailable(String reason, {required bool lastKnown}) => _t(
     'Unavailable: $reason${lastKnown ? '. Showing the last known values.' : ''}',
-    'غير متاح: $reason${lastKnown ? '. تُعرض آخر قيم معروفة.' : ''}',
+    'مو متوفر: $reason${lastKnown ? '. نعرض آخر قيم معروفة.' : ''}',
   );
   String unavailableReason(NexaEffectiveConfigUnavailableReason? r) =>
       switch (r) {
         NexaEffectiveConfigUnavailableReason.notFound => _t(
           'not provided by the service',
-          'لا تقدّمها الخدمة',
+          'الخدمة ما تقدّمها',
         ),
         NexaEffectiveConfigUnavailableReason.unauthorized => _t(
           'access refused',
-          'تم رفض الوصول',
+          'انرفض الوصول',
         ),
         NexaEffectiveConfigUnavailableReason.network => _t(
           'no connection',
-          'لا يوجد اتصال',
+          'ماكو اتصال',
         ),
         NexaEffectiveConfigUnavailableReason.invalidResponse => _t(
           'unreadable response',
@@ -234,10 +235,10 @@ final class AppStrings {
 
   List<String> suggestions() => _ar
       ? const [
-          'بماذا يمكنك مساعدتي؟',
-          'لخّص لي موضوعًا في ثلاث نقاط',
-          'ساعدني في كتابة رسالة قصيرة ومهذبة',
-          'أريدك أن تتحدث بصوتي',
+          'بشنو تگدر تساعدني؟',
+          'لخّصلي موضوع بثلاث نقاط',
+          'ساعدني أكتب رسالة قصيرة ومؤدبة',
+          'أريدك تحچي بصوتي',
         ]
       : const [
           'What can you help me with?',
