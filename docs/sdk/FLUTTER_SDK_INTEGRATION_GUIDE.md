@@ -214,7 +214,8 @@ final client = await StarSphere.initialize(
 - **On the next launch.** The first `startSession()` (or chat or voice start) continues the stored session when it
   is not about to expire (60 s margin), was created with the same inputs, and belongs to the conversation the app
   is about to use. With no conversation chosen, the app continues the stored session's conversation, and the chat
-  shows its earlier messages as after `resumeConversation`. `resumeConversation(sameId)` keeps it;
+  shows its earlier messages as after `resumeConversation`. `resumeConversation(sameId)` keeps it (before the
+  first start, and for the live session of this run: section 6.3);
   `resumeConversation(otherId)`, `newConversation()` and `endSession()` end it on the platform first. If the
   platform no longer has the session, the SDK opens one new session in the same conversation.
 - **Cleared by** `endSession()`, the chat's End button, an end reported by the platform, `dispose()` (which ends
@@ -747,6 +748,23 @@ final msgs = await client.conversationMessages(page.items.first.id);
 await client.resumeConversation(page.items.first.id);   // the next session continues it
 await client.newConversation();                         // the next session starts a new one
 ```
+
+`resumeConversation(id)` is safe to call every time the user opens a conversation from your list:
+
+- **The conversation of the live chat session** (the user left the chat page and opened the same conversation
+  again): the session is **kept**. Nothing is ended or created on the platform, and a review, list, form or device
+  tool that is waiting in it stays as it is and can still be answered (a review keeps its revision and its Confirm
+  hold; nothing is sent again). The chat you open next shows the conversation's earlier messages and the session's
+  events, each once, including a reply that is still streaming. Diagnostics record `session.kept`
+  `{session_id, reason: same_conversation}`. With or without a session store.
+- **Any other case** (another conversation, no session yet, a session that expired or was ended, a client that is
+  signed out or signing out): the current session is ended on the platform, media, tool calls and interactions in
+  memory are cleared, and the next chat or `startSession()` opens one session in that conversation.
+  `newConversation()` and `endSession()` always end the current session.
+
+If the platform ended a kept session while no chat was following it, the chat that opens next carries on in one new
+session of the same conversation (as it does for a session continued after a restart); a session the platform ended
+for the account or its quota stays ended.
 
 ### 6.4 Tools
 

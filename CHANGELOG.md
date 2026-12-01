@@ -10,6 +10,23 @@ Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier chang
   platform's limit of open sessions per user. With a session store the next launch continues the session it
   already has.
 
+### Fixed (opening the same conversation again ended its session)
+- `resumeConversation(id)` ended the chat session and created another one even when the live session already
+  belonged to that conversation: a host that leaves its chat page for a conversation list and opens the same
+  conversation again sent a `DELETE` and a `POST /v1/sdk/sessions` per visit, and a review, list or form waiting in
+  that session was cancelled with it. The session is now **kept** in that case (still the active one, not expired,
+  client not signed out): nothing is ended, created or cleared, what is open stays answerable (a review keeps its
+  revision, payload version and Confirm hold), and the chat opened next shows the earlier messages and the
+  session's events once, also for a reply that is still streaming. As after a restart with a session store.
+- Unchanged: `resumeConversation(otherId)`, `newConversation()`, `endSession()`, sign-out, an expired or ended
+  session and a conversation found gone behave as before (end, clear, create on the next start).
+- A kept session the platform ended while no chat was following it: the chat opened next carries on in one new
+  session of the conversation (not for an end for the account or its quota).
+- Tool calls: a history page that names the request of a call still live in the current session (waiting for the
+  user, or its device tool running) no longer takes it over; its result was not sent.
+- Diagnostics: `session.kept` `{session_id, reason: same_conversation}`.
+- Testing: `MockChatTransport.emitWire(sessionId, type, fields)` emits an event from its wire fields.
+
 ### Added (session store)
 - `StarSphere.initialize(sessionStore:)`, `StarSphereSessionStore`, `StarSphereSessionRecord`,
   `InMemorySessionStore`, `JsonFileSessionStore.forAccount(directory, applicationId:, accountKey:)` (file
