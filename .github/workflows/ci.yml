@@ -59,8 +59,8 @@ jobs:
           # the files below, so a dependency change starts from a new cache.
           cache: gradle
           cache-dependency-path: |
-            apps/ameer-assistance-app/android/**/*.gradle.kts
-            apps/ameer-assistance-app/android/gradle/wrapper/gradle-wrapper.properties
+            apps/star_sphere_example/android/**/*.gradle.kts
+            apps/star_sphere_example/android/gradle/wrapper/gradle-wrapper.properties
             packages/*/android/build.gradle.kts
             pubspec.lock
             tool/flutter-version

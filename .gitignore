@@ -10,15 +10,3 @@ coverage/
 .flutter-plugins
 .flutter-plugins-dependencies
 
-# example app platform build outputs
-apps/ameer-assistance-app/ios/Pods/
-apps/ameer-assistance-app/ios/.symlinks/
-apps/ameer-assistance-app/ios/Flutter/ephemeral/
-apps/ameer-assistance-app/android/.gradle/
-apps/ameer-assistance-app/android/local.properties
-apps/ameer-assistance-app/.flutter-plugins*
-
-# Development secrets for the example app (--dart-define-from-file).
-# Only the *.example.json template is committed.
-apps/ameer-assistance-app/config/*.json
-!apps/ameer-assistance-app/config/*.example.json

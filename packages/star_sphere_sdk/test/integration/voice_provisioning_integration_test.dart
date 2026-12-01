@@ -1,7 +1,7 @@
 // Voice REST over real HTTP against the REFERENCE gateway (a dev mirror of
 // contract nexa.voice.v1, not the NEXA backend). The LiveKit room is the
 // labelled mock transport here; the real room path runs on devices via
-// apps/ameer-assistance-app/integration_test. Needs `livekit-server --dev`.
+// the AMEER app's integration_test (aistarsphere/ameer app/). Needs `livekit-server --dev`.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';

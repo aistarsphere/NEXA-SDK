@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Resources reached by name at run time (the shrinker cannot see them):
-     the AMEER notification icon, looked up by the star_sphere_assistant plugin (call notification). -->
-<resources
-    xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/nexa_notification_icon" />

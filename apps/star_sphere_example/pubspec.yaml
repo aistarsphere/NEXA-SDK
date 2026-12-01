@@ -14,6 +14,10 @@ dependencies:
   # Only the microphone runtime prompt for live voice; any permission
   # library works (the SDK asks the host through NexaPermissionHandler).
   permission_handler: ^12.0.1
+  # Not imported by the example: hosts the assistant plugin so the SDK gate
+  # can run its Android unit tests (tool/ci.sh).
+  star_sphere_assistant:
+    path: ../../packages/star_sphere_assistant
   star_sphere_sdk:
     path: ../../packages/star_sphere_sdk
 

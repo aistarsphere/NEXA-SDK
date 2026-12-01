@@ -1,3 +1,0 @@
-/* Home Screen name (English). The permission texts stay in Info.plist. */
-"CFBundleDisplayName" = "AMEER";
-"CFBundleName" = "AMEER";

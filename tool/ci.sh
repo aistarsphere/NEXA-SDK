@@ -40,7 +40,7 @@ generated_in_sync() {
 }
 stage "generated files are up to date" generated_in_sync
 
-APP=apps/ameer-assistance-app
+APP=apps/star_sphere_example
 build_apk() { (cd "$APP" && flutter build apk --debug); }
 stage "android: debug APK" build_apk
 
@@ -60,8 +60,6 @@ kotlin_tests() {
 }
 if [ -x "$APP/android/gradlew" ] && [ -f "$APP/android/local.properties" ]; then
   stage "android: Kotlin unit tests" kotlin_tests
-  # AUTH-12: which release builds Gradle refuses (dry runs, nothing built).
-  stage "android: build rules (dev tools never in a store build)" ./tool/check_android_build_rules.sh
 else
   echo
   echo "== android: Kotlin unit tests"

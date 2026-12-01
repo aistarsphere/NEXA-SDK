@@ -1,5 +1,5 @@
 // The LiveKit engine needs a platform WebRTC implementation, so a real room
-// join is exercised on a simulator (apps/ameer-assistance-app/integration_test).
+// join is exercised on a simulator (the AMEER app's integration_test, aistarsphere/ameer).
 // These tests cover the transport's guards that run before the engine.
 import 'dart:typed_data';
 

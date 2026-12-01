@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # End-to-end on a device/simulator: starts the reference gateway (and a local
-# livekit-server when installed), runs the example app's integration tests,
-# then stops everything. Usage: tool/e2e.sh [device-id] [test-file]
+# livekit-server when installed), runs an app's integration tests, then stops
+# everything. The app is outside this repository (the AMEER app is app/ in
+# aistarsphere/ameer):
+#   NEXA_E2E_APP=<app folder> tool/e2e.sh [device-id] [test-file]
 set -euo pipefail
 cd "$(dirname "$0")/.."
+APP_DIR="${NEXA_E2E_APP:?set NEXA_E2E_APP to the app folder, e.g. ../ameer/app}"
+APP_DIR="$(cd "$APP_DIR" && pwd)"
 DEVICE="${1:-}"
 TARGET="${2:-integration_test}"
 PORT="${NEXA_E2E_PORT:-8080}"
@@ -43,7 +47,7 @@ case "$DEVICE" in emulator-*)
   GRANT_PID=$!;;
 esac
 trap 'kill $GW 2>/dev/null || true; [ -n "$LK_PID" ] && kill $LK_PID 2>/dev/null || true; [ -n "$GRANT_PID" ] && kill $GRANT_PID 2>/dev/null || true' EXIT
-cd apps/ameer-assistance-app
+cd "$APP_DIR"
 # iOS simulators deadlock CoreAudio when WebRTC opens the microphone
 # (SetProperty RPC timeout); run the voice journey muted there and prove the
 # microphone path on Android / physical devices.

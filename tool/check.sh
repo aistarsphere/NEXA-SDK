@@ -22,7 +22,7 @@ stage "analyze" flutter analyze packages apps tools
 DART_PKGS="packages/star_sphere_core tools/nexa_reference_gateway"
 FLUTTER_PKGS="packages/star_sphere_ui packages/star_sphere_realtime packages/star_sphere_device
   packages/star_sphere_assistant packages/star_sphere_sdk tools/legacy_consumer
-  apps/ameer-assistance-app apps/star_sphere_example"
+  apps/star_sphere_example"
 for pkg in $DART_PKGS; do test_stage dart "$pkg"; done
 for pkg in $FLUTTER_PKGS; do test_stage flutter "$pkg"; done
 

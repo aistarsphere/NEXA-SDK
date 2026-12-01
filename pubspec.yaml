@@ -17,7 +17,6 @@ workspace:
   - packages/nexa_device
   - packages/nexa_assistant
   - packages/nexa_sdk
-  - apps/ameer-assistance-app
   - apps/star_sphere_example
   - tools/legacy_consumer
   - tools/nexa_reference_gateway
