@@ -1,6 +1,6 @@
 # Star Sphere Flutter SDK + AMEER Mobile — audit tracker (2026-11-30)
 
-> **Read the section "Follow-up 2026-12-01" at the end first.** It closes many rows that the tables below still show as OPEN or "no change until decided".
+> **Read the sections "Follow-up 2026-12-01" and "Follow-up 2 (2026-12-02)" at the end first.** It closes many rows that the tables below still show as OPEN or "no change until decided".
 
 Branch `feature/dynamic-interactions`, baseline `a27c49d`.
 Baseline: `flutter analyze packages apps` 0 issues; tests core 278, ui 122, realtime 60, assistant 49, device 20,
@@ -198,3 +198,41 @@ Test counts fell where the removed feature's tests were deleted (assistant 50 �
 | Home Screen shows the AMEER icon and "AMEER" (`docs/qa/evidence/2026-12-01/ios-identity/home_en_merged_e0f6908.png`); Arabic "أمير" was checked on the `followup/ios` build (`home_ar.png`) | PASS |
 | App launches with the reinstall guard in place | PASS (launch only) |
 | Physical iPhone, release / archive build, App Store icon validation, AUTH-03 reinstall behaviour, macOS | NOT TESTED |
+
+## Follow-up 2 (2026-12-02): app-owned cleanup and release infrastructure (baseline `7024526`)
+Five isolated worktrees, merged on `fu2/integration` together with the notifications commit `6e3f43d`.
+Gate (`tool/ci.sh`, Flutter 3.47.7) at the merged code: PASS: format, analyze, 1973 Dart / Flutter tests (18 skipped by design), every test folder listed, generated files in sync, debug APK, 5 Kotlin tests.
+
+### Closed
+| Topic | Status | Commits | Note |
+|---|---|---|---|
+| AMEER Arabic copy (Iraqi) | FIXED | `c34bfdd`, `414a0b6`, `26e0f22`, `97360fe`, `2fea745`, `f5d75fa`, `25bce5f` | 35 shell strings; AMEER now overrides 184 SDK strings (SDK ARB untouched, still MSA); iOS permission text in light dialect. Glossary, old → new tables and back-translations of every security / permission / deletion / error string: `apps/ameer-assistance-app/docs/ARABIC_COPY.md`. The privacy note now names every microphone use (it contradicted the iOS prompt). A native reader should review the doc. |
+| AUTH-12 QA path | FIXED | `96a1407`, `94658d2`, `c34e9f2` | `NEXA_DEBUG_SIGN=1` forces the debug key even when `key.properties` exists; dev tools allowed only in a debug-signed APK (version name ends `-qa`); any bundle or release-key build with dev tools is refused. 24-row truth table proven (dry runs; 7 rows as real builds; certificates checked). `tool/build_qa_apk.sh`. |
+| AUTH-12 iOS | FIXED | `94a0d15` | Build phase "Check Dev Tools": an archive with `NEXA_DEV_TOOLS=true` fails, a tethered release build still works. Proven with `xcodebuild archive CODE_SIGNING_ALLOWED=NO`. Signed `flutter build ipa`: NOT TESTED. |
+| DEV marker on sign-in | FIXED | `f1ca4e7` | |
+| FX-12(a) ownership | FIXED | `d869707`, `f407671` | Deletion is by ownership, not location: only a copy made by the SDK's own picker / camera adapter, and only when it lies under the app temp / cache directory. A host path given to `importImage` / `importFile`, or returned by a host picker, is never deleted. `discardSource` (unreleased) removed. Also fixed: `NexaMediaStore.delete` could match a sibling directory by prefix. |
+| macOS target | FIXED | `4c9d63b`, `94691fe`, `54242f9`, `a74288e` | Classified as a development / QA target (not distributed; no Google sign-in, Firebase or signing team configured). Bundle id `com.starsphere.ameer`, Star Sphere copyright, AMEER menus; built, launched and inspected. Nothing removed. Evidence `docs/qa/evidence/2026-12-02/macos/`. |
+| QA-06 CI | FIXED locally | `596fcc3`, `7371ff6`, `bbe385d` | Finding corrected: CI was already running on `origin/main` (last run at `e4ec119`, Flutter 3.44.4, actions by tag). New gate: every stage runs and a PASS / FAIL summary names the failed stage; toolchain must be 3.47.7 (`tool/flutter-version`); actions pinned to SHAs; reports uploaded. Six deliberate failures (Dart test, Kotlin test, format, analyzer, stale generated file, wrong Flutter) each exit 1 in a clean clone. The new workflow has NOT run on a runner (needs a push). |
+| Test stability | FIXED | `4f9a9b9` | `record_sample_permission_test` waited a fixed 30 ms; now waits for the tool run. |
+
+### Still open
+| ID | Why |
+|---|---|
+| CI first run | Needs the owner's approval to push and open a PR to `main`; `main` has no visible branch protection, so a red gate does not block a merge today |
+| QA-21 | `call_interactions_test` ("a network failure is offline until followed again") uses timed waits; failed once under load, not reproduced in 6 loaded reruns |
+| CO-02 / VOICE-06 | Reproduced again on 2026-12-02 on the Nubia: two calls in a row failed with the uplink (publisher) ICE stuck in "checking" while the downlink connected; the third connected. No client change (mitigation not approved) |
+| Observation | During that failure the chat showed the "not connected to the internet" banner while the phone was online (ping OK). Not investigated |
+| Notifications text | `lib/notifications/**` is still MSA (other session's files); proposed wording is in `ARABIC_COPY.md` |
+| Temp files | Camera retake / cancel leaves the capture in the cache; Android image_picker leaves its unscaled copy when it resizes; a host-injected recorder's output is deleted by the SDK (its contract says so) |
+| macOS | No `ar.lproj`; native RunnerTests did not finish; Keychain session store under ad-hoc signing untested |
+| iOS | Signed archive / `flutter build ipa`, any physical iPhone: NOT TESTED |
+| Platform / contract (Engine owner) | Unchanged: FX-05, FX-07, ARCH-18, ARCH-19, UI-21, AUTH-15, AUTH-19 limit, QA-05 mismatches, QA-10, CO-03 |
+
+### Device, Nubia `bf5c6761`, QA APK built by `tool/build_qa_apk.sh` from `4f9a9b9`, production backends
+| Check | Result |
+|---|---|
+| Upgrade install (no uninstall); `versionName=0.1.0-qa`; session kept; list loaded | PASS |
+| Iraqi wording on screen (settings, call screen, failure text, retry) | PASS |
+| Call: uplink connected on the third attempt (see CO-02), `CallForegroundService isForeground=true`, microphone -17 to -33 dBFS with sound | PASS |
+| End call: `voice.ended {reason: user}`, DELETE sent, `MODE_NORMAL` | PASS |
+| Picker / camera copy removed after attach (private cache of a release build cannot be listed); text truncation of the longer Arabic strings; TalkBack; DEV badge on the sign-in page (not signed out on this build) | NOT TESTED |
