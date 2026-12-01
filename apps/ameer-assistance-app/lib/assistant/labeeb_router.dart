@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nexa_example/assistant/app_strings.dart';
+import 'package:nexa_example/assistant/dev_badge.dart';
 import 'package:nexa_example/brand/labeeb_brand.dart';
 import 'package:nexa_example/example_config.dart';
 import 'package:nexa_example/host_permission_handler.dart';
@@ -156,35 +157,11 @@ Widget? _headerBadge(BuildContext context, {required bool bell}) {
   return Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      if (ExampleConfig.devTools) const _DevBadge(),
+      if (ExampleConfig.devTools) const DevBadge(),
       if (bell) ...[
         if (ExampleConfig.devTools) const SizedBox(width: 4),
         const NotificationBell(),
       ],
     ],
   );
-}
-
-/// Marks development builds (design: the "DEMO" tag in the chat header).
-class _DevBadge extends StatelessWidget {
-  const _DevBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = NexaColors.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-      decoration: BoxDecoration(
-        color: colors.warningContainer,
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: Text(
-        'DEV',
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: colors.warning,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
 }

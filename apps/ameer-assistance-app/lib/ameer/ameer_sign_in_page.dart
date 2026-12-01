@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:nexa_example/ameer/ameer_session_controller.dart';
 import 'package:nexa_example/assistant/app_strings.dart';
+import 'package:nexa_example/assistant/dev_badge.dart';
 import 'package:nexa_example/brand/ameer_logo.dart';
 import 'package:nexa_example/brand/labeeb_brand.dart';
 import 'package:nexa_example/example_config.dart';
@@ -13,28 +14,49 @@ import 'package:nexa_example/example_config.dart';
 /// unavailable" or "can't connect", with Try again and Sign out. The
 /// session is kept; a network problem never signs the user out.
 class AmeerSignInPage extends StatelessWidget {
-  const AmeerSignInPage({required this.controller, super.key});
+  const AmeerSignInPage({
+    required this.controller,
+    this.devTools = ExampleConfig.devTools,
+    super.key,
+  });
 
   final AmeerSessionController controller;
+
+  /// Shows the `DEV` mark: this build carries the developer tools (an
+  /// internal QA or debug build, never a store build).
+  final bool devTools;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
     builder: (context, _) => Scaffold(
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: switch (controller.phase) {
-                AmeerPhase.starting || AmeerPhase.ready => const _Starting(),
-                AmeerPhase.unavailable => _Unavailable(controller: controller),
-                AmeerPhase.signedOut ||
-                AmeerPhase.signingIn => _SignIn(controller: controller),
-              },
+        child: Stack(
+          children: [
+            Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: switch (controller.phase) {
+                    AmeerPhase.starting ||
+                    AmeerPhase.ready => const _Starting(),
+                    AmeerPhase.unavailable => _Unavailable(
+                      controller: controller,
+                    ),
+                    AmeerPhase.signedOut ||
+                    AmeerPhase.signingIn => _SignIn(controller: controller),
+                  },
+                ),
+              ),
             ),
-          ),
+            if (devTools)
+              const PositionedDirectional(
+                top: 12,
+                end: 16,
+                child: DevBadge(key: Key('ameer_sign_in_dev_badge')),
+              ),
+          ],
         ),
       ),
     ),
