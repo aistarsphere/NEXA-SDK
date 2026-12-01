@@ -106,6 +106,9 @@
         },
         "value": {
           "$ref": "#/$defs/text"
+        },
+        "typed": {
+          "$ref": "#/$defs/typed_value"
         }
       },
       "required": [
@@ -866,6 +869,10 @@
         "requires_tap": {
           "type": "boolean"
         },
+        "bulk": {
+          "type": "boolean",
+          "description": "Draft 5: the operation affects more than one record. A bulk review can only be approved by a tap (section 8); a reader treats it as requires_tap."
+        },
         "facts": {
           "type": "array",
           "maxItems": 20,
@@ -1011,6 +1018,36 @@
             "url"
           ],
           "additionalProperties": false
+        },
+        {
+          "description": "Draft 9 (`interactions.cards/2`): the platform runs the provider's own READ tool `tool` (default: the tool that produced the document) with `arguments` on the user's tap. This is the PROVIDER-WRITTEN shape: the document view sent to clients omits `tool` and `arguments`, and the client names only the action. The arguments are not secret (the resulting call shows them).",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+            },
+            "label": {
+              "$ref": "#/$defs/short"
+            },
+            "kind": {
+              "const": "invoke"
+            },
+            "tool": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,4}$"
+            },
+            "arguments": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "kind",
+            "arguments"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -1056,6 +1093,14 @@
           "items": {
             "$ref": "#/$defs/card_action"
           }
+        },
+        "original_price": {
+          "$ref": "#/$defs/money",
+          "description": "Draft 9 (values/1): struck through beside `price`, same currency."
+        },
+        "status": {
+          "$ref": "#/$defs/status",
+          "description": "Draft 9 (values/1)."
         }
       },
       "required": [
@@ -1090,6 +1135,66 @@
           "items": {
             "$ref": "#/$defs/card_item"
           }
+        },
+        "selection": {
+          "description": "Draft 9 (cards/2): `multiple` = the user picks min..max items, answered with `item_ids`; never shown to a session without cards/2.",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "enum": [
+                "single",
+                "multiple"
+              ]
+            },
+            "min_selected": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 50
+            },
+            "max_selected": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "submit_label": {
+              "$ref": "#/$defs/short"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
+        },
+        "page": {
+          "description": "Draft 9 (cards/2): a next page exists; answered with `more`. In a client view `next` is an empty object (what it runs stays on the platform).",
+          "type": "object",
+          "properties": {
+            "next": {
+              "type": "object",
+              "properties": {
+                "tool": {
+                  "type": "string"
+                },
+                "arguments": {
+                  "type": "object"
+                }
+              },
+              "additionalProperties": false
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "label": {
+              "$ref": "#/$defs/short"
+            }
+          },
+          "additionalProperties": false
+        },
+        "expires_at": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "description": "Draft 9 (cards/2): the list's data stops being current then (the platform expires it)."
         }
       },
       "required": [
@@ -1110,6 +1215,12 @@
         },
         {
           "$ref": "#/$defs/cards"
+        },
+        {
+          "$ref": "#/$defs/detail"
+        },
+        {
+          "$ref": "#/$defs/receipt"
         }
       ]
     },
@@ -1148,7 +1259,10 @@
         "kind": {
           "enum": [
             "proposal",
-            "cards"
+            "cards",
+            "form",
+            "detail",
+            "receipt"
           ]
         },
         "state": {
@@ -1230,7 +1344,10 @@
               "reject",
               "edit",
               "select",
-              "cancel"
+              "cancel",
+              "submit",
+              "invoke",
+              "more"
             ]
           }
         },
@@ -1373,7 +1490,10 @@
             "reject",
             "edit",
             "select",
-            "cancel"
+            "cancel",
+            "submit",
+            "invoke",
+            "more"
           ]
         },
         "revision": {
@@ -1394,11 +1514,562 @@
         "action_id": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+        },
+        "item_ids": {
+          "description": "Draft 9: a multi-selection's chosen items.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+          }
         }
       },
       "required": [
         "action",
         "revision"
+      ],
+      "additionalProperties": false
+    },
+    "status": {
+      "description": "Draft 9: a status chip.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,32}$"
+        },
+        "label": {
+          "$ref": "#/$defs/short"
+        },
+        "tone": {
+          "enum": [
+            "neutral",
+            "positive",
+            "warning",
+            "negative",
+            "info"
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "label",
+        "tone"
+      ],
+      "additionalProperties": false
+    },
+    "typed_value": {
+      "description": "Draft 9 (`interactions.values/1`): a typed display value; the renderer formats it for the user's locale. The fact's `value` stays the provider's own text for clients without the token.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "money"
+            },
+            "amount": {
+              "$ref": "#/$defs/money"
+            }
+          },
+          "required": [
+            "type",
+            "amount"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "price"
+            },
+            "amount": {
+              "$ref": "#/$defs/money"
+            },
+            "original": {
+              "$ref": "#/$defs/money"
+            },
+            "discount_percent": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,6})?$"
+            },
+            "unit": {
+              "$ref": "#/$defs/short"
+            }
+          },
+          "required": [
+            "type",
+            "amount"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "date"
+            },
+            "date": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            }
+          },
+          "required": [
+            "type",
+            "date"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "time"
+            },
+            "time": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+            }
+          },
+          "required": [
+            "type",
+            "time"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "datetime"
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+            }
+          },
+          "required": [
+            "type",
+            "at"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "duration"
+            },
+            "minutes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            }
+          },
+          "required": [
+            "type",
+            "minutes"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "quantity"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "unit": {
+              "$ref": "#/$defs/short"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "number"
+            },
+            "value": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,6})?$"
+            },
+            "unit": {
+              "$ref": "#/$defs/short"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "percent"
+            },
+            "value": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,6})?$"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "rating"
+            },
+            "value": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,14})(\\.[0-9]{1,6})?$"
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            }
+          },
+          "required": [
+            "type",
+            "value",
+            "max"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "status"
+            },
+            "code": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]{1,32}$"
+            },
+            "label": {
+              "$ref": "#/$defs/short"
+            },
+            "tone": {
+              "enum": [
+                "neutral",
+                "positive",
+                "warning",
+                "negative",
+                "info"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "code",
+            "label",
+            "tone"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "boolean"
+            },
+            "value": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "detail": {
+      "description": "Draft 9 (`interactions.detail/1`): one entity in full (a product, a stay, a story, an event...). A view above the list it came from.",
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "interaction/v1"
+        },
+        "kind": {
+          "const": "detail"
+        },
+        "title": {
+          "$ref": "#/$defs/short"
+        },
+        "subtitle": {
+          "$ref": "#/$defs/short"
+        },
+        "body": {
+          "$ref": "#/$defs/text"
+        },
+        "images": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/image"
+          }
+        },
+        "badges": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/short"
+          }
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "price": {
+          "$ref": "#/$defs/money"
+        },
+        "original_price": {
+          "$ref": "#/$defs/money"
+        },
+        "facts": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/fact"
+          }
+        },
+        "sections": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "$ref": "#/$defs/short"
+              },
+              "body": {
+                "$ref": "#/$defs/text"
+              },
+              "facts": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "$ref": "#/$defs/fact"
+                }
+              },
+              "items": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+                    },
+                    "title": {
+                      "$ref": "#/$defs/short"
+                    },
+                    "subtitle": {
+                      "$ref": "#/$defs/short"
+                    },
+                    "body": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "image": {
+                      "$ref": "#/$defs/image"
+                    },
+                    "price": {
+                      "$ref": "#/$defs/money"
+                    },
+                    "badges": {
+                      "type": "array",
+                      "maxItems": 4,
+                      "items": {
+                        "$ref": "#/$defs/short"
+                      }
+                    },
+                    "facts": {
+                      "type": "array",
+                      "maxItems": 6,
+                      "items": {
+                        "$ref": "#/$defs/fact"
+                      }
+                    },
+                    "original_price": {
+                      "$ref": "#/$defs/money",
+                      "description": "Draft 9 (values/1): struck through beside `price`, same currency."
+                    },
+                    "status": {
+                      "$ref": "#/$defs/status",
+                      "description": "Draft 9 (values/1)."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "actions": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/card_action"
+          }
+        },
+        "expires_at": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+        }
+      },
+      "required": [
+        "schema",
+        "kind",
+        "title"
+      ],
+      "additionalProperties": false
+    },
+    "receipt": {
+      "description": "Draft 9 (`interactions.receipt/1`): a structured outcome (an order, a booking, a payment, a submission...). History: never answerable, never superseded, never cancelled by the session end, not listed as open.",
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "interaction/v1"
+        },
+        "kind": {
+          "const": "receipt"
+        },
+        "title": {
+          "$ref": "#/$defs/short"
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "summary": {
+          "$ref": "#/$defs/summary"
+        },
+        "reference": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "$ref": "#/$defs/short"
+            },
+            "value": {
+              "$ref": "#/$defs/short"
+            }
+          },
+          "required": [
+            "label",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        "issued_at": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+        },
+        "facts": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/fact"
+          }
+        },
+        "lines": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/line"
+          }
+        },
+        "totals": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "$ref": "#/$defs/short"
+              },
+              "amount": {
+                "$ref": "#/$defs/money"
+              },
+              "emphasis": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "label",
+              "amount"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "images": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/image"
+          }
+        },
+        "actions": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+              },
+              "label": {
+                "$ref": "#/$defs/short"
+              },
+              "kind": {
+                "const": "open_url"
+              },
+              "url": {
+                "type": "string",
+                "maxLength": 2048,
+                "pattern": "^https://[^/?#@\\s]+(/[^#\\s]*)?$"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "kind",
+              "url"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "schema",
+        "kind",
+        "title",
+        "status"
       ],
       "additionalProperties": false
     }

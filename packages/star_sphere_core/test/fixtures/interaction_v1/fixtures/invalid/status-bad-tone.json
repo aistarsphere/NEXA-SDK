@@ -1,0 +1,20 @@
+{
+  "schema": "interaction/v1",
+  "kind": "cards",
+  "layout": "list",
+  "items": [
+    {
+      "id": "a",
+      "title": {
+        "en": "A"
+      },
+      "status": {
+        "code": "x",
+        "label": {
+          "en": "X"
+        },
+        "tone": "red"
+      }
+    }
+  ]
+}

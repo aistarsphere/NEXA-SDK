@@ -3,12 +3,17 @@
     "media.example.com"
   ],
   "valid": [
+    "cards-multi-select-paged.json",
     "cards-results.json",
+    "detail-stay.json",
+    "detail-story.json",
     "form-standalone.json",
     "proposal-booking.json",
+    "proposal-bulk.json",
     "proposal-editable.json",
     "proposal-order.json",
-    "proposal-permission.json"
+    "proposal-permission.json",
+    "receipt-order.json"
   ],
   "invalid": {
     "bad-currency.json": {
@@ -26,6 +31,10 @@
     "bidi-override.json": {
       "code": "bidi_control",
       "path": "/title/en"
+    },
+    "bulk-not-boolean.json": {
+      "code": "invalid_type",
+      "path": "/bulk"
     },
     "cards-open-url-undeclared.json": {
       "code": "media_host_not_declared",
@@ -90,6 +99,38 @@
     "wrong-schema.json": {
       "code": "schema_version_unsupported",
       "path": "/schema"
+    },
+    "price-original-currency.json": {
+      "code": "currency_mismatch",
+      "path": "/items/0/original_price"
+    },
+    "invoke-without-arguments.json": {
+      "code": "required",
+      "path": "/items/0/actions/0/arguments"
+    },
+    "rating-over-max.json": {
+      "code": "out_of_range",
+      "path": "/facts/0/typed/value"
+    },
+    "selection-bounds.json": {
+      "code": "out_of_range",
+      "path": "/selection/min_selected"
+    },
+    "receipt-without-status.json": {
+      "code": "required",
+      "path": "/status"
+    },
+    "status-bad-tone.json": {
+      "code": "invalid_value",
+      "path": "/items/0/status/tone"
+    },
+    "receipt-invoke-action.json": {
+      "code": "invalid_value",
+      "path": "/actions/0/kind"
+    },
+    "typed-unknown-type.json": {
+      "code": "invalid_value",
+      "path": "/facts/0/typed/type"
     }
   }
 }

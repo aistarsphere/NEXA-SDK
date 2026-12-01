@@ -1368,6 +1368,10 @@ final class StarSphereInteractionController extends ChangeNotifier {
         body = InteractionAnswer.reject(view);
       case InteractionAction.cancel:
         body = InteractionAnswer.cancel(view);
+      case InteractionAction.submit ||
+          InteractionAction.invoke ||
+          InteractionAction.more:
+        return _refuse('not_answerable');
     }
 
     if (action != InteractionAction.edit) _answered.add(interactionId);

@@ -1,0 +1,18 @@
+{
+  "schema": "interaction/v1",
+  "kind": "cards",
+  "layout": "list",
+  "selection": {
+    "mode": "multiple",
+    "min_selected": 3,
+    "max_selected": 2
+  },
+  "items": [
+    {
+      "id": "a",
+      "title": {
+        "en": "A"
+      }
+    }
+  ]
+}

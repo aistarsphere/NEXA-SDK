@@ -1,0 +1,21 @@
+{
+  "schema": "interaction/v1",
+  "kind": "detail",
+  "title": {
+    "en": "A"
+  },
+  "facts": [
+    {
+      "label": {
+        "en": "C"
+      },
+      "value": {
+        "en": "red"
+      },
+      "typed": {
+        "type": "colour",
+        "value": "red"
+      }
+    }
+  ]
+}

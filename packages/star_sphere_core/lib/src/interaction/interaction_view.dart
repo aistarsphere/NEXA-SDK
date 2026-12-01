@@ -12,6 +12,60 @@ abstract final class InteractionCapabilities {
   static const String proposal = 'interactions.proposal/1';
   static const String form = 'interactions.form/1';
   static const String cards = 'interactions.cards/1';
+
+  /// Draft 9 (contract §15): typed facts, `status` chips and
+  /// `original_price`, on any document.
+  static const String values = 'interactions.values/1';
+
+  /// Draft 9: multi-selection, pages (`more`), list expiry, and `invoke`
+  /// actions in cards and details. Requested together with [cards].
+  static const String cards2 = 'interactions.cards/2';
+
+  /// Draft 9: a standalone form (`submit` / `cancel`).
+  static const String form2 = 'interactions.form/2';
+
+  /// Draft 9: `detail` documents.
+  static const String detail = 'interactions.detail/1';
+
+  /// Draft 9: `receipt` documents.
+  static const String receipt = 'interactions.receipt/1';
+
+  /// The token a session must have been granted to be sent a document of
+  /// [kind] as an interaction of its own; null for an unknown kind.
+  static String? forKind(InteractionKind kind) => switch (kind) {
+    InteractionKind.proposal => proposal,
+    InteractionKind.cards => cards,
+    InteractionKind.form => form2,
+    InteractionKind.detail => detail,
+    InteractionKind.receipt => receipt,
+    InteractionKind.unknown => null,
+  };
+}
+
+/// `reason` values the contract names (handoff §3.2, contract §15.3). An
+/// **open set**: `InteractionView.reason` keeps whatever string the
+/// platform sent, known or not.
+abstract final class InteractionReason {
+  static const String userRejected = 'user_rejected';
+  static const String userCancelled = 'user_cancelled';
+  static const String sessionEnded = 'session_ended';
+  static const String expired = 'expired';
+  static const String edited = 'edited';
+  static const String stale = 'stale';
+  static const String newProposal = 'new_proposal';
+  static const String newCards = 'new_cards';
+  static const String toolCancelled = 'tool_cancelled';
+  static const String replyCancelled = 'reply_cancelled';
+  static const String interrupted = 'interrupted';
+
+  /// Draft 9: a newer detail replaced this one.
+  static const String newDetail = 'new_detail';
+
+  /// Draft 9: a newer form replaced this one.
+  static const String newForm = 'new_form';
+
+  /// Draft 9: the next page (`more`) replaced this list.
+  static const String nextPage = 'next_page';
 }
 
 /// The user turn a cards `select` becomes (contract §2.3, D2): the platform
@@ -134,22 +188,48 @@ abstract final class InteractionLifecycle {
 enum InteractionKind {
   proposal,
   cards,
+
+  /// Draft 9 (`interactions.form/2`): a standalone form.
+  form,
+
+  /// Draft 9 (`interactions.detail/1`): one entity in full.
+  detail,
+
+  /// Draft 9 (`interactions.receipt/1`): a structured outcome; history.
+  receipt,
   unknown;
 
   static InteractionKind fromWire(Object? v) => switch (v) {
     'proposal' => proposal,
     'cards' => cards,
+    'form' => form,
+    'detail' => detail,
+    'receipt' => receipt,
     _ => unknown,
   };
+
+  /// History by nature (contract §15.2): never answerable, never
+  /// superseded, never ended with its session, never listed as open.
+  bool get isHistory => this == receipt;
 }
 
-/// Answer actions (contract §2, `answerable`).
+/// Answer actions (contract §2 and §15, `answerable`). The wire name is
+/// the enum name.
 enum InteractionAction {
   approve,
   reject,
   edit,
   select,
-  cancel;
+  cancel,
+
+  /// Draft 9: sends a standalone form's values (never an approval).
+  submit,
+
+  /// Draft 9: asks the platform to run the read behind an `invoke` action.
+  invoke,
+
+  /// Draft 9: asks for a list's next page.
+  more;
 
   static InteractionAction? fromWire(Object? v) {
     for (final a in values) {
@@ -174,23 +254,79 @@ final class InteractionConfirmation {
       : null;
 }
 
-/// The cards choice recorded in `outcome.selected`.
+/// The choice recorded in `outcome.selected`: one item of a list, several
+/// items of a multi-selection list (Draft 9), or only an action of a
+/// detail (Draft 9).
 @immutable
 final class InteractionSelection {
   const InteractionSelection({
     required this.itemId,
     required this.actionId,
     this.at,
-  });
+    List<String>? itemIds,
+  }) : _itemIds = itemIds;
 
+  /// The chosen item; the first one of a multi-selection; empty for a
+  /// detail's choice (which names no item).
   final String itemId;
   final String actionId;
   final String? at;
+  final List<String>? _itemIds;
+
+  /// Every chosen item (one for a single choice, none for a detail's).
+  List<String> get itemIds =>
+      _itemIds ?? (itemId.isEmpty ? const [] : [itemId]);
+}
+
+/// The values recorded in `outcome.submitted` of a standalone form
+/// (Draft 9). Recorded once; never an approval. Never log [values].
+@immutable
+final class InteractionSubmission {
+  const InteractionSubmission({required this.values, this.at});
+
+  /// `{fieldId: value}` as the platform recorded them (empty when the
+  /// outcome was too large to keep in full).
+  final Map<String, Object?> values;
+  final String? at;
+}
+
+/// `invoked {tool_call_id, status, interaction_id}`: what an `invoke` or
+/// `more` answer started (contract §15.4). The resulting document arrives
+/// as its own `interaction_presented`.
+@immutable
+final class InteractionInvoked {
+  const InteractionInvoked({
+    required this.toolCallId,
+    this.status,
+    this.interactionId,
+  });
+
+  /// The new tool call (it appears on the event stream like any call).
+  final String toolCallId;
+
+  /// The call's status as sent (open set; the contract does not list its
+  /// values).
+  final String? status;
+
+  /// The interaction the result was presented as, when there is one.
+  final String? interactionId;
+
+  static InteractionInvoked? tryParse(Object? json) {
+    if (json is! Map) return null;
+    final id = json['tool_call_id'];
+    if (id is! String) return null;
+    return InteractionInvoked(
+      toolCallId: id,
+      status: _s(json['status']),
+      interactionId: _s(json['interaction_id']),
+    );
+  }
 }
 
 /// `outcome` (open object): `{status: pending}` while executing,
 /// `{status: succeeded|failed|outcome_unknown, message?, code?}` at the end,
-/// `{selected: {item_id, action_id, at}}` for cards.
+/// `{selected: {item_id, action_id, at}}` for cards and details,
+/// `{submitted: {values, at}}` for a standalone form (Draft 9).
 @immutable
 final class InteractionOutcome {
   const InteractionOutcome(this.raw);
@@ -212,17 +348,22 @@ final class InteractionOutcome {
     }
     bool short(Object? v) => v is String && v.length <= _keptStringLength;
     final selected = raw['selected'];
+    final submitted = raw['submitted'];
+    final ids = selected is Map ? selected['item_ids'] : null;
     return InteractionOutcome({
       if (short(raw['status'])) 'status': raw['status'],
       if (short(raw['code'])) 'code': raw['code'],
-      if (selected is Map &&
-          short(selected['item_id']) &&
-          short(selected['action_id']))
+      if (selected is Map && short(selected['action_id']))
         'selected': {
-          'item_id': selected['item_id'],
+          if (short(selected['item_id'])) 'item_id': selected['item_id'],
+          if (ids is List)
+            'item_ids': [...ids.where(short).take(InteractionCaps.cardItems)],
           'action_id': selected['action_id'],
           if (short(selected['at'])) 'at': selected['at'],
         },
+      // The values are what made it large: only the fact stays.
+      if (submitted is Map)
+        'submitted': {if (short(submitted['at'])) 'at': submitted['at']},
     });
   }
 
@@ -251,13 +392,35 @@ final class InteractionOutcome {
     if (s is! Map) return null;
     final item = s['item_id'];
     final action = s['action_id'];
-    if (item is! String || action is! String) return null;
+    final many = s['item_ids'];
+    if (action is! String) return null;
+    final ids = many is List ? [...many.whereType<String>()] : null;
     return InteractionSelection(
-      itemId: item,
+      itemId: item is String
+          ? item
+          : ids != null && ids.isNotEmpty
+          ? ids.first
+          : '',
       actionId: action,
+      at: s['at'] is String ? s['at'] as String : null,
+      itemIds: ids != null && ids.isNotEmpty ? List.unmodifiable(ids) : null,
+    );
+  }
+
+  /// A standalone form's recorded submission (Draft 9), or null.
+  InteractionSubmission? get submitted {
+    final s = raw['submitted'];
+    if (s is! Map) return null;
+    final values = s['values'];
+    return InteractionSubmission(
+      values: values is Map ? values.cast<String, Object?>() : const {},
       at: s['at'] is String ? s['at'] as String : null,
     );
   }
+
+  /// The user's one answer was recorded (`selected` or `submitted`): the
+  /// interaction is a reference from now on.
+  bool get isRecorded => raw['selected'] is Map || raw['submitted'] is Map;
 }
 
 DateTime? _instant(Object? v) => v is String ? DateTime.tryParse(v) : null;
@@ -285,6 +448,7 @@ final class InteractionView {
     this.outcome,
     this.confirmation,
     this.approvedVia,
+    this.invoked,
   });
 
   /// `itx_…`. A new revision is a new interaction id.
@@ -321,6 +485,10 @@ final class InteractionView {
   /// `ui`, `voice`, `text`, or null before an approval.
   final String? approvedVia;
 
+  /// Only on the answer route's response to `invoke` / `more` (Draft 9):
+  /// what the answer started. Never part of an event or of a stored view.
+  final InteractionInvoked? invoked;
+
   /// Parses a view (or an `interaction_presented` payload). Null without an
   /// `interaction_id`.
   static InteractionView? tryParse(Object? json) {
@@ -351,6 +519,7 @@ final class InteractionView {
       outcome: outcome is Map ? InteractionOutcome.bounded(outcome) : null,
       confirmation: InteractionConfirmation.tryParse(json['confirmation']),
       approvedVia: _s(json['approved_via']),
+      invoked: InteractionInvoked.tryParse(json['invoked']),
     );
   }
 
@@ -379,7 +548,8 @@ final class InteractionView {
       answerable: answerable is List
           ? {for (final a in answerable) ?InteractionAction.fromWire(a)}
           : InteractionLifecycle.rank(next) > 1 ||
-                outcome is Map && outcome['selected'] is Map
+                outcome is Map &&
+                    (outcome['selected'] is Map || outcome['submitted'] is Map)
           ? const {}
           : null,
     );
@@ -417,9 +587,9 @@ final class InteractionView {
   bool get isTerminal => state.isTerminal;
 
   /// Whether the answer route accepts [action] now (ignores expiry; the
-  /// controller also checks the countdown).
+  /// controller also checks the countdown). Never for a receipt.
   bool accepts(InteractionAction action) =>
-      !state.isTerminal && answerable.contains(action);
+      !kind.isHistory && !state.isTerminal && answerable.contains(action);
 
   ProposalDocument? get proposal => switch (document) {
     final ProposalDocument p => p,
@@ -430,11 +600,30 @@ final class InteractionView {
     final CardsDocument c => c,
     _ => null,
   };
+
+  /// The standalone form (Draft 9), or null. A proposal's form is
+  /// `proposal?.form`.
+  FormDocument? get form => switch (document) {
+    final FormDocument f => f,
+    _ => null,
+  };
+
+  DetailDocument? get detail => switch (document) {
+    final DetailDocument d => d,
+    _ => null,
+  };
+
+  ReceiptDocument? get receipt => switch (document) {
+    final ReceiptDocument r => r,
+    _ => null,
+  };
 }
 
-/// The body of `POST …/interactions/{id}/answer` (handoff §4, schema
-/// `answer`). Proposal answers always carry the rendered [revision] and
-/// [payloadVersion]; `select` carries [revision], [itemId], [actionId].
+/// The body of `POST …/interactions/{id}/answer` (handoff §4 and its
+/// Draft 9 "Answers" table, schema `answer`). Proposal answers always carry
+/// the rendered [revision] and [payloadVersion]; every other answer carries
+/// [revision] and only the members its row of the table names. An answer
+/// never carries a tool name or arguments.
 @immutable
 final class InteractionAnswer {
   const InteractionAnswer._({
@@ -443,6 +632,7 @@ final class InteractionAnswer {
     this.payloadVersion,
     this.values,
     this.itemId,
+    this.itemIds,
     this.actionId,
   });
 
@@ -460,6 +650,8 @@ final class InteractionAnswer {
     payloadVersion: view.payloadVersion,
   );
 
+  /// Closes a proposal (with its `payload_version`) or a standalone form
+  /// (`{action, revision}`) unanswered.
   factory InteractionAnswer.cancel(InteractionView view) => InteractionAnswer._(
     action: InteractionAction.cancel,
     revision: view.revision,
@@ -489,22 +681,75 @@ final class InteractionAnswer {
     actionId: actionId,
   );
 
+  /// Draft 9: the one answer of a multi-selection list:
+  /// `{revision, item_ids, action_id}`.
+  factory InteractionAnswer.selectMany(
+    InteractionView view, {
+    required List<String> itemIds,
+    required String actionId,
+  }) => InteractionAnswer._(
+    action: InteractionAction.select,
+    revision: view.revision,
+    itemIds: List.unmodifiable(itemIds),
+    actionId: actionId,
+  );
+
+  /// Draft 9: a detail's choice: `{revision, action_id}` (no item).
+  factory InteractionAnswer.selectAction(
+    InteractionView view, {
+    required String actionId,
+  }) => InteractionAnswer._(
+    action: InteractionAction.select,
+    revision: view.revision,
+    actionId: actionId,
+  );
+
+  /// Draft 9: `{revision, item_id?, action_id}`: names the `invoke` action
+  /// (and its item, on a list). What runs stays on the platform.
+  factory InteractionAnswer.invoke(
+    InteractionView view, {
+    required String actionId,
+    String? itemId,
+  }) => InteractionAnswer._(
+    action: InteractionAction.invoke,
+    revision: view.revision,
+    itemId: itemId,
+    actionId: actionId,
+  );
+
+  /// Draft 9: `{revision}`: the list's next page.
+  factory InteractionAnswer.more(InteractionView view) => InteractionAnswer._(
+    action: InteractionAction.more,
+    revision: view.revision,
+  );
+
+  /// Draft 9: `{revision, values}`: a standalone form's values. Never an
+  /// approval.
+  factory InteractionAnswer.submit(
+    InteractionView view,
+    Map<String, Object?> values,
+  ) => InteractionAnswer._(
+    action: InteractionAction.submit,
+    revision: view.revision,
+    values: Map.unmodifiable(values),
+  );
+
   final InteractionAction action;
   final int revision;
   final String? payloadVersion;
   final Map<String, Object?>? values;
   final String? itemId;
+  final List<String>? itemIds;
   final String? actionId;
 
   Map<String, Object?> toJson() => {
     'action': action.name,
     'revision': revision,
-    if (action != InteractionAction.select && payloadVersion != null)
-      'payload_version': payloadVersion,
-    if (action == InteractionAction.edit) 'values': values ?? const {},
-    if (action == InteractionAction.select) ...{
-      'item_id': itemId,
-      'action_id': actionId,
-    },
+    'payload_version': ?payloadVersion,
+    if (action == InteractionAction.edit || action == InteractionAction.submit)
+      'values': values ?? const {},
+    'item_id': ?itemId,
+    'item_ids': ?itemIds,
+    'action_id': ?actionId,
   };
 }

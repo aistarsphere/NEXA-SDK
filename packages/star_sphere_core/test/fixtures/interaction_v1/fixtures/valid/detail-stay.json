@@ -1,0 +1,136 @@
+{
+  "schema": "interaction/v1",
+  "kind": "detail",
+  "title": {
+    "en": "Harbour Hotel"
+  },
+  "subtitle": {
+    "en": "Old town"
+  },
+  "images": [
+    {
+      "url": "https://media.example.com/h/1.jpg",
+      "alt": {
+        "en": "Lobby"
+      }
+    }
+  ],
+  "badges": [
+    {
+      "en": "Free cancellation"
+    }
+  ],
+  "status": {
+    "code": "available",
+    "label": {
+      "en": "Available"
+    },
+    "tone": "positive"
+  },
+  "price": {
+    "amount": "90.00",
+    "currency": "USD"
+  },
+  "original_price": {
+    "amount": "120.00",
+    "currency": "USD"
+  },
+  "facts": [
+    {
+      "label": {
+        "en": "Check-in"
+      },
+      "value": {
+        "en": "1 Dec, 14:00"
+      },
+      "typed": {
+        "type": "datetime",
+        "at": "2026-12-01T11:00:00Z"
+      }
+    },
+    {
+      "label": {
+        "en": "Stay"
+      },
+      "value": {
+        "en": "2 nights"
+      },
+      "typed": {
+        "type": "duration",
+        "minutes": 2880
+      }
+    }
+  ],
+  "sections": [
+    {
+      "title": {
+        "en": "Room"
+      },
+      "facts": [
+        {
+          "label": {
+            "en": "Size"
+          },
+          "value": {
+            "en": "28 m²"
+          },
+          "typed": {
+            "type": "number",
+            "value": "28",
+            "unit": {
+              "en": "m²"
+            }
+          }
+        },
+        {
+          "label": {
+            "en": "Breakfast"
+          },
+          "value": {
+            "en": "Included"
+          },
+          "typed": {
+            "type": "boolean",
+            "value": true
+          }
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Nearby"
+      },
+      "items": [
+        {
+          "id": "n1",
+          "title": {
+            "en": "Museum"
+          },
+          "subtitle": {
+            "en": "400 m"
+          }
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "choose",
+      "label": {
+        "en": "Choose this stay"
+      },
+      "kind": "select"
+    },
+    {
+      "id": "reviews",
+      "label": {
+        "en": "Reviews"
+      },
+      "kind": "invoke",
+      "arguments": {
+        "id": "h1",
+        "view": "reviews"
+      }
+    }
+  ]
+}

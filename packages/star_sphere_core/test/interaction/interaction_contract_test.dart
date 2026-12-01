@@ -24,6 +24,36 @@ List<String> _names(String dir) =>
         .toList()
       ..sort();
 
+/// The client view of a provider document (schema `card_action` / `cards`
+/// descriptions): an `invoke` action has no `tool` / `arguments`, and
+/// `page.next` is an empty object.
+Object? _asView(Object? v, [String? key]) {
+  if (v is List) return [for (final e in v) _asView(e)];
+  if (v is! Map) return v;
+  if (key == 'next') return <String, Object?>{};
+  final invoke = v['kind'] == 'invoke';
+  return {
+    for (final MapEntry(key: k, :value) in v.entries)
+      if (!(invoke && (k == 'tool' || k == 'arguments')))
+        k as String: _asView(value, k),
+  };
+}
+
+/// What a renderer reads from the actions and the pager of a document.
+Object? _shape(InteractionDocument d) => switch (d) {
+  CardsDocument() => [
+    for (final i in d.items)
+      for (final a in i.actions) '${i.id}/${a.id}/${a.kind.name}',
+    d.page?.hasNext,
+    d.page?.total,
+    d.selection?.mode,
+    d.expiresAt,
+  ],
+  DetailDocument() => [for (final a in d.actions) '${a.id}/${a.kind.name}'],
+  ReceiptDocument() => [for (final a in d.actions) '${a.id}/${a.kind.name}'],
+  _ => null,
+};
+
 void main() {
   group('fixtures', () {
     final manifest = _obj('fixtures/manifest.json');
@@ -56,9 +86,49 @@ void main() {
             expect(doc.fields.length, (raw['fields']! as List).length);
           case CardsDocument():
             expect(doc.items.length, (raw['items']! as List).length);
+          case DetailDocument():
+            expect(doc.title.isEmpty, isFalse, reason: name);
+            expect(doc.facts.length, (raw['facts'] as List?)?.length ?? 0);
+            expect(
+              doc.sections.length,
+              (raw['sections'] as List?)?.length ?? 0,
+            );
+            expect(doc.actions.length, (raw['actions'] as List?)?.length ?? 0);
+          case ReceiptDocument():
+            expect(doc.title.isEmpty, isFalse, reason: name);
+            expect(doc.status, isNotNull, reason: name);
+            expect(doc.lines.length, (raw['lines'] as List?)?.length ?? 0);
+            expect(doc.totals.length, (raw['totals'] as List?)?.length ?? 0);
           case UnknownInteractionDocument():
             fail('unreachable');
         }
+      }
+    });
+
+    test('every valid fixture parses the same in its client VIEW shape', () {
+      for (final name in (manifest['valid']! as List).cast<String>()) {
+        final raw = _obj('fixtures/valid/$name');
+        final view = _asView(raw);
+        // No provider-only member is left in what the SDK is sent.
+        final text = jsonEncode(view);
+        expect(text.contains('"arguments"'), isFalse, reason: name);
+        expect(text.contains('"tool"'), isFalse, reason: name);
+        final a = InteractionDocument.parse(raw);
+        final b = InteractionDocument.parse(view);
+        expect(b.runtimeType, a.runtimeType, reason: name);
+        expect(_shape(b), _shape(a), reason: name);
+        // Through the event payload, with the view's kind.
+        final v = InteractionView.tryParse({
+          'interaction_id': 'itx_AAAAAAAA',
+          'tool_call_id': 'tc_1',
+          'kind': raw['kind'],
+          'state': 'presented',
+          'revision': 1,
+          'document': view,
+        })!;
+        expect(v.kind, isNot(InteractionKind.unknown), reason: name);
+        expect(v.kind.name, raw['kind'], reason: name);
+        expect(v.document.runtimeType, a.runtimeType, reason: name);
       }
     });
 

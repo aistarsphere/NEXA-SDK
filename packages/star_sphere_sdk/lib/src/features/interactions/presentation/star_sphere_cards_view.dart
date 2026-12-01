@@ -506,6 +506,9 @@ Widget _action(
     tapTargetSize: MaterialTapTargetSize.padded,
   );
   switch (a.kind) {
+    case InteractionCardActionKind.invoke:
+      // Draft 9 (`interactions.cards/2`): drawn by the Draft 9 renderers.
+      return const SizedBox.shrink();
     case InteractionCardActionKind.select:
       return FilledButton.tonal(
         key: Key('ix_select_${item.id}_${a.id}'),

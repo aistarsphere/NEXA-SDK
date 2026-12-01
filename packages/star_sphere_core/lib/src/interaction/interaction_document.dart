@@ -22,6 +22,14 @@ abstract final class InteractionCaps {
   static const int cardFacts = 6;
   static const int cardActions = 3;
 
+  /// Draft 9 (contract §15.2, schema `detail` / `receipt`).
+  static const int detailImages = 8;
+  static const int detailSections = 10;
+  static const int detailSectionFacts = 20;
+  static const int detailSectionItems = 20;
+  static const int detailActions = 4;
+  static const int receiptActions = 3;
+
   /// Largest document (UTF-8 bytes of its JSON) the SDK parses and keeps.
   /// A larger one is an [UnknownInteractionDocument] without its content.
   /// A device-side bound, not a contract value: several times the
@@ -83,7 +91,8 @@ sealed class InteractionDocument {
   /// never log it: it holds user data).
   final Map<String, Object?> raw;
 
-  /// `proposal`, `form`, `cards`, or whatever an unknown document said.
+  /// `proposal`, `form`, `cards`, `detail`, `receipt`, or whatever an
+  /// unknown document said.
   String get kind;
 
   /// Parses [json] tolerantly: unknown members are ignored, malformed list
@@ -106,6 +115,8 @@ sealed class InteractionDocument {
         'proposal' => ProposalDocument._parse(raw),
         'form' => FormDocument._parse(raw),
         'cards' => CardsDocument._parse(raw),
+        'detail' => DetailDocument._parse(raw),
+        'receipt' => ReceiptDocument._parse(raw),
         _ => UnknownInteractionDocument(raw),
       };
     } on Object {
@@ -154,20 +165,304 @@ final class InteractionImage {
   }
 }
 
-/// A `{label, value}` fact row.
+/// A `{label, value, typed?}` fact row (contract §15.1).
+///
+/// [value] is the provider's own text and is always present: it is what a
+/// renderer shows when [typed] is null (the session did not negotiate
+/// `interactions.values/1`, or the type is one this SDK does not know).
 @immutable
 final class InteractionFact {
-  const InteractionFact({required this.label, required this.value});
+  const InteractionFact({required this.label, required this.value, this.typed});
 
   final LText label;
   final LText value;
+
+  /// Draft 9 (`interactions.values/1`): the same fact as a typed display
+  /// value, to be formatted for the user's locale. Null when absent,
+  /// malformed or of an unknown type: show [value].
+  final InteractionTypedValue? typed;
 
   static InteractionFact? tryParse(Map<String, Object?> j) {
     final label = _ltOpt(j['label'], LTextLimit.short);
     final value = _ltOpt(j['value']);
     if (label == null || value == null) return null;
-    return InteractionFact(label: label, value: value);
+    return InteractionFact(
+      label: label,
+      value: value,
+      typed: InteractionTypedValue.tryParse(j['typed']),
+    );
   }
+}
+
+List<InteractionFact> _facts(Object? json, int cap) => [
+  for (final f in _maps(json, cap)) ?InteractionFact.tryParse(f),
+];
+
+/// `tone` of a status chip (contract §15.1). The renderer chooses colours
+/// from the tone only; an unknown value reads as [neutral].
+enum InteractionTone {
+  neutral,
+  positive,
+  warning,
+  negative,
+  info;
+
+  static InteractionTone fromWire(Object? v) {
+    for (final t in values) {
+      if (t.name == v) return t;
+    }
+    return neutral;
+  }
+}
+
+/// A status chip `{code, label, tone}` (contract §15.1), used for an
+/// item's, a detail's or a receipt's state and as a typed fact.
+@immutable
+final class InteractionStatus {
+  const InteractionStatus({
+    required this.code,
+    required this.label,
+    this.tone = InteractionTone.neutral,
+  });
+
+  /// The provider's own machine value (never shown; never drives colour).
+  final String code;
+  final LText label;
+  final InteractionTone tone;
+
+  /// Null without a `code` string or a usable `label`.
+  static InteractionStatus? tryParse(Object? json) {
+    if (json is! Map) return null;
+    final code = _str(json['code']);
+    final label = _ltOpt(json['label'], LTextLimit.short);
+    if (code == null || code.isEmpty || code.length > 32 || label == null) {
+      return null;
+    }
+    return InteractionStatus(
+      code: code,
+      label: label,
+      tone: InteractionTone.fromWire(json['tone']),
+    );
+  }
+}
+
+final RegExp _decimal6 = RegExp(r'^-?(0|[1-9][0-9]{0,14})(\.[0-9]{1,6})?$');
+final RegExp _ymd = RegExp(r'^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+final RegExp _hm = RegExp(r'^([01][0-9]|2[0-3]):[0-5][0-9]$');
+
+String? _decimalStr(Object? v) =>
+    v is String && _decimal6.hasMatch(v) ? v : null;
+
+/// A UTC instant; null when [v] is not a parseable timestamp.
+DateTime? _utcInstant(Object? v) =>
+    v is String ? DateTime.tryParse(v)?.toUtc() : null;
+
+/// A typed display value of a fact (contract §15.1, `fact.typed`, token
+/// `interactions.values/1`): a sealed class with one subtype per contract
+/// type, so a renderer can `switch` exhaustively. The renderer formats it
+/// for the user's locale; the SDK never computes with it.
+///
+/// Decimals stay **strings** (no floating point). [tryParse] returns null
+/// for an unknown `type` or a value whose required members are missing or
+/// malformed: the fact is kept and its text `value` is shown instead.
+@immutable
+sealed class InteractionTypedValue {
+  const InteractionTypedValue();
+
+  /// The wire `type` (`money`, `price`, `date`, …).
+  String get type;
+
+  static InteractionTypedValue? tryParse(Object? json) {
+    if (json is! Map) return null;
+    final j = json.cast<String, Object?>();
+    switch (j['type']) {
+      case 'money':
+        final amount = InteractionMoney.tryParse(j['amount']);
+        return amount == null ? null : InteractionTypedMoney(amount);
+      case 'price':
+        final amount = InteractionMoney.tryParse(j['amount']);
+        if (amount == null) return null;
+        final original = InteractionMoney.tryParse(j['original']);
+        return InteractionTypedPrice(
+          amount,
+          // Shown struck through: only in the same currency.
+          original: original != null && original.currency == amount.currency
+              ? original
+              : null,
+          discountPercent: _decimalStr(j['discount_percent']),
+          unit: _ltOpt(j['unit'], LTextLimit.short),
+        );
+      case 'date':
+        final d = _str(j['date']);
+        return d != null && _ymd.hasMatch(d) ? InteractionTypedDate(d) : null;
+      case 'time':
+        final t = _str(j['time']);
+        return t != null && _hm.hasMatch(t) ? InteractionTypedTime(t) : null;
+      case 'datetime':
+        final at = _utcInstant(j['at']);
+        return at == null ? null : InteractionTypedDateTime(at);
+      case 'duration':
+        final m = _intOpt(j['minutes']);
+        return m == null || m < 0 ? null : InteractionTypedDuration(m);
+      case 'quantity':
+        final v = _intOpt(j['value']);
+        return v == null
+            ? null
+            : InteractionTypedQuantity(
+                v,
+                unit: _ltOpt(j['unit'], LTextLimit.short),
+              );
+      case 'number':
+        final v = _decimalStr(j['value']);
+        return v == null
+            ? null
+            : InteractionTypedNumber(
+                v,
+                unit: _ltOpt(j['unit'], LTextLimit.short),
+              );
+      case 'percent':
+        final v = _decimalStr(j['value']);
+        return v == null ? null : InteractionTypedPercent(v);
+      case 'rating':
+        final v = _decimalStr(j['value']);
+        final max = _intOpt(j['max']);
+        return v == null || max == null || max < 1
+            ? null
+            : InteractionTypedRating(v, max: max);
+      case 'status':
+        final s = InteractionStatus.tryParse(j);
+        return s == null ? null : InteractionTypedStatus(s);
+      case 'boolean':
+        final v = j['value'];
+        return v is bool ? InteractionTypedBoolean(v) : null;
+      default:
+        return null;
+    }
+  }
+}
+
+/// `money`: an amount in its currency.
+final class InteractionTypedMoney extends InteractionTypedValue {
+  const InteractionTypedMoney(this.amount);
+  final InteractionMoney amount;
+  @override
+  String get type => 'money';
+}
+
+/// `price`: an amount, optionally as an offer ([original] struck through,
+/// [discountPercent]) and per [unit] (e.g. "per night").
+final class InteractionTypedPrice extends InteractionTypedValue {
+  const InteractionTypedPrice(
+    this.amount, {
+    this.original,
+    this.discountPercent,
+    this.unit,
+  });
+  final InteractionMoney amount;
+
+  /// Same currency as [amount] (dropped by the parser otherwise).
+  final InteractionMoney? original;
+
+  /// A Decimal string, shown as given.
+  final String? discountPercent;
+  final LText? unit;
+  @override
+  String get type => 'price';
+}
+
+/// `date`: a calendar date `YYYY-MM-DD` (no time zone).
+final class InteractionTypedDate extends InteractionTypedValue {
+  const InteractionTypedDate(this.date);
+  final String date;
+
+  /// [date] as a local-midnight [DateTime] for formatting; null if the
+  /// string is not a real date.
+  DateTime? get asDateTime => DateTime.tryParse(date);
+  @override
+  String get type => 'date';
+}
+
+/// `time`: a wall-clock time `HH:MM` (24 h, no time zone).
+final class InteractionTypedTime extends InteractionTypedValue {
+  const InteractionTypedTime(this.time);
+  final String time;
+  int get hour => int.parse(time.substring(0, 2));
+  int get minute => int.parse(time.substring(3, 5));
+  @override
+  String get type => 'time';
+}
+
+/// `datetime`: a UTC instant. Show it in the user's local time
+/// (`at.toLocal()`).
+final class InteractionTypedDateTime extends InteractionTypedValue {
+  const InteractionTypedDateTime(this.at);
+
+  /// Always UTC.
+  final DateTime at;
+  @override
+  String get type => 'datetime';
+}
+
+/// `duration`: whole minutes (0..1000000).
+final class InteractionTypedDuration extends InteractionTypedValue {
+  const InteractionTypedDuration(this.minutes);
+  final int minutes;
+  Duration get duration => Duration(minutes: minutes);
+  @override
+  String get type => 'duration';
+}
+
+/// `quantity`: an integer with an optional [unit].
+final class InteractionTypedQuantity extends InteractionTypedValue {
+  const InteractionTypedQuantity(this.value, {this.unit});
+  final int value;
+  final LText? unit;
+  @override
+  String get type => 'quantity';
+}
+
+/// `number`: a Decimal **string** (scale ≤ 6) with an optional [unit].
+final class InteractionTypedNumber extends InteractionTypedValue {
+  const InteractionTypedNumber(this.value, {this.unit});
+  final String value;
+  final LText? unit;
+  @override
+  String get type => 'number';
+}
+
+/// `percent`: a Decimal **string** (`"10"` = 10 %).
+final class InteractionTypedPercent extends InteractionTypedValue {
+  const InteractionTypedPercent(this.value);
+  final String value;
+  @override
+  String get type => 'percent';
+}
+
+/// `rating`: a Decimal **string** out of [max] (1..10), e.g. stars.
+final class InteractionTypedRating extends InteractionTypedValue {
+  const InteractionTypedRating(this.value, {required this.max});
+  final String value;
+  final int max;
+  @override
+  String get type => 'rating';
+}
+
+/// `status`: a status chip.
+final class InteractionTypedStatus extends InteractionTypedValue {
+  const InteractionTypedStatus(this.status);
+  final InteractionStatus status;
+  @override
+  String get type => 'status';
+}
+
+/// `boolean`: a check or a cross.
+final class InteractionTypedBoolean extends InteractionTypedValue {
+  const InteractionTypedBoolean(this.value);
+  // A positional bool is the whole value here.
+  // ignore: avoid_positional_boolean_parameters
+  final bool value;
+  @override
+  String get type => 'boolean';
 }
 
 /// One item of a proposal: `{id, label, detail?, quantity?, unit_price?,
@@ -206,6 +501,37 @@ final class InteractionTotal {
   final InteractionMoney amount;
   final bool emphasis;
 }
+
+List<InteractionLine> _lines(Object? json) {
+  final lines = <InteractionLine>[];
+  for (final l in _maps(json, InteractionCaps.lines)) {
+    final id = _str(l['id']);
+    final label = _ltOpt(l['label'], LTextLimit.short);
+    if (id == null || !_itemId.hasMatch(id) || label == null) continue;
+    lines.add(
+      InteractionLine(
+        id: id,
+        label: label,
+        detail: _ltOpt(l['detail']),
+        quantity: _intOpt(l['quantity']),
+        unitPrice: InteractionMoney.tryParse(l['unit_price']),
+        amount: InteractionMoney.tryParse(l['amount']),
+        image: InteractionImage.tryParse(l['image']),
+      ),
+    );
+  }
+  return lines;
+}
+
+List<InteractionTotal> _totals(Object? json) => [
+  for (final t in _maps(json, InteractionCaps.totals))
+    if (InteractionMoney.tryParse(t['amount']) case final amount?)
+      InteractionTotal(
+        label: _lt(t['label'], LTextLimit.short),
+        amount: amount,
+        emphasis: t['emphasis'] == true,
+      ),
+];
 
 /// The provider's verdict on a field after the last edit.
 @immutable
@@ -267,23 +593,7 @@ final class ProposalDocument extends InteractionDocument {
   final List<InteractionFieldError> fieldErrors;
 
   static ProposalDocument _parse(Map<String, Object?> j) {
-    final lines = <InteractionLine>[];
-    for (final l in _maps(j['lines'], InteractionCaps.lines)) {
-      final id = _str(l['id']);
-      final label = _ltOpt(l['label'], LTextLimit.short);
-      if (id == null || !_itemId.hasMatch(id) || label == null) continue;
-      lines.add(
-        InteractionLine(
-          id: id,
-          label: label,
-          detail: _ltOpt(l['detail']),
-          quantity: _intOpt(l['quantity']),
-          unitPrice: InteractionMoney.tryParse(l['unit_price']),
-          amount: InteractionMoney.tryParse(l['amount']),
-          image: InteractionImage.tryParse(l['image']),
-        ),
-      );
-    }
+    final lines = _lines(j['lines']);
     final rawForm = j['form'];
     return ProposalDocument._(
       j,
@@ -295,20 +605,9 @@ final class ProposalDocument extends InteractionDocument {
         _ => InteractionRisk.normal,
       },
       requiresTap: j['requires_tap'] == true,
-      facts: [
-        for (final f in _maps(j['facts'], InteractionCaps.facts))
-          ?InteractionFact.tryParse(f),
-      ],
+      facts: _facts(j['facts'], InteractionCaps.facts),
       lines: lines,
-      totals: [
-        for (final t in _maps(j['totals'], InteractionCaps.totals))
-          if (InteractionMoney.tryParse(t['amount']) case final amount?)
-            InteractionTotal(
-              label: _lt(t['label'], LTextLimit.short),
-              amount: amount,
-              emphasis: t['emphasis'] == true,
-            ),
-      ],
+      totals: _totals(j['totals']),
       warnings: _capped(j['warnings'], _ltOpt, InteractionCaps.warnings),
       images: _capped(
         j['images'],
@@ -333,8 +632,11 @@ final class ProposalDocument extends InteractionDocument {
   }
 }
 
-/// `kind: form`: typed editable fields (contract §2.2). In v1 it appears
-/// only inside a proposal; its values travel in an `edit` answer.
+/// `kind: form`: typed editable fields (contract §2.2). Inside a proposal
+/// (`interactions.form/1`) its values travel in an `edit` answer. Draft 9
+/// (`interactions.form/2`, contract §15.2): it may also be an interaction
+/// of its own (`InteractionKind.form`), answered with `submit` or `cancel`;
+/// a submission is the user's next turn and never an approval.
 final class FormDocument extends InteractionDocument {
   const FormDocument._(
     super.raw, {
@@ -352,8 +654,8 @@ final class FormDocument extends InteractionDocument {
   final List<InteractionField> fields;
   final LText? submitLabel;
 
-  /// Local check of an `edit` answer with the platform's rules (contract
-  /// §4.3). The platform and the provider validate again.
+  /// Local check of an `edit` / `submit` answer with the platform's rules
+  /// (contract §4.3). The platform and the provider validate again.
   List<InteractionIssue> validate(Object? values) =>
       validateInteractionValues(raw, values);
 
@@ -916,11 +1218,27 @@ final class InteractionCompositeField extends InteractionField {
 /// `layout` of a cards document (unknown → [list]).
 enum InteractionCardsLayout { list, grid, carousel }
 
-/// `kind` of a card action.
-enum InteractionCardActionKind { select, openUrl }
+/// `kind` of an action on a card, a detail or a receipt.
+enum InteractionCardActionKind {
+  /// Answers the interaction with `select`.
+  select,
 
-/// A card action: `select` answers the interaction; `open_url` opens
-/// [url] in the in-app browser (host already restricted by the platform).
+  /// Opens the action's `url` in the in-app browser.
+  openUrl,
+
+  /// Draft 9 (`interactions.cards/2`, contract §15.1 / §15.4): the platform
+  /// runs the provider's own read; the client answers `invoke` naming only
+  /// this action (and its item).
+  invoke,
+}
+
+/// An action: `select` answers the interaction; `open_url` opens [url] in
+/// the in-app browser (host already restricted by the platform); `invoke`
+/// (Draft 9) asks the platform to run the provider's read behind it.
+///
+/// What an `invoke` runs (the provider's `tool` and `arguments`) is not
+/// part of this model on purpose: a client view does not carry them, and a
+/// client never sends them.
 @immutable
 final class InteractionCardAction {
   const InteractionCardAction({
@@ -938,7 +1256,44 @@ final class InteractionCardAction {
   final String? url;
 }
 
-/// One card of a cards document.
+/// The first [cap] usable actions of [json] whose kind is in [kinds]
+/// (unknown kinds, kinds not allowed here and duplicate ids are dropped).
+List<InteractionCardAction> _actions(
+  Object? json,
+  int cap, {
+  Set<InteractionCardActionKind> kinds = const {
+    InteractionCardActionKind.select,
+    InteractionCardActionKind.openUrl,
+    InteractionCardActionKind.invoke,
+  },
+}) {
+  final actions = <InteractionCardAction>[];
+  final ids = <String>{};
+  for (final a in _maps(json, cap)) {
+    final id = _str(a['id']);
+    final label = _ltOpt(a['label'], LTextLimit.short);
+    if (id == null || !_itemId.hasMatch(id) || label == null) continue;
+    final kind = switch (a['kind']) {
+      'select' => InteractionCardActionKind.select,
+      'open_url' => InteractionCardActionKind.openUrl,
+      'invoke' => InteractionCardActionKind.invoke,
+      _ => null,
+    };
+    if (kind == null || !kinds.contains(kind)) continue;
+    final url = kind == InteractionCardActionKind.openUrl
+        ? _httpsUrl(a['url'])
+        : null;
+    if (kind == InteractionCardActionKind.openUrl && url == null) continue;
+    if (!ids.add(id)) continue;
+    actions.add(
+      InteractionCardAction(id: id, label: label, kind: kind, url: url),
+    );
+  }
+  return actions;
+}
+
+/// The shared item block (contract §15.1): a card of a cards document, or
+/// an action-less sub-item of a detail's section.
 @immutable
 final class InteractionCardItem {
   const InteractionCardItem({
@@ -948,6 +1303,8 @@ final class InteractionCardItem {
     this.body,
     this.image,
     this.price,
+    this.originalPrice,
+    this.status,
     this.badges = const [],
     this.facts = const [],
     this.actions = const [],
@@ -959,9 +1316,149 @@ final class InteractionCardItem {
   final LText? body;
   final InteractionImage? image;
   final InteractionMoney? price;
+
+  /// Draft 9 (`interactions.values/1`): shown struck through beside
+  /// [price]. Only present with a [price] in the same currency.
+  final InteractionMoney? originalPrice;
+
+  /// Draft 9 (`interactions.values/1`): the item's status chip.
+  final InteractionStatus? status;
   final List<LText> badges;
   final List<InteractionFact> facts;
   final List<InteractionCardAction> actions;
+
+  /// The action [actionId], or null.
+  InteractionCardAction? action(String actionId) {
+    for (final a in actions) {
+      if (a.id == actionId) return a;
+    }
+    return null;
+  }
+
+  static List<InteractionCardItem> _list(
+    Object? json,
+    int cap, {
+    required bool actions,
+  }) {
+    final items = <InteractionCardItem>[];
+    final seen = <String>{};
+    for (final i in _maps(json, cap)) {
+      final id = _str(i['id']);
+      final title = _ltOpt(i['title'], LTextLimit.short);
+      if (id == null || !_itemId.hasMatch(id) || title == null) continue;
+      if (!seen.add(id)) continue;
+      final price = InteractionMoney.tryParse(i['price']);
+      items.add(
+        InteractionCardItem(
+          id: id,
+          title: title,
+          subtitle: _ltOpt(i['subtitle'], LTextLimit.short),
+          body: _ltOpt(i['body']),
+          image: InteractionImage.tryParse(i['image']),
+          price: price,
+          originalPrice: _original(price, i['original_price']),
+          status: InteractionStatus.tryParse(i['status']),
+          badges: _capped(
+            i['badges'],
+            (b) => _ltOpt(b, LTextLimit.short),
+            InteractionCaps.cardBadges,
+          ),
+          facts: _facts(i['facts'], InteractionCaps.cardFacts),
+          actions: actions
+              ? _actions(i['actions'], InteractionCaps.cardActions)
+              : const [],
+        ),
+      );
+    }
+    return items;
+  }
+}
+
+/// `original_price` needs a `price` in the same currency (contract §15.1).
+InteractionMoney? _original(InteractionMoney? price, Object? json) {
+  final o = InteractionMoney.tryParse(json);
+  return price != null && o != null && o.currency == price.currency ? o : null;
+}
+
+/// `selection.mode` of a cards document.
+enum InteractionSelectionMode { single, multiple }
+
+/// Draft 9 (`interactions.cards/2`, contract §15.2): how a list is chosen
+/// from. [InteractionSelectionMode.multiple]: the user picks
+/// [minSelected]..[maxSelected] items and answers **once** with
+/// `select {item_ids, action_id}`.
+@immutable
+final class InteractionCardsSelection {
+  const InteractionCardsSelection({
+    required this.mode,
+    this.minSelected,
+    this.maxSelected,
+    this.submitLabel,
+  });
+
+  final InteractionSelectionMode mode;
+
+  /// As sent (0..50); null when the provider gave none.
+  final int? minSelected;
+
+  /// As sent (1..50); null when the provider gave none.
+  final int? maxSelected;
+
+  /// The label of the one "submit the selection" control.
+  final LText? submitLabel;
+
+  bool get isMultiple => mode == InteractionSelectionMode.multiple;
+
+  /// Whether choosing [count] items is within the bounds. An answer always
+  /// names at least one item (schema `answer.item_ids`).
+  bool allows(int count) =>
+      count >= 1 &&
+      count >= (minSelected ?? 0) &&
+      count <= (maxSelected ?? InteractionCaps.cardItems);
+
+  /// Null without a known `mode` (the list then behaves as a single
+  /// choice, as a Draft 8 list).
+  static InteractionCardsSelection? tryParse(Object? json) {
+    if (json is! Map) return null;
+    final mode = switch (json['mode']) {
+      'single' => InteractionSelectionMode.single,
+      'multiple' => InteractionSelectionMode.multiple,
+      _ => null,
+    };
+    if (mode == null) return null;
+    return InteractionCardsSelection(
+      mode: mode,
+      minSelected: _intOpt(json['min_selected']),
+      maxSelected: _intOpt(json['max_selected']),
+      submitLabel: _ltOpt(json['submit_label'], LTextLimit.short),
+    );
+  }
+}
+
+/// Draft 9 (`interactions.cards/2`, contract §15.2): the list's pager.
+/// What the next page runs stays on the platform: the client answers
+/// `more` and never sends arguments.
+@immutable
+final class InteractionCardsPage {
+  const InteractionCardsPage({required this.hasNext, this.total, this.label});
+
+  /// A next page exists (`next` is present; `{}` in a client view).
+  final bool hasNext;
+
+  /// The total number of results, when the provider knows it.
+  final int? total;
+
+  /// The label of the "more" control.
+  final LText? label;
+
+  static InteractionCardsPage? tryParse(Object? json) {
+    if (json is! Map) return null;
+    return InteractionCardsPage(
+      hasNext: json['next'] is Map,
+      total: _intOpt(json['total']),
+      label: _ltOpt(json['label'], LTextLimit.short),
+    );
+  }
 }
 
 /// `kind: cards`: a media-rich result list (contract §2.3). Information
@@ -972,6 +1469,9 @@ final class CardsDocument extends InteractionDocument {
     required this.layout,
     required this.items,
     this.title,
+    this.selection,
+    this.page,
+    this.expiresAt,
   });
 
   @override
@@ -981,6 +1481,20 @@ final class CardsDocument extends InteractionDocument {
   final InteractionCardsLayout layout;
   final List<InteractionCardItem> items;
 
+  /// Draft 9 (`interactions.cards/2`); null for a Draft 8 list (one
+  /// choice).
+  final InteractionCardsSelection? selection;
+
+  /// Draft 9 (`interactions.cards/2`); null without a pager.
+  final InteractionCardsPage? page;
+
+  /// Draft 9 (`interactions.cards/2`): the list's data stops being current
+  /// then (UTC); the platform expires it with an event.
+  final DateTime? expiresAt;
+
+  /// The user picks several items and answers once.
+  bool get isMultiSelect => selection?.isMultiple ?? false;
+
   /// The item [itemId], or null.
   InteractionCardItem? item(String itemId) {
     for (final i in items) {
@@ -989,74 +1503,210 @@ final class CardsDocument extends InteractionDocument {
     return null;
   }
 
-  static CardsDocument _parse(Map<String, Object?> j) {
-    final items = <InteractionCardItem>[];
-    final seen = <String>{};
-    for (final i in _maps(j['items'], InteractionCaps.cardItems)) {
-      final id = _str(i['id']);
-      final title = _ltOpt(i['title'], LTextLimit.short);
-      if (id == null || !_itemId.hasMatch(id) || title == null) continue;
-      if (!seen.add(id)) continue;
-      final actions = <InteractionCardAction>[];
-      final actionIds = <String>{};
-      for (final a in _maps(i['actions'], InteractionCaps.cardActions)) {
-        final aid = _str(a['id']);
-        final label = _ltOpt(a['label'], LTextLimit.short);
-        if (aid == null || !_itemId.hasMatch(aid) || label == null) continue;
-        if (!actionIds.add(aid)) continue;
-        switch (a['kind']) {
-          case 'select':
-            actions.add(
-              InteractionCardAction(
-                id: aid,
-                label: label,
-                kind: InteractionCardActionKind.select,
-              ),
-            );
-          case 'open_url':
-            final url = _httpsUrl(a['url']);
-            if (url != null) {
-              actions.add(
-                InteractionCardAction(
-                  id: aid,
-                  label: label,
-                  kind: InteractionCardActionKind.openUrl,
-                  url: url,
-                ),
-              );
-            }
-        }
-      }
-      items.add(
-        InteractionCardItem(
-          id: id,
-          title: title,
-          subtitle: _ltOpt(i['subtitle'], LTextLimit.short),
-          body: _ltOpt(i['body']),
-          image: InteractionImage.tryParse(i['image']),
-          price: InteractionMoney.tryParse(i['price']),
-          badges: _capped(
-            i['badges'],
-            (b) => _ltOpt(b, LTextLimit.short),
-            InteractionCaps.cardBadges,
-          ),
-          facts: [
-            for (final f in _maps(i['facts'], InteractionCaps.cardFacts))
-              ?InteractionFact.tryParse(f),
-          ],
-          actions: actions,
-        ),
-      );
+  static CardsDocument _parse(Map<String, Object?> j) => CardsDocument._(
+    j,
+    title: _ltOpt(j['title'], LTextLimit.short),
+    layout: switch (j['layout']) {
+      'grid' => InteractionCardsLayout.grid,
+      'carousel' => InteractionCardsLayout.carousel,
+      _ => InteractionCardsLayout.list,
+    },
+    items: InteractionCardItem._list(
+      j['items'],
+      InteractionCaps.cardItems,
+      actions: true,
+    ),
+    selection: InteractionCardsSelection.tryParse(j['selection']),
+    page: InteractionCardsPage.tryParse(j['page']),
+    expiresAt: _utcInstant(j['expires_at']),
+  );
+}
+
+/// One section of a detail: `{title?, body?, facts?, items?}`. Its
+/// [items] are the shared item block **without actions**.
+@immutable
+final class InteractionDetailSection {
+  const InteractionDetailSection({
+    this.title,
+    this.body,
+    this.facts = const [],
+    this.items = const [],
+  });
+
+  final LText? title;
+  final LText? body;
+  final List<InteractionFact> facts;
+  final List<InteractionCardItem> items;
+}
+
+/// `kind: detail` (Draft 9, `interactions.detail/1`, contract §15.2): one
+/// entity in full, shown above the list it was opened from. Its `select`
+/// names only an action (no item).
+final class DetailDocument extends InteractionDocument {
+  const DetailDocument._(
+    super.raw, {
+    required this.title,
+    required this.images,
+    required this.badges,
+    required this.facts,
+    required this.sections,
+    required this.actions,
+    this.subtitle,
+    this.body,
+    this.status,
+    this.price,
+    this.originalPrice,
+    this.expiresAt,
+  });
+
+  @override
+  String get kind => 'detail';
+
+  final LText title;
+  final LText? subtitle;
+  final LText? body;
+
+  /// The gallery (at most [InteractionCaps.detailImages]).
+  final List<InteractionImage> images;
+  final List<LText> badges;
+
+  /// `interactions.values/1`.
+  final InteractionStatus? status;
+  final InteractionMoney? price;
+
+  /// `interactions.values/1`; only with a [price] in the same currency.
+  final InteractionMoney? originalPrice;
+  final List<InteractionFact> facts;
+  final List<InteractionDetailSection> sections;
+
+  /// `select`, `open_url` and `invoke` (`interactions.cards/2`) actions.
+  final List<InteractionCardAction> actions;
+
+  /// The detail's data stops being current then (UTC).
+  final DateTime? expiresAt;
+
+  /// The action [actionId], or null.
+  InteractionCardAction? action(String actionId) {
+    for (final a in actions) {
+      if (a.id == actionId) return a;
     }
-    return CardsDocument._(
+    return null;
+  }
+
+  static DetailDocument _parse(Map<String, Object?> j) {
+    final price = InteractionMoney.tryParse(j['price']);
+    return DetailDocument._(
       j,
-      title: _ltOpt(j['title'], LTextLimit.short),
-      layout: switch (j['layout']) {
-        'grid' => InteractionCardsLayout.grid,
-        'carousel' => InteractionCardsLayout.carousel,
-        _ => InteractionCardsLayout.list,
-      },
-      items: items,
+      title: _lt(j['title'], LTextLimit.short),
+      subtitle: _ltOpt(j['subtitle'], LTextLimit.short),
+      body: _ltOpt(j['body']),
+      images: _capped(
+        j['images'],
+        InteractionImage.tryParse,
+        InteractionCaps.detailImages,
+      ),
+      badges: _capped(
+        j['badges'],
+        (b) => _ltOpt(b, LTextLimit.short),
+        InteractionCaps.cardBadges,
+      ),
+      status: InteractionStatus.tryParse(j['status']),
+      price: price,
+      originalPrice: _original(price, j['original_price']),
+      facts: _facts(j['facts'], InteractionCaps.facts),
+      sections: [
+        for (final s in _maps(j['sections'], InteractionCaps.detailSections))
+          InteractionDetailSection(
+            title: _ltOpt(s['title'], LTextLimit.short),
+            body: _ltOpt(s['body']),
+            facts: _facts(s['facts'], InteractionCaps.detailSectionFacts),
+            items: InteractionCardItem._list(
+              s['items'],
+              InteractionCaps.detailSectionItems,
+              actions: false,
+            ),
+          ),
+      ],
+      actions: _actions(j['actions'], InteractionCaps.detailActions),
+      expiresAt: _utcInstant(j['expires_at']),
+    );
+  }
+}
+
+/// `reference` of a receipt: `{label, value}` (e.g. "Order" / "ORD-42").
+@immutable
+final class InteractionReference {
+  const InteractionReference({required this.label, required this.value});
+
+  final LText label;
+  final LText value;
+}
+
+/// `kind: receipt` (Draft 9, `interactions.receipt/1`, contract §15.2): a
+/// structured outcome. It is **history**: never answerable, never
+/// superseded, never ended by the session end, and not listed as open.
+final class ReceiptDocument extends InteractionDocument {
+  const ReceiptDocument._(
+    super.raw, {
+    required this.title,
+    required this.facts,
+    required this.lines,
+    required this.totals,
+    required this.images,
+    required this.actions,
+    this.status,
+    this.summary,
+    this.reference,
+    this.issuedAt,
+  });
+
+  @override
+  String get kind => 'receipt';
+
+  final LText title;
+
+  /// Required by the contract; null only when the received one was
+  /// unusable (the receipt is still shown).
+  final InteractionStatus? status;
+  final LText? summary;
+  final InteractionReference? reference;
+
+  /// When the outcome was issued (UTC); show it in local time.
+  final DateTime? issuedAt;
+  final List<InteractionFact> facts;
+  final List<InteractionLine> lines;
+  final List<InteractionTotal> totals;
+  final List<InteractionImage> images;
+
+  /// `open_url` actions only (any other kind is dropped).
+  final List<InteractionCardAction> actions;
+
+  static ReceiptDocument _parse(Map<String, Object?> j) {
+    final ref = _map(j['reference']);
+    final refLabel = _ltOpt(ref['label'], LTextLimit.short);
+    final refValue = _ltOpt(ref['value'], LTextLimit.short);
+    return ReceiptDocument._(
+      j,
+      title: _lt(j['title'], LTextLimit.short),
+      status: InteractionStatus.tryParse(j['status']),
+      summary: _ltOpt(j['summary'], LTextLimit.summary),
+      reference: refLabel != null && refValue != null
+          ? InteractionReference(label: refLabel, value: refValue)
+          : null,
+      issuedAt: _utcInstant(j['issued_at']),
+      facts: _facts(j['facts'], InteractionCaps.facts),
+      lines: _lines(j['lines']),
+      totals: _totals(j['totals']),
+      images: _capped(
+        j['images'],
+        InteractionImage.tryParse,
+        InteractionCaps.images,
+      ),
+      actions: _actions(
+        j['actions'],
+        InteractionCaps.receiptActions,
+        kinds: const {InteractionCardActionKind.openUrl},
+      ),
     );
   }
 }
