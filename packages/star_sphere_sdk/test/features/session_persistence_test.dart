@@ -9,6 +9,7 @@
 // SessionManager (and chat) over the SAME store and the same mock; the old
 // one is abandoned without `dispose()`, as after a kill.
 import 'dart:async';
+import 'dart:io';
 
 import 'package:clock/clock.dart';
 import 'package:fake_async/fake_async.dart';
@@ -1044,6 +1045,166 @@ void main() {
           {'read', 'write', 'clear'},
         );
       });
+    });
+  });
+
+  group('accounts', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('session_client'));
+    tearDown(() async {
+      if (StarSphere.isInitialized) await StarSphere.instance.dispose();
+      dir.deleteSync(recursive: true);
+    });
+
+    Future<StarSphereClient> initClient(
+      ChatTransport transport,
+      StarSphereSessionStore? store,
+    ) => StarSphere.initialize(
+      config: testConfig(),
+      auth: MockAuthProvider(),
+      overrides: NexaOverrides(chatTransport: transport),
+      clientTools: NexaClientToolOptions(
+        mediaStore: NexaMediaStore(root: Directory('${dir.path}/m')),
+      ),
+      sessionStore: store,
+    );
+
+    /// The previous run of the app, killed with its session open: the
+    /// same configuration and device tools as [initClient]'s client.
+    Future<SessionHandle> previousRun(
+      MockChatTransport mock,
+      StarSphereSessionStore store,
+    ) async {
+      final throwaway = await initClient(fastMock(), null);
+      final tools = await throwaway.toolCalls.declaredTools();
+      await throwaway.dispose();
+      final previous =
+          SessionManager(
+              transport: mock,
+              credentials: CredentialManager(MockAuthProvider()),
+              config: testConfig(),
+              logger: const NoopNexaLogger(),
+            )
+            ..clientToolsProvider = (() async => tools)
+            ..sessionStore = store;
+      final handle = await previous.start();
+      previous.sessionStore = null; // killed
+      return handle;
+    }
+
+    test(
+      'account B never reads, continues or ends account A\'s session',
+      () async {
+        await timed(() async {
+          final storeA = _SpyStore();
+          final storeB = _SpyStore();
+          final a = _Process(platform, store: storeA);
+          final sessionA = await a.sessions.start();
+          await a.kill();
+          final readsOfA = storeA.reads;
+
+          final b = _Process(platform, store: storeB, subject: 'userB');
+          final sessionB = await b.sessions.start();
+          expect(sessionB.sessionId, isNot(sessionA.sessionId));
+          expect(b.records('session.adopted'), isEmpty);
+          expect(storeA.reads, readsOfA, reason: 'B never opened A\'s store');
+          expect(storeA.clears, 0);
+          expect(platform.mock.endSessionRequests, isEmpty);
+          expect(
+            (await storeA.inner.read())!.sessionId,
+            sessionA.sessionId.value,
+          );
+          expect(
+            (await storeB.inner.read())!.sessionId,
+            sessionB.sessionId.value,
+          );
+          expect(platform.mock.openSessionIds(subject: 'userA'), [
+            sessionA.sessionId,
+          ]);
+          await b.kill();
+
+          // A comes back: its own session, untouched.
+          final back = _Process(platform, store: storeA);
+          expect((await back.sessions.start()).sessionId, sessionA.sessionId);
+        });
+      },
+    );
+
+    test('signOut() ends the session, clears the record and stops '
+        'persisting for that client', () async {
+      final mock = fastMock();
+      final store = _SpyStore();
+      final client = await initClient(mock, store);
+      final handle = await client.startSession();
+      expect((await store.inner.read())!.sessionId, handle.sessionId.value);
+
+      await client.signOut();
+      expect(mock.endSessionRequests, [handle.sessionId]);
+      expect(mock.openSessionIds(), isEmpty);
+      expect(await store.inner.read(), isNull);
+
+      // The next user of this client object is not written to the
+      // previous account's store.
+      client.resumeAuthentication();
+      final next = await client.startSession();
+      expect(next.sessionId, isNot(handle.sessionId));
+      expect(await store.inner.read(), isNull);
+      final writes = store.writes;
+      await client.endSession();
+      expect(store.writes, writes);
+    });
+
+    test('signOut() right after a restart ends the stored session it '
+        'never continued', () async {
+      final mock = fastMock();
+      final store = InMemorySessionStore();
+      // The previous run of the app (no device tools, as the client below).
+      final old = await previousRun(mock, store);
+
+      final client = await initClient(mock, store);
+      await client.signOut();
+      expect(mock.endSessionRequests, [old.sessionId]);
+      expect(mock.openSessionIds(), isEmpty);
+      expect(await store.read(), isNull);
+    });
+
+    test('a client continues the stored session: the same grants reach '
+        'the chat session and the interaction controller', () async {
+      final mock = fastMock()
+        ..grantedCapabilityTokens = {'interactions', 'interactions.cards/1'};
+      final store = InMemorySessionStore();
+      final old = await previousRun(mock, store);
+
+      final client = await initClient(mock, store);
+      final handle = await client.startSession();
+      await settle();
+      expect(handle.sessionId, old.sessionId);
+      expect(mock.createdSessionIds, hasLength(1));
+      expect(
+        client.currentSession!.grantedCapabilities,
+        old.grantedCapabilities,
+      );
+      expect(client.currentSession!.grants('interactions'), isTrue);
+      expect(client.interactions.grants('interactions.cards/1'), isTrue);
+
+      // newConversation in this run ends it like any session of the run.
+      await client.newConversation();
+      expect(mock.endSessionRequests, [old.sessionId]);
+      expect(await store.read(), isNull);
+    });
+
+    test('newConversation() right after a restart ends the stored '
+        'session; the next start creates one', () async {
+      final mock = fastMock();
+      final store = InMemorySessionStore();
+      final old = await previousRun(mock, store);
+
+      final client = await initClient(mock, store);
+      await client.newConversation();
+      expect(mock.endSessionRequests, [old.sessionId]);
+      final handle = await client.startSession();
+      expect(handle.sessionId, isNot(old.sessionId));
+      expect(mock.openSessionIds(), [handle.sessionId]);
     });
   });
 }

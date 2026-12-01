@@ -41,6 +41,7 @@ import 'package:star_sphere_sdk/src/identity/nexa_installation.dart';
 import 'package:star_sphere_sdk/src/nexa_overrides.dart';
 import 'package:star_sphere_sdk/src/nexa_ui_settings.dart';
 import 'package:star_sphere_sdk/src/session/session_manager.dart';
+import 'package:star_sphere_sdk/src/session/session_store.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart' show NexaThemeOverrides;
 import 'package:uuid/uuid.dart';
 
@@ -66,6 +67,11 @@ abstract final class StarSphere {
 
   /// Initialises the SDK. Call once; call [StarSphereClient.dispose] before
   /// initialising again (e.g. on logout).
+  ///
+  /// [sessionStore] (one per application and signed-in account, e.g.
+  /// `JsonFileSessionStore.forAccount`) keeps the open chat session across
+  /// restarts: the next launch continues it instead of opening another
+  /// one. Without it the session lives in memory only.
   static Future<StarSphereClient> initialize({
     required StarSphereConfig config,
     required StarSphereAuthProvider auth,
@@ -77,6 +83,7 @@ abstract final class StarSphere {
     NexaHostCapabilities host = const NexaHostCapabilities(),
     StarSpherePendingStore? pendingStore,
     InteractionSnapshotStore? interactionSnapshots,
+    StarSphereSessionStore? sessionStore,
   }) async {
     // Checked and set before the first `await`: a second call while this
     // one is still pending is refused like a second call after it.
@@ -98,6 +105,7 @@ abstract final class StarSphere {
         host: host,
         pendingStore: pendingStore,
         interactionSnapshots: interactionSnapshots,
+        sessionStore: sessionStore,
       );
     } on Object {
       // Failed after the client was assigned (its container and
@@ -129,6 +137,7 @@ abstract final class StarSphere {
     required NexaHostCapabilities host,
     required StarSpherePendingStore? pendingStore,
     required InteractionSnapshotStore? interactionSnapshots,
+    required StarSphereSessionStore? sessionStore,
   }) async {
     config.validate();
     final injector = buildSdkInjector(
@@ -172,6 +181,10 @@ abstract final class StarSphere {
     // labeeb.sdk/1: declare the device tools this client can run, and join
     // a server-owned conversation (tools, attachments and voice need one).
     client._sessions.clientToolsProvider = client.toolCalls.declaredTools;
+    // The open chat session survives a restart when the host supplies a
+    // store (per application and account): the next launch continues it
+    // instead of opening another one.
+    client._sessions.sessionStore = sessionStore;
     // Unfinished tool calls and half-filled forms survive a restart when
     // the host supplies a store (per account).
     client.toolCalls
@@ -464,7 +477,9 @@ final class StarSphereClient {
     toolCalls.reset();
     interactions.reset();
     _resetCallInteractions();
-    await _sessions.end(reason: 'resume');
+    // A session of this very conversation stored by the previous run is
+    // kept: the next start continues it.
+    await _sessions.end(reason: 'resume', keepStoredFor: conversationId);
     conversations.open(conversationId);
   }
 
@@ -760,9 +775,10 @@ final class StarSphereClient {
   ///    [resumeAuthentication];
   /// 3. clears the cached conversation data on the device: the current
   ///    conversation (and its pending `client_ref`), media, tool calls and
-  ///    surfaces in memory, the history cache store, the pending tool-call
-  ///    store, the captured/attached media files and the SDK temporary
-  ///    files (shared or played assets).
+  ///    surfaces in memory, the stored session record (the session store
+  ///    is not written again by this client), the history cache store, the
+  ///    pending tool-call store, the captured/attached media files and the
+  ///    SDK temporary files (shared or played assets).
   ///
   /// The SDK never stores the user's subject. The anonymous installation id
   /// is app-scoped (not user data) and is kept. Call it **before** the
@@ -803,6 +819,9 @@ final class StarSphereClient {
       }
     }
 
+    // The stored session record belongs to the account that just left:
+    // remove it and stop persisting for the rest of this client's life.
+    await wipe('session_record', _sessions.forgetStore);
     await wipe('history', () async => history?.clearLocal());
     await wipe('pending', () async => toolCalls.pendingStore?.clear());
     await wipe(
