@@ -37,6 +37,158 @@ final _readers = <String, String Function(NexaLocalizations l)>{
   'vmAudioFailed': (l) => l.vmAudioFailed,
   'vmUnavailable': (l) => l.vmUnavailable,
   'vmCopied': (l) => l.vmCopied,
+  'retry': (l) => l.retry,
+  'connecting': (l) => l.connecting,
+  'thinking': (l) => l.thinking,
+  'messageFailed': (l) => l.messageFailed,
+  'sessionEnded': (l) => l.sessionEnded,
+  'sessionEndedQuota': (l) => l.sessionEndedQuota,
+  'sessionError': (l) => l.sessionError,
+  'offline': (l) => l.offline,
+  'quotaWarning': (l) => l.quotaWarning(3),
+  'toolRunning': (l) => l.toolRunning,
+  'toolFailed': (l) => l.toolFailed,
+  'toolCancelled': (l) => l.toolCancelled,
+  'openNow': (l) => l.openNow,
+  'permissionMicrophoneTitle': (l) => l.permissionMicrophoneTitle,
+  'permissionMicrophoneBody': (l) => l.permissionMicrophoneBody,
+  'permissionDeny': (l) => l.permissionDeny,
+  'reconnecting': (l) => l.reconnecting,
+  'authError': (l) => l.authError,
+  'sessionExpired': (l) => l.sessionExpired,
+  'rateLimited': (l) => l.rateLimited,
+  'semanticsMessageFailed': (l) => l.semanticsMessageFailed,
+  'chatEmptyTitle': (l) => l.chatEmptyTitle,
+  'chatEmptyBody': (l) => l.chatEmptyBody,
+  'messageCopied': (l) => l.messageCopied,
+  'assistantStartVoice': (l) => l.assistantStartVoice,
+  'assistantHomeBody': (l) => l.assistantHomeBody,
+  'voiceRetry': (l) => l.voiceRetry,
+  'voiceStateConnecting': (l) => l.voiceStateConnecting,
+  'voiceStateListening': (l) => l.voiceStateListening,
+  'voiceStateUserSpeaking': (l) => l.voiceStateUserSpeaking,
+  'voiceStateThinking': (l) => l.voiceStateThinking,
+  'voiceStateAiSpeaking': (l) => l.voiceStateAiSpeaking,
+  'voiceStateBargeIn': (l) => l.voiceStateBargeIn,
+  'voiceReconnected': (l) => l.voiceReconnected,
+  'voiceAgentIssue': (l) => l.voiceAgentIssue,
+  'voiceStateReconnecting': (l) => l.voiceStateReconnecting,
+  'voiceStateModelBusy': (l) => l.voiceStateModelBusy,
+  'voiceStateMicrophoneDenied': (l) => l.voiceStateMicrophoneDenied,
+  'voiceStateQuotaExceeded': (l) => l.voiceStateQuotaExceeded,
+  'voiceStateEnded': (l) => l.voiceStateEnded,
+  'voiceTranscriptYou': (l) => l.voiceTranscriptYou,
+  'voiceAgentWaiting': (l) => l.voiceAgentWaiting,
+  'semanticsMuteButton': (l) => l.semanticsMuteButton,
+  'semanticsUnmuteButton': (l) => l.semanticsUnmuteButton,
+  'voiceHintIdle': (l) => l.voiceHintIdle,
+  'voiceHintListening': (l) => l.voiceHintListening,
+  'voiceHintUserSpeaking': (l) => l.voiceHintUserSpeaking,
+  'voiceHintTranscribing': (l) => l.voiceHintTranscribing,
+  'voiceHintAiSpeaking': (l) => l.voiceHintAiSpeaking,
+  'voiceHintBargeIn': (l) => l.voiceHintBargeIn,
+  'voiceHintMuted': (l) => l.voiceHintMuted,
+  'voiceHintWeakNetwork': (l) => l.voiceHintWeakNetwork,
+  'voiceHintDisconnected': (l) => l.voiceHintDisconnected,
+  'voiceHintReconnecting': (l) => l.voiceHintReconnecting,
+  'voiceHintModelBusy': (l) => l.voiceHintModelBusy,
+  'voiceHintMicrophoneDenied': (l) => l.voiceHintMicrophoneDenied,
+  'voiceHintQuotaExceeded': (l) => l.voiceHintQuotaExceeded,
+  'voiceCaptionsEmpty': (l) => l.voiceCaptionsEmpty,
+  'voiceFlagMuted': (l) => l.voiceFlagMuted,
+  'voiceResume': (l) => l.voiceResume,
+  'voiceNoticeReplyFailed': (l) => l.voiceNoticeReplyFailed,
+  'audioBusyInCall': (l) => l.audioBusyInCall,
+  'cameraExplain': (l) => l.cameraExplain,
+  'cameraDenied': (l) => l.cameraDenied,
+  'cameraUnavailable': (l) => l.cameraUnavailable,
+  'cameraError': (l) => l.cameraError,
+  'toolNotNow': (l) => l.toolNotNow,
+  'locationApproveBody': (l) => l.locationApproveBody,
+  'cameraApproveBody': (l) => l.cameraApproveBody,
+  'locationWorking': (l) => l.locationWorking,
+  'locationDenied': (l) => l.locationDenied,
+  'locationTimeout': (l) => l.locationTimeout,
+  'locationFailed': (l) => l.locationFailed,
+  'toolDeclined': (l) => l.toolDeclined,
+  'attachmentUploading': (l) => l.attachmentUploading,
+  'attachmentFailed': (l) => l.attachmentFailed,
+  'attachmentCancelled': (l) => l.attachmentCancelled,
+  'toolStateCancelled': (l) => l.toolStateCancelled,
+  'toolLocationApproval': (l) => l.toolLocationApproval,
+  'toolCameraApproval': (l) => l.toolCameraApproval,
+  'toolDenied': (l) => l.toolDenied,
+  'toolUnavailable': (l) => l.toolUnavailable,
+  'toolError': (l) => l.toolError,
+  'toolApprovalPersonal': (l) => l.toolApprovalPersonal('zz'),
+  'toolApprovalExternal': (l) => l.toolApprovalExternal('zz'),
+  'toolWorking': (l) => l.toolWorking,
+  'panelWorking': (l) => l.panelWorking,
+  'tcNotNow': (l) => l.tcNotNow,
+  'tcRunning': (l) => l.tcRunning,
+  'tcSending': (l) => l.tcSending,
+  'tcFailed': (l) => l.tcFailed,
+  'tcExpired': (l) => l.tcExpired,
+  'tcCancelled': (l) => l.tcCancelled,
+  'tcClosed': (l) => l.tcClosed,
+  'tcJobStarted': (l) => l.tcJobStarted,
+  'tcRateLimited': (l) => l.tcRateLimited,
+  'tcGpuBusy': (l) => l.tcGpuBusy,
+  'tcTryAgain': (l) => l.tcTryAgain,
+  'tcCouldNotRun': (l) => l.tcCouldNotRun,
+  'tcAssetDeleted': (l) => l.tcAssetDeleted,
+  'tcDeleteAssetBody': (l) => l.tcDeleteAssetBody,
+  'tcDeleteFailed': (l) => l.tcDeleteFailed,
+  'duiLoading': (l) => l.duiLoading,
+  'duiEmpty': (l) => l.duiEmpty,
+  'duiError': (l) => l.duiError,
+  'duiConfirmBody': (l) => l.duiConfirmBody,
+  'duiStepCancelled': (l) => l.duiStepCancelled,
+  'duiNotDelivered': (l) => l.duiNotDelivered,
+  'placesLoading': (l) => l.placesLoading,
+  'placesEmpty': (l) => l.placesEmpty,
+  'placesLocationDenied': (l) => l.placesLocationDenied,
+  'placesError': (l) => l.placesError,
+  'placesOpenNow': (l) => l.placesOpenNow,
+  'directionsFailed': (l) => l.directionsFailed,
+  'historyEmpty': (l) => l.historyEmpty,
+  'listEmpty': (l) => l.listEmpty,
+  'historyLoadFailed': (l) => l.historyLoadFailed,
+  'deletionWorking': (l) => l.deletionWorking,
+  'scopeNoteAllConversations': (l) => l.scopeNoteAllConversations,
+  'deletionLocalDone': (l) => l.deletionLocalDone,
+  'deletionServerUnavailable': (l) => l.deletionServerUnavailable,
+  'deletionConfirmed': (l) => l.deletionConfirmed,
+  'deletionPartial': (l) => l.deletionPartial(3),
+  'deletionServerFailed': (l) => l.deletionServerFailed,
+  'deletionRetry': (l) => l.deletionRetry,
+  'ixTapToConfirm': (l) => l.ixTapToConfirm,
+  'ixSayYes': (l) => l.ixSayYes,
+  'ixHighRisk': (l) => l.ixHighRisk,
+  'ixStateFailed': (l) => l.ixStateFailed,
+  'ixStateOutcomeUnknown': (l) => l.ixStateOutcomeUnknown,
+  'ixStateRejected': (l) => l.ixStateRejected,
+  'ixStateCancelled': (l) => l.ixStateCancelled,
+  'ixReviewUpdated': (l) => l.ixReviewUpdated,
+  'ixNotAnswerable': (l) => l.ixNotAnswerable,
+  'ixSendFailed': (l) => l.ixSendFailed,
+  'ixBusyRetry': (l) => l.ixBusyRetry,
+  'ixRetry': (l) => l.ixRetry,
+  'ixFixFields': (l) => l.ixFixFields,
+  'ixChecking': (l) => l.ixChecking,
+  'ixActivityFailed': (l) => l.ixActivityFailed('zz'),
+  'ixVoiceSayHint': (l) => l.ixVoiceSayHint,
+  'ixSurfaceLoading': (l) => l.ixSurfaceLoading,
+  'ixSayYesInCall': (l) => l.ixSayYesInCall,
+  'vmTooShort': (l) => l.vmTooShort,
+  'vmWaitingNetwork': (l) => l.vmWaitingNetwork,
+  'vmTapToRetry': (l) => l.vmTapToRetry,
+  'vmRetry': (l) => l.vmRetry,
+  'vmTranscriptFailed': (l) => l.vmTranscriptFailed,
+  'vmTranscriptUnavailable': (l) => l.vmTranscriptUnavailable,
+  'vmAudioUnavailable': (l) => l.vmAudioUnavailable,
+  'audioFailed': (l) => l.audioFailed,
+  'recMicDenied': (l) => l.recMicDenied,
 };
 
 final class _Port implements NexaVoiceRecorderPort {
@@ -98,9 +250,41 @@ void main() {
 
     test('keys that are not listed stay the SDK text', () {
       expect(ameer.composerHint, sdk.composerHint);
-      expect(ameer.ixRetry, sdk.ixRetry);
-      expect(ameer.panelWorking, sdk.panelWorking);
+      expect(ameer.send, sdk.send);
+      expect(ameer.voiceEnd, sdk.voiceEnd);
       expect(ameer.localeName, 'ar');
+    });
+
+    test('glossary: one word per idea in every overridden text', () {
+      // Retry is "جرّب" (never "حاول" / "إعادة"), the microphone is
+      // "المايك", now is "هسه", not available is "مو متوفر".
+      for (final key in const [
+        'retry',
+        'voiceRetry',
+        'ixRetry',
+        'ixActivityRetry',
+        'deletionRetry',
+        'vmRetry',
+        'vmTapToRetry',
+      ]) {
+        expect(_readers[key]!(ameer), contains('جرّب'), reason: key);
+      }
+      for (final e in _readers.entries) {
+        final text = e.value(ameer);
+        for (final word in const [
+          'حاول',
+          'الميكروفون',
+          'الآن',
+          'غير متاح',
+          'تعذّر',
+          'ما في ',
+        ]) {
+          expect(text, isNot(contains(word)), reason: '${e.key}: $word');
+        }
+      }
+      expect(ameer.voiceHintDisconnected, contains('«${ameer.voiceRetry}»'));
+      expect(ameer.cameraExplain, contains('«${ameer.cameraUsePhoto}»'));
+      expect(ameer.ixTapToConfirm, contains('«${ameer.ixConfirm}»'));
     });
 
     test('the delegate covers Arabic only', () {
@@ -190,7 +374,7 @@ void main() {
 
     // Inside the SDK's own view (it builds its own `Localizations`).
     NexaLocalizations inSdk() => NexaLocalizations.of(
-      tester.element(find.text(NexaLocalizationsAr().chatEmptyTitle)),
+      tester.element(find.text(AmeerNexaLocalizationsAr().chatEmptyTitle)),
     );
     final arabic = inSdk();
     expect(arabic, isA<AmeerNexaLocalizationsAr>());

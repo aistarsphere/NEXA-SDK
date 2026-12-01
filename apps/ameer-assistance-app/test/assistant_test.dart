@@ -87,7 +87,7 @@ void main() {
     client.setLanguage('ar');
     await tester.pumpAndSettle();
 
-    expect(find.text('كيف يمكنني مساعدتك اليوم؟'), findsOneWidget);
+    expect(find.text('شلون أگدر أساعدك اليوم؟'), findsOneWidget);
     expect(
       Directionality.of(tester.element(find.text('أمير'))),
       TextDirection.rtl,
