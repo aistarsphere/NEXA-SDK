@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:clock/clock.dart';
+import 'package:crypto/crypto.dart';
+import 'package:meta/meta.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
 import 'package:star_sphere_sdk/src/features/conversation/conversation_coordinator.dart';
+import 'package:star_sphere_sdk/src/session/session_store.dart';
 
 /// One page of a conversation's persisted messages (oldest first).
 final class ChatHistoryPage {
@@ -17,6 +21,12 @@ final class ChatHistoryPage {
 
 /// Owns the single active session: starts it with a fresh credential, exposes
 /// the handle, ends it, and publishes lifecycle events to the host.
+///
+/// With a [sessionStore] the open session survives the process: its record
+/// is written when it is created, and the first [start] of the next process
+/// continues it instead of opening another one (the platform counts every
+/// open session of a user, and one nobody ends stays open until it
+/// expires). Without a store the session lives in memory only.
 final class SessionManager {
   SessionManager({
     required ChatTransport transport,
@@ -39,6 +49,49 @@ final class SessionManager {
       StreamController<NexaLifecycleEvent>.broadcast();
 
   SessionHandle? _current;
+
+  /// Where the open session is kept between runs (set by `StarSphereClient`
+  /// from the host's store, which is keyed per application and account).
+  /// Null: nothing is persisted.
+  StarSphereSessionStore? sessionStore;
+
+  /// A stored session that expires within this time is not continued (in
+  /// one process a session is still reused until its expiry, as before).
+  static const adoptionExpiryMargin = Duration(seconds: 60);
+
+  /// Longest wait for the `DELETE` of a stored session that is not
+  /// continued.
+  static const storedEndTimeout = Duration(seconds: 5);
+
+  /// How long after an applied event its sequence is written to the store
+  /// (one write for all the events in between).
+  static const sequenceWriteDelay = Duration(seconds: 2);
+
+  /// The stored record was read and decided on (first start of the
+  /// process).
+  bool _storeRead = false;
+
+  /// The record of [_current] as stored.
+  StarSphereSessionRecord? _record;
+
+  /// A stored session this process did not continue and could not confirm
+  /// ended (it looked expired, or its `DELETE` failed). Ended when a
+  /// create is refused for too many open sessions.
+  StarSphereSessionRecord? _orphan;
+
+  /// [_current] came from the store.
+  bool _adopted = false;
+
+  /// Until then a create is not sent again (the platform's `Retry-After`).
+  DateTime? _rateLimitedUntil;
+
+  Timer? _sequenceTimer;
+  Future<void> _storeQueue = Future.value();
+
+  /// Whether [sessionId] is the active session and was continued from the
+  /// store (not created by this process).
+  bool isAdopted(SessionId sessionId) =>
+      _adopted && _current?.sessionId == sessionId;
 
   /// Supplies the device tool names to declare in `client_tools`
   /// (labeeb.sdk/1; set by `StarSphereClient`).
@@ -118,9 +171,11 @@ final class SessionManager {
             current.conversationId == null ||
             current.conversationId == conversationId)) {
       _current = null;
+      _adopted = false;
       _diagnostics.record('session.dropped_stale', {
         'session_tail': idTail(current.sessionId.value),
       });
+      unawaited(_clearRecord(current.sessionId, reason: 'stale'));
     }
   }
 
@@ -195,6 +250,7 @@ final class SessionManager {
   void beginSignOut() {
     _generation++;
     _starting = null;
+    _rateLimitedUntil = null;
     if (!_signOuts.isClosed) _signOuts.add(null);
   }
 
@@ -210,6 +266,19 @@ final class SessionManager {
     }
     final inFlight = _starting;
     if (inFlight != null) return inFlight;
+    // The platform said when a create may be tried again: until then no
+    // request is sent, whoever asks (chat, voice, a retry button).
+    final until = _rateLimitedUntil;
+    if (until != null) {
+      final wait = until.difference(clock.now());
+      if (wait > Duration.zero) {
+        _diagnostics.record('session.create_deferred', {
+          'retry_after_s': wait.inSeconds,
+        });
+        return Future.error(RateLimitedException(retryAfter: wait));
+      }
+      _rateLimitedUntil = null;
+    }
     final future = _start();
     _starting = future;
     return future.whenComplete(() {
@@ -233,6 +302,14 @@ final class SessionManager {
       final tools = clientToolsProvider == null
           ? const <String>[]
           : await clientToolsProvider!();
+      final creationHash = _creationHash(tools);
+      // First start of the process: continue the stored session, if any,
+      // before a conversation or a session is created.
+      // (No store: not even an asynchronous gap, exactly as before.)
+      if (sessionStore != null && !_storeRead) {
+        final adopted = await _adoptStored(creationHash, generation);
+        if (adopted != null) return adopted;
+      }
       var conversation = conversationId ?? await _ensureConversation();
       if (generation != _generation) {
         throw const CancelledException('Signed out while starting a session.');
@@ -267,25 +344,58 @@ final class SessionManager {
         }
       }
 
+      Future<SessionHandle> create() async {
+        try {
+          return await openRecovering(tools);
+        } on ContractViolationException catch (e) {
+          // A refused device-tool declaration must not cost the user the
+          // chat: start without device tools and say so.
+          if (tools.isEmpty || !e.message.contains('client_tools')) {
+            rethrow;
+          }
+          _logger.log(
+            NexaLogLevel.warning,
+            'client_tools refused by the gateway; continuing without device '
+            'tools (${tools.length} declared)',
+          );
+          _diagnostics.record('session.client_tools_refused', {
+            'declared': tools.length,
+          });
+          declaredToolsRefused = true;
+          return open(const []);
+        }
+      }
+
       SessionHandle handle;
       try {
-        handle = await openRecovering(tools);
-      } on ContractViolationException catch (e) {
-        // A refused device-tool declaration must not cost the user the
-        // chat: start without device tools and say so.
-        if (tools.isEmpty || !e.message.contains('client_tools')) {
+        handle = await create();
+      } on RateLimitedException catch (e) {
+        // Too many open sessions (the typed error, never its message). A
+        // stored session this process did not continue may be one of
+        // them: end it and try once more. Otherwise the caller gets the
+        // error, and no create is sent before its `Retry-After`.
+        final orphan = _orphan;
+        _diagnostics.record('session.create_rate_limited', {
+          'retry_after_s': e.retryAfter?.inSeconds,
+          'had_orphan': orphan != null,
+        });
+        if (orphan == null) {
+          _noteRateLimited(e);
           rethrow;
         }
-        _logger.log(
-          NexaLogLevel.warning,
-          'client_tools refused by the gateway; continuing without device '
-          'tools (${tools.length} declared)',
-        );
-        _diagnostics.record('session.client_tools_refused', {
-          'declared': tools.length,
-        });
-        declaredToolsRefused = true;
-        handle = await open(const []);
+        _orphan = null;
+        final ended = await _endStored(orphan, reason: 'rate_limited');
+        await _storeOp('clear', (store) => store.clear());
+        if (!ended || generation != _generation) {
+          _noteRateLimited(e);
+          rethrow;
+        }
+        try {
+          handle = await create();
+        } on RateLimitedException catch (again) {
+          _noteRateLimited(again);
+          rethrow;
+        }
       }
       if (generation != _generation) {
         // Signed out while starting: never adopt the previous user's
@@ -297,6 +407,25 @@ final class SessionManager {
       }
       _setConversation(handle.conversationId ?? conversation);
       _current = handle;
+      _adopted = false;
+      _orphan = null;
+      // Part of the start: from here the next process knows this session.
+      // A process that dies between the platform's create and this write
+      // leaves one session nobody remembers; it expires on the platform.
+      if (sessionStore != null) {
+        await _writeRecord(
+          handle,
+          creationHash: creationHash,
+          conversationId: handle.conversationId ?? conversation,
+        );
+        if (generation != _generation) {
+          // Signed out during the write: the sign-out ended this session
+          // and removed its record.
+          throw const CancelledException(
+            'Signed out while starting a session.',
+          );
+        }
+      }
       emit(NexaSessionStarted(clock.now(), handle.sessionId));
       final missing = _config.requestedCapabilities.difference(
         handle.grantedCapabilities,
@@ -339,11 +468,294 @@ final class SessionManager {
         ...nexaErrorFields(e),
       });
 
+  String _creationHash(List<String> declaredTools) => sha256
+      .convert(
+        utf8.encode(
+          jsonEncode({
+            'v': 1,
+            'language': _config.languageTag,
+            'capabilities':
+                _config.requestedCapabilities.map((c) => c.name).toList()
+                  ..sort(),
+            'tokens': _config.interactions.requestedTokens.toSet().toList()
+              ..sort(),
+            'client_tools': declaredTools.toSet().toList()..sort(),
+          }),
+        ),
+      )
+      .toString();
+
+  void _noteRateLimited(RateLimitedException e) {
+    final wait = e.retryAfter;
+    _rateLimitedUntil = wait == null ? null : clock.now().add(wait);
+  }
+
+  /// Runs [run] on the store after the operations before it. Never throws:
+  /// the store is a convenience, a session works without it.
+  Future<void> _storeOp(
+    String op,
+    Future<void> Function(StarSphereSessionStore store) run,
+  ) {
+    final store = sessionStore;
+    if (store == null) return Future.value();
+    return _storeQueue = _storeQueue.then((_) => run(store)).catchError((
+      Object e,
+    ) {
+      _diagnostics.record('session.store_failed', {
+        'op': op,
+        'error': e.runtimeType.toString(),
+      });
+    });
+  }
+
+  Future<StarSphereSessionRecord?> _readStored() async {
+    StarSphereSessionRecord? record;
+    await _storeOp('read', (store) async => record = await store.read());
+    return record;
+  }
+
+  Future<void> _writeRecord(
+    SessionHandle handle, {
+    required String creationHash,
+    required String? conversationId,
+  }) {
+    if (sessionStore == null) return Future.value();
+    final record = StarSphereSessionRecord(
+      sessionId: handle.sessionId.value,
+      conversationId: conversationId,
+      expiresAt: handle.expiresAt,
+      lastSequence: handle.lastSequence,
+      grantedCapabilities: {for (final c in handle.grantedCapabilities) c.name},
+      grantedCapabilityTokens: handle.grantedCapabilityTokens,
+      creationHash: creationHash,
+      clientToolsRefused: declaredToolsRefused,
+    );
+    _record = record;
+    return _storeOp('write', (store) async {
+      await store.write(record);
+      _diagnostics.record('session.record_written', {
+        'session_id': record.sessionId,
+        'last_sequence': record.lastSequence,
+      });
+    });
+  }
+
+  /// Removes the stored record when it is [sessionId]'s.
+  Future<void> _clearRecord(SessionId sessionId, {required String reason}) {
+    if (_record?.sessionId != sessionId.value) return Future.value();
+    _record = null;
+    _sequenceTimer?.cancel();
+    _sequenceTimer = null;
+    return _storeOp('clear', (store) async {
+      await store.clear();
+      _diagnostics.record('session.record_cleared', {
+        'session_id': sessionId.value,
+        'reason': reason,
+      });
+    });
+  }
+
+  /// The chat applied events of [sessionId] up to [sequence]: the next
+  /// process subscribes after it. Written with a delay, so a restart may
+  /// see an older value and get some events again (the chat ignores what
+  /// it already has); never a newer one, so no event is skipped.
+  void noteSequence(SessionId sessionId, int sequence) {
+    final record = _record;
+    if (sessionStore == null ||
+        record == null ||
+        record.sessionId != sessionId.value ||
+        sequence <= record.lastSequence) {
+      return;
+    }
+    _record = record.withLastSequence(sequence);
+    _sequenceTimer ??= Timer(
+      sequenceWriteDelay,
+      () => unawaited(flushSequence()),
+    );
+  }
+
+  /// Writes the last noted sequence now.
+  @visibleForTesting
+  Future<void> flushSequence() {
+    _sequenceTimer?.cancel();
+    _sequenceTimer = null;
+    final sessionId = _record?.sessionId;
+    if (sessionId == null) return Future.value();
+    return _storeOp('sequence', (store) async {
+      final record = _record;
+      // Ended or replaced while this was waiting: nothing to write.
+      if (record == null || record.sessionId != sessionId) return;
+      await store.write(record);
+    });
+  }
+
+  /// First start of the process: continues the stored session when it is
+  /// still usable for what this client is about to do. Null: create one.
+  Future<SessionHandle?> _adoptStored(
+    String creationHash,
+    int generation,
+  ) async {
+    final record = await _readStored();
+    if (generation != _generation) {
+      throw const CancelledException('Signed out while starting a session.');
+    }
+    _storeRead = true;
+    if (record == null) return null;
+    final wanted = conversationId;
+    final now = clock.now();
+    final String? refusal;
+    if (!record.expiresAt.isAfter(now)) {
+      refusal = 'expired';
+    } else if (!record.expiresAt.isAfter(now.add(adoptionExpiryMargin))) {
+      // Too close to its end to continue, but still counted as open.
+      refusal = 'expiring';
+    } else if (record.creationHash != creationHash) {
+      refusal = 'creation_changed';
+    } else if (wanted != null && wanted != record.conversationId) {
+      refusal = 'other_conversation';
+    } else if (record.conversationId == null && canCreateConversation) {
+      // Opened when no conversation could be created: tools and uploads
+      // need one, so do not keep that state for another run.
+      refusal = 'no_conversation';
+    } else {
+      refusal = null;
+    }
+    if (refusal != null) {
+      _diagnostics.record('session.adopt_failed', {
+        'session_id': record.sessionId,
+        'reason': refusal,
+      });
+      if (refusal == 'expired') {
+        // The platform stopped counting it (unless this device's clock is
+        // ahead): no request. The record stays until a create replaces
+        // it, so a refused create can still end this session.
+        _orphan = record;
+        return null;
+      }
+      // Still open on the platform: end it before another one is created.
+      final ended = await _endStored(record, reason: refusal);
+      if (!ended) _orphan = record;
+      await _storeOp('clear', (store) => store.clear());
+      if (generation != _generation) {
+        throw const CancelledException('Signed out while starting a session.');
+      }
+      return null;
+    }
+    final conversation = record.conversationId;
+    if (conversation != null && wanted == null) {
+      _setConversation(conversation);
+      // As after a history resume: the chat of this process is empty, so
+      // it shows the conversation's earlier messages (when the client can
+      // load them).
+      if (historyLoader != null) resumePending = true;
+    }
+    final known = {for (final c in NexaCapability.values) c.name: c};
+    final handle = SessionHandle(
+      sessionId: SessionId(record.sessionId),
+      expiresAt: record.expiresAt,
+      grantedCapabilities: {
+        for (final name in record.grantedCapabilities) ?known[name],
+      },
+      lastSequence: record.lastSequence,
+      conversationId: conversation,
+      grantedCapabilityTokens: record.grantedCapabilityTokens,
+    );
+    _current = handle;
+    _record = record;
+    _adopted = true;
+    declaredToolsRefused = record.clientToolsRefused;
+    _diagnostics.record('session.adopted', {
+      'session_id': record.sessionId,
+      'last_sequence': record.lastSequence,
+      'expires_in_s': record.expiresAt.difference(now).inSeconds,
+      'granted_tokens': (record.grantedCapabilityTokens.toList()..sort()).join(
+        ',',
+      ),
+    });
+    emit(NexaSessionStarted(now, handle.sessionId));
+    return handle;
+  }
+
+  /// `DELETE` of a stored session this process does not continue, bounded
+  /// by [storedEndTimeout]. True when the platform ended it or no longer
+  /// knows it.
+  Future<bool> _endStored(
+    StarSphereSessionRecord record, {
+    required String reason,
+  }) async {
+    var alreadyGone = false;
+    try {
+      await _transport
+          .endSession(SessionId(record.sessionId))
+          .timeout(storedEndTimeout);
+    } on NexaException catch (e) {
+      alreadyGone =
+          isStaleStateError(e) ||
+          e is SessionExpiredException ||
+          (e is ServerException && e.statusCode == 404);
+      if (!alreadyGone) {
+        _diagnostics.record('session.orphan_end_failed', {
+          'session_id': record.sessionId,
+          'code': e.code.name,
+        });
+        return false;
+      }
+    } on Object catch (e) {
+      _diagnostics.record('session.orphan_end_failed', {
+        'session_id': record.sessionId,
+        'code': e is TimeoutException ? 'timeout' : 'unknown',
+      });
+      return false;
+    }
+    _diagnostics.record('session.orphan_ended', {
+      'session_id': record.sessionId,
+      'reason': reason,
+      'already_gone': alreadyGone,
+    });
+    return true;
+  }
+
+  /// No session is active in this process, but the store may still hold
+  /// one from the previous run (or one this run could not end): end it
+  /// and forget it, unless it belongs to [keepFor].
+  Future<void> _discardStored({required String reason, String? keepFor}) async {
+    var record = _orphan;
+    _orphan = null;
+    if (record == null) {
+      // A start in flight is reading the same record: it decides.
+      if (_storeRead || _starting != null) return;
+      record = await _readStored();
+      if (record == null) return;
+      if (keepFor != null && record.conversationId == keepFor) return;
+    }
+    await _endStored(record, reason: reason);
+    await _storeOp('clear', (store) => store.clear());
+  }
+
   /// Ends the active session. Safe to call when none is active.
-  Future<void> end({String reason = 'host'}) async {
+  ///
+  /// With a [sessionStore] and no active session, the session stored by
+  /// the previous run (not continued yet) is ended too, so the next start
+  /// cannot continue what the caller just left. [keepStoredFor] spares a
+  /// stored session of that conversation (a history resume of the same
+  /// conversation continues it).
+  Future<void> end({String reason = 'host', String? keepStoredFor}) =>
+      _end(reason: reason, keepStoredFor: keepStoredFor, discardStored: true);
+
+  Future<void> _end({
+    required String reason,
+    required bool discardStored,
+    String? keepStoredFor,
+  }) async {
     final handle = _current;
-    if (handle == null) return;
+    if (handle == null) {
+      if (discardStored && sessionStore != null) {
+        await _discardStored(reason: reason, keepFor: keepStoredFor);
+      }
+      return;
+    }
     _current = null;
+    _adopted = false;
     try {
       await _transport.endSession(handle.sessionId);
     } on NexaException catch (e) {
@@ -363,13 +775,44 @@ final class SessionManager {
         'reason': reason,
       });
       emit(NexaSessionEnded(clock.now(), handle.sessionId, reason: reason));
+      if (sessionStore != null) {
+        await _clearRecord(handle.sessionId, reason: reason);
+      }
     }
+  }
+
+  /// Removes the stored record, whatever it holds, and stops persisting
+  /// (sign-out: the store belongs to the account that just left).
+  Future<void> forgetStore() async {
+    final store = sessionStore;
+    if (store == null) return;
+    _sequenceTimer?.cancel();
+    _sequenceTimer = null;
+    _record = null;
+    _orphan = null;
+    // After the operations already queued, so nothing lands after it.
+    Object? failure;
+    await (_storeQueue = _storeQueue.then((_) async {
+      try {
+        await store.clear();
+      } on Object catch (e) {
+        failure = e;
+      }
+    }));
+    sessionStore = null;
+    _diagnostics.record('session.record_cleared', {
+      'reason': 'signed_out',
+      'ok': failure == null,
+    });
+    if (failure case final Object e) throw e;
   }
 
   /// Marks the session as ended by the server (no network call).
   void markEnded(SessionId sessionId, String reason) {
     if (_current?.sessionId == sessionId) {
       _current = null;
+      _adopted = false;
+      unawaited(_clearRecord(sessionId, reason: reason));
       _diagnostics.record('session.ended', {
         'session_id': sessionId.value,
         'reason': reason,
@@ -404,7 +847,10 @@ final class SessionManager {
 
   /// Releases resources.
   Future<void> dispose() async {
-    await end(reason: 'dispose');
+    // A stored session this process never used is left for the next run.
+    await _end(reason: 'dispose', discardStored: false);
+    _sequenceTimer?.cancel();
+    _sequenceTimer = null;
     _credentials.clear();
     await _signOuts.close();
     await _lifecycle.close();

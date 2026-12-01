@@ -27,6 +27,24 @@ void main() {
       expect(m.status, MessageStatus.completed);
     });
 
+    test('an accepted event for a message already shown under its server '
+        'id (history, then the event again after a restart) adds nothing', () {
+      final loaded = const ConversationState().copyWith(
+        messages: [
+          ChatMessage(
+            id: const MessageId('m1'),
+            role: MessageRole.user,
+            status: MessageStatus.sent,
+            createdAt: DateTime.utc(2026),
+            text: 'hello',
+          ),
+        ],
+      );
+      final s = reducer.reduce(loaded, accepted(2, 'c1', 'm1'));
+      expect(s.messages, hasLength(1));
+      expect(s.messages.single.text, 'hello');
+    });
+
     test('duplicate delta (same deltaIndex) is ignored', () {
       final s = applyAll([
         started(1),

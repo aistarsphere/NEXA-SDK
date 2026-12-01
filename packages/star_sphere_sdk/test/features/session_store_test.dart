@@ -4,7 +4,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:star_sphere_core/testing.dart';
+import 'package:star_sphere_sdk/src/session/session_manager.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
+
+import '../helpers.dart';
 
 StarSphereSessionRecord _record({String id = 'ses_1', int sequence = 7}) =>
     StarSphereSessionRecord(
@@ -173,5 +177,78 @@ void main() {
     await JsonFileSessionStore.deleteAll(dir);
     expect(names()..sort(), ['history_12345678.json', 'session_notes.txt']);
     await JsonFileSessionStore.deleteAll(Directory('${dir.path}/missing'));
+  });
+
+  test('what a real start writes: ids and capability names, never the '
+      'token or any text', () async {
+    final mock = fastMock()..grantedCapabilityTokens = {'interactions'};
+    final s = store();
+    final sessions = SessionManager(
+      transport: mock,
+      credentials: CredentialManager(MockAuthProvider()),
+      config: testConfig(),
+      logger: const NoopNexaLogger(),
+    )..sessionStore = s;
+    final handle = await sessions.start();
+    await mock.sendMessage(
+      handle.sessionId,
+      const OutgoingMessage(
+        clientMessageId: ClientMessageId('c1'),
+        text: 'my secret question',
+      ),
+    );
+    sessions.noteSequence(handle.sessionId, 5);
+    await sessions.flushSequence();
+
+    final text = s.file!.readAsStringSync();
+    expect(text, isNot(contains('mock-token')));
+    expect(text, isNot(contains('secret')));
+    expect(text, isNot(contains('Bearer')));
+    final json = jsonDecode(text) as Map<String, Object?>;
+    expect(json.keys.toSet(), {'v', 'app', 'account', 'session'});
+    expect((json['session']! as Map).keys.toSet(), {
+      'session_id',
+      'expires_at',
+      'last_sequence',
+      'granted_capabilities',
+      'granted_capability_tokens',
+      'creation_hash',
+    });
+    expect((json['session']! as Map)['last_sequence'], 5);
+
+    // The next process continues it from the file.
+    sessions.sessionStore = null; // killed
+    final next = SessionManager(
+      transport: mock,
+      credentials: CredentialManager(MockAuthProvider()),
+      config: testConfig(),
+      logger: const NoopNexaLogger(),
+    )..sessionStore = store();
+    final adopted = await next.start();
+    expect(adopted.sessionId, handle.sessionId);
+    expect(adopted.lastSequence, 5);
+    expect(adopted.grants('interactions'), isTrue);
+    expect(mock.createdSessionIds, hasLength(1));
+
+    await next.end();
+    expect(names(), isEmpty);
+  });
+
+  test('a corrupt file at start: a session is created normally', () async {
+    final mock = fastMock();
+    final s = store();
+    s.file!
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('{"v":1,"session":');
+    final sessions = SessionManager(
+      transport: mock,
+      credentials: CredentialManager(MockAuthProvider()),
+      config: testConfig(),
+      logger: const NoopNexaLogger(),
+    )..sessionStore = s;
+    final handle = await sessions.start();
+    expect(mock.createdSessionIds, [handle.sessionId]);
+    expect(mock.endSessionRequests, isEmpty);
+    expect((await s.read())!.sessionId, handle.sessionId.value);
   });
 }

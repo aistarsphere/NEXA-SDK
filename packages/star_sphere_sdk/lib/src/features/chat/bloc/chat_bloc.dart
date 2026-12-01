@@ -233,11 +233,16 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
         _sequencer.reset(handle.sessionId, lastApplied: handle.lastSequence);
       }
       final after = resuming ? _sequencer.lastApplied : handle.lastSequence;
+      // A session continued from the previous run is subscribed after its
+      // `session_started`, which would otherwise make it active.
+      final adopted = _sessions.isAdopted(handle.sessionId);
       emit(
         state.copyWith(
           conversation: state.conversation.copyWith(
             phase: resuming
                 ? state.conversation.phase
+                : adopted
+                ? ConversationPhase.active
                 : ConversationPhase.starting,
             sessionId: handle.sessionId,
             sessionExpiresAt: handle.expiresAt,
@@ -503,8 +508,16 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       switch (e) {
         case SessionEndedEvent(:final reason, :final sessionId):
           connection = ChatConnection.disconnected;
+          // A session continued from the previous run that was already
+          // over on the platform: carry on in a new one, as after an
+          // expiry. Not when the platform ended it for the account
+          // (revoke, disable) or its quota.
+          final continuedAndOver =
+              _sessions.isAdopted(sessionId) &&
+              reason != SessionEndReason.serverEnded &&
+              reason != SessionEndReason.quotaExceeded;
           _sessions.markEnded(sessionId, reason.name);
-          expired = reason == SessionEndReason.expired;
+          expired = reason == SessionEndReason.expired || continuedAndOver;
         case QuotaUpdatedEvent(exceeded: true):
           _logger.log(NexaLogLevel.info, 'Quota exceeded for session');
         default:
@@ -512,6 +525,10 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
     }
     emit(state.copyWith(conversation: conversation, connection: connection));
+    final applied = _sessionId;
+    if (applied != null) {
+      _sessions.noteSequence(applied, _sequencer.lastApplied);
+    }
     // An idle session timed out on the server: continue the same
     // conversation in a new session instead of stopping the chat.
     if (expired) _restartAfterExpiry(emit);

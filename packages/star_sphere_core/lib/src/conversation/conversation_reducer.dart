@@ -229,6 +229,9 @@ final class ConversationReducer {
       )) {
         return state;
       }
+      // Already here under its server id (loaded from history, then the
+      // event came again after a restart): nothing to add.
+      if (state.messageById(event.messageId) != null) return state;
       // Accepted message we never saw locally (e.g. resumed session): create it.
       return state.copyWith(
         messages: [
