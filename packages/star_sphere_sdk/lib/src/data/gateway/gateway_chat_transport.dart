@@ -11,13 +11,15 @@ import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
 import 'package:star_sphere_sdk/src/data/network/gateway_scope.dart';
 import 'package:star_sphere_sdk/src/version.dart';
 
-/// [ChatTransport] over the NEXA gateway HTTP contract
-/// (`docs/contracts/nexa-gateway-api.proposed.yaml`, v0.2.0-proposed).
+/// [ChatTransport] over the gateway's HTTP session routes: the production
+/// chat transport of contract `labeeb.sdk/1`
+/// (`docs/contracts/labeeb-sdk-1/contract-1.0.0.json`; the routes were first
+/// proposed in `docs/contracts/nexa-gateway-api.proposed.yaml`).
 ///
-/// STATUS: contract **proposed**; implementation **validated against the
-/// local reference gateway only** (`tools/nexa_reference_gateway`), over real
-/// HTTP sockets for both delivery modes. No production gateway exists yet, so
-/// this must not be described as integrated with a live backend.
+/// Tested over real HTTP sockets against the local reference gateway
+/// (`tools/nexa_reference_gateway`) for both delivery modes, and used
+/// against production gateways; `docs/contracts/labeeb-sdk-1/
+/// INTEGRATION-MATRIX.md` lists which features were verified there.
 ///
 /// Event delivery ([StarSphereConfig.eventDelivery]):
 /// * Server-Sent Events: one `GET /events/stream?after=` response per

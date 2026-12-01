@@ -14,6 +14,13 @@ import 'reference_auth_provider.dart';
 
 final liveKitUrl = Uri.parse('ws://127.0.0.1:7880');
 
+/// Why a test here was skipped (shown in the test report): without a local
+/// LiveKit server the voice REST path of the reference gateway is not
+/// exercised, and a green suite says nothing about it.
+const _noLiveKit =
+    'livekit-server not running on 127.0.0.1:7880 (start `livekit-server '
+    '--dev`): voice provisioning against the reference gateway NOT TESTED';
+
 Future<bool> liveKitUp() async {
   final c = HttpClient()..connectionTimeout = const Duration(seconds: 1);
   try {
@@ -91,7 +98,7 @@ void main() {
   test(
     'create → v1 grant over HTTP (ws:// accepted in development) → DELETE on end',
     () async {
-      if (!lk) return markTestSkipped('livekit-server not running');
+      if (!lk) return markTestSkipped(_noLiveKit);
       final v = await voice();
       await v.start();
       await phase(v, VoiceState.listening);
@@ -112,7 +119,7 @@ void main() {
   test(
     '503 voice_unavailable → disconnected; retry honours Retry-After (5 s)',
     () async {
-      if (!lk) return markTestSkipped('livekit-server not running');
+      if (!lk) return markTestSkipped(_noLiveKit);
       final v = await voice();
       await client!.startSession(); // forces the first token mint
       await (HttpClient()
@@ -141,7 +148,7 @@ void main() {
   test(
     'server-side agent_lost: disconnect → GET → "voice unavailable"',
     () async {
-      if (!lk) return markTestSkipped('livekit-server not running');
+      if (!lk) return markTestSkipped(_noLiveKit);
       final v = await voice();
       await v.start();
       await phase(v, VoiceState.listening);
@@ -165,7 +172,7 @@ void main() {
   test(
     'server-side revoke: disconnect → GET → ended(server:revoked), no refresh',
     () async {
-      if (!lk) return markTestSkipped('livekit-server not running');
+      if (!lk) return markTestSkipped(_noLiveKit);
       final v = await voice();
       await v.start();
       await phase(v, VoiceState.listening);
@@ -181,7 +188,7 @@ void main() {
   test(
     'network drop while active: GET → POST token → rejoin same identity',
     () async {
-      if (!lk) return markTestSkipped('livekit-server not running');
+      if (!lk) return markTestSkipped(_noLiveKit);
       final v = await voice();
       await v.start();
       await phase(v, VoiceState.listening);
@@ -199,7 +206,7 @@ void main() {
   );
 
   test('quota exhausted at creation (402)', () async {
-    if (!lk) return markTestSkipped('livekit-server not running');
+    if (!lk) return markTestSkipped(_noLiveKit);
     gw.voice.setQuota('app_test', 0);
     final v = await voice();
     await v.start();
@@ -213,7 +220,7 @@ void main() {
   test(
     'expired SDK token is renewed (401 → forced refresh) before create',
     () async {
-      if (!lk) return markTestSkipped('livekit-server not running');
+      if (!lk) return markTestSkipped(_noLiveKit);
       final v = await voice();
       await client!.startSession();
       gw.store.tokens.clear();

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:meta/meta.dart';
 import 'package:star_sphere_core/src/interaction/interaction_document.dart';
 import 'package:star_sphere_core/src/interaction/ltext.dart';
@@ -193,6 +195,40 @@ final class InteractionSelection {
 final class InteractionOutcome {
   const InteractionOutcome(this.raw);
 
+  /// The outcome of a received view or update. One above
+  /// [InteractionCaps.maxBytes] (UTF-8 bytes of its JSON, the bound of a
+  /// document) is not kept in full: only `status`, `code` and the ids of
+  /// `selected` stay, each only when it is a short string. So nothing large
+  /// is held in memory or reaches the snapshot file, and a recorded choice
+  /// is still a choice.
+  factory InteractionOutcome.bounded(Map<Object?, Object?> json) {
+    final raw = json.cast<String, Object?>();
+    try {
+      if (utf8.encode(jsonEncode(raw)).length <= InteractionCaps.maxBytes) {
+        return InteractionOutcome(raw);
+      }
+    } on Object {
+      // Not encodable: treated like one that is too large.
+    }
+    bool short(Object? v) => v is String && v.length <= _keptStringLength;
+    final selected = raw['selected'];
+    return InteractionOutcome({
+      if (short(raw['status'])) 'status': raw['status'],
+      if (short(raw['code'])) 'code': raw['code'],
+      if (selected is Map &&
+          short(selected['item_id']) &&
+          short(selected['action_id']))
+        'selected': {
+          'item_id': selected['item_id'],
+          'action_id': selected['action_id'],
+          if (short(selected['at'])) 'at': selected['at'],
+        },
+    });
+  }
+
+  /// Longest string kept from an outcome that was too large.
+  static const int _keptStringLength = 128;
+
   final Map<String, Object?> raw;
 
   String? get status =>
@@ -312,9 +348,7 @@ final class InteractionView {
             ?InteractionAction.fromWire(a),
       },
       document: doc is Map ? InteractionDocument.parse(doc) : null,
-      outcome: outcome is Map
-          ? InteractionOutcome(outcome.cast<String, Object?>())
-          : null,
+      outcome: outcome is Map ? InteractionOutcome.bounded(outcome) : null,
       confirmation: InteractionConfirmation.tryParse(json['confirmation']),
       approvedVia: _s(json['approved_via']),
     );
@@ -333,9 +367,7 @@ final class InteractionView {
       supersededBy: update.containsKey('superseded_by')
           ? _s(update['superseded_by'])
           : supersededBy,
-      outcome: outcome is Map
-          ? InteractionOutcome(outcome.cast<String, Object?>())
-          : null,
+      outcome: outcome is Map ? InteractionOutcome.bounded(outcome) : null,
       clearOutcome: update.containsKey('outcome') && outcome is! Map,
       approvedVia: update.containsKey('approved_via')
           ? _s(update['approved_via'])

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -389,7 +390,21 @@ class StarSphereInteractionReference extends StatelessWidget {
           owner: active,
           interaction: e,
           live: live,
-          child: _chip(context, e, live, pill, meta, style, scheme, theme, loc),
+          // A tap that cannot open the list says why (see [_chip]).
+          child: _RefusedTapHint(
+            builder: (context, hint) => _chip(
+              context,
+              e,
+              live,
+              pill,
+              meta,
+              style,
+              scheme,
+              theme,
+              loc,
+              hint,
+            ),
+          ),
         );
       },
     );
@@ -405,6 +420,7 @@ class StarSphereInteractionReference extends StatelessWidget {
     ColorScheme scheme,
     ThemeData theme,
     String loc,
+    void Function(String message) hint,
   ) {
     return Material(
       key: Key('ix_ref_$interactionId'),
@@ -425,7 +441,19 @@ class StarSphereInteractionReference extends StatelessWidget {
               interactionId,
               onOpenUrl: onOpenUrl,
             );
+            return;
           }
+          // Open, but a review that must stay visible (running, failed
+          // and unread, or of unknown outcome) keeps the surface: say so
+          // instead of doing nothing.
+          final holder = active.active;
+          if (holder == null || holder.id == interactionId) return;
+          final l10n = NexaLocalizations.of(context);
+          hint(switch (holder.view.state) {
+            InteractionState.failed => l10n.ixStateFailed,
+            InteractionState.outcomeUnknown => l10n.ixStateOutcomeUnknown,
+            _ => l10n.ixExecuting,
+          });
         },
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 52),
@@ -491,6 +519,55 @@ class StarSphereInteractionReference extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Shows a short message next to [builder]'s child when asked to (the
+/// framework tooltip, shown by code, never on hover or long-press): the
+/// answer to a tap that could not do what it normally does.
+class _RefusedTapHint extends StatefulWidget {
+  const _RefusedTapHint({required this.builder});
+
+  final Widget Function(
+    BuildContext context,
+    void Function(String message) hint,
+  )
+  builder;
+
+  @override
+  State<_RefusedTapHint> createState() => _RefusedTapHintState();
+}
+
+class _RefusedTapHintState extends State<_RefusedTapHint> {
+  final _tip = GlobalKey<TooltipState>();
+  String _message = '';
+  Timer? _hide;
+
+  void _hint(String message) {
+    setState(() => _message = message);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _tip.currentState?.ensureTooltipVisible();
+      // Shown by code, so it is also taken away by code.
+      _hide?.cancel();
+      _hide = Timer(const Duration(seconds: 2), Tooltip.dismissAllToolTips);
+    });
+  }
+
+  @override
+  void dispose() {
+    _hide?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    key: _tip,
+    message: _message,
+    triggerMode: TooltipTriggerMode.manual,
+    // Not a description of the chip: only the answer to a refused tap.
+    excludeFromSemantics: true,
+    child: widget.builder(context, _hint),
+  );
 }
 
 /// One quiet line per tool call, or per turn (design "Activity line"):
@@ -1098,11 +1175,21 @@ class StarSphereInteractionSurface extends StatelessWidget {
             context,
           ).height.clamp(0.0, availableHeight / fraction)
         : availableHeight;
-    var maxHeight = (basis * fraction).clamp(160.0, availableHeight);
+    // Peek's two rows grow with the system text size, so its bound grows
+    // with it (never past the Sheet's share): at 200 % the second row is
+    // whole above "Show all", not cut by it. At 100 % nothing changes.
+    final textGrowth = peek
+        ? (MediaQuery.textScalerOf(context).scale(100) / 100).clamp(1.0, 2.0)
+        : 1.0;
+    var maxHeight = (basis * fraction * textGrowth).clamp(
+      160.0,
+      availableHeight,
+    );
     // With the keyboard up the space above the composer is small: Peek
     // takes at most 60 % of it so the conversation stays readable.
     if (peek) {
-      maxHeight = math.min(maxHeight, math.max(160, availableHeight * 0.6));
+      final share = math.min(0.6 * textGrowth, style.sheetMaxHeight);
+      maxHeight = math.min(maxHeight, math.max(160, availableHeight * share));
     }
     // Voice: within the space the call screen gives (its 10 + 2 px inset
     // and the minimised pill's row included).

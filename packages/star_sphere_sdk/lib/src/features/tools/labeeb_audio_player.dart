@@ -43,7 +43,10 @@ final class PluginAudioPlayback implements NexaAudioPlayback {
 /// An audio asset (e.g. a `voice.profile.preview` sample): downloaded on
 /// the first Play into a private temporary file, deleted again on
 /// dispose. The bytes are never logged. Nothing starts or resumes while a
-/// live call is active (the player would take the call's audio focus).
+/// live call is active (the player would take the call's audio focus);
+/// what is playing when a call becomes active is paused, and Play then
+/// says why it is off. This holds for a [playback] the host supplies too:
+/// the tile itself decides when it is asked to play.
 class StarSphereAudioAssetTile extends StatefulWidget {
   const StarSphereAudioAssetTile({
     required this.asset,
@@ -70,6 +73,21 @@ class _LabeebAudioAssetTileState extends State<StarSphereAudioAssetTile> {
   File? _file;
   _Audio _state = _Audio.idle;
 
+  @override
+  void initState() {
+    super.initState();
+    StarSphereLiveCallGate.active.addListener(_onCallGate);
+  }
+
+  /// A call became active: what is playing pauses (never resumed here).
+  void _onCallGate() {
+    if (!StarSphereLiveCallGate.active.value || _state != _Audio.playing) {
+      return;
+    }
+    setState(() => _state = _Audio.paused);
+    unawaited(_player?.pause());
+  }
+
   Future<void> _toggle() async {
     switch (_state) {
       case _Audio.playing:
@@ -91,6 +109,11 @@ class _LabeebAudioAssetTileState extends State<StarSphereAudioAssetTile> {
           _done ??= player.completed.listen((_) {
             if (mounted) setState(() => _state = _Audio.idle);
           });
+          // A call started while the file was fetched: nothing plays.
+          if (StarSphereLiveCallGate.active.value) {
+            if (mounted) setState(() => _state = _Audio.idle);
+            return;
+          }
           await player.play(file.path);
           if (mounted) setState(() => _state = _Audio.playing);
         } on Object {
@@ -114,6 +137,7 @@ class _LabeebAudioAssetTileState extends State<StarSphereAudioAssetTile> {
 
   @override
   void dispose() {
+    StarSphereLiveCallGate.active.removeListener(_onCallGate);
     unawaited(_done?.cancel());
     unawaited(_player?.dispose());
     final f = _file;
@@ -139,19 +163,34 @@ class _LabeebAudioAssetTileState extends State<StarSphereAudioAssetTile> {
             )
           : ValueListenableBuilder<bool>(
               valueListenable: StarSphereLiveCallGate.active,
-              builder: (context, inCall, _) => IconButton.filledTonal(
-                key: Key('labeeb_audio_toggle_${widget.asset.id}'),
-                tooltip: playing
-                    ? l10n.audioPause
-                    : inCall
-                    ? l10n.audioBusyInCall
-                    : l10n.audioPlay,
+              builder: (context, inCall, _) {
                 // During a call only Pause is offered.
-                onPressed: inCall && !playing ? null : _toggle,
-                icon: Icon(
-                  playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                ),
-              ),
+                final blocked = inCall && !playing;
+                final button = IconButton.filledTonal(
+                  key: Key('labeeb_audio_toggle_${widget.asset.id}'),
+                  tooltip: blocked
+                      ? null
+                      : playing
+                      ? l10n.audioPause
+                      : l10n.audioPlay,
+                  onPressed: blocked ? null : _toggle,
+                  icon: Icon(
+                    playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  ),
+                );
+                // A tap on the disabled button says why (as on a voice
+                // message), instead of doing nothing.
+                return blocked
+                    ? Tooltip(
+                        message: l10n.audioBusyInCall,
+                        triggerMode: TooltipTriggerMode.tap,
+                        child: Semantics(
+                          hint: l10n.audioBusyInCall,
+                          child: button,
+                        ),
+                      )
+                    : button;
+              },
             ),
       title: Text(
         widget.asset.generated

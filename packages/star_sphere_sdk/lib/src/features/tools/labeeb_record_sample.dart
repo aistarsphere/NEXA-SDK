@@ -16,6 +16,10 @@ import 'package:star_sphere_ui/star_sphere_ui.dart';
 /// user taps "Start recording" on the sheet; the sheet shows a recording
 /// indicator and the user finishes it. The temporary file is deleted after
 /// the upload, and no audio is logged.
+///
+/// The microphone permission is asked through
+/// [StarSphereToolRunContext.requestMicrophone] when the run has one (the
+/// host's `NexaPermissionHandler`); without it the recorder asks the OS.
 final class StarSphereRecordSampleTool implements StarSphereDeviceTool {
   StarSphereRecordSampleTool({
     NexaMicrophoneRecorder Function()? recorder,
@@ -64,6 +68,7 @@ final class StarSphereRecordSampleTool implements StarSphereDeviceTool {
           minSeconds: min,
           maxSeconds: max,
           recorder: _recorder,
+          requestMicrophone: ctx.requestMicrophone,
           onOpenSettings: onOpenSettings,
         ),
       ),
@@ -131,6 +136,7 @@ class StarSphereRecordSampleSheet extends StatefulWidget {
     required this.recorder,
     this.purpose,
     this.onOpenSettings,
+    this.requestMicrophone,
     super.key,
   });
 
@@ -139,6 +145,10 @@ class StarSphereRecordSampleSheet extends StatefulWidget {
   final int maxSeconds;
   final NexaMicrophoneRecorder Function() recorder;
   final VoidCallback? onOpenSettings;
+
+  /// Asks the host for the microphone permission (true: granted). Null:
+  /// the recorder asks the OS itself.
+  final Future<bool> Function()? requestMicrophone;
 
   @override
   State<StarSphereRecordSampleSheet> createState() =>
@@ -165,7 +175,8 @@ class _LabeebRecordSampleSheetState extends State<StarSphereRecordSampleSheet> {
 
   Future<void> _start() async {
     setState(() => _phase = _Phase.asking);
-    final granted = await _recorder.requestPermission();
+    final granted =
+        await (widget.requestMicrophone ?? _recorder.requestPermission)();
     if (!mounted) return;
     if (!granted) {
       setState(() => _phase = _Phase.denied);

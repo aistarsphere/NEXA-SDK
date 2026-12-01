@@ -95,4 +95,49 @@ void main() {
     expect(fxKey('ix_state_label_itx_P1'), findsOneWidget);
     expect(find.text('The provider declined it.'), findsOneWidget);
   });
+
+  testWidgets('FX-09: a review minimised to its pill and then approved '
+      '(by voice) opens again when it fails, with its reason and "Back to '
+      'conversation"', (tester) async {
+    final s = await fxStart(tester);
+    await tester.pumpWidget(fxApp(fxHost(s.active)));
+    s.ix.ingest(fxPresented('itx_P1'));
+    await tester.pump(const Duration(milliseconds: 400));
+    s.active.minimise();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(s.active.minimised, isTrue);
+
+    // Approved elsewhere (spoken): the pill stays a pill while it runs.
+    s.ix.ingest(fxUpdated('itx_P1', 'approved'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(s.active.minimised, isTrue);
+    expect(fxKey('ix_back_itx_P1'), findsNothing);
+
+    s.ix.ingest(
+      fxUpdated(
+        'itx_P1',
+        'failed',
+        outcome: {
+          'status': 'failed',
+          'message': {'en': 'The provider declined it.'},
+        },
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(s.active.activeId, 'itx_P1');
+    expect(s.active.minimised, isFalse, reason: 'a failure must be seen');
+    expect(find.text('The provider declined it.'), findsOneWidget);
+    final back = fxKey('ix_back_itx_P1');
+    expect(
+      find.descendant(of: back, matching: find.text('Back to conversation')),
+      findsOneWidget,
+    );
+    // It never closes by itself.
+    await tester.pump(const Duration(seconds: 5));
+    expect(s.active.activeId, 'itx_P1');
+    await tester.tap(back);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(s.active.activeId, isNull);
+  });
 }

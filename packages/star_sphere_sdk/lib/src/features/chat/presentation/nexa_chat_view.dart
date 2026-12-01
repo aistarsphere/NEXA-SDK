@@ -283,6 +283,9 @@ class _ChatBodyState extends State<_ChatBody> {
         ..chatSession = (() => bloc.sessionId?.value)
         ..conversation = (() => bloc.conversationId)
         ..presenter = (() => mounted ? context : null)
+        // A tool that records asks the host's permission handler.
+        ..microphonePermission = (() =>
+            mounted ? widget.voice?.microphonePermissionRequest : null)
         ..uiEventSink = bloc.sendUiEvent;
       _toolEvents = bloc.toolEvents.listen(tc.ingest);
     }
@@ -1820,6 +1823,18 @@ class _Banners extends StatelessWidget {
             onAction: canRetry
                 ? () => context.read<ChatBloc>().add(const ChatStarted())
                 : null,
+          ),
+        // The first page of a resumed conversation did not load: without
+        // this the chat opens empty with no way to ask again.
+        if (!state.loadingOlder &&
+            context.read<ChatBloc>().canRetryFirstHistoryPage)
+          NexaStatusBanner(
+            key: const Key('nexa_history_failed_banner'),
+            tone: NexaBannerTone.warning,
+            message: l10n.historyLoadFailed,
+            actionLabel: l10n.retry,
+            onAction: () =>
+                context.read<ChatBloc>().add(const ChatOlderRequested()),
           ),
         if (quota != null &&
             !state.conversation.quotaExceeded &&

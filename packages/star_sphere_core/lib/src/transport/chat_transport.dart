@@ -36,14 +36,14 @@ final class OutgoingMessage {
   final String? voiceAssetId;
 }
 
-/// Transport-independent contract between the SDK and the NEXA gateway for
-/// text conversations.
+/// Transport-independent contract between the SDK and the gateway for text
+/// conversations.
 ///
 /// Implementations:
-/// * `GatewayChatTransport` (nexa_sdk) - HTTP + event polling against the
-///   **proposed** gateway API. Unvalidated until a gateway exists.
-/// * `MockChatTransport` (nexa_core/testing) - deterministic in-memory mock
-///   for tests and demos. Never production.
+/// * `GatewayChatTransport` (`star_sphere_sdk`) - the production transport:
+///   HTTP with Server-Sent Events or long-polling, contract `labeeb.sdk/1`.
+/// * `MockChatTransport` (`star_sphere_core/testing.dart`) - deterministic
+///   in-memory mock for tests and demos. Never production.
 ///
 /// All methods throw `NexaException` subtypes on failure.
 abstract interface class ChatTransport {

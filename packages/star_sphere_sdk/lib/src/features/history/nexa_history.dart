@@ -611,8 +611,13 @@ final class NexaHistoryController extends ChangeNotifier {
     if (epoch != _epoch) return;
     final now = DateTime.now().toUtc();
     final existing = _cache.where((e) => e.sessionId == sessionId).firstOrNull;
-    // Nothing new to keep (e.g. a reply still being streamed): no write.
-    if (existing != null && _sameCached(existing.messages, messages)) return;
+    // Nothing new to keep (e.g. a reply still being streamed): no write,
+    // unless the last write failed (the store is behind the memory copy).
+    if (!_unsaved &&
+        existing != null &&
+        _sameCached(existing.messages, messages)) {
+      return;
+    }
     _upsertCache(
       existing?.copyWith(messages: messages, updatedAt: now) ??
           NexaHistoryEntry(
@@ -727,6 +732,10 @@ final class NexaHistoryController extends ChangeNotifier {
     return true;
   }
 
+  /// The last write to the store failed: the memory copy is ahead of the
+  /// store, so "unchanged" is no reason to skip the next write.
+  bool _unsaved = false;
+
   /// The last write asked for (never fails: a failure stays with its
   /// caller).
   Future<void> _writes = Future.value();
@@ -738,7 +747,13 @@ final class NexaHistoryController extends ChangeNotifier {
     final epoch = _epoch;
     final write = _writes.then((_) async {
       if (epoch != _epoch && entries.isNotEmpty) return;
-      await options.cache.save(entries);
+      try {
+        await options.cache.save(entries);
+        _unsaved = false;
+      } on Object {
+        _unsaved = true;
+        rethrow;
+      }
     });
     _writes = write.then((_) {}, onError: (Object _) {});
     return write;

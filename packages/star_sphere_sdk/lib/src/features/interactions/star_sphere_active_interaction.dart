@@ -54,7 +54,8 @@ StarSphereSurfaceDetent starSphereDetentFor(InteractionView view) {
 /// [selectHold] before the surface closes; a review that succeeded stays
 /// [outcomeHold]; a review that reached its expiry on the device clock
 /// shows "expired" for [expiryHold]. A review that failed stays until the
-/// user returns to the conversation ([minimise]), like an unknown outcome.
+/// user returns to the conversation ([minimise]), like an unknown outcome;
+/// if it was minimised to its pill when it failed, it opens again.
 /// While a review is approved / executing it cannot be minimised
 /// ([locked]). Minimising is client-only: nothing is sent and the
 /// interaction stays open on the platform.
@@ -416,9 +417,12 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
       if (v.state == InteractionState.succeeded) _hold(e.id, outcomeHold);
       if (v.state == InteractionState.failed && _active == e.id) {
         // Never auto-closes: the reason stays until the user goes back.
+        // A review that was minimised to its pill before it was approved
+        // (e.g. by voice) opens again: a failure must be seen.
         _holds.remove(e.id)?.cancel();
         _held.add(e.id);
         _failedShown.add(e.id);
+        _minimised.remove(e.id);
       }
     }
   }

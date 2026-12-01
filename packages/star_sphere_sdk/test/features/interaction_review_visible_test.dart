@@ -1,5 +1,6 @@
 // UI-03: a review that runs, failed or has an unknown outcome stays
 // visible; a list the user opened from its chip never hides it.
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
@@ -80,5 +81,82 @@ void main() {
     s.active.open('itx_L1');
     expect(s.active.activeId, 'itx_L1');
     expect(s.active.detent, StarSphereSurfaceDetent.sheet);
+  });
+
+  group('FX-09: a list chip tapped while a review holds the surface', () {
+    Future<
+      ({
+        FxApi api,
+        StarSphereInteractionController ix,
+        StarSphereActiveInteractionController active,
+      })
+    >
+    pumpChip(WidgetTester tester) async {
+      final s = await fxStart(tester);
+      s.ix
+        ..ingest(fxPresented('itx_L1', view: list()))
+        ..ingest(fxPresented('itx_P1'));
+      await tester.pumpWidget(
+        fxApp(
+          Center(
+            child: StarSphereInteractionReference(
+              active: s.active,
+              interactionId: 'itx_L1',
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      return s;
+    }
+
+    Future<void> tapChip(WidgetTester tester) async {
+      await tester.tap(fxKey('ix_ref_itx_L1'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    Future<void> letHintGo(WidgetTester tester) async {
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a running review: the tap says "Working on it…"', (
+      tester,
+    ) async {
+      final s = await pumpChip(tester);
+      s.ix.ingest(fxUpdated('itx_P1', 'executing'));
+      await tester.pump();
+      expect(find.text('Working on it…'), findsNothing);
+      await tapChip(tester);
+      expect(s.active.activeId, 'itx_P1', reason: 'the review stays');
+      expect(find.text('Working on it…'), findsOneWidget);
+      await letHintGo(tester);
+      expect(find.text('Working on it…'), findsNothing);
+    });
+
+    testWidgets('an unread failure: the tap says it did not go through', (
+      tester,
+    ) async {
+      final s = await pumpChip(tester);
+      s.ix
+        ..ingest(fxUpdated('itx_P1', 'approved'))
+        ..ingest(fxUpdated('itx_P1', 'failed'));
+      await tester.pump();
+      await tapChip(tester);
+      expect(s.active.activeId, 'itx_P1');
+      expect(find.text("This didn't go through"), findsOneWidget);
+      await letHintGo(tester);
+    });
+
+    testWidgets('a waiting review: the chip opens the list, no hint', (
+      tester,
+    ) async {
+      final s = await pumpChip(tester);
+      await tapChip(tester);
+      expect(s.active.activeId, 'itx_L1');
+      expect(find.text('Working on it…'), findsNothing);
+      await letHintGo(tester);
+    });
   });
 }

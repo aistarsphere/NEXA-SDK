@@ -128,7 +128,11 @@ final class NexaDeviceActions {
         .pickFile();
     if (picked == null) return null;
     final problem = NexaMediaStore.checkFile(picked.name, picked.size);
-    if (problem != null) return problem;
+    if (problem != null) {
+      // Refused: the picker's copy is not kept.
+      await NexaMediaStore.discardSource(picked.path);
+      return problem;
+    }
     final a = _deliverable(await store.importFile(picked.path, picked.name));
     media.add(
       NexaAttachmentItem(
@@ -281,13 +285,21 @@ final class NexaDeviceActions {
     if (!canChooseImage) return null;
     final picker = options.imagePicker ?? const PluginImagePicker();
     final path = await picker.pickFromLibrary();
-    if (path == null || !context.mounted) return null;
+    if (path == null) return null;
+    if (!context.mounted) {
+      await NexaMediaStore.discardSource(path);
+      return null;
+    }
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       builder: (_) => nexaScoped(context, _PreviewSheet(path: path)),
     );
-    if (ok != true) return null;
+    if (ok != true) {
+      // Cancelled: the picker's copy is not kept.
+      await NexaMediaStore.discardSource(path);
+      return null;
+    }
     final a = await store.importImage(
       path,
       origin: NexaAttachmentOrigin.uploaded,

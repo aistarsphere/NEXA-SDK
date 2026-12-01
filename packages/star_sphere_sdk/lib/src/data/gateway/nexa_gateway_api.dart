@@ -4,12 +4,19 @@ import 'package:star_sphere_sdk/src/data/gateway/gateway_dtos.dart';
 
 part 'nexa_gateway_api.g.dart';
 
-/// Typed client for the **proposed** NEXA gateway SDK surface.
+/// Typed client for the session routes of the gateway's SDK surface
+/// (`/v1/sdk/sessions/...`: create, events, messages, cancel, end).
 ///
-/// STATUS: PROPOSED. No gateway deployment exists; these paths are the
-/// contract handed to the backend team
-/// (`docs/contracts/nexa-gateway-api.proposed.yaml`). The GPU Manager is never
-/// called from here: it sits behind the gateway.
+/// These routes are part of the live contract `labeeb.sdk/1`
+/// (`docs/contracts/labeeb-sdk-1/contract-1.0.0.json`; what was checked
+/// against a production gateway is listed in `INTEGRATION-MATRIX.md` next
+/// to it). They were first written down as the 0.2.0 proposal
+/// (`docs/contracts/nexa-gateway-api.proposed.yaml`). Two routes of that
+/// proposal are RESERVED in the live contract and must not be relied on:
+/// `tool-actions` always answers 409 and `permissions` is accepted and
+/// discarded; the tool lifecycle uses `/tool-calls/...`
+/// (`StarSphereSdkClient`). The GPU Manager is never called from here: it
+/// sits behind the gateway.
 @RestApi()
 abstract class NexaGatewayApi {
   factory NexaGatewayApi(Dio dio, {String? baseUrl}) = _NexaGatewayApi;

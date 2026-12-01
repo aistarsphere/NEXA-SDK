@@ -169,28 +169,23 @@ class _StarSphereProposalBodyState extends State<StarSphereProposalBody> {
             Padding(
               key: Key('ix_total_$i'),
               padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: StarSphereBidiText(
-                      t.label.pick(loc),
-                      style: t.emphasis
-                          ? theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            )
-                          : theme.textTheme.bodyMedium,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  StarSphereMoneyText(
-                    t.amount,
-                    style: t.emphasis
-                        ? theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          )
-                        : theme.textTheme.bodyMedium,
-                  ),
-                ],
+              child: _AmountRow(
+                start: StarSphereBidiText(
+                  t.label.pick(loc),
+                  style: t.emphasis
+                      ? theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        )
+                      : theme.textTheme.bodyMedium,
+                ),
+                amount: StarSphereMoneyText(
+                  t.amount,
+                  style: t.emphasis
+                      ? theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        )
+                      : theme.textTheme.bodyMedium,
+                ),
               ),
             ),
           ),
@@ -317,51 +312,92 @@ class _LineRow extends StatelessWidget {
     return Padding(
       key: Key('ix_line_${l.id}'),
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
+      child: _AmountRow(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (l.image != null) ...[
-            StarSphereInteractionImage(
-              l.image!,
-              width: style.thumbnailSize,
-              height: style.thumbnailSize,
-              borderRadius: 8,
+        leading: l.image == null
+            ? null
+            : StarSphereInteractionImage(
+                l.image!,
+                width: style.thumbnailSize,
+                height: style.thumbnailSize,
+                borderRadius: 8,
+              ),
+        amount: l.amount == null
+            ? null
+            : StarSphereMoneyText(l.amount!, style: theme.textTheme.bodyMedium),
+        start: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            StarSphereBidiText(
+              l.label.pick(locale),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            const SizedBox(width: 10),
+            if (l.detail != null)
+              StarSphereBidiText(l.detail!.pick(locale), style: muted),
+            if (l.quantity != null || l.unitPrice != null)
+              Wrap(
+                spacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (l.quantity != null)
+                    StarSphereNumberText('${l.quantity}', style: muted),
+                  if (l.quantity != null && l.unitPrice != null)
+                    Text('×', style: muted),
+                  if (l.unitPrice != null)
+                    StarSphereMoneyText(l.unitPrice!, style: muted),
+                ],
+              ),
           ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                StarSphereBidiText(
-                  l.label.pick(locale),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A row of the review block: [start] takes the width, [amount] sits at
+/// the end. The amount never takes more than [_amountShare] of the row: a
+/// long amount at a large text size in a narrow card wraps inside that
+/// share instead of overflowing the row (at ordinary sizes it fits and the
+/// row is unchanged).
+class _AmountRow extends StatelessWidget {
+  const _AmountRow({
+    required this.start,
+    this.amount,
+    this.leading,
+    this.crossAxisAlignment = CrossAxisAlignment.center,
+  });
+
+  final Widget start;
+  final Widget? amount;
+  final Widget? leading;
+  final CrossAxisAlignment crossAxisAlignment;
+
+  static const _amountShare = 0.6;
+
+  @override
+  Widget build(BuildContext context) {
+    final amount = this.amount;
+    Widget row(Widget? end) => Row(
+      crossAxisAlignment: crossAxisAlignment,
+      children: [
+        if (leading != null) ...[leading!, const SizedBox(width: 10)],
+        Expanded(child: start),
+        if (end != null) ...[const SizedBox(width: 12), end],
+      ],
+    );
+    if (amount == null) return row(null);
+    return LayoutBuilder(
+      builder: (context, box) => row(
+        box.maxWidth.isFinite
+            ? ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: box.maxWidth * _amountShare,
                 ),
-                if (l.detail != null)
-                  StarSphereBidiText(l.detail!.pick(locale), style: muted),
-                if (l.quantity != null || l.unitPrice != null)
-                  Wrap(
-                    spacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (l.quantity != null)
-                        StarSphereNumberText('${l.quantity}', style: muted),
-                      if (l.quantity != null && l.unitPrice != null)
-                        Text('×', style: muted),
-                      if (l.unitPrice != null)
-                        StarSphereMoneyText(l.unitPrice!, style: muted),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-          if (l.amount != null) ...[
-            const SizedBox(width: 12),
-            StarSphereMoneyText(l.amount!, style: theme.textTheme.bodyMedium),
-          ],
-        ],
+                child: amount,
+              )
+            : amount,
       ),
     );
   }

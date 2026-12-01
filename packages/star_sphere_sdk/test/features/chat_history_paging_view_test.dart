@@ -65,4 +65,94 @@ void main() {
     expect(find.text('text 1'), findsOneWidget);
     expect(find.byKey(const Key('nexa_older_loading')), findsNothing);
   });
+
+  testWidgets('FX-10: a failed first history page shows an error with '
+      'Retry; Retry loads it', (tester) async {
+    var fail = true;
+    final loads = <int?>[];
+    final client = await initMockClient();
+    addTearDown(client.dispose);
+    final sessions = client.injector<SessionManager>()
+      ..historyLoader = (cid, {beforeSeq}) async {
+        loads.add(beforeSeq);
+        if (fail) throw StateError('history unavailable');
+        return ChatHistoryPage([msg(1), msg(2)]);
+      };
+    sessions.coordinator!.open('conv_1');
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: NexaLocale.delegates,
+        supportedLocales: NexaLocale.supported,
+        home: Scaffold(body: client.chatView()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(loads, [null]);
+    final banner = find.byKey(const Key('nexa_history_failed_banner'));
+    expect(banner, findsOneWidget);
+    expect(find.text("Couldn't load history."), findsOneWidget);
+    final retry = find.descendant(of: banner, matching: find.text('Retry'));
+    expect(retry, findsOneWidget);
+
+    // Still failing: the error stays and can be retried again.
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(loads, [null, null]);
+    expect(banner, findsOneWidget);
+
+    fail = false;
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(loads, [null, null, null], reason: 'the first page, no cursor');
+    expect(banner, findsNothing);
+    expect(find.text('text 2'), findsOneWidget);
+  });
+
+  testWidgets('FX-10: no history error when the first page loads', (
+    tester,
+  ) async {
+    final client = await initMockClient();
+    addTearDown(client.dispose);
+    final sessions = client.injector<SessionManager>()
+      ..historyLoader = (cid, {beforeSeq}) async =>
+          ChatHistoryPage([msg(1), msg(2)]);
+    sessions.coordinator!.open('conv_1');
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: NexaLocale.delegates,
+        supportedLocales: NexaLocale.supported,
+        home: Scaffold(body: client.chatView()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('nexa_history_failed_banner')), findsNothing);
+  });
+
+  testWidgets('FX-10: the history error does not follow the user into a '
+      'new conversation', (tester) async {
+    final loads = <int?>[];
+    final client = await initMockClient();
+    addTearDown(client.dispose);
+    final sessions = client.injector<SessionManager>()
+      ..historyLoader = (cid, {beforeSeq}) async {
+        loads.add(beforeSeq);
+        throw StateError('history unavailable');
+      };
+    sessions.coordinator!.open('conv_1');
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: NexaLocale.delegates,
+        supportedLocales: NexaLocale.supported,
+        home: Scaffold(body: client.chatView()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final banner = find.byKey(const Key('nexa_history_failed_banner'));
+    expect(banner, findsOneWidget);
+
+    await tester.runAsync(client.newConversation);
+    await tester.pumpAndSettle();
+    expect(banner, findsNothing);
+    expect(loads, [null], reason: 'nothing more was asked for');
+  });
 }

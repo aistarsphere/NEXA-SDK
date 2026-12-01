@@ -1,8 +1,10 @@
-/// NEXA embeddable chat SDK.
+/// Star Sphere embeddable assistant SDK (chat, live voice, device tools,
+/// dynamic interactions). Formerly the "NEXA Flutter SDK": the `Nexa*`
+/// names still exported are kept for existing hosts (`MIGRATION.md`).
 ///
 /// Public surface:
-/// * [Nexa] / [StarSphereClient] - initialise, sessions, open or embed chat, dispose.
-/// * Configuration and auth contracts from `nexa_core` (re-exported).
+/// * [StarSphere] / [StarSphereClient] - initialise, sessions, open or embed chat, dispose.
+/// * Configuration and auth contracts from `star_sphere_core` (re-exported).
 /// * [NexaOverrides] - test/demo injection points.
 /// * [NexaPermissionHandler] - host-side permission bridge.
 /// * [NexaThemeOverrides] - approved branding knobs.

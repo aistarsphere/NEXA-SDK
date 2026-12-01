@@ -94,7 +94,8 @@ final class PluginAudioEngine implements StarSphereAudioEngine {
 /// * pauses when the app is hidden, when the OS interrupts the player, and
 ///   when the host calls [pause] (a live call starts, a recording starts);
 /// * starts or resumes nothing while a live call is active (the player
-///   would take the audio focus the call's microphone depends on).
+///   would take the audio focus the call's microphone depends on), and
+///   pauses by itself when a call becomes active.
 class StarSphereVoicePlaybackController
     extends ValueNotifier<NexaVoicePlaybackState>
     implements NexaVoicePlayback {
@@ -108,6 +109,12 @@ class StarSphereVoicePlaybackController
     if (observeLifecycle) {
       _lifecycle = AppLifecycleListener(onHide: () => unawaited(pause()));
     }
+    StarSphereLiveCallGate.active.addListener(_onCallGate);
+  }
+
+  /// A call became active: what is playing pauses (never resumed here).
+  void _onCallGate() {
+    if (StarSphereLiveCallGate.active.value) unawaited(pause());
   }
 
   /// Downloads a recording (null: only local files play).
@@ -262,6 +269,8 @@ class StarSphereVoicePlaybackController
     }
     if (StarSphereLiveCallGate.active.value) return;
     if (!await _load(source)) return;
+    // A call started while it loaded: it stays loaded, paused.
+    if (_disposed || StarSphereLiveCallGate.active.value) return;
     await _player.resume();
     _set(value.copyWith(playing: true));
   }
@@ -313,6 +322,7 @@ class StarSphereVoicePlaybackController
   @override
   void dispose() {
     _disposed = true;
+    StarSphereLiveCallGate.active.removeListener(_onCallGate);
     _lifecycle?.dispose();
     for (final s in _subs) {
       unawaited(s.cancel());

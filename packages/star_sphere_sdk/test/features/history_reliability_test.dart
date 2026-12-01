@@ -405,5 +405,20 @@ void main() {
       expect(store.saves, hasLength(2));
       expect(store.stored.single.messages, hasLength(2));
     });
+
+    test('FX-06: after a failed write the same conversation recorded again '
+        'is written, not skipped as unchanged', () async {
+      local();
+      store.failing.add(0);
+      await expectLater(record([('a', sent)]), throwsStateError);
+      expect(store.stored, isEmpty, reason: 'nothing reached the store');
+      // The same content again: the store still lacks it, so it is saved.
+      await record([('a', sent)]);
+      expect(store.saves, hasLength(2));
+      expect(store.stored.single.messages.single.text, 'a');
+      // Now it is stored: recording it once more writes nothing.
+      await record([('a', sent)]);
+      expect(store.saves, hasLength(2));
+    });
   });
 }
