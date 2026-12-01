@@ -7,7 +7,7 @@ import os
 /// microphone permission, the privacy settings page, and closing a running
 /// call before the app quits.
 final class DesktopBridge: NSObject {
-  private let log = Logger(subsystem: "com.nexa.ameer", category: "desktop")
+  private let log = Logger(subsystem: "com.starsphere.ameer", category: "desktop")
   private let window: NSWindow
   private let channel: FlutterMethodChannel
 
@@ -41,7 +41,8 @@ final class DesktopBridge: NSObject {
     showMainWindow(activate: false)
     // Builds before 2026-12-01 embedded a menu-bar helper that kept running
     // after AMEER quit. It is removed; one still running from an older build
-    // is asked to stop (it listens for this name). No-op otherwise.
+    // is asked to stop. It listens for this exact name, so the name keeps
+    // the bundle id those builds had; do not rename it. No-op otherwise.
     DistributedNotificationCenter.default().postNotificationName(
       Notification.Name("com.nexa.ameer.helperQuit"), object: nil, userInfo: nil, deliverImmediately: true)
   }
