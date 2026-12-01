@@ -161,6 +161,56 @@ void main() {
       });
     });
 
+    test('Draft 9 renderer tokens are negotiated for the call exactly like '
+        'the Draft 8 ones, and the call\'s own grant is announced', () async {
+      final v = await voice();
+      v.requestedCapabilitiesProvider = () =>
+          StarSphereInteractionsConfig.draft9.requestedTokens;
+      provisioner.toolsGrant = const VoiceToolsGrant(
+        enabled: true,
+        sessionId: 'ses_tools',
+        grantedCapabilities: [
+          'toolCalling',
+          'interactions',
+          'interactions.cards/1',
+          'interactions.detail/1',
+          'interactions.receipt/1',
+        ],
+      );
+      final sessions = <NexaVoiceToolSession>[];
+      final sub = v.toolSessions.listen(sessions.add);
+      await v.start();
+      await phase(v, VoiceState.listening);
+      await sub.cancel();
+      expect(
+        provisioner.lastRequestedCapabilities,
+        StarSphereInteractionsConfig.draft9.requestedTokens,
+      );
+      expect(
+        provisioner.lastRequestedCapabilities,
+        containsAll([
+          'interactions.values/1',
+          'interactions.cards/2',
+          'interactions.form/2',
+          'interactions.detail/1',
+          'interactions.receipt/1',
+        ]),
+      );
+      expect(
+        provisioner.lastRequestedCapabilities.length,
+        lessThanOrEqualTo(16),
+      );
+      // What rendering decisions for the call read: the tokens granted to
+      // ITS tool session, not the chat's.
+      expect(sessions.single.grantedCapabilities, {
+        'toolCalling',
+        'interactions',
+        'interactions.cards/1',
+        'interactions.detail/1',
+        'interactions.receipt/1',
+      });
+    });
+
     test(
       'a call without granted renderers announces no tool session',
       () async {

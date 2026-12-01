@@ -50,6 +50,22 @@ StarSphereSurfaceDetent starSphereDetentFor(InteractionView view) {
 /// presented cards document that has no choice yet, else nothing. A review
 /// whose outcome is unknown stays until the user acknowledges it.
 ///
+/// Draft 9 (contract §15.3) extends "one active interaction" to "one
+/// active, and at most one beneath it":
+///
+/// * After a review, the candidates are the open standalone forms, details
+///   and lists together; the newest one is [active]. A receipt is history
+///   and never takes the surface (it stays in the conversation).
+/// * A detail does not close the list it was opened from: while a detail is
+///   [active], [beneath] is the live list under it (navigation). The
+///   platform keeps at most one list live, so no origin is tracked.
+///   [closeDetail] (client-only, nothing is sent) puts the detail away and
+///   the list becomes [active] again if it is still live; when the platform
+///   closes the detail (a new list, a form, a review) the same happens by
+///   itself.
+/// * A list, detail or form that expired or was superseded is no longer a
+///   candidate; it stays in `interactions` for the history, greyed.
+///
 /// Transitions it holds on purpose: a cards choice stays visible
 /// [selectHold] before the surface closes; a review that succeeded stays
 /// [outcomeHold]; a review that reached its expiry on the device clock
@@ -107,6 +123,10 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
   /// Failed reviews the user is looking at: they stay until read.
   final Set<String> _failedShown = {};
   final Set<String> _knownReviews = {};
+
+  /// Details the user closed ([closeDetail]): still open on the platform,
+  /// no longer on the surface.
+  final Set<String> _dismissed = {};
   bool _disposed = false;
 
   /// The active interaction's id, or null (the surface is hidden).
@@ -115,6 +135,45 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
   /// The active interaction, or null.
   StarSphereInteraction? get active =>
       _active == null ? null : interactions.interaction(_active!);
+
+  /// Draft 9: the live list under the active detail (the list it was
+  /// opened from stays open as navigation), or null: [active] is not a
+  /// detail, or no list is live any more.
+  String? get beneathId {
+    final a = active;
+    if (a == null || a.view.kind != InteractionKind.detail) return null;
+    for (final e in interactions.interactions.reversed) {
+      if (e.id != a.id &&
+          e.view.kind == InteractionKind.cards &&
+          _eligible(e)) {
+        return e.id;
+      }
+    }
+    return null;
+  }
+
+  /// The interaction under the active detail ([beneathId]), or null.
+  StarSphereInteraction? get beneath {
+    final id = beneathId;
+    return id == null ? null : interactions.interaction(id);
+  }
+
+  /// Draft 9: the user closed the active detail (back, ✕). Client-only:
+  /// nothing is sent and the detail stays open on the platform (its chip
+  /// can [open] it again). The surface returns to the list beneath it when
+  /// that list is still live, else it hides. Returns false when [active]
+  /// is not a detail.
+  bool closeDetail() {
+    final a = active;
+    if (a == null || a.view.kind != InteractionKind.detail) return false;
+    _edit(() {
+      _dismissed.add(a.id);
+      _expanded.remove(a.id);
+      _minimised.remove(a.id);
+      if (_pinned == a.id) _pinned = null;
+    });
+    return true;
+  }
 
   /// Whether the user expanded the active interaction (Peek → Sheet, or
   /// the voice panel 42 % → 70 %).
@@ -282,6 +341,7 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
     _edit(() {
       _pinned = id;
       _minimised.remove(id);
+      _dismissed.remove(id);
       if (e.view.kind == InteractionKind.cards) _expanded.add(id);
       interactions.acknowledgeRestored(id);
     });
@@ -320,7 +380,14 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
         return (v.state == InteractionState.presented ||
                 v.state == InteractionState.pending) &&
             v.outcome?.selected == null;
-      default:
+      case InteractionKind.detail || InteractionKind.form:
+        // Open and not answered yet (a detail's choice, a form's
+        // submission). Display-only ones (a voice call) are shown too.
+        return (v.state == InteractionState.presented ||
+                v.state == InteractionState.pending) &&
+            !(v.outcome?.isRecorded ?? false);
+      case InteractionKind.receipt || InteractionKind.unknown:
+        // A receipt is history: it stays in the conversation.
         return false;
     }
   }
@@ -381,8 +448,10 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
       }
     }
     if (next == null) {
+      // The newest open list, detail or standalone form.
       for (final e in all.reversed) {
-        if (e.view.kind == InteractionKind.cards &&
+        if (_surfaceKinds.contains(e.view.kind) &&
+            !_dismissed.contains(e.id) &&
             (_eligible(e) || _held.contains(e.id))) {
           next = e.id;
           break;
@@ -395,12 +464,18 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
     }
   }
 
+  static const Set<InteractionKind> _surfaceKinds = {
+    InteractionKind.cards,
+    InteractionKind.detail,
+    InteractionKind.form,
+  };
+
   /// Starts the visible holds: a choice just recorded, a review that just
   /// finished.
   void _trackTransitions() {
     for (final e in interactions.interactions) {
       final v = e.view;
-      final chosen = v.outcome?.selected != null;
+      final chosen = v.outcome?.isRecorded ?? false;
       final expired =
           v.kind == InteractionKind.proposal &&
           InteractionLifecycle.rank(v.state) <= 1 &&
@@ -408,7 +483,7 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
       final before = _seen[e.id];
       _seen[e.id] = (state: v.state, chosen: chosen, expired: expired);
       if (before == null) continue;
-      if (v.kind == InteractionKind.cards && chosen && !before.chosen) {
+      if (_surfaceKinds.contains(v.kind) && chosen && !before.chosen) {
         _hold(e.id, selectHold);
       }
       if (v.kind != InteractionKind.proposal) continue;

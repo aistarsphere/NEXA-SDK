@@ -166,6 +166,71 @@ void main() {
       expect(StarSphereInteractionsConfig.off.requestedTokens, isEmpty);
       expect(testConfig().interactions, StarSphereInteractionsConfig.off);
     });
+
+    test('Draft 9 tokens are requested only when the host opts into them, '
+        'and the granted ones are kept', () async {
+      final (h, sent) = await start(
+        testConfig().copyWith(
+          interactions: StarSphereInteractionsConfig.draft9,
+        ),
+        granted: const [
+          'textChat',
+          'toolCalling',
+          'interactions',
+          'interactions.cards/1',
+          'interactions.cards/2',
+          'interactions.receipt/1',
+        ],
+      );
+      expect(sent.requestedCapabilities, [
+        'textChat',
+        'toolCalling',
+        'richResults',
+        'interactions',
+        'interactions.proposal/1',
+        'interactions.form/1',
+        'interactions.cards/1',
+        'interactions.values/1',
+        'interactions.cards/2',
+        'interactions.form/2',
+        'interactions.detail/1',
+        'interactions.receipt/1',
+      ]);
+      expect(sent.requestedCapabilities.length, lessThanOrEqualTo(16));
+      expect(h.grants(InteractionCapabilities.cards2), isTrue);
+      expect(h.grants(InteractionCapabilities.receipt), isTrue);
+      expect(h.grants(InteractionCapabilities.detail), isFalse);
+      expect(h.grants(InteractionCapabilities.values), isFalse);
+    });
+
+    test(
+      'one Draft 9 switch requests one token (cards/2 with cards/1)',
+      () async {
+        final (_, detail) = await start(
+          testConfig().copyWith(
+            interactions: const StarSphereInteractionsConfig(
+              proposal: true,
+              detail: true,
+            ),
+          ),
+        );
+        expect(detail.requestedCapabilities.skip(3), [
+          'interactions',
+          'interactions.proposal/1',
+          'interactions.detail/1',
+        ]);
+        final (_, cards2) = await start(
+          testConfig().copyWith(
+            interactions: const StarSphereInteractionsConfig(cardsV2: true),
+          ),
+        );
+        expect(cards2.requestedCapabilities.skip(3), [
+          'interactions',
+          'interactions.cards/1',
+          'interactions.cards/2',
+        ]);
+      },
+    );
   });
 
   group('StarSphereSdkClient interaction routes', () {

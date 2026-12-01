@@ -7,6 +7,50 @@ import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_api.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_snapshots.dart';
 
+/// One control of an interaction: the answer [action] and what it names
+/// (a card's [itemId] and [actionId], a multi-selection's [itemIds]). The
+/// control whose answer is in flight is [StarSphereInteraction.busy].
+@immutable
+final class StarSphereInteractionControl {
+  const StarSphereInteractionControl(
+    this.action, {
+    this.itemId,
+    this.actionId,
+    this.itemIds,
+  });
+
+  final InteractionAction action;
+  final String? itemId;
+  final String? actionId;
+  final List<String>? itemIds;
+
+  /// Whether this is the control for [action] (and [itemId] / [actionId]
+  /// when given).
+  bool matches(InteractionAction action, {String? itemId, String? actionId}) =>
+      this.action == action &&
+      (itemId == null || this.itemId == itemId) &&
+      (actionId == null || this.actionId == actionId);
+
+  @override
+  bool operator ==(Object other) =>
+      other is StarSphereInteractionControl &&
+      other.action == action &&
+      other.itemId == itemId &&
+      other.actionId == actionId &&
+      listEquals(other.itemIds, itemIds);
+
+  @override
+  int get hashCode => Object.hash(
+    action,
+    itemId,
+    actionId,
+    itemIds == null ? null : Object.hashAll(itemIds!),
+  );
+
+  @override
+  String toString() => 'StarSphereInteractionControl(${action.name})';
+}
+
 /// The local state of one interaction (interaction/v1) for a renderer.
 @immutable
 final class StarSphereInteraction {
@@ -28,7 +72,41 @@ final class StarSphereInteraction {
     this.stored = false,
     this.restored = false,
     this.fromCall = false,
+    this.busy,
+    this.retryAt,
   });
+
+  /// Draft 9: the control the user tapped whose answer is on its way: show
+  /// a spinner on it. Set with [answering]; cleared when the response
+  /// arrives, or earlier when this interaction ends (e.g. a list replaced
+  /// by its next page before the `more` response came back).
+  final StarSphereInteractionControl? busy;
+
+  /// Draft 9: after a 429 `rate_limited`, the device time before which
+  /// `invoke` and `more` are not accepted ([canAnswer] is false for them;
+  /// every other action is unaffected). The controller rebuilds once when
+  /// it passes: the control is enabled again, and nothing is ever resent
+  /// by the SDK. Null when not rate limited.
+  final DateTime? retryAt;
+
+  /// `invoke` / `more` are held after a 429 ([retryAt] not reached).
+  bool isRateLimited([DateTime? now]) {
+    final at = retryAt;
+    return at != null && (now ?? clock.now()).isBefore(at);
+  }
+
+  /// Time left of the 429 hold (zero when none).
+  Duration retryIn([DateTime? now]) {
+    final at = retryAt;
+    if (at == null) return Duration.zero;
+    final left = at.difference(now ?? clock.now());
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  /// Whether the control for [action] (of [itemId] / [actionId] when
+  /// given) is the one in flight.
+  bool isBusy(InteractionAction action, {String? itemId, String? actionId}) =>
+      busy?.matches(action, itemId: itemId, actionId: actionId) ?? false;
 
   /// Shown during a voice call (the call's tool session): the chat marks
   /// its chip "from the call". Also kept on a stored snapshot.
@@ -56,7 +134,8 @@ final class StarSphereInteraction {
   /// The gateway or local code of the last refused answer.
   final String? lastError;
 
-  /// The session ended: nothing can be answered any more.
+  /// The session ended: nothing can be answered any more. Never set for a
+  /// receipt (history: it does not end with its session).
   final bool closedLocally;
 
   /// `expires_at` on the device clock (corrected by the server skew).
@@ -98,7 +177,8 @@ final class StarSphereInteraction {
 
   /// Drawn from the local snapshot store (an earlier session of this
   /// conversation): a read-only chip, never answerable ([closedLocally] is
-  /// always set). A live view of the same id replaces it.
+  /// always set, except for a receipt, which is never answerable anyway).
+  /// A live view of the same id replaces it.
   final bool stored;
 
   /// Came back open through `GET …/interactions?open=true` after the app
@@ -128,14 +208,22 @@ final class StarSphereInteraction {
     return left != null && left == Duration.zero;
   }
 
-  /// Whether a button for [action] should be enabled now.
+  /// Whether a control for [action] should be enabled now: the platform
+  /// lists it in `answerable` (never on a voice call's lists, details and
+  /// forms; never for a receipt), nothing is in flight, it has not expired
+  /// on the device clock, Confirm is not held, and `invoke` / `more` are
+  /// not held after a 429. Show a control only when its action is in
+  /// `view.answerable`; enable it only when this is true.
   bool canAnswer(InteractionAction action, [DateTime? now]) =>
       answering == null &&
       !awaitingOutcome &&
       !closedLocally &&
       view.accepts(action) &&
       !isExpired(now) &&
-      !(action == InteractionAction.approve && isArming(now));
+      !(action == InteractionAction.approve && isArming(now)) &&
+      !((action == InteractionAction.invoke ||
+              action == InteractionAction.more) &&
+          isRateLimited(now));
 
   StarSphereInteraction copyWith({
     InteractionView? view,
@@ -155,6 +243,10 @@ final class StarSphereInteraction {
     Set<String>? changedValues,
     DateTime? confirmArmStartedAt,
     bool? restored,
+    StarSphereInteractionControl? busy,
+    bool clearBusy = false,
+    DateTime? retryAt,
+    bool clearRetryAt = false,
   }) => StarSphereInteraction(
     view: view ?? this.view,
     answering: clearAnswering ? null : answering ?? this.answering,
@@ -173,6 +265,8 @@ final class StarSphereInteraction {
     stored: stored,
     restored: restored ?? this.restored,
     fromCall: fromCall,
+    busy: clearBusy || clearAnswering ? null : busy ?? this.busy,
+    retryAt: clearRetryAt ? null : retryAt ?? this.retryAt,
   );
 }
 
@@ -233,6 +327,19 @@ enum StarSphereAnswerStatus {
   /// 409 `assistant_busy` (`select` during a reply): retry when it ends.
   assistantBusy,
 
+  /// Draft 9, 409 `not_invokable`: the platform will not run what is
+  /// behind this `invoke` / `more` (nothing was sent to the provider).
+  notInvokable,
+
+  /// Draft 9, 429 `rate_limited` (`invoke` / `more`): the control is
+  /// enabled again after [StarSphereAnswerResult.retryAfter]
+  /// ([StarSphereInteraction.retryAt]). Never resent by the SDK.
+  rateLimited,
+
+  /// Draft 9, 409 `voice_session`: during a voice call lists, details and
+  /// forms are display-only; the user says what they want.
+  voiceSession,
+
   /// Any other refusal or failure ([StarSphereAnswerResult.code]).
   failed,
 }
@@ -246,18 +353,31 @@ final class StarSphereAnswerResult {
     this.retryable = false,
     this.issues = const [],
     this.view,
+    this.retryAfter,
   });
 
   final StarSphereAnswerStatus status;
 
   /// The gateway's `error.code`, or a local code (`not_answerable`,
   /// `expired`, `not_editable`, `unknown_item`, `not_granted`,
-  /// `no_session`, `in_flight`, `no_payload_version`, `offline`).
+  /// `no_session`, `in_flight`, `no_payload_version`, `offline`; Draft 9:
+  /// `selection_bounds`, `no_form`, `rate_limited`).
   final String? code;
+
+  /// With [StarSphereAnswerStatus.rateLimited]: how long `invoke` / `more`
+  /// stay disabled (null when the gateway gave no `retry_after_seconds`:
+  /// then there is no hold).
+  final Duration? retryAfter;
+
+  /// After an accepted `invoke` / `more`: what the platform started
+  /// (`invoked {tool_call_id, status, interaction_id}`). The resulting
+  /// document arrives as its own `interaction_presented`.
+  InteractionInvoked? get invoked => view?.invoked;
   final bool retryable;
   final List<InteractionIssue> issues;
 
-  /// The view after the answer (for `edit`: the new interaction).
+  /// The view after the answer (for `edit`: the new interaction; for
+  /// `invoke` / `more`: the source interaction, with [invoked]).
   final InteractionView? view;
 
   bool get ok => status == StarSphereAnswerStatus.accepted;
@@ -283,6 +403,26 @@ final class StarSphereAnswerResult {
 ///   the interactions of its earlier sessions as read-only chips
 ///   ([StarSphereInteraction.stored]). Nothing from the store is ever
 ///   answered: answers go only to live views from the platform.
+///
+/// **Draft 9** (contract §15, docs/sdk/DYNAMIC_INTERACTIONS.md):
+///
+/// * Standalone forms, details and receipts are kept only when the session
+///   was granted their token ([grants]); otherwise they are dropped as any
+///   unknown kind was before Draft 9.
+/// * Who closes whom is the platform's decision (contract §15.3): it sends
+///   `interaction_updated superseded` with a reason, and this controller
+///   applies it. Nothing is closed locally because something else arrived,
+///   so a detail leaves the list it was opened from open, a list leaves
+///   reviews and forms open, and a receipt closes nothing.
+/// * A receipt is history: it is never answerable, an update that would
+///   end it is ignored, [sessionEnded] and a new session leave it as it
+///   is, it is not expected in `?open=true`, and its snapshot is drawn
+///   again unchanged.
+/// * [selectMany], [selectAction], [invoke], [more], [submitForm] and
+///   [cancel] refuse locally (no request) when the action is not in the
+///   view's `answerable`, which is always the case for lists, details and
+///   forms on a voice call's tool session. None of them can approve or arm
+///   a review: they only ever send their own action.
 ///
 /// Logs only ids, states, codes and counts: never documents, values or
 /// text.
@@ -357,6 +497,33 @@ final class StarSphereInteractionController extends ChangeNotifier {
   bool _granted = false;
   bool _fallback = false;
   bool _disposed = false;
+  Set<String> _grantedTokens = const {};
+
+  /// The 429 hold of `invoke` / `more` for this session (the platform's
+  /// limit is per session).
+  DateTime? _rateLimitedUntil;
+  Timer? _rateTimer;
+
+  /// Every `granted_capabilities` token of the session these interactions
+  /// belong to (the chat session, or a voice call's tool session: they
+  /// negotiate separately). Empty before a session.
+  ///
+  /// The platform never sends a member the session did not negotiate;
+  /// renderers that want to be defensive draw a Draft 9 member only when
+  /// its token is here (e.g. `fact.typed` with
+  /// [InteractionCapabilities.values]).
+  Set<String> get grantedTokens => _grantedTokens;
+
+  /// Whether the session was granted [token] (an
+  /// [InteractionCapabilities] constant).
+  bool grants(String token) => _grantedTokens.contains(token);
+
+  /// Draft 9: `invoke` / `more` are held for this session until then after
+  /// a 429 `rate_limited` (device clock); null when not held.
+  DateTime? get rateLimitedUntil {
+    final at = _rateLimitedUntil;
+    return at != null && clock.now().isBefore(at) ? at : null;
+  }
 
   /// Server clock minus device clock, the largest seen this session (the
   /// freshest event; replays are older). Zero before any event.
@@ -522,12 +689,14 @@ final class StarSphereInteractionController extends ChangeNotifier {
     _notify();
   }
 
-  /// Visible interactions still open locally.
+  /// Visible interactions still open locally. Never a receipt: it is
+  /// history, and the platform does not list it as open.
   List<String> _openIds() => [
     for (final id in _order)
       if (!_hidden.contains(id))
         if (_entries[id] case final e?)
-          if (!e.view.isTerminal && !e.closedLocally) id,
+          if (!e.view.isTerminal && !e.closedLocally && !e.view.kind.isHistory)
+            id,
   ];
 
   /// `GET …?open=true`, then `GET …/{id}` for every interaction open here
@@ -624,12 +793,14 @@ final class StarSphereInteractionController extends ChangeNotifier {
       _sequence.clear();
       _progress.clear();
       _skew = null;
+      _clearRateLimit();
     }
     // What was on screen before this session: a view the restore brings
     // back that is not among these was restored (notice).
     final known = _entries.keys.toSet();
     _sessionId = sessionId;
     _granted = grantedTokens.contains(InteractionCapabilities.base);
+    _grantedTokens = Set.unmodifiable(grantedTokens);
     _fallback = false;
     _diagnostics.record('chat.interactions_session', {
       'granted': _granted,
@@ -670,16 +841,20 @@ final class StarSphereInteractionController extends ChangeNotifier {
       if (_entries.containsKey(id) || _stored.containsKey(id)) continue;
       // Still waiting when the app last saw it: it ended with its session
       // (as the in-process end shows it).
+      // A receipt is history: it did not end with its session, so it is
+      // drawn again exactly as it was.
+      final history = s.view.kind.isHistory;
       final waiting =
-          s.view.state == InteractionState.pending ||
-          s.view.state == InteractionState.presented;
+          !history &&
+          (s.view.state == InteractionState.pending ||
+              s.view.state == InteractionState.presented);
       _stored[id] = StarSphereInteraction(
         view: s.view.copyWith(
           answerable: const {},
           state: waiting ? InteractionState.cancelled : null,
           reason: waiting ? 'session_ended' : null,
         ),
-        closedLocally: true,
+        closedLocally: !history,
         firstSeenAt: s.seenAt,
         stored: true,
         fromCall: s.fromCall,
@@ -723,7 +898,8 @@ final class StarSphereInteractionController extends ChangeNotifier {
   /// (contract §10). `pending`/`presented` become `cancelled`
   /// (`session_ended`); an approval already `approved`/`executing` keeps its
   /// state (its outcome is on the provider's side) but nothing can be
-  /// answered any more.
+  /// answered any more. Receipts are left as they are (history: contract
+  /// §15.2).
   void sessionEnded([String? sessionId]) {
     if (sessionId != null && _sessionId != null && sessionId != _sessionId) {
       return;
@@ -745,9 +921,17 @@ final class StarSphereInteractionController extends ChangeNotifier {
     _clearAll();
     _sessionId = null;
     _granted = false;
+    _grantedTokens = const {};
     _fallback = false;
     _skew = null;
+    _clearRateLimit();
     _notify();
+  }
+
+  void _clearRateLimit() {
+    _rateTimer?.cancel();
+    _rateTimer = null;
+    _rateLimitedUntil = null;
   }
 
   void _clearAll() {
@@ -772,6 +956,8 @@ final class StarSphereInteractionController extends ChangeNotifier {
     var n = 0;
     for (final MapEntry(:key, :value) in _entries.entries.toList()) {
       if (value.view.isTerminal || value.closedLocally) continue;
+      // A receipt never ends with its session.
+      if (value.view.kind.isHistory) continue;
       final s = value.view.state;
       final cancel =
           s == InteractionState.pending || s == InteractionState.presented;
@@ -828,6 +1014,9 @@ final class StarSphereInteractionController extends ChangeNotifier {
           if (e.state.isOpen) unawaited(_fetchUnknown(interactionId));
           return;
         }
+        // A receipt is never superseded, cancelled or expired (contract
+        // §15.2): an update that would end it is not applied.
+        if (entry.view.kind.isHistory && e.state.isTerminal) return;
         final was = entry.view.state;
         if (_upsert(entry.view.applyUpdate(payload), sequence: e.sequence)) {
           _diagnostics.record('chat.interaction_updated', {
@@ -893,7 +1082,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
     // Countdowns computed with an older estimate (or none, after a
     // restore) follow the better one.
     for (final MapEntry(:key, :value) in _entries.entries.toList()) {
-      if (value.view.expiresAt == null || value.view.isTerminal) continue;
+      if (value.localExpiresAt == null || value.view.isTerminal) continue;
       _entries[key] = value.copyWith(localExpiresAt: _localExpiry(value.view));
       _schedule(key);
     }
@@ -919,6 +1108,12 @@ final class StarSphereInteractionController extends ChangeNotifier {
 
   final Set<String> _fetching = {};
 
+  static const Set<InteractionKind> _draft9Kinds = {
+    InteractionKind.form,
+    InteractionKind.detail,
+    InteractionKind.receipt,
+  };
+
   /// Interactions whose missing document was already asked for.
   final Set<String> _documentRead = {};
 
@@ -938,6 +1133,12 @@ final class StarSphereInteractionController extends ChangeNotifier {
   /// Merges [view] into its entry. Returns false when it was stale.
   bool _upsert(InteractionView view, {int? sequence}) {
     if (view.kind == InteractionKind.unknown) return false;
+    // Draft 9 document kinds only for a session that negotiated them (the
+    // platform sends no other; before Draft 9 these kinds were unknown).
+    if (_draft9Kinds.contains(view.kind) &&
+        !grants(InteractionCapabilities.forKind(view.kind)!)) {
+      return false;
+    }
     final id = view.interactionId;
     final existing = _entries[id];
     if (existing != null) {
@@ -967,6 +1168,9 @@ final class StarSphereInteractionController extends ChangeNotifier {
             ? merged.copyWith(answerable: const {})
             : merged,
         awaitingOutcome: existing.awaitingOutcome && merged.state == old.state,
+        // It ended while an answer was on its way (a list replaced by its
+        // next page): the spinner has nothing left to wait for.
+        clearBusy: merged.isTerminal,
         localExpiresAt: _localExpiry(merged),
         valuesChangedRevision: changed ? merged.revision : null,
         changedValues: changed
@@ -1003,6 +1207,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
             : const {},
         firstSeenAt: _stored[id]?.firstSeenAt ?? clock.now().toUtc(),
         fromCall: fromCall,
+        retryAt: rateLimitedUntil,
       );
       _place(view);
       if (older != null && _replacesAnswered(older)) {
@@ -1090,7 +1295,9 @@ final class StarSphereInteractionController extends ChangeNotifier {
   void _place(InteractionView view) {
     final id = view.interactionId;
     final older = view.supersedes;
-    final at = older == null ? -1 : _order.indexOf(older);
+    final at = older == null || view.kind != InteractionKind.proposal
+        ? -1
+        : _order.indexOf(older);
     if (at >= 0 && _entries[older]?.view.kind == InteractionKind.proposal) {
       _order.insert(at, id);
     } else {
@@ -1101,7 +1308,10 @@ final class StarSphereInteractionController extends ChangeNotifier {
   void _hideSuperseded(InteractionView view) {
     final id = view.interactionId;
     final older = view.supersedes;
-    if (older != null) {
+    // Only a review replaces a review in place. Nothing else is ever
+    // closed locally because something arrived (contract §15.3): the
+    // platform's `interaction_updated superseded` says who closes whom.
+    if (older != null && view.kind == InteractionKind.proposal) {
       final o = _entries[older];
       if (o != null && o.view.kind == InteractionKind.proposal) {
         _hidden.add(older);
@@ -1125,8 +1335,16 @@ final class StarSphereInteractionController extends ChangeNotifier {
     }
   }
 
+  /// The view's `expires_at`; for a list or a detail without one, its
+  /// document's own `expires_at` (Draft 9: the platform expires it then).
   DateTime? _localExpiry(InteractionView v) {
-    final at = v.expiresAt;
+    final at =
+        v.expiresAt ??
+        switch (v.document) {
+          final CardsDocument d => d.expiresAt,
+          final DetailDocument d => d.expiresAt,
+          _ => null,
+        };
     return at?.subtract(serverSkew);
   }
 
@@ -1136,7 +1354,11 @@ final class StarSphereInteractionController extends ChangeNotifier {
     _timers.remove(id)?.cancel();
     final e = _entries[id];
     final left = e?.remaining();
-    if (e == null || left == null || e.view.isTerminal || e.closedLocally) {
+    if (e == null ||
+        left == null ||
+        e.view.isTerminal ||
+        e.closedLocally ||
+        e.view.kind.isHistory) {
       return;
     }
     _timers[id] = Timer(left, () {
@@ -1173,6 +1395,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
         if (e != null &&
             !known.contains(id) &&
             v.state.isOpen &&
+            !v.kind.isHistory &&
             !e.closedLocally &&
             _restoredNoticed.add(id)) {
           _entries[id] = e.copyWith(restored: true);
@@ -1259,6 +1482,8 @@ final class StarSphereInteractionController extends ChangeNotifier {
   Future<StarSphereAnswerResult> reject(String interactionId) =>
       answer(interactionId, InteractionAction.reject);
 
+  /// Closes a review, or (Draft 9) a standalone form, unanswered:
+  /// `cancel {revision}` (+ `payload_version` for a review).
   Future<StarSphereAnswerResult> cancel(String interactionId) =>
       answer(interactionId, InteractionAction.cancel);
 
@@ -1269,7 +1494,8 @@ final class StarSphereInteractionController extends ChangeNotifier {
     Map<String, Object?> values,
   ) => answer(interactionId, InteractionAction.edit, values: values);
 
-  /// Chooses an item of a cards interaction (one choice per cards).
+  /// Chooses an item of a cards interaction (one choice per cards). On a
+  /// multi-selection list this is a selection of one item ([selectMany]).
   Future<StarSphereAnswerResult> select(
     String interactionId, {
     required String itemId,
@@ -1281,14 +1507,99 @@ final class StarSphereInteractionController extends ChangeNotifier {
     actionId: actionId,
   );
 
+  /// Draft 9 (`interactions.cards/2`): the ONE answer of a multi-selection
+  /// list: `select {revision, item_ids, action_id}`. [actionId] is the
+  /// `select` action every chosen item carries. Refused locally
+  /// (`selection_bounds`) when the count is outside the list's
+  /// `min_selected..max_selected`, and (`unknown_item`) when an item was
+  /// not shown or lacks that action. Never an approval.
+  Future<StarSphereAnswerResult> selectMany(
+    String interactionId, {
+    required List<String> itemIds,
+    required String actionId,
+  }) => answer(
+    interactionId,
+    InteractionAction.select,
+    itemIds: itemIds,
+    actionId: actionId,
+  );
+
+  /// Draft 9 (`interactions.detail/1`): a detail's choice:
+  /// `select {revision, action_id}` (a detail names no item).
+  Future<StarSphereAnswerResult> selectAction(
+    String interactionId, {
+    required String actionId,
+  }) => answer(interactionId, InteractionAction.select, actionId: actionId);
+
+  /// Draft 9 (`interactions.cards/2`): the user tapped an `invoke` action
+  /// of card [itemId] (a list) or of the detail itself ([itemId] null):
+  /// `invoke {revision, item_id?, action_id}`. The platform runs the
+  /// provider's read; the SDK never sends a tool name or arguments.
+  ///
+  /// While it is on its way [StarSphereInteraction.busy] names the
+  /// control (spinner). The result
+  /// ([StarSphereAnswerResult.invoked]) names the new tool call; its
+  /// document arrives as `interaction_presented`. Refusals:
+  /// [StarSphereAnswerStatus.notInvokable],
+  /// [StarSphereAnswerStatus.rateLimited] (held, never resent),
+  /// [StarSphereAnswerStatus.voiceSession].
+  Future<StarSphereAnswerResult> invoke(
+    String interactionId, {
+    required String actionId,
+    String? itemId,
+  }) => answer(
+    interactionId,
+    InteractionAction.invoke,
+    itemId: itemId,
+    actionId: actionId,
+  );
+
+  /// Draft 9 (`interactions.cards/2`): asks for the list's next page:
+  /// `more {revision}`. The new page arrives as `interaction_presented`
+  /// and the platform closes this list (`superseded`, `next_page`).
+  /// Refusals as [invoke].
+  Future<StarSphereAnswerResult> more(String interactionId) =>
+      answer(interactionId, InteractionAction.more);
+
+  /// Draft 9 (`interactions.form/2`): sends a standalone form's [values]:
+  /// `submit {revision, values}`. Checked locally first (contract §4.3):
+  /// issues come back as [StarSphereAnswerStatus.invalidValues] without a
+  /// request, as do the platform's 422 `issues`; the user's values are
+  /// kept ([StarSphereInteraction.lastValues]). A submission is the user's
+  /// next turn: it never approves or arms a review. To close the form
+  /// unanswered use [cancel].
+  Future<StarSphereAnswerResult> submitForm(
+    String interactionId,
+    Map<String, Object?> values,
+  ) => answer(interactionId, InteractionAction.submit, values: values);
+
+  /// The kinds each answer action exists for (handoff "Answers" table).
+  /// An action is never sent to another kind, whatever `answerable` says.
+  static const Map<InteractionAction, Set<InteractionKind>> _kindsOf = {
+    InteractionAction.approve: {InteractionKind.proposal},
+    InteractionAction.reject: {InteractionKind.proposal},
+    InteractionAction.edit: {InteractionKind.proposal},
+    InteractionAction.cancel: {InteractionKind.proposal, InteractionKind.form},
+    InteractionAction.select: {InteractionKind.cards, InteractionKind.detail},
+    InteractionAction.invoke: {InteractionKind.cards, InteractionKind.detail},
+    InteractionAction.more: {InteractionKind.cards},
+    InteractionAction.submit: {InteractionKind.form},
+  };
+
   /// Answers [interactionId] with [action] for the revision currently
   /// shown. See [StarSphereAnswerStatus] for every outcome.
+  ///
+  /// Refused locally, without a request, when [action] is not in the
+  /// view's `answerable`, does not belong to the interaction's kind, names
+  /// something that was not shown, or (for `invoke` / `more`) is held after
+  /// a 429.
   Future<StarSphereAnswerResult> answer(
     String interactionId,
     InteractionAction action, {
     Map<String, Object?>? values,
     String? itemId,
     String? actionId,
+    List<String>? itemIds,
   }) async {
     final entry = _entries[interactionId];
     if (entry == null) {
@@ -1308,24 +1619,39 @@ final class StarSphereInteractionController extends ChangeNotifier {
     if (!enabled) return _refuse('not_granted');
     // Never queued for later: the user answers again once connected.
     if (!answersAvailable) return _refuse('offline');
-    if (entry.isExpired()) return _refuse('expired');
-    if (!entry.canAnswer(action)) return _refuse('not_answerable');
     final view = entry.view;
+    if (!(_kindsOf[action]?.contains(view.kind) ?? false)) {
+      return _refuse('not_answerable');
+    }
+    if (entry.isExpired()) return _refuse('expired');
+    final invoking =
+        action == InteractionAction.invoke || action == InteractionAction.more;
+    if (invoking && view.accepts(action) && entry.isRateLimited()) {
+      // Still held after a 429: nothing is sent before the hold ends.
+      return StarSphereAnswerResult(
+        StarSphereAnswerStatus.rateLimited,
+        code: 'rate_limited',
+        retryAfter: entry.retryIn(),
+        view: view,
+      );
+    }
+    if (!entry.canAnswer(action)) return _refuse('not_answerable');
     if (action == InteractionAction.approve &&
         view.document is UnknownInteractionDocument) {
       // The document could not be shown (unknown, or too large and
       // dropped): there is nothing the user saw to approve.
       return _refuse('unsupported_document');
     }
-    if (action != InteractionAction.select && view.payloadVersion == null) {
+    if (view.kind == InteractionKind.proposal && view.payloadVersion == null) {
       // Without it the platform could not check what the user saw.
       return _refuse('no_payload_version');
     }
     final InteractionAnswer body;
     switch (action) {
-      case InteractionAction.edit:
-        final form = view.proposal?.form;
-        if (form == null) return _refuse('not_editable');
+      case InteractionAction.edit || InteractionAction.submit:
+        final submit = action == InteractionAction.submit;
+        final form = submit ? view.form : view.proposal?.form;
+        if (form == null) return _refuse(submit ? 'no_form' : 'not_editable');
         final v = values ?? const <String, Object?>{};
         final issues = form.validate(v);
         if (issues.isNotEmpty) {
@@ -1346,37 +1672,51 @@ final class StarSphereInteractionController extends ChangeNotifier {
             issues: issues,
           );
         }
-        body = InteractionAnswer.edit(view, v);
+        body = submit
+            ? InteractionAnswer.submit(view, v)
+            : InteractionAnswer.edit(view, v);
       case InteractionAction.select:
-        final item = view.cards?.item(itemId ?? '');
-        final ok =
-            item != null &&
-            item.actions.any(
-              (a) =>
-                  a.id == actionId &&
-                  a.kind == InteractionCardActionKind.select,
-            );
-        if (!ok) return _refuse('unknown_item');
-        body = InteractionAnswer.select(
+        final built = _selectBody(view, itemId, itemIds, actionId);
+        if (built.answer == null) return _refuse(built.code!);
+        body = built.answer!;
+      case InteractionAction.invoke:
+        final shown = switch (view.document) {
+          final CardsDocument d => d.item(itemId ?? '')?.action(actionId ?? ''),
+          final DetailDocument d =>
+            itemId == null ? d.action(actionId ?? '') : null,
+          _ => null,
+        };
+        if (shown?.kind != InteractionCardActionKind.invoke) {
+          return _refuse('unknown_item');
+        }
+        body = InteractionAnswer.invoke(
           view,
-          itemId: itemId!,
+          itemId: itemId,
           actionId: actionId!,
         );
+      case InteractionAction.more:
+        body = InteractionAnswer.more(view);
       case InteractionAction.approve:
         body = InteractionAnswer.approve(view);
       case InteractionAction.reject:
         body = InteractionAnswer.reject(view);
       case InteractionAction.cancel:
         body = InteractionAnswer.cancel(view);
-      case InteractionAction.submit ||
-          InteractionAction.invoke ||
-          InteractionAction.more:
-        return _refuse('not_answerable');
     }
 
-    if (action != InteractionAction.edit) _answered.add(interactionId);
+    // What makes a later revision "replaced what the user answered": a
+    // decision, not a re-price (`edit`) or a read (`invoke`, `more`).
+    if (action != InteractionAction.edit && !invoking) {
+      _answered.add(interactionId);
+    }
     _entries[interactionId] = entry.copyWith(
       answering: action,
+      busy: StarSphereInteractionControl(
+        action,
+        itemId: body.itemId,
+        actionId: body.actionId,
+        itemIds: body.itemIds,
+      ),
       restored: false,
       lastValues: body.values == null ? null : Map.of(body.values!),
       clearLastError: true,
@@ -1391,8 +1731,9 @@ final class StarSphereInteractionController extends ChangeNotifier {
       final result = await api.answerInteraction(sid, interactionId, body);
       if (!_disposed) {
         // Merged while the answer is still marked in flight, so an `edit`'s
-        // new revision is known to be the user's own re-price.
-        _upsert(result);
+        // new revision is known to be the user's own re-price. `invoked`
+        // belongs to this response only: it is not kept on the entry.
+        _upsert(result.invoked == null ? result : result.copyWith());
         _release(interactionId, clearIssues: true);
       }
       return _accepted(interactionId, action, result);
@@ -1402,6 +1743,63 @@ final class StarSphereInteractionController extends ChangeNotifier {
       return _onAnswerFailure(interactionId, action, e);
     } finally {
       _notify();
+    }
+  }
+
+  /// The `select` body for what the user chose, or the local refusal code.
+  ({InteractionAnswer? answer, String? code}) _selectBody(
+    InteractionView view,
+    String? itemId,
+    List<String>? itemIds,
+    String? actionId,
+  ) {
+    const unknown = (answer: null, code: 'unknown_item');
+    if (actionId == null) return unknown;
+    switch (view.document) {
+      case final DetailDocument d:
+        // A detail's choice names only the action.
+        if (itemId != null || itemIds != null) return unknown;
+        if (d.action(actionId)?.kind != InteractionCardActionKind.select) {
+          return unknown;
+        }
+        return (
+          answer: InteractionAnswer.selectAction(view, actionId: actionId),
+          code: null,
+        );
+      case final CardsDocument d:
+        final ids = itemIds ?? [?itemId];
+        if (ids.isEmpty || ids.toSet().length != ids.length) return unknown;
+        for (final id in ids) {
+          if (d.item(id)?.action(actionId)?.kind !=
+              InteractionCardActionKind.select) {
+            return unknown;
+          }
+        }
+        if (!d.isMultiSelect) {
+          // One choice: several items are never reduced to one.
+          if (ids.length != 1) return (answer: null, code: 'selection_bounds');
+          return (
+            answer: InteractionAnswer.select(
+              view,
+              itemId: ids.single,
+              actionId: actionId,
+            ),
+            code: null,
+          );
+        }
+        if (!d.selection!.allows(ids.length)) {
+          return (answer: null, code: 'selection_bounds');
+        }
+        return (
+          answer: InteractionAnswer.selectMany(
+            view,
+            itemIds: ids,
+            actionId: actionId,
+          ),
+          code: null,
+        );
+      default:
+        return unknown;
     }
   }
 
@@ -1536,6 +1934,23 @@ final class StarSphereInteractionController extends ChangeNotifier {
         _release(id, error: e.code);
         _fallback = true;
         return result(StarSphereAnswerStatus.capabilityNotGranted);
+      case 'not_invokable':
+        _release(id, error: e.code);
+        return result(StarSphereAnswerStatus.notInvokable);
+      case 'voice_session':
+        _release(id, error: e.code);
+        return result(StarSphereAnswerStatus.voiceSession);
+      case 'rate_limited':
+        _release(id, error: e.code);
+        final wait = e.retryAfter;
+        if (wait != null && wait > Duration.zero) _holdInvokes(wait);
+        return StarSphereAnswerResult(
+          StarSphereAnswerStatus.rateLimited,
+          code: e.code,
+          retryable: true,
+          retryAfter: wait,
+          view: _entries[id]?.view,
+        );
       case 'assistant_busy':
         _release(id, error: e.code);
         return StarSphereAnswerResult(
@@ -1548,6 +1963,30 @@ final class StarSphereInteractionController extends ChangeNotifier {
         _release(id, error: e.code);
         return result(StarSphereAnswerStatus.failed);
     }
+  }
+
+  /// 429 `rate_limited`: `invoke` / `more` of this session are held for
+  /// [wait] (the limit is per session). Listeners are notified once when
+  /// the hold ends, so the controls enable again; nothing is resent.
+  void _holdInvokes(Duration wait) {
+    final until = clock.now().add(wait);
+    _rateLimitedUntil = until;
+    for (final MapEntry(:key, :value) in _entries.entries.toList()) {
+      if (value.view.isTerminal || value.view.kind.isHistory) continue;
+      _entries[key] = value.copyWith(retryAt: until);
+    }
+    _rateTimer?.cancel();
+    _rateTimer = Timer(wait, () {
+      _rateTimer = null;
+      if (_rateLimitedUntil != until) return;
+      _rateLimitedUntil = null;
+      for (final MapEntry(:key, :value) in _entries.entries.toList()) {
+        if (value.retryAt != null) {
+          _entries[key] = value.copyWith(clearRetryAt: true);
+        }
+      }
+      _notify();
+    });
   }
 
   void _notify() {
@@ -1602,7 +2041,8 @@ final class StarSphereInteractionController extends ChangeNotifier {
       );
       sig.write(
         '|$id:${v.revision}:${v.state.wire}:${v.reason}:'
-        '${v.outcome?.selected?.itemId}:${v.supersededBy}:'
+        '${v.outcome?.selected?.itemIds.join(',')}:'
+        '${v.outcome?.submitted == null ? 0 : 1}:${v.supersededBy}:'
         '${v.document == null ? 0 : 1}',
       );
     }
@@ -1626,6 +2066,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
     _onlineSource?.removeListener(_onOnlineSource);
     _onlineSource = null;
     _resyncRetry?.cancel();
+    _rateTimer?.cancel();
     for (final t in _timers.values) {
       t.cancel();
     }
