@@ -43,8 +43,9 @@ above. A wire test checks every body:
 | `stale` | Dimmed, "Earlier update" chip, no unread dot, not counted, details say a newer update exists |
 | `occurred_at` | List order (as an instant, newest first, ties by `id`), day groups, relative time |
 | `created_at` | 180-day retention: older items are dropped on the device too |
-| `resource.number` | Outlined chip (`R-000260`, `RSV-000146`). `resource.status` is never shown |
-| `category`, `type` | Icon (orders, reservations, …); unknown values get a generic icon |
+| `resource.number` | Outlined chip (`R-000260`, `RSV-000146`). `resource.status` is never shown; other resource fields are kept as opaque `attributes` |
+| `category` | Icon for the contract's categories, else generic; preferences list every category the server returns |
+| `type`, `source` | Stored, never interpreted |
 | `data` | Stored, not shown (the text already says it) |
 | History `unread_count` | Badge (pushes carry no badge) |
 
@@ -73,8 +74,11 @@ above. A wire test checks every body:
 | `conversation` | `/c/<conversation_id or id>` |
 | `restaurant`, `none`, unknown | The Notification Center (details) |
 
-Then the item is marked read and synced. A screen added later registers its
-kind with `NotificationDestinations.register`.
+Then the item is marked read and synced. The rules live in one table
+(`ameerNotificationV1Destinations`) and use only generic metadata; they
+change with the contract version, never per provider. A screen added later
+registers its kind with `NotificationDestinations.register` (it takes
+precedence over the table).
 
 Push taps use only the push `data` (`notification_id`, `destination_kind`,
 `destination_id`, `conversation_id`; empty strings mean absent):

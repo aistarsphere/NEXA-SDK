@@ -169,7 +169,7 @@ void main() {
 
   testWidgets('tap opens the destination with the app router', (tester) async {
     final s = await signedIn(tester);
-    s.debugAdd([sample('c', conversationId: 'conv_1')]);
+    s.debugAdd([sample('c', kind: 'conversation', conversationId: 'conv_1')]);
     await pump(tester, s);
     await tester.tap(find.text('Title c'));
     await tester.pumpAndSettle();
@@ -183,7 +183,7 @@ void main() {
     final s = await signedIn(tester);
     s.debugAdd([
       sample('order', number: 'R-000260'),
-      sample('old', stale: true, conversationId: 'cnv_1'),
+      sample('old', stale: true, kind: 'conversation', conversationId: 'cnv_1'),
     ]);
     await pump(tester, s);
     expect(find.text('R-000260'), findsOneWidget, reason: 'number chip');
@@ -209,7 +209,7 @@ void main() {
     tester,
   ) async {
     final s = await signedIn(tester);
-    s.debugAdd([sample('bad', conversationId: '../x')]);
+    s.debugAdd([sample('bad', kind: 'conversation', conversationId: '../x')]);
     await pump(tester, s, location: '/');
     await tester.runAsync(() => s.openNotification(s.byId('bad')));
     await tester.pumpAndSettle();
@@ -237,7 +237,7 @@ void main() {
     await tester.tap(find.byKey(const Key('notification_banner')));
     await tester.runAsync(pumpEventQueue);
     await tester.pumpAndSettle();
-    // An order without conversation: its details in the Center.
+    // Nothing to open: its details in the Center.
     expect(find.byKey(const Key('notification_center')), findsOneWidget);
     expect(find.byKey(const Key('notification_details')), findsOneWidget);
     expect(s.unreadCount, 0);

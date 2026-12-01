@@ -38,8 +38,10 @@ final class LocalizedText {
   Object toJson() => values;
 }
 
-/// What a notification is about: a snapshot at the event (its [status] is
-/// not necessarily current, and is never shown: the text says it).
+/// What a notification is about: a snapshot at the event, owned by
+/// whichever provider produced it. Opaque to the app: [type] and [id] say
+/// what it is, [number] is shown, [status] is never shown (the text says
+/// it), and every other field the backend sends is kept in [attributes].
 final class NotificationResource {
   const NotificationResource({
     required this.type,
@@ -47,8 +49,10 @@ final class NotificationResource {
     this.version,
     this.number,
     this.status,
-    this.restaurantId,
+    this.attributes = const {},
   });
+
+  static const _known = {'type', 'id', 'version', 'number', 'status'};
 
   static NotificationResource? fromJson(Object? j) {
     if (j is! Map) return null;
@@ -61,40 +65,43 @@ final class NotificationResource {
       version: _int(j['version']),
       number: _str(j['number']),
       status: _str(j['status']),
-      restaurantId: _str(j['restaurant_id']),
+      attributes: {
+        for (final e in j.entries)
+          if (!_known.contains('${e.key}')) '${e.key}': e.value,
+      },
     );
   }
 
-  /// `order`, `reservation` (an open set).
+  /// An open set, defined by the provider.
   final String type;
   final String id;
 
   /// An ordering hint for this resource only.
   final int? version;
 
-  /// The customer-facing number (`R-000260`, `RSV-000146`).
+  /// The customer-facing reference, if any.
   final String? number;
 
-  /// The platform status code at the event (uppercase, open-ended).
+  /// The provider's status code at the event (not current, never shown).
   final String? status;
-  final String? restaurantId;
+
+  /// Any other provider fields, kept as sent.
+  final Map<String, Object?> attributes;
 
   Map<String, Object?> toJson() => {
+    ...attributes,
     'type': type,
     'id': id,
     'version': version,
     'number': ?number,
     'status': ?status,
-    'restaurant_id': ?restaurantId,
   };
 }
 
-/// Where tapping a notification leads: a [kind] and ids. The app maps them
-/// to its own screens (`NotificationDestinations`); unknown kinds open the
+/// Where tapping a notification leads: a [kind] and ids, generic metadata
+/// the backend fills for every provider. The app maps them to its own
+/// screens (`NotificationDestinations`); unknown kinds open the
 /// Notification Center.
-///
-/// Kinds today: `order`, `reservation`, `conversation`, `restaurant`,
-/// `none`.
 final class NotificationDestination {
   const NotificationDestination({
     required this.kind,
@@ -117,10 +124,10 @@ final class NotificationDestination {
 
   final String kind;
 
-  /// The order, booking or restaurant id.
+  /// The target's id in the kind's namespace.
   final String? id;
 
-  /// The AMEER conversation where the order or booking was made.
+  /// The AMEER conversation the notification belongs to, when recorded.
   final String? conversationId;
 
   Map<String, Object?> toJson() => {
@@ -229,10 +236,10 @@ final class AmeerNotification {
   /// changes. Informational here: the sync cursor comes from responses.
   final int? cursor;
 
-  /// What happened (`order.accepted`, …), an open set.
+  /// What happened (dotted, provider-defined), an open set. Display only.
   final String type;
 
-  /// `orders`, `reservations`, `assistant`, `account` (an open set).
+  /// The preference category (an open set). Display and preferences only.
   final String? category;
   final String? source;
   final LocalizedText title;

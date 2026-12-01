@@ -212,19 +212,20 @@ final class FakeRemote implements NotificationsRemote {
 Future<T> fakeAuthorized<T>(Future<T> Function(String accessToken) call) =>
     call('acc_test');
 
-/// What AMEER Backend puts in an FCM message's `data` (all strings).
+/// What AMEER Backend puts in an FCM message's `data` (all strings). The
+/// values are neutral: nothing here assumes a provider or a domain.
 PushMessage pushFor(
   String id, {
-  String kind = 'order',
-  String destinationId = 'ord_1',
+  String kind = 'none',
+  String destinationId = '',
   String conversationId = '',
   String? title,
 }) => PushMessage(
   data: {
     'schema': ameerNotificationSchema,
     'notification_id': id,
-    'type': 'order.accepted',
-    'category': 'orders',
+    'type': 'test.updated',
+    'category': 'updates',
     'cursor': '7',
     'destination_kind': kind,
     'destination_id': destinationId,
@@ -234,33 +235,36 @@ PushMessage pushFor(
   body: title == null ? null : 'Body of $title',
 );
 
-/// A server item (`ameer.notification/1`).
+/// A server item (`ameer.notification/1`) from a neutral test provider.
 AmeerNotification sample(
   String id, {
   DateTime? at,
   bool read = false,
   bool stale = false,
-  String kind = 'order',
-  String? destinationId = 'ord_1',
+  String kind = 'none',
+  String? destinationId,
   String? conversationId,
   String? number,
+  String type = 'test.updated',
+  String category = 'updates',
+  String source = 'test',
 }) => AmeerNotification.fromJson({
   'schema': ameerNotificationSchema,
   'id': id,
-  'type': 'order.accepted',
-  'category': 'orders',
-  'source': 'maida',
+  'type': type,
+  'category': category,
+  'source': source,
   'title': {'en': 'Title $id', 'ar': 'عنوان $id'},
   'body': {'en': 'Body $id', 'ar': 'نص $id'},
   'resource': number == null
       ? null
-      : {'type': 'order', 'id': 'ord_1', 'version': 2, 'number': number},
+      : {'type': 'item', 'id': 'item_1', 'version': 2, 'number': number},
   'destination': {
     'kind': kind,
     'id': ?destinationId,
     'conversation_id': ?conversationId,
   },
-  'data': {'actor': 'RESTAURANT'},
+  'data': <String, Object?>{},
   'occurred_at': (at ?? DateTime.utc(2026, 11, 30, 10)).toIso8601String(),
   'created_at': (at ?? DateTime.utc(2026, 11, 30, 10)).toIso8601String(),
   'read': read,

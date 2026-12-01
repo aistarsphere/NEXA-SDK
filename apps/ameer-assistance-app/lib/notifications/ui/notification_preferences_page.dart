@@ -9,9 +9,25 @@ import 'package:nexa_example/notifications/ui/notification_widgets.dart';
 class NotificationPreferencesPage extends StatefulWidget {
   const NotificationPreferencesPage({super.key});
 
-  /// The categories this app knows, in display order. Others the server
-  /// may add are not shown (`ameer.notification/1`).
-  static const categories = ['orders', 'reservations', 'assistant', 'account'];
+  /// The contract's categories, shown first in this order. Any other
+  /// category the server returns (a new provider) follows, by name.
+  static const contractOrder = [
+    'orders',
+    'reservations',
+    'assistant',
+    'account',
+  ];
+
+  /// What the page lists: every category the server returned.
+  static List<String> categoriesOf(Iterable<String> server) {
+    final rest = server.where((c) => !contractOrder.contains(c)).toList()
+      ..sort();
+    return [
+      for (final c in contractOrder)
+        if (server.contains(c)) c,
+      ...rest,
+    ];
+  }
 
   @override
   State<NotificationPreferencesPage> createState() =>
@@ -94,15 +110,16 @@ class _NotificationPreferencesPageState
               ),
             ),
           ),
-          for (final c in NotificationPreferencesPage.categories)
+          for (final c in NotificationPreferencesPage.categoriesOf(
+            prefs.push.keys,
+          ))
             SwitchListTile(
               key: Key('notification_pref_$c'),
-              title: Text(s.categoryTitle(c) ?? c),
+              title: Text(s.categoryTitle(c)),
               subtitle: switch (s.categoryBody(c)) {
                 final b? => Text(b),
                 null => null,
               },
-              // Defaults are on.
               value: prefs.push[c] ?? true,
               onChanged: (on) => unawaited(_set(c, on)),
             ),

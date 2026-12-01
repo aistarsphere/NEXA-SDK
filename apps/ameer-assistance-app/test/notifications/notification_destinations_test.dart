@@ -89,7 +89,7 @@ void main() {
   testWidgets('an unsafe conversation id is not navigated to', (tester) async {
     final r = await router(tester);
     final d = NotificationDestinations.standard();
-    final n = sample('1', conversationId: '../x');
+    final n = sample('1', kind: 'conversation', conversationId: '../x');
     expect(d.canOpen(n), isFalse);
     expect(await d.open(r, n), NotificationOpenResult.unavailable);
     expect(r.state.uri.toString(), '/');

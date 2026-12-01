@@ -26,6 +26,50 @@ Feature switch: `AmeerConfig.notifications`. On in AMEER debug and
 dev-tools builds. A store build needs `--dart-define=AMEER_NOTIFICATIONS=true`
 until real-device push is signed off.
 
+### Provider-agnostic by design
+
+The backend owns every provider's event processing and maps it into
+`ameer.notification/1`. The app reads only the contract's generic fields:
+
+* **Text and order:** `title`/`body` in the app language, `occurred_at`,
+  `read`, `stale`. Nothing is derived from `type`, `source`, `resource.status`
+  or `data`.
+* **Navigation:** `destination.kind`, `id`, `conversation_id`, through one
+  table of the contract's tap rules (`ameerNotificationV1Destinations`:
+  `order`/`reservation` → conversation first, `conversation` → it). Every
+  other kind, including kinds a new provider brings, opens the Center. A
+  screen added later registers its kind; no provider names appear in code.
+* **Resource:** `type`, `id`, `version`, `number` (shown), `status` (never
+  shown); every other field is kept as `attributes` and round-trips through
+  the device cache.
+* **Preferences:** the page lists every category the server returns. The
+  contract's four are translated; any other is shown by its server name.
+* **Icons:** by the contract's category, else a chat icon for a conversation
+  destination, else a generic bell.
+
+`test/notifications/notification_provider_agnostic_test.dart` runs a
+fictional new provider (new type, category, destination kind, resource
+fields and data keys) through parsing, the cache, sync, the badge, read,
+navigation, the icon and the preferences page with no code change.
+
+### Background and closed state: no Dart handler
+
+The app registers no `onBackgroundMessage` handler, on purpose:
+
+* The contract needs nothing in the background or closed state: the backend
+  always sends a `notification` block (never data-only), the OS shows it
+  (Android: the FCM SDK on the default channel `ameer_updates`, replaced per
+  resource by `android.notification.tag`; iOS: APNs with `apns-collapse-id`),
+  and pushes carry no badge.
+* The full item is fetched by sync when the app is next active (start,
+  resume, tap), so storing the push in the background would only duplicate
+  what sync brings (and earlier builds' push stubs could overwrite synced
+  items).
+* Taps reach the app through `onMessageOpenedApp` / `getInitialMessage`,
+  which do not depend on a background handler.
+* Nothing duplicates the OS: no local-notification plugin, no iOS foreground
+  presentation options. While the app is open only the in-app banner shows.
+
 ### Tap handling (all app states)
 
 * **App open:** FCM shows no system notification. The banner shows the
@@ -97,8 +141,21 @@ Debug build, AMEER mode, the existing signed-in session, live backend:
   seen on the phone; it is covered by tests.
 
 **Not verified yet:** a real push delivered to the phone (open, background,
-closed) and its tray tap; the sign-out cleanup on the phone (it would end
-the session there; unit tests cover it); iOS.
+closed), its tray tap and the sync it triggers; the sign-out cleanup on the
+phone (it would end the session there; unit tests cover it); iOS.
+
+**Blocker for the real push (2026-12-01):** a controlled event can only
+enter through the existing pipeline, MAIDA → `POST /v1/hooks/restaurant`
+(signed by MAIDA, not for the app). The backend's rule is no artificial
+notifications for real users, and the mobile side must not create orders or
+bookings on the user's account. Needed from the MAIDA sandbox / AMEER
+Backend owners: a sandbox order or booking owned by the tester's AMEER
+account, moved by the restaurant side (e.g. accepted, then preparing, then
+ready) at times agreed with the mobile tester, each within 30 minutes of
+the event, with "Orders" push on. One event per app state: closed (swiped
+from recents, not force-stopped), background, open. Ideally the order is
+placed in an AMEER conversation so `conversation_id` is set and the
+conversation route is exercised too.
 
 ## Send a test push
 

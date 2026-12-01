@@ -145,28 +145,23 @@ class NotificationBell extends StatelessWidget {
   }
 }
 
-/// Icon and colours of a notification (generic: by its `category`, else
-/// its resource type, else its destination kind).
+/// Icon and colours of a notification. The icon follows the contract's
+/// preference category, else a conversation destination, else a generic
+/// bell: a new provider or category needs no change here.
 abstract final class NotificationVisuals {
-  static const _icons = <String, IconData>{
+  static const _byCategory = <String, IconData>{
     'orders': Icons.receipt_long_outlined,
-    'order': Icons.receipt_long_outlined,
     'reservations': Icons.event_available_outlined,
-    'reservation': Icons.event_available_outlined,
-    'delivery': Icons.local_shipping_outlined,
-    'payment': Icons.payments_outlined,
     'assistant': Icons.chat_bubble_outline_rounded,
-    'conversation': Icons.chat_bubble_outline_rounded,
-    'restaurant': Icons.storefront_outlined,
     'account': Icons.person_outline_rounded,
   };
 
   static IconData icon(AmeerNotification n) =>
-      _icons[n.type.split('.').first] ??
-      _icons[n.category] ??
-      _icons[n.resource?.type] ??
-      _icons[n.destination.kind] ??
-      Icons.notifications_none_rounded;
+      _byCategory[n.category] ??
+      (n.destination.conversationId != null ||
+              n.destination.kind == 'conversation'
+          ? Icons.chat_bubble_outline_rounded
+          : Icons.notifications_none_rounded);
 
   /// (background, foreground) of the leading icon. Stale items are muted.
   static (Color, Color) iconColors(BuildContext context, AmeerNotification n) {

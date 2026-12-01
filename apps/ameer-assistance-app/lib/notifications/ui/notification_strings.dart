@@ -91,13 +91,23 @@ final class NotificationStrings {
       _t("Couldn't load your settings.", 'تعذّر تحميل الإعدادات.');
   String get preferencesSaveFailed =>
       _t("Couldn't save. Try again.", 'تعذّر الحفظ. حاول مرة أخرى.');
-  String? categoryTitle(String c) => switch (c) {
+
+  /// A category's name: the contract's categories are translated; any
+  /// other (a new provider's) is shown as the server names it.
+  String categoryTitle(String c) => switch (c) {
     'orders' => _t('Orders', 'الطلبات'),
     'reservations' => _t('Reservations', 'الحجوزات'),
     'assistant' => _t('Assistant', 'المساعد'),
     'account' => _t('Account', 'الحساب'),
-    _ => null,
+    _ => _humanize(c),
   };
+
+  static String _humanize(String c) {
+    final words = c.replaceAll(RegExp('[_.-]+'), ' ').trim();
+    if (words.isEmpty) return c;
+    return words[0].toUpperCase() + words.substring(1);
+  }
+
   String? categoryBody(String c) => switch (c) {
     'orders' => _t(
       'Order status and delivery updates',
