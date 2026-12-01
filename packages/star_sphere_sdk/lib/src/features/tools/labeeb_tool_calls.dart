@@ -1354,6 +1354,10 @@ final class StarSphereToolCallController extends ChangeNotifier {
       // tools session): use the one saved by an earlier run.
       final sid = m.sessionId ?? _sessionOf[id];
       if (done.contains(id) || sid == null) continue;
+      // Known from the live session and not answered yet (waiting for the
+      // user, or its device tool is running): its events say what happens
+      // to it. Marking it as history would swallow its answer.
+      if (_calls.containsKey(id) && !_answered.contains(id)) continue;
       unawaited(_follow(id, sid, at: m.createdAt, request: c));
     }
   }

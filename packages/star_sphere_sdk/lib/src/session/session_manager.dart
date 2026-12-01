@@ -88,10 +88,46 @@ final class SessionManager {
   Timer? _sequenceTimer;
   Future<void> _storeQueue = Future.value();
 
+  /// The conversation [_current] was started in or continued for (the
+  /// handle of a transport may not name it).
+  String? _currentConversation;
+
+  /// [_current] was kept by [keepFor] (its conversation was opened again).
+  bool _kept = false;
+
   /// Whether [sessionId] is the active session and was continued from the
   /// store (not created by this process).
   bool isAdopted(SessionId sessionId) =>
       _adopted && _current?.sessionId == sessionId;
+
+  /// Whether [sessionId] is the active session and was kept when its
+  /// conversation was opened again ([keepFor]). Like a session continued
+  /// from the store, it may turn out to be over on the platform (ended
+  /// while no chat was following it): the chat then carries on in a new
+  /// one.
+  bool isKept(SessionId sessionId) => _kept && _current?.sessionId == sessionId;
+
+  /// The conversation [conversationId] is opened again (history resume):
+  /// returns the active session when it already belongs to that
+  /// conversation and has not expired (the test [start] uses), so the
+  /// caller leaves it as it is. No request is sent and the stored record
+  /// keeps naming it. Null in every other case: no session, one that is
+  /// ending or ended (it is no longer the active one), an expired one,
+  /// another conversation's, or one whose conversation is not known.
+  SessionHandle? keepFor(String conversationId) {
+    final handle = _current;
+    if (handle == null ||
+        _currentConversation != conversationId ||
+        !handle.expiresAt.isAfter(clock.now())) {
+      return null;
+    }
+    _kept = true;
+    _diagnostics.record('session.kept', {
+      'session_id': handle.sessionId.value,
+      'reason': 'same_conversation',
+    });
+    return handle;
+  }
 
   /// Supplies the device tool names to declare in `client_tools`
   /// (labeeb.sdk/1; set by `StarSphereClient`).
@@ -171,7 +207,9 @@ final class SessionManager {
             current.conversationId == null ||
             current.conversationId == conversationId)) {
       _current = null;
+      _currentConversation = null;
       _adopted = false;
+      _kept = false;
       _diagnostics.record('session.dropped_stale', {
         'session_tail': idTail(current.sessionId.value),
       });
@@ -407,7 +445,9 @@ final class SessionManager {
       }
       _setConversation(handle.conversationId ?? conversation);
       _current = handle;
+      _currentConversation = handle.conversationId ?? conversation;
       _adopted = false;
+      _kept = false;
       _orphan = null;
       // Part of the start: from here the next process knows this session.
       // A process that dies between the platform's create and this write
@@ -657,8 +697,10 @@ final class SessionManager {
       grantedCapabilityTokens: record.grantedCapabilityTokens,
     );
     _current = handle;
+    _currentConversation = conversation;
     _record = record;
     _adopted = true;
+    _kept = false;
     declaredToolsRefused = record.clientToolsRefused;
     _diagnostics.record('session.adopted', {
       'session_id': record.sessionId,
@@ -751,7 +793,9 @@ final class SessionManager {
       return;
     }
     _current = null;
+    _currentConversation = null;
     _adopted = false;
+    _kept = false;
     try {
       await _transport.endSession(handle.sessionId);
     } on NexaException catch (e) {
@@ -807,7 +851,9 @@ final class SessionManager {
   void markEnded(SessionId sessionId, String reason) {
     if (_current?.sessionId == sessionId) {
       _current = null;
+      _currentConversation = null;
       _adopted = false;
+      _kept = false;
       unawaited(_clearRecord(sessionId, reason: reason));
       _diagnostics.record('session.ended', {
         'session_id': sessionId.value,

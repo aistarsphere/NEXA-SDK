@@ -304,6 +304,25 @@ final class MockChatTransport implements ChatTransport {
   void endFromServer(SessionId sessionId, SessionEndReason reason) =>
       _session(sessionId).end(reason);
 
+  /// Emits an event of wire [type] with its wire [fields] in [sessionId],
+  /// at the session's next sequence (logged and replayed like any other):
+  /// for events the canned scenarios do not produce, such as
+  /// `interaction_presented` or a labeeb.sdk/1 `tool_call_requested`.
+  ConversationEvent emitWire(
+    SessionId sessionId,
+    String type,
+    Map<String, Object?> fields,
+  ) => _session(sessionId).emit(
+    (seq, eventId, at) => ConversationEvent.tryParse({
+      'type': type,
+      'event_id': eventId.value,
+      'session_id': sessionId.value,
+      'sequence': seq,
+      'occurred_at': at.toUtc().toIso8601String(),
+      ...fields,
+    })!,
+  );
+
   _MockSession _session(SessionId id) {
     _checkDisposed();
     final session = _sessions[id];

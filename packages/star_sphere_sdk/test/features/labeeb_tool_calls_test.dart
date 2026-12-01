@@ -100,7 +100,15 @@ final class _FakeLocation implements LocationPlatform {
   Future<LocationFix> currentFix({
     required bool highAccuracy,
     required Duration timeout,
-  }) async => LocationFix(
+  }) async {
+    await gate?.future;
+    return _fix;
+  }
+
+  /// While set and not completed, [currentFix] waits (the tool is running).
+  Completer<void>? gate;
+
+  static final _fix = LocationFix(
     latitude: 33.3,
     longitude: 44.4,
     accuracyMeters: 12,
@@ -176,6 +184,7 @@ void main() {
   late StarSphereToolCallController c;
   late NexaConversationMedia media;
   late _FakeOpener opener;
+  late _FakeLocation location;
   late _FakeTheme theme;
   BuildContext? ctx;
 
@@ -192,7 +201,7 @@ void main() {
             media: media,
             host: NexaHostCapabilities(theme: theme),
             tools: [
-              StarSphereLocationTool(_FakeLocation()),
+              StarSphereLocationTool(location = _FakeLocation()),
               StarSphereOpenUrlTool(opener),
               StarSphereDirectionsTool(opener),
               const StarSphereThemeApplyTool(),
@@ -1158,6 +1167,65 @@ void main() {
         media.items.whereType<NexaAssetItem>().map((a) => a.asset.id),
         contains('ast_new'),
       );
+      c.reset();
+    });
+
+    testWidgets('a device tool still running in the live session is not '
+        'taken over by the history page that names its request: its '
+        'result goes out once', (tester) async {
+      const path = '/v1/sdk/sessions/ses_1/tool-calls/tc_live';
+      var reads = 0;
+      gw.routes['GET $path'] = (r) {
+        reads++;
+        return (
+          200,
+          _call('tc_live', 'device.location.get_current', 'awaiting_client'),
+        );
+      };
+      gw.routes['POST $path/result'] = (r) =>
+          (200, _call('tc_live', 'device.location.get_current', 'succeeded'));
+      location.gate = Completer<void>();
+      c.ingest(
+        _event(
+          'tool_call_requested',
+          _call('tc_live', 'device.location.get_current', 'awaiting_client'),
+          5,
+        ),
+      );
+      await tester.pump();
+      expect(c.activity('tc_live')!.phase, StarSphereLocalPhase.running);
+
+      // The chat is opened again on the same session: the conversation's
+      // history is loaded next to the live state.
+      c.restore([
+        StarSphereMessage.fromJson({
+          'id': 'm_live',
+          'role': 'assistant',
+          'text': '',
+          'session_id': 'ses_1',
+          'created_at': '2026-10-28T10:00:00Z',
+          'parts': [
+            {
+              'type': 'tool_request',
+              'tool_call_id': 'tc_live',
+              'name': 'device.location.get_current',
+              'arguments': <String, Object?>{},
+            },
+          ],
+        }),
+      ]);
+      await settle(tester);
+      expect(reads, 0, reason: 'its live events say what happens to it');
+      expect(c.activity('tc_live')!.phase, StarSphereLocalPhase.running);
+
+      location.gate!.complete();
+      await settle(tester);
+      expect(
+        gw.requests.where((r) => r.path == '$path/result'),
+        hasLength(1),
+        reason: 'the result of the running tool was not sent',
+      );
+      expect(c.activity('tc_live')!.call.status, NexaToolCallStatus.succeeded);
       c.reset();
     });
 

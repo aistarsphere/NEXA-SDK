@@ -466,13 +466,38 @@ final class StarSphereClient {
   );
 
   /// Continues server conversation [conversationId] (history resume): the
-  /// next session joins it and the chat shows its earlier messages. Ends
-  /// the current session first.
+  /// next session joins it and the chat shows its earlier messages.
+  ///
+  /// When the current chat session already belongs to [conversationId]
+  /// (the user left the chat for the conversation list and opened the same
+  /// conversation again) it is **kept**: nothing is ended or created, and
+  /// what is open in it (a review, a list, a form, a device tool, a voice
+  /// call's interactions) stays as it is and can still be answered. The
+  /// chat opened next shows the conversation's earlier messages and the
+  /// session's events, each once. This needs a session that is still the
+  /// active one and has not expired, and a client that is not signed out
+  /// or signing out.
+  ///
+  /// In every other case (another conversation, no session, an expired or
+  /// ended one) the current session is ended first and the next chat or
+  /// [startSession] opens a new one in [conversationId].
   Future<void> resumeConversation(String conversationId) async {
     _checkAlive();
     // Already found gone on the server (stale-id recovery): keep the
     // conversation that replaced it instead of reopening the old id.
     if (conversations.isGone(conversationId)) return;
+    // The same conversation again: its live session goes on. Media, tool
+    // calls and interactions are the session's and stay: the chat opened
+    // next replays the session's events, and what this client already
+    // knows is what keeps a device tool from running twice and a review
+    // from being held or answered again.
+    if (_signingOut == null &&
+        _authState.value != StarSphereAuthState.signedOut &&
+        _sessions.keepFor(conversationId) != null) {
+      // Earlier messages (of earlier sessions too) for the next chat.
+      conversations.open(conversationId);
+      return;
+    }
     media.clear();
     toolCalls.reset();
     interactions.reset();

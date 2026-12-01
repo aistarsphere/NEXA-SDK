@@ -641,6 +641,165 @@ void main() {
     });
   });
 
+  group('the same conversation opened again (in one process)', () {
+    /// As StarSphereClient.resumeConversation does.
+    Future<bool> resume(_Process app, String conversationId) async {
+      final kept = app.sessions.keepFor(conversationId) != null;
+      if (!kept) {
+        await app.sessions.end(reason: 'resume', keepStoredFor: conversationId);
+      }
+      app.conversations!.open(conversationId);
+      return kept;
+    }
+
+    test('twenty times, with the conversation\'s history next to the '
+        'session\'s replayed events: one session, every message once and '
+        'whole', () async {
+      await timed(() async {
+        final store = InMemorySessionStore();
+        final app = _Process(platform, store: store);
+        // What the platform has persisted: two turns of an earlier
+        // session, then every turn of this one.
+        final earlier = [
+          ChatMessage(
+            id: const MessageId('old-user'),
+            role: MessageRole.user,
+            status: MessageStatus.sent,
+            createdAt: now,
+            text: 'from an earlier session',
+          ),
+          ChatMessage(
+            id: const MessageId('old-assistant'),
+            role: MessageRole.assistant,
+            status: MessageStatus.completed,
+            createdAt: now,
+            text: 'an earlier reply',
+          ),
+        ];
+        final history = <ChatMessage>[...earlier];
+        var historyLoads = 0;
+        app.sessions.historyLoader = (cid, {beforeSeq}) async {
+          historyLoads++;
+          expect(cid, 'conv_1');
+          return ChatHistoryPage([...history]);
+        };
+
+        var chat = app.openChat();
+        await _connected(chat);
+        await _exchange(chat, 'message 0');
+        final session = app.sessions.current!;
+        history.addAll(chat.state.conversation.messages);
+        await chat.close();
+
+        for (var i = 1; i <= 20; i++) {
+          now = now.add(const Duration(seconds: 30));
+          expect(await resume(app, 'conv_1'), isTrue, reason: 'cycle $i');
+          chat = app.openChat();
+          await _connected(chat);
+          await waitFor(
+            () =>
+                chat.state.conversation.messages.length == history.length &&
+                chat.state.conversation.lastSequence >=
+                    session.lastSequence + 1,
+            reason:
+                'cycle $i shows '
+                '${chat.state.conversation.messages.length} messages',
+          );
+          await settle();
+          expect(
+            [for (final m in chat.state.conversation.messages) (m.id, m.text)],
+            [for (final m in history) (m.id, m.text)],
+            reason: 'cycle $i',
+          );
+          await _exchange(chat, 'message $i');
+          final shown = chat.state.conversation.messages;
+          expect(shown, hasLength(history.length + 2), reason: 'cycle $i');
+          expect(shown[shown.length - 2].text, 'message $i');
+          history.addAll(shown.skip(history.length));
+          await chat.close();
+        }
+
+        expect(historyLoads, 20, reason: 'once per chat opened again');
+        expect(platform.creates, 1);
+        expect(platform.open, 1);
+        expect(platform.mock.endSessionRequests, isEmpty);
+        expect(platform.mock.sentMessages, hasLength(21));
+        expect(app.sessions.current, session);
+        expect(app.records('session.kept'), hasLength(20));
+        // Every chat followed the session from its start (nothing was
+        // skipped), and the stored record still names it.
+        expect(
+          app.records('chat.stream_subscribe').map((r) => r['after']),
+          everyElement(session.lastSequence),
+        );
+        await app.sessions.flushSequence();
+        final record = (await store.read())!;
+        expect(record.sessionId, session.sessionId.value);
+        expect(record.conversationId, 'conv_1');
+        await app.kill();
+
+        // The next process continues that very session.
+        final next = _Process(platform, store: store);
+        final handle = await next.sessions.start();
+        expect(handle.sessionId, session.sessionId);
+        expect(next.sessions.isAdopted(handle.sessionId), isTrue);
+        expect(platform.creates, 1);
+        expect(platform.mock.endSessionRequests, isEmpty);
+      });
+    });
+
+    test('a session continued from the previous run is kept the same '
+        'way', () async {
+      await timed(() async {
+        final store = InMemorySessionStore();
+        final first = _Process(platform, store: store);
+        final old = await first.sessions.start();
+        await first.kill();
+
+        final app = _Process(platform, store: store);
+        expect(await resume(app, 'conv_1'), isFalse, reason: 'not read yet');
+        expect((await app.sessions.start()).sessionId, old.sessionId);
+        for (var i = 0; i < 5; i++) {
+          expect(await resume(app, 'conv_1'), isTrue);
+          expect((await app.sessions.start()).sessionId, old.sessionId);
+        }
+        expect(app.sessions.isAdopted(old.sessionId), isTrue);
+        expect(platform.creates, 1);
+        expect(platform.mock.endSessionRequests, isEmpty);
+        expect((await store.read())!.sessionId, old.sessionId.value);
+      });
+    });
+
+    test('not kept: another conversation, an expired session, an ended '
+        'one, none at all', () async {
+      await timed(() async {
+        final app = _Process(platform, store: InMemorySessionStore());
+        expect(app.sessions.keepFor('conv_1'), isNull, reason: 'no session');
+        final handle = await app.sessions.start();
+        expect(app.sessions.keepFor('conv_other'), isNull);
+        expect(app.sessions.isKept(handle.sessionId), isFalse);
+        expect(app.sessions.keepFor('conv_1'), handle);
+        expect(app.sessions.isKept(handle.sessionId), isTrue);
+
+        // The same test as start(): kept until the moment it expires.
+        now = handle.expiresAt.subtract(const Duration(seconds: 1));
+        expect(app.sessions.keepFor('conv_1'), handle);
+        now = handle.expiresAt;
+        expect(app.sessions.keepFor('conv_1'), isNull);
+
+        now = handle.expiresAt.subtract(const Duration(minutes: 5));
+        app.sessions.markEnded(handle.sessionId, 'server_ended');
+        expect(app.sessions.keepFor('conv_1'), isNull);
+        final next = await app.sessions.start();
+        expect(app.sessions.isKept(next.sessionId), isFalse);
+        final ending = app.sessions.end();
+        expect(app.sessions.keepFor('conv_1'), isNull, reason: 'while ending');
+        await ending;
+        expect(app.records('session.kept'), hasLength(2));
+      });
+    });
+  });
+
   group('sequence continuity', () {
     test('events replayed after a restart (stale stored sequence) are not '
         'drawn twice next to the loaded history', () async {

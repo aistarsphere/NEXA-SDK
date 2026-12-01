@@ -518,12 +518,13 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       switch (e) {
         case SessionEndedEvent(:final reason, :final sessionId):
           connection = ChatConnection.disconnected;
-          // A session continued from the previous run that was already
-          // over on the platform: carry on in a new one, as after an
-          // expiry. Not when the platform ended it for the account
-          // (revoke, disable) or its quota.
+          // A session continued from the previous run, or kept when its
+          // conversation was opened again, that was already over on the
+          // platform: carry on in a new one, as after an expiry. Not when
+          // the platform ended it for the account (revoke, disable) or
+          // its quota.
           final continuedAndOver =
-              _sessions.isAdopted(sessionId) &&
+              (_sessions.isAdopted(sessionId) || _sessions.isKept(sessionId)) &&
               reason != SessionEndReason.serverEnded &&
               reason != SessionEndReason.quotaExceeded;
           _sessions.markEnded(sessionId, reason.name);
