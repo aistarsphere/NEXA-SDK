@@ -4,6 +4,40 @@
 
 Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier changed.
 
+### Fixed (chat session lifecycle: `429 rate_limited` on session create after restarts)
+- The open chat session was kept in memory only, so every kill, crash, reinstall or hot restart opened another
+  session and left the old one open on the platform for up to an hour; five restarts within the hour exhausted the
+  platform's limit of open sessions per user. With a session store the next launch continues the session it
+  already has.
+
+### Added (session store)
+- `StarSphere.initialize(sessionStore:)`, `StarSphereSessionStore`, `StarSphereSessionRecord`,
+  `InMemorySessionStore`, `JsonFileSessionStore.forAccount(directory, applicationId:, accountKey:)` (file
+  `session_<12 hex>_<12 hex>.json`; an empty account key keeps nothing) and `JsonFileSessionStore.deleteAll`.
+  See [docs/sdk/FLUTTER_SDK_INTEGRATION_GUIDE.md](docs/sdk/FLUTTER_SDK_INTEGRATION_GUIDE.md), section 1.4.
+  Without a store nothing changes.
+- The record holds the session id, conversation id, expiry, last applied event sequence, granted capabilities and
+  a hash of the creation inputs. Never a token or message content.
+- First start of a process: the stored session is continued when it is not within 60 s of its expiry, its creation
+  hash matches and it belongs to the conversation in use; otherwise it is ended on the platform (bounded `DELETE`)
+  before one session is created. With no conversation chosen the app continues the stored session's conversation
+  (earlier messages shown as after `resumeConversation`): **a visible change for hosts that pass a store**, which
+  used to get an empty new conversation after a restart.
+- `signOut()` removes the record and stops writing to that store for the rest of the client's life.
+- Diagnostics: `session.adopted`, `session.adopt_failed`, `session.orphan_ended`, `session.orphan_end_failed`,
+  `session.record_written`, `session.record_cleared`, `session.create_rate_limited`, `session.create_deferred`,
+  `session.store_failed` (ids, states and counts only).
+
+### Changed
+- After a `RateLimitedException` from session create, `startSession()` (and the chat and voice starts that use
+  it) send no further create until its `retryAfter` is over: they fail at once with the same typed error carrying
+  the time left. With or without a session store.
+- Known and by design: a process that dies between the platform's create and the store write leaves one session
+  that is not remembered; it expires on the platform.
+- Testing: `MockChatTransport` now enforces the platform's limit (5 open sessions per subject, 1 h TTL,
+  `RateLimitedException(retryAfter: 30 s)` beyond it; `maxSessionsPerSubject = null` turns it off), answers an
+  expired session as expired, and reports a refused event stream through the stream.
+
 ### Added (Dynamic Interactions Draft 9: renderers, chat and voice)
 - Every Draft 9 document is drawn by the SDK's own views once its token is granted; nothing changes without the
   opt-in (`StarSphereInteractionsConfig.draft9` or the single switches).

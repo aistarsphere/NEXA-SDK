@@ -135,6 +135,7 @@ final client = await StarSphere.initialize(
 | `installationStore` | no | `NexaInstallationIdStore`; the default is in memory (a new id each launch) |
 | `host` | no | `NexaHostCapabilities`: what the assistant may control in your app (for example its theme) |
 | `pendingStore` | no | `StarSpherePendingStore`: unfinished tool calls survive a restart |
+| `sessionStore` | no | `StarSphereSessionStore`: the open chat session survives a restart (section 1.4). Recommended. |
 
 `StarSphereConfig` fields:
 
@@ -181,6 +182,54 @@ Future<StarSphereClient> initWithPersistence(
   ),
 );
 ```
+
+### 1.4 Session store: the chat session across restarts
+
+The platform allows a user only a few open chat sessions at a time (5 today), and a session nobody ends stays open
+until it expires (one hour). Without a session store the SDK keeps the open session in memory only: after a kill, a
+crash, a reinstall or a hot restart the next launch opens another one, and a few restarts within the hour end in
+`429 rate_limited` on session create. Pass a store and the next launch continues the session it already has.
+
+```dart
+final client = await StarSphere.initialize(
+  config: config,
+  auth: auth,
+  // One store per application AND signed-in account.
+  sessionStore: JsonFileSessionStore.forAccount(
+    appSupport,
+    applicationId: config.applicationId,
+    accountKey: signedInUserId, // a stable id from your own sign-in
+  ),
+);
+```
+
+- **Keying.** `forAccount` writes `session_<12 hex>_<12 hex>.json` in the directory you give it (hashes of the
+  application id and of the account key; neither is readable from the name). The file also names both inside, and a
+  file that names another application or account is not read. With an empty account key the store keeps nothing
+  and writes no file: a session is never stored where two accounts could share it. Create the client (and its
+  stores) per signed-in account, and `signOut()` or `dispose()` the previous client before the next one is made.
+- **What is stored.** The session id, its conversation id, its expiry, the last event sequence the chat applied,
+  the granted capabilities, and a hash of what the session was created with (language, requested capabilities and
+  interaction tokens, declared device tools). No token, no message, nothing the user typed.
+- **On the next launch.** The first `startSession()` (or chat or voice start) continues the stored session when it
+  is not about to expire (60 s margin), was created with the same inputs, and belongs to the conversation the app
+  is about to use. With no conversation chosen, the app continues the stored session's conversation, and the chat
+  shows its earlier messages as after `resumeConversation`. `resumeConversation(sameId)` keeps it;
+  `resumeConversation(otherId)`, `newConversation()` and `endSession()` end it on the platform first. If the
+  platform no longer has the session, the SDK opens one new session in the same conversation.
+- **Cleared by** `endSession()`, the chat's End button, an end reported by the platform, `dispose()` (which ends
+  the session, as before) and `signOut()`. After `signOut()` this client object no longer writes to the store (it
+  belongs to the account that left); create a new client for the next account. For a sign-out without a client,
+  `JsonFileSessionStore.deleteAll(appSupport)` removes the files of every account (the sessions then expire on the
+  platform).
+- **429 on session create.** The SDK never opens more than one session per process, ends a stored session it does
+  not continue, and after a `RateLimitedException` sends no further create until its `retryAfter` is over: until
+  then `startSession()`, the chat and voice get the same typed error with the time left.
+- **One known window.** If the process dies after the platform created a session and before the SDK stored its
+  record, that one session is not remembered. It expires on the platform within the hour.
+
+Your own store: implement `StarSphereSessionStore` (`read`, `write`, `clear`; at most one record) with the same
+per-application, per-account keying.
 
 ---
 
@@ -891,7 +940,8 @@ client.resumeAuthentication();
 
 - `signOut()` ends voice and chat (best effort, bounded). It drops every credential and forgets the current
   conversation. It also clears in-memory media, tool calls and surfaces, and on-device history cache, pending
-  tool-call store, captured media and temp files. The anonymous installation id is kept.
+  tool-call store, the stored session record (section 1.4), captured media and temp files. The anonymous
+  installation id is kept.
 - For a **different account**, call `signOut()` before `resumeAuthentication()`. If you use per-account stores
   (`JsonFileHistoryStore.forAccount`), switch accounts with `dispose()` + `initialize` instead.
 - **App restart:** call `initialize` again after your sign-in is restored. Server conversations come back through
@@ -941,7 +991,7 @@ void watchErrors(StarSphereClient client, void Function(String) showBanner) {
 | SDK → gateway | 403 | `capability_not_granted` | A route needs a capability the session doesn't have | `CapabilityNotGrantedException`. Interactions fall back to the confirmation card. |
 | SDK → gateway | 400 | `missing_sdk_version` | `X-Nexa-Sdk-Version` header missing | The SDK always sends it (`0.2.0`). Only a proxy that strips headers causes this. |
 | SDK → gateway | 400 | `bad_request` | `X-Nexa-App-Id` header missing | Same as above. |
-| SDK → gateway | 429 | `rate_limited` | Too many requests (also failed-auth throttle per IP) | `RateLimitedException.retryAfter`. |
+| SDK → gateway | 429 | `rate_limited` | Too many requests (also failed-auth throttle per IP) | `RateLimitedException.retryAfter`. On session create it means too many open chat sessions for the user: pass a `sessionStore` (section 1.4). |
 | SDK → gateway | 402 | `quota_exceeded` | Monthly allowance used up | `QuotaExceededException.quotaKind`. |
 | SDK → gateway | 503 | `voice_unavailable`, `voice_busy`, `voice_plan_unavailable`, `voice_gpu_unavailable` | Voice cannot start now | Retry after `Retry-After` (section 6.5). |
 | Backend → Client API | 409 | `token_limit_reached` | Organization at `max_active_tokens` | Return 503 to the app. Reuse/revoke tokens and shorten TTL (section 4.3), or ask for a higher cap. |
