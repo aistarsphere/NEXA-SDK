@@ -5,6 +5,7 @@
 // when it lies inside the cache or temporary directory.
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_device/star_sphere_device.dart';
@@ -182,6 +183,22 @@ void main() {
       final path = NexaMediaStore.markOwnedTemporary('${cache.path}/gone.jpg');
       expect(await NexaMediaStore.discardOwnedTemporary(path), isFalse);
     });
+  });
+
+  // The link from the place that makes the copy to the place that deletes
+  // it: the SDK's own image picker registers what the plugin returned.
+  test('PluginImagePicker registers the plugin\'s copy as SDK-owned', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final copy = make(cache, 'image_picker_1.jpg');
+    const channel = MethodChannel('plugins.flutter.io/image_picker');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => copy.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final path = await const PluginImagePicker().pickFromLibrary();
+    expect(path, copy.path);
+    await store.importImage(path!, origin: NexaAttachmentOrigin.uploaded);
+    expect(copy.existsSync(), isFalse);
   });
 
   group('second condition: the location (a wrong "owned" mark can never '

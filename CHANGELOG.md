@@ -28,8 +28,9 @@ Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier chang
 - Temporary files, ownership rule (owner decision 2026-12-01): the SDK deletes a file only when the SDK owns it.
   That is a file in its own directories (`systemTemp/nexa_tmp/`, `nexa_media/`), or a temporary copy its own picker
   or camera call made (`PluginImagePicker`, `PluginFilePicker`, `PluginCameraSession` register the path with
-  `NexaMediaStore.markOwnedTemporary`); such a copy is deleted after the import or upload, also a failed or cancelled
-  one, and only while it lies in the app's temporary or cache directory. A host's file is never deleted, wherever it
+  `NexaMediaStore.markOwnedTemporary`); such a copy is deleted after a successful import, after an upload (also a
+  failed one) and after a cancelled or refused pick, and only while it lies in the app's temporary or cache
+  directory. A failed import keeps it. A host's file is never deleted, wherever it
   lies: a path passed to `NexaMediaStore.importImage` / `importFile`, or returned by a host `imagePicker`,
   `filePicker` or `cameraSessionFactory`. This replaces the location-only rule of the unreleased
   `NexaMediaStore.discardSource` (removed; `discardOwnedTemporary` takes its place), which deleted any source inside
