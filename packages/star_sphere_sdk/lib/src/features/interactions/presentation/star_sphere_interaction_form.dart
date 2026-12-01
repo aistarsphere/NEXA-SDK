@@ -27,8 +27,28 @@ class StarSphereInteractionForm extends StatefulWidget {
     this.busy = false,
     this.onUnsentChanged,
     this.revisionKey,
+    this.submitFallbackLabel,
+    this.submitIcon,
+    this.submitPrimary = false,
+    this.secondary,
     super.key,
   });
+
+  /// The submit button's label when the form has no `submit_label`
+  /// (default: "Update", a review's edit). A standalone form says "Send".
+  final String? submitFallbackLabel;
+
+  /// The submit button's icon (default: the review's "update" icon).
+  final IconData? submitIcon;
+
+  /// The submit button is always the primary (filled) one: a standalone
+  /// form (Draft 9), whose only step is to send. Default: filled only
+  /// while changes are unsent (a review's edit).
+  final bool submitPrimary;
+
+  /// Shown before the submit button on its line (a standalone form's
+  /// "Cancel").
+  final Widget? secondary;
 
   /// Identifies what the platform presented (revision + payload version).
   /// When it changes, the values shown become the new "sent" baseline; a
@@ -308,6 +328,8 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
     final loc = starSphereInteractionLocale(context);
     final f = widget.form;
     final enabled = widget.enabled && !widget.busy;
+    final submitLabel =
+        f.submitLabel?.pick(loc) ?? widget.submitFallbackLabel ?? l10n.ixUpdate;
     final hasIssues =
         _local.isNotEmpty ||
         widget.issues.isNotEmpty ||
@@ -354,26 +376,37 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
               ),
             ),
           ),
-        if (widget.onSubmit != null)
+        if (widget.onSubmit != null || widget.secondary != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Align(
               alignment: AlignmentDirectional.centerEnd,
-              // While changes are unsent, sending them is the primary step
-              // (Confirm waits for the new revision): design "Cart".
-              child: _unsent
-                  ? FilledButton.icon(
-                      key: const Key('ix_form_submit'),
-                      onPressed: enabled ? _submit : null,
-                      icon: _submitIcon(),
-                      label: Text(f.submitLabel?.pick(loc) ?? l10n.ixUpdate),
-                    )
-                  : OutlinedButton.icon(
-                      key: const Key('ix_form_submit'),
-                      onPressed: enabled ? _submit : null,
-                      icon: _submitIcon(),
-                      label: Text(f.submitLabel?.pick(loc) ?? l10n.ixUpdate),
-                    ),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  ?widget.secondary,
+                  // While changes are unsent, sending them is the primary
+                  // step (Confirm waits for the new revision): design
+                  // "Cart".
+                  if (widget.onSubmit != null)
+                    _unsent || widget.submitPrimary
+                        ? FilledButton.icon(
+                            key: const Key('ix_form_submit'),
+                            onPressed: enabled ? _submit : null,
+                            icon: _submitIcon(),
+                            label: Text(submitLabel),
+                          )
+                        : OutlinedButton.icon(
+                            key: const Key('ix_form_submit'),
+                            onPressed: enabled ? _submit : null,
+                            icon: _submitIcon(),
+                            label: Text(submitLabel),
+                          ),
+                ],
+              ),
             ),
           ),
       ],
@@ -385,7 +418,7 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
           dimension: 14,
           child: CircularProgressIndicator(strokeWidth: 1.6),
         )
-      : const Icon(Icons.refresh_rounded, size: 18);
+      : Icon(widget.submitIcon ?? Icons.refresh_rounded, size: 18);
 
   /// "Edited" (or "Edited: was 2" for a number) on a top-level field whose
   /// value differs from the presented one.
@@ -871,7 +904,9 @@ class _QuantityStepperState extends State<_QuantityStepper> {
           container: true,
           liveRegion: true,
           label: _f.label.pick(starSphereInteractionLocale(context)),
-          value: spoken,
+          // Never empty next to an increased / decreased value (a field
+          // without a default and a unit): the framework asserts on it.
+          value: spoken.isEmpty ? valueText : spoken,
           increasedValue: up == null ? null : say(up),
           decreasedValue: down == null ? null : say(down),
           onIncrease: up == null ? null : _inc,
