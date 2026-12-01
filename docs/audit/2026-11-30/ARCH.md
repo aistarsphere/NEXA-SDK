@@ -22,6 +22,8 @@ two Python folders), scripts in `tool/`.
 | `star_sphere_sdk` | 37.8k | core, ui, realtime, device | facade, DI, session, gateway, chat, tools, interactions, voice, history |
 
 `assistant` is standalone and optional. The app uses `sdk` and `assistant`; `core` directly for mocks and dev samples; LiveKit directly in the dev AEC lab.
+Correction (2026-12-01, FX-13): the app also declares `star_sphere_realtime` as a direct dependency
+(`apps/ameer-assistance-app/pubspec.yaml:37-38`); its only import is the dev AEC lab (`lib/dev/aec_lab.dart`).
 
 **Public API.** One barrel per package. `star_sphere_sdk.dart` re-exports all of `core` and `device`, a `show` list
 of `ui` and `realtime`, and 63 `src/` files; `testing.dart` exports the mocks. Names: `StarSphere*` (current),
@@ -33,6 +35,10 @@ diagnostics, permission handler, `CredentialManager`, `Dio`, `NexaGatewayApi`, `
 reducer, voice transport, provisioner and `NexaVoiceController` as lazy singletons; `ChatBloc` is the only
 `@injectable` factory. Tool calls, interactions, media, surfaces, history and conversations are `late final` fields
 of `StarSphereClient`, wired by hand in `initialize`. `NexaOverrides` swaps transports (warned outside development).
+Correction (2026-12-01, FX-13): the registered permission handler (the host's `NexaPermissionHandler`) is not the only
+permission path. `star_sphere_device` asks the OS for the location permission itself
+(`GeolocatorLocationPlatform.requestPermission` → `Geolocator.requestPermission`, `location_tool.dart:62-63`), without
+going through the host handler.
 
 **State.** Three styles, each consistent inside its area:
 - `ChatBloc` (sequential events) for transcript and connection, reduced by the pure `ConversationReducer` in core.
