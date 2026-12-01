@@ -130,7 +130,6 @@ final _readers = <String, String Function(NexaLocalizations l)>{
   'tcFailed': (l) => l.tcFailed,
   'tcExpired': (l) => l.tcExpired,
   'tcCancelled': (l) => l.tcCancelled,
-  'tcClosed': (l) => l.tcClosed,
   'tcJobStarted': (l) => l.tcJobStarted,
   'tcRateLimited': (l) => l.tcRateLimited,
   'tcGpuBusy': (l) => l.tcGpuBusy,
@@ -170,7 +169,6 @@ final _readers = <String, String Function(NexaLocalizations l)>{
   'ixStateRejected': (l) => l.ixStateRejected,
   'ixStateCancelled': (l) => l.ixStateCancelled,
   'ixReviewUpdated': (l) => l.ixReviewUpdated,
-  'ixNotAnswerable': (l) => l.ixNotAnswerable,
   'ixSendFailed': (l) => l.ixSendFailed,
   'ixBusyRetry': (l) => l.ixBusyRetry,
   'ixRetry': (l) => l.ixRetry,
@@ -189,6 +187,14 @@ final _readers = <String, String Function(NexaLocalizations l)>{
   'vmAudioUnavailable': (l) => l.vmAudioUnavailable,
   'audioFailed': (l) => l.audioFailed,
   'recMicDenied': (l) => l.recMicDenied,
+  'voiceSwitching': (l) => l.voiceSwitching,
+  'panelOpenToContinue': (l) => l.panelOpenToContinue,
+  'toolStateUnavailable': (l) => l.toolStateUnavailable,
+  'tcUnavailable': (l) => l.tcUnavailable('zz'),
+  'tcGpuBlocked': (l) => l.tcGpuBlocked,
+  'duiPartial': (l) => l.duiPartial,
+  'duiDisabled': (l) => l.duiDisabled,
+  'ixIssueOptionDisabled': (l) => l.ixIssueOptionDisabled,
 };
 
 final class _Port implements NexaVoiceRecorderPort {

@@ -72,7 +72,7 @@ final class AppStrings {
     'Deletes your conversations, files, saved voices and preferences in '
         'this app. This can\'t be undone.',
     'يحذف محادثاتك وملفاتك وأصواتك المحفوظة وتفضيلاتك بهذا التطبيق. '
-        'ما تگدر تتراجع عن هذا.',
+        'ما يمكن التراجع عن هذا.',
   );
   String get delete => _t('Delete', 'حذف');
   String get cancel => _t('Cancel', 'إلغاء');
@@ -94,8 +94,8 @@ final class AppStrings {
     'This build has no sign-in service yet, so it can\'t start a '
         'conversation. Access to AMEER is issued by your organisation\'s '
         'server.',
-    'هذي النسخة ما بيها خدمة تسجيل دخول لحد هسه، لذلك ما تگدر تبدأ '
-        'محادثة. الوصول إلى أمير يمنحه خادم مؤسستك.',
+    'هذي النسخة ما بيها خدمة تسجيل دخول لحد هسه، لذلك ما ممكن تبدأ '
+        'بيها محادثة. الوصول إلى أمير يمنحه خادم مؤسستك.',
   );
   String get tokenExpiredTitle => _t('Access expired', 'انتهت صلاحية الوصول');
   String get devTokenBody => _t(

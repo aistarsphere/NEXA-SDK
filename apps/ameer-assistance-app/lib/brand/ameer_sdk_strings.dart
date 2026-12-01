@@ -133,7 +133,6 @@ class AmeerNexaLocalizationsAr extends NexaLocalizationsAr {
     'tcFailed',
     'tcExpired',
     'tcCancelled',
-    'tcClosed',
     'tcJobStarted',
     'tcRateLimited',
     'tcGpuBusy',
@@ -173,7 +172,6 @@ class AmeerNexaLocalizationsAr extends NexaLocalizationsAr {
     'ixStateRejected',
     'ixStateCancelled',
     'ixReviewUpdated',
-    'ixNotAnswerable',
     'ixSendFailed',
     'ixBusyRetry',
     'ixRetry',
@@ -192,6 +190,14 @@ class AmeerNexaLocalizationsAr extends NexaLocalizationsAr {
     'vmAudioUnavailable',
     'audioFailed',
     'recMicDenied',
+    'voiceSwitching',
+    'panelOpenToContinue',
+    'toolStateUnavailable',
+    'tcUnavailable',
+    'tcGpuBlocked',
+    'duiPartial',
+    'duiDisabled',
+    'ixIssueOptionDisabled',
   ];
 
   @override
@@ -379,7 +385,7 @@ class AmeerNexaLocalizationsAr extends NexaLocalizationsAr {
   String get voiceReconnected => 'رجع الاتصال';
 
   @override
-  String get voiceAgentIssue => 'عذرًا، ما گدرت أرد. گولها مرة ثانية.';
+  String get voiceAgentIssue => 'عذرًا، الرد ما طلع. گولها مرة ثانية.';
 
   @override
   String get voiceStateReconnecting => 'جاري إعادة الاتصال…';
@@ -566,9 +572,6 @@ class AmeerNexaLocalizationsAr extends NexaLocalizationsAr {
   String get tcCancelled => 'انلغى';
 
   @override
-  String get tcClosed => 'هذا الطلب بعد مو مفتوح.';
-
-  @override
   String get tcJobStarted => 'بدأ التنفيذ. تگدر تكمل المحادثة.';
 
   @override
@@ -643,7 +646,7 @@ class AmeerNexaLocalizationsAr extends NexaLocalizationsAr {
 
   @override
   String get scopeNoteAllConversations =>
-      'كل المحادثات والمكالمات بسجلك راح تنحذف من هذا الجهاز ومن الخدمة. ما تگدر تتراجع عن هذا.';
+      'كل المحادثات والمكالمات بسجلك راح تنحذف من هذا الجهاز ومن الخدمة. ما يمكن التراجع عن هذا.';
 
   @override
   String get deletionLocalDone => 'انحذف من هذا الجهاز';
@@ -689,9 +692,6 @@ class AmeerNexaLocalizationsAr extends NexaLocalizationsAr {
   @override
   String get ixReviewUpdated =>
       'تحدّثت هذي المراجعة. راجعها مرة ثانية قبل التأكيد.';
-
-  @override
-  String get ixNotAnswerable => 'بعد ما تگدر ترد على هذا.';
 
   @override
   String get ixSendFailed => 'ما انرسل. جرّب مرة ثانية.';
@@ -747,6 +747,30 @@ class AmeerNexaLocalizationsAr extends NexaLocalizationsAr {
   @override
   String get recMicDenied =>
       'الوصول للمايك متوقف. فعّله من الإعدادات حتى تسجّل.';
+
+  @override
+  String get voiceSwitching => 'جاري التبديل للصوت الجديد…';
+
+  @override
+  String get panelOpenToContinue => 'افتح حتى تكمل';
+
+  @override
+  String get toolStateUnavailable => 'مو متوفر';
+
+  @override
+  String tcUnavailable(String reason) => 'مو متوفر: $reason';
+
+  @override
+  String get tcGpuBlocked => 'خدمة الذكاء الاصطناعي ما تگدر تنفّذ هذا هسه.';
+
+  @override
+  String get duiPartial => 'جاري تحميل المزيد…';
+
+  @override
+  String get duiDisabled => 'مو متوفر هسه.';
+
+  @override
+  String get ixIssueOptionDisabled => 'هذا الخيار مو متوفر';
 }
 
 /// Loads [AmeerNexaLocalizationsAr] for Arabic. Other languages are not
