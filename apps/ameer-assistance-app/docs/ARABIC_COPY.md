@@ -33,6 +33,9 @@ Where the text lives:
 
 ## Glossary
 
+"Not used" applies to the app's own text and to the overridden SDK keys. SDK keys that are not overridden (rare screens,
+see "Kept as is") still carry the SDK's standard wording.
+
 | Idea | AMEER wording | Not used |
 |---|---|---|
 | Retry (button) | جرّب مرة ثانية | حاول مرة أخرى، إعادة المحاولة |
@@ -52,6 +55,7 @@ Where the text lives:
 | Will… | راح + verb | سـ، سوف، لن (→ ما راح) |
 | In progress | جاري… (جاري التحميل، جاري الاتصال) | جارٍ |
 | You can / you still can | تگدر / بعدك تگدر | يمكنك، ما زال بإمكانك |
+| Can't be undone (impersonal, kept formal) | ما يمكن التراجع عن هذا | |
 | So that / in order to | حتى + verb | لـ + مصدر، لكي |
 | When | لما | عندما |
 | Until | إلى أن | حتى (kept for "so that") |
@@ -83,12 +87,12 @@ Where the text lives:
 | `clearCacheBody` | يحذف الملفات المؤقتة والصور المحفوظة على هذا الجهاز. تبقى محادثاتك لدى الخدمة. | يحذف الملفات المؤقتة والصور المحفوظة على هذا الجهاز. محادثاتك تبقى عند الخدمة. |
 | `about` | حول التطبيق | عن التطبيق |
 | `deleteData` | حذف بياناتي لدى المساعد | حذف بياناتي عند المساعد |
-| `deleteDataBody` | يحذف محادثاتك وملفاتك وأصواتك المحفوظة وتفضيلاتك في هذا التطبيق. لا يمكن التراجع عن ذلك. | يحذف محادثاتك وملفاتك وأصواتك المحفوظة وتفضيلاتك بهذا التطبيق. ما تگدر تتراجع عن هذا. |
+| `deleteDataBody` | يحذف محادثاتك وملفاتك وأصواتك المحفوظة وتفضيلاتك في هذا التطبيق. لا يمكن التراجع عن ذلك. | يحذف محادثاتك وملفاتك وأصواتك المحفوظة وتفضيلاتك بهذا التطبيق. ما يمكن التراجع عن هذا. |
 | `deleteDataDone` | تم حذف بياناتك لدى المساعد. | انحذفت بياناتك عند المساعد. |
 | `deleteDataFailed` | تعذّر حذف بياناتك. حاول مرة أخرى. | ما گدرنا نحذف بياناتك. جرّب مرة ثانية. |
 | `privacyNote` | يُستخدم الميكروفون فقط أثناء المحادثة الصوتية المباشرة. | المايك يُستخدم فقط أثناء المحادثة الصوتية المباشرة. |
 | `notConnectedTitle` | المساعد غير متصل | المساعد مو متصل |
-| `notConnectedBody` | هذه النسخة لا تحتوي على خدمة تسجيل دخول بعد، لذلك لا يمكنها بدء محادثة. يمنح خادم مؤسستك الوصول إلى أمير. | هذي النسخة ما بيها خدمة تسجيل دخول لحد هسه، لذلك ما تگدر تبدأ محادثة. الوصول إلى أمير يمنحه خادم مؤسستك. |
+| `notConnectedBody` | هذه النسخة لا تحتوي على خدمة تسجيل دخول بعد، لذلك لا يمكنها بدء محادثة. يمنح خادم مؤسستك الوصول إلى أمير. | هذي النسخة ما بيها خدمة تسجيل دخول لحد هسه، لذلك ما ممكن تبدأ بيها محادثة. الوصول إلى أمير يمنحه خادم مؤسستك. |
 | `signInTitle` | مرحبًا بك في أمير | هلا بيك بأمير |
 | `signInBody` | سجّل الدخول لمتابعة محادثاتك على كل أجهزتك. | سجّل دخولك حتى تكمل محادثاتك على كل أجهزتك. |
 | `signInCancelled` | تم إلغاء تسجيل الدخول. | انلغى تسجيل الدخول. |
@@ -130,7 +134,7 @@ These five were already Iraqi (the first 26 overrides). Their wording changed so
 
 The other 21 of the first 26 overrides did not change (table in `docs/sdk/BUILT_IN_TEXT.md`).
 
-## SDK text: new overrides (152)
+## SDK text: new overrides (158)
 
 The keys AMEER users meet in normal use. "Before" is the SDK's Modern Standard Arabic, which other host apps still get.
 
@@ -170,7 +174,7 @@ The keys AMEER users meet in normal use. "Before" is the SDK's Modern Standard A
 | `voiceStateAiSpeaking` | Speaking | يتحدث | يحچي |
 | `voiceStateBargeIn` | Listening to you… | أستمع إليك… | أسمعك… |
 | `voiceReconnected` | Reconnected | عاد الاتصال | رجع الاتصال |
-| `voiceAgentIssue` | Sorry, I couldn't answer that. Please say it again. | عذرًا، تعذّر الرد. قلها مرة أخرى. | عذرًا، ما گدرت أرد. گولها مرة ثانية. |
+| `voiceAgentIssue` | Sorry, I couldn't answer that. Please say it again. | عذرًا، تعذّر الرد. قلها مرة أخرى. | عذرًا، الرد ما طلع. گولها مرة ثانية. |
 | `voiceStateReconnecting` | Reconnecting… | جارٍ إعادة الاتصال… | جاري إعادة الاتصال… |
 | `voiceStateModelBusy` | The assistant is busy, hold on… | المساعد مشغول، لحظة من فضلك… | المساعد مشغول، لحظة بلا زحمة… |
 | `voiceStateMicrophoneDenied` | Microphone access is off | الوصول إلى الميكروفون غير مفعّل | الوصول للمايك مو مفعّل |
@@ -229,7 +233,6 @@ The keys AMEER users meet in normal use. "Before" is the SDK's Modern Standard A
 | `tcFailed` | Didn't complete | لم يكتمل | ما اكتمل |
 | `tcExpired` | Expired: no answer in time | انتهت المهلة دون رد | خلصت المهلة بدون رد |
 | `tcCancelled` | Cancelled | أُلغي | انلغى |
-| `tcClosed` | This request is no longer open. | هذا الطلب لم يعد مفتوحًا. | هذا الطلب بعد مو مفتوح. |
 | `tcJobStarted` | Started. You can keep chatting. | بدأ التنفيذ. يمكنك متابعة المحادثة. | بدأ التنفيذ. تگدر تكمل المحادثة. |
 | `tcRateLimited` | The source is busy. Try again later. | المصدر مشغول. حاول لاحقًا. | المصدر مشغول. جرّب بعدين. |
 | `tcGpuBusy` | The image service is busy right now (it's kept free for live voice). Try again in a moment. | خدمة الصور مشغولة الآن (محجوزة للمحادثة الصوتية). حاول مرة أخرى بعد قليل. | خدمة الصور مشغولة هسه (محجوزة للمحادثة الصوتية). جرّب مرة ثانية بعد شوية. |
@@ -254,7 +257,7 @@ The keys AMEER users meet in normal use. "Before" is the SDK's Modern Standard A
 | `listEmpty` | No conversations yet. Start one by typing or by talking. | لا توجد محادثات بعد. ابدأ واحدة بالكتابة أو بالتحدث. | ماكو محادثات لحد هسه. ابدأ وحدة بالكتابة أو بالحچي. |
 | `historyLoadFailed` | Couldn't load history. | تعذّر تحميل السجل. | ما گدرنا نحمّل السجل. |
 | `deletionWorking` | Deleting… | جارٍ الحذف… | جاري الحذف… |
-| `scopeNoteAllConversations` | Every chat and call in your history is deleted from this device and from the service. This can't be undone. | تُحذف كل المحادثات والمكالمات في سجلك من هذا الجهاز ومن الخدمة. لا يمكن التراجع عن ذلك. | كل المحادثات والمكالمات بسجلك راح تنحذف من هذا الجهاز ومن الخدمة. ما تگدر تتراجع عن هذا. |
+| `scopeNoteAllConversations` | Every chat and call in your history is deleted from this device and from the service. This can't be undone. | تُحذف كل المحادثات والمكالمات في سجلك من هذا الجهاز ومن الخدمة. لا يمكن التراجع عن ذلك. | كل المحادثات والمكالمات بسجلك راح تنحذف من هذا الجهاز ومن الخدمة. ما يمكن التراجع عن هذا. |
 | `deletionLocalDone` | Removed from this device | حُذف من هذا الجهاز | انحذف من هذا الجهاز |
 | `deletionServerUnavailable` | Server deletion isn't available yet, so nothing was deleted on the server. | حذف البيانات من الخادم غير متاح بعد، لذلك لم يُحذف شيء من الخادم. | حذف البيانات من الخادم مو متوفر لحد هسه، لذلك ما انحذف شي من الخادم. |
 | `deletionConfirmed` | Deleted on the server | حُذف من الخادم | انحذف من الخادم |
@@ -269,7 +272,6 @@ The keys AMEER users meet in normal use. "Before" is the SDK's Modern Standard A
 | `ixStateRejected` | Declined | تم الرفض | انرفض |
 | `ixStateCancelled` | Cancelled | أُلغي | انلغى |
 | `ixReviewUpdated` | This review was updated. Please check it again before confirming. | تم تحديث هذه المراجعة. يرجى مراجعتها مرة أخرى قبل التأكيد. | تحدّثت هذي المراجعة. راجعها مرة ثانية قبل التأكيد. |
-| `ixNotAnswerable` | This can no longer be answered. | لم يعد بالإمكان الرد على هذا. | بعد ما تگدر ترد على هذا. |
 | `ixSendFailed` | Couldn't send. Try again. | تعذّر الإرسال. حاول مرة أخرى. | ما انرسل. جرّب مرة ثانية. |
 | `ixBusyRetry` | Try again when the reply finishes. | حاول مرة أخرى عند انتهاء الرد. | جرّب مرة ثانية لما يخلص الرد. |
 | `ixRetry` | Try again | حاول مرة أخرى | جرّب مرة ثانية |
@@ -287,6 +289,14 @@ The keys AMEER users meet in normal use. "Before" is the SDK's Modern Standard A
 | `vmTranscriptUnavailable` | Speech to text isn't available | تحويل الصوت لنص غير متاح | تحويل الصوت لنص مو متوفر |
 | `vmAudioUnavailable` | Audio unavailable | الصوت غير متاح | الصوت مو متوفر |
 | `audioFailed` | The audio couldn't be played. | تعذّر تشغيل الصوت. | ما گدرنا نشغّل الصوت. |
+| `voiceSwitching` | Switching to the new voice… | جارٍ التبديل إلى الصوت الجديد… | جاري التبديل للصوت الجديد… |
+| `panelOpenToContinue` | Open to continue | افتح للمتابعة | افتح حتى تكمل |
+| `toolStateUnavailable` | Unavailable | غير متاح | مو متوفر |
+| `tcUnavailable` | Not available: {reason} | غير متاح: {reason} | مو متوفر: {reason} |
+| `tcGpuBlocked` | The AI service can't run this right now. | خدمة الذكاء الاصطناعي لا تستطيع تنفيذ ذلك الآن. | خدمة الذكاء الاصطناعي ما تگدر تنفّذ هذا هسه. |
+| `duiPartial` | Loading more… | جارٍ تحميل المزيد… | جاري تحميل المزيد… |
+| `duiDisabled` | Not available right now. | غير متاح حاليًا. | مو متوفر هسه. |
+| `ixIssueOptionDisabled` | This option isn't available | هذا الخيار غير متاح | هذا الخيار مو متوفر |
 | `recMicDenied` | Microphone access is off. Allow it in Settings to record. | الوصول إلى الميكروفون متوقف. فعّله من الإعدادات للتسجيل. | الوصول للمايك متوقف. فعّله من الإعدادات حتى تسجّل. |
 
 ## iOS permission prompts: `ios/Runner/ar.lproj/InfoPlist.strings` (4)
@@ -326,7 +336,9 @@ The keys AMEER users meet in normal use. "Before" is the SDK's Modern Standard A
 4. `vmRetry` is the single word "جرّب" (it sits after another text, e.g. "ما طلع النص · جرّب"); `vmTapToRetry` is
    "اضغط وجرّب مرة ثانية".
 5. `voiceStateAiSpeaking` "يحچي", `voiceStateListening` "أسمعك", `voiceHintUserSpeaking` "وقّف شوية لما تخلّص".
-6. `connectionProblemTitle` "ما گدرنا نتصل" (was "تعذّر الاتصال") and `voiceAgentIssue` "عذرًا، ما گدرت أرد. گولها مرة ثانية.".
+6. `connectionProblemTitle` "ما گدرنا نتصل" (was "تعذّر الاتصال") and `voiceAgentIssue` "عذرًا، الرد ما طلع. گولها مرة ثانية.".
+   "No longer" has no unambiguous short Iraqi form here ("بعد" also means "after" and "yet"), so `ixNotAnswerable`
+   and `tcClosed` stay standard Arabic.
 7. `privacyNote` says the microphone is used only during a live voice conversation, in both languages. The iOS prompt
    also lists voice messages and a voice sample. The meaning was not changed here; the owner should decide the text.
 8. `docs/sdk/BUILT_IN_TEXT.md` still says AMEER overrides "exactly these 26 keys". The list is now in
