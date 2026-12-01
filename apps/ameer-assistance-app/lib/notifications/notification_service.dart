@@ -211,6 +211,7 @@ final class AmeerNotificationService extends ChangeNotifier
     _token = null;
     _registered = null;
     _syncing = null;
+    _syncAgain = false;
     _load = NotificationsLoad.idle;
     _notify();
   }
@@ -372,8 +373,23 @@ final class AmeerNotificationService extends ChangeNotifier
 
   /// Sync (first load, resume, a push, the Center opening, pull to
   /// refresh). Concurrent calls share one run.
-  Future<void> refresh() =>
-      _syncing ??= _refresh().whenComplete(() => _syncing = null);
+  Future<void> refresh() {
+    if (_syncing case final running?) {
+      // A push or a read during a sync: run once more after it.
+      _syncAgain = true;
+      return running;
+    }
+    return _syncing = _syncLoop().whenComplete(() => _syncing = null);
+  }
+
+  bool _syncAgain = false;
+
+  Future<void> _syncLoop() async {
+    do {
+      _syncAgain = false;
+      await _refresh();
+    } while (_syncAgain && _account != null);
+  }
 
   Future<void> _refresh() async {
     final account = _account;
@@ -514,10 +530,13 @@ final class AmeerNotificationService extends ChangeNotifier
     }
   }
 
-  /// Restores an item removed by mistake (Undo).
+  /// Restores an item removed by mistake (Undo). Removing marked it read.
   void restore(AmeerNotification n) {
     _hidden.remove(n.id);
-    final byId = {for (final m in _items) m.id: m, n.id: n};
+    final byId = {
+      for (final m in _items) m.id: m,
+      n.id: n.copyWith(read: true),
+    };
     _items = _visible(byId.values);
     unawaited(_persist());
     _notify();

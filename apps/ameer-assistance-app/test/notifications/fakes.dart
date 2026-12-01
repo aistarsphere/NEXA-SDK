@@ -107,6 +107,9 @@ final class FakeRemote implements NotificationsRemote {
   Object? failPrefs;
   int syncLimit = 50;
 
+  /// While set, sync waits for it (a slow network).
+  Completer<void>? gate;
+
   /// Adds (or changes) an item, as an event or a read on another device.
   void put(AmeerNotification n) {
     final j = n.toJson()..['cursor'] = ++_cursor;
@@ -149,6 +152,7 @@ final class FakeRemote implements NotificationsRemote {
     int limit = 50,
   }) async {
     calls.add('sync:$after');
+    if (gate case final g?) await g.future;
     if (failList case final e?) throw e;
     final changed =
         _items.values.where((j) => (j['cursor']! as int) > after).toList()
@@ -262,3 +266,9 @@ AmeerNotification sample(
   'read': read,
   'stale': stale,
 })!;
+
+/// The tap target a push gives (no text: the tray already showed it).
+AmeerNotification pushOf(String id, {String conversationId = ''}) =>
+    AmeerNotification.fromPush(
+      data: pushFor(id, conversationId: conversationId).data,
+    )!;
