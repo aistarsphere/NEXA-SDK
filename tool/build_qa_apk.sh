@@ -31,7 +31,8 @@ FLUTTER=${FLUTTER:-flutter}
 cd "$(dirname "$0")/../apps/ameer-assistance-app"
 
 echo "Internal QA APK: release mode, developer tools ON, debug-signed (not for a store)."
-echo "+ NEXA_DEBUG_SIGN=1 $FLUTTER build apk --release --dart-define-from-file=$DEFINES --dart-define=NEXA_DEV_TOOLS=true $*"
+# Extra arguments may hold values (--dart-define=...): only their count is shown.
+echo "+ NEXA_DEBUG_SIGN=1 $FLUTTER build apk --release --dart-define-from-file=$DEFINES --dart-define=NEXA_DEV_TOOLS=true (+ $# extra argument(s))"
 NEXA_DEBUG_SIGN=1 "$FLUTTER" build apk --release \
   --dart-define-from-file="$DEFINES" \
   --dart-define=NEXA_DEV_TOOLS=true "$@"
