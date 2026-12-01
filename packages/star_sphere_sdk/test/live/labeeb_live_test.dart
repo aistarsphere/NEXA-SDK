@@ -16,6 +16,13 @@ import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 import '../helpers.dart';
 
 const _live = bool.fromEnvironment('NEXA_REAL_BACKEND');
+
+/// Why these tests do not run by default (shown in the test report; null
+/// when they run).
+const String? _skip = _live
+    ? null
+    : 'live gateway check: needs NEXA_REAL_BACKEND and the developer '
+          'secrets file (--dart-define-from-file); not part of the gate';
 const _gateway = String.fromEnvironment('NEXA_GATEWAY_URL');
 const _appId = String.fromEnvironment('NEXA_APP_ID');
 const _token = String.fromEnvironment('NEXA_DEV_SDK_TOKEN');
@@ -58,7 +65,7 @@ void main() {
     final c = await start();
     final doc = await c.api.contract();
     expect(doc['id'], 'labeeb.sdk/1');
-  }, skip: !_live);
+  }, skip: _skip);
 
   test('assistant profile (GET /assistant)', () async {
     final c = await start();
@@ -69,7 +76,7 @@ void main() {
       'assistant: app=${p.applicationName} env=${p.environment} '
       'name=${p.assistantName ?? '-'} welcome=${p.welcomeMessage != null}',
     );
-  }, skip: !_live);
+  }, skip: _skip);
 
   test(
     'conversation → session → chat → history → delete',
@@ -118,7 +125,7 @@ void main() {
         ),
       );
     },
-    skip: !_live,
+    skip: _skip,
     timeout: const Timeout(Duration(minutes: 3)),
   );
 
@@ -135,7 +142,7 @@ void main() {
     print(
       'tools: ${c.toolCalls.catalogue == null ? 'unavailable (${c.toolCalls.catalogueUnavailable})' : '${c.toolCalls.catalogue!.tools.where((t) => t.available).length} available'}',
     );
-  }, skip: !_live);
+  }, skip: _skip);
 
   test(
     'voice session (nexa.voice.v1): granted, tools reported honestly',
@@ -176,7 +183,7 @@ void main() {
         await c.api.deleteConversation(conv.id);
       }
     },
-    skip: !_live,
+    skip: _skip,
   );
 }
 
