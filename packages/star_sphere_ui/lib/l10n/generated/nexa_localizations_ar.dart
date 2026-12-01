@@ -1982,6 +1982,9 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get ixRateLimited => 'طلبات كثيرة. حاول بعد قليل.';
 
   @override
+  String get ixInvokeNothing => 'لا يوجد ما يمكن عرضه.';
+
+  @override
   String get ixBackToList => 'العودة إلى القائمة';
 
   @override

@@ -27,6 +27,15 @@ Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier chang
 - Diagnostics: `session.kept` `{session_id, reason: same_conversation}`.
 - Testing: `MockChatTransport.emitWire(sessionId, type, fields)` emits an event from its wire fields.
 
+### Fixed (an `invoke` / `more` that presented nothing gave no feedback)
+- An accepted `invoke` or `more` answered with `invoked {status: "succeeded", interaction_id: null}` and no
+  `interaction_presented` after it left the list or detail as it was, with no word to the user. The card now shows
+  an inline, non-blocking line: new built-in text `ixInvokeNothing` (EN "Nothing to show for this.", AR
+  "لا يوجد ما يمكن عرضه.") for `succeeded`, the existing `ixSendFailed` for `failed`. Any other status shows
+  nothing (the set is open; the result may still arrive). Never retried by the SDK; the control is usable again;
+  the line goes on the next answer or when an interaction of that tool call is presented. See
+  [docs/sdk/DYNAMIC_INTERACTIONS.md](docs/sdk/DYNAMIC_INTERACTIONS.md).
+
 ### Added (session store)
 - `StarSphere.initialize(sessionStore:)`, `StarSphereSessionStore`, `StarSphereSessionRecord`,
   `InMemorySessionStore`, `JsonFileSessionStore.forAccount(directory, applicationId:, accountKey:)` (file

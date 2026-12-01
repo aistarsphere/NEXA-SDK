@@ -442,12 +442,23 @@ enum _Notice {
   rateLimited,
   notInvokable,
   voiceSession,
+  // An accepted `invoke` / `more` whose call succeeded and presented
+  // nothing.
+  nothingToShow,
 }
 
 class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
   Timer? _tick;
   _Notice? _notice;
   ({String item, String action})? _retry;
+
+  /// The tool call of an accepted `invoke` / `more` that presented nothing
+  /// (the notice on screen says so): when an interaction of that call is
+  /// presented after all, the notice goes.
+  String? _invokedCall;
+
+  bool _presentedFor(String toolCallId) =>
+      _c.interactions.any((i) => i.view.toolCallId == toolCallId);
 
   /// The review's form has changes not sent yet: Confirm would approve the
   /// old values, so it is unavailable until they are sent (design "Cart").
@@ -482,6 +493,13 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
   /// Runs the one-second countdown only while an open review has an
   /// expiry.
   void _sync() {
+    // No setState: the card is rebuilt by the same notification (or is
+    // being built now).
+    final invoked = _invokedCall;
+    if (invoked != null && _presentedFor(invoked)) {
+      _invokedCall = null;
+      _notice = null;
+    }
     final e = _c.interaction(widget.interactionId);
     final ticking =
         e != null &&
@@ -511,6 +529,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
   void _show(StarSphereAnswerResult r) {
     if (!mounted) return;
     setState(() {
+      _invokedCall = null;
       _notice = switch (r.status) {
         StarSphereAnswerStatus.staleRevision => _Notice.stale,
         StarSphereAnswerStatus.notAnswerable => _Notice.notAnswerable,
@@ -610,6 +629,26 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
     if (r.status == StarSphereAnswerStatus.notAllowed) {
       setState(() => _notice = _Notice.notAnswerable);
     }
+    // Accepted, and the call it started is over with nothing presented:
+    // say so (the list or detail just stays otherwise). Only the two exact
+    // statuses: the set is open, and any other one (or none) may still be
+    // followed by the result as an event. Never sent again by itself.
+    final invoked = r.ok ? r.invoked : null;
+    if (invoked == null ||
+        invoked.interactionId != null ||
+        _presentedFor(invoked.toolCallId)) {
+      return;
+    }
+    final notice = switch (invoked.status) {
+      'succeeded' => _Notice.nothingToShow,
+      'failed' => _Notice.failed,
+      _ => null,
+    };
+    if (notice == null) return;
+    setState(() {
+      _notice = notice;
+      _invokedCall = invoked.toolCallId;
+    });
   }
 
   /// The picked items of a multi-selection. Client-only: nothing is sent
@@ -750,6 +789,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
             _Notice.rateLimited => l10n.ixRateLimited,
             _Notice.notInvokable => l10n.duiDisabled,
             _Notice.voiceSession => l10n.audioBusyInCall,
+            _Notice.nothingToShow => l10n.ixInvokeNothing,
             null => null,
           };
     if (text == null) return null;
@@ -763,7 +803,10 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
               text,
               key: Key('ix_notice_${e.id}'),
               style: theme.textTheme.bodySmall?.copyWith(
-                color: _notice == _Notice.busy || e.awaitingOutcome
+                color:
+                    _notice == _Notice.busy ||
+                        _notice == _Notice.nothingToShow ||
+                        e.awaitingOutcome
                     ? theme.colorScheme.onSurfaceVariant
                     : theme.colorScheme.error,
               ),

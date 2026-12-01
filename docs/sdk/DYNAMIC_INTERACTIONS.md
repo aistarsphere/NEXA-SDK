@@ -467,9 +467,15 @@ StarSphereTypedValuesScope(
 - Built-in text of the Draft 9 widgets (override as in [BUILT_IN_TEXT.md](BUILT_IN_TEXT.md)): `ixDurationMinutes`,
   `ixDurationHours`, `ixDurationDays`, `ixDurationJoin`, `ixRatingOf`, `ixYes`, `ixNo`, `ixPriceWas`,
   `ixDiscountOff`, `ixSelectedCount`, `ixSelectedCountOf`, `ixSelectAtLeast`, `ixSubmitSelection`, `ixShowMore`,
-  `ixShownOfTotal`, `ixRateLimited`, `ixBackToList`, `ixSent`, `ixIssuedOn`. Reused: `send`, `cancel`,
-  `messageCopy`, `messageCopied`, `ixStateExpired`, `ixChosen`, `ixVoiceViewOnly`, `duiDisabled` (409
-  `not_invokable`), `audioBusyInCall` (409 `voice_session`).
+  `ixShownOfTotal`, `ixRateLimited`, `ixInvokeNothing`, `ixBackToList`, `ixSent`, `ixIssuedOn`. Reused: `send`,
+  `cancel`, `messageCopy`, `messageCopied`, `ixStateExpired`, `ixChosen`, `ixVoiceViewOnly`, `duiDisabled` (409
+  `not_invokable`), `audioBusyInCall` (409 `voice_session`), `ixSendFailed` (an invoked call that failed).
+- An accepted `invoke` or `more` whose answer says `invoked.interaction_id: null` presents nothing by itself. The
+  card then shows one inline line under the list or detail, and the control is usable again (nothing is sent again
+  by the SDK): `ixInvokeNothing` ("Nothing to show for this.", neutral colour) for `invoked.status: "succeeded"`,
+  `ixSendFailed` (error colour) for `"failed"`. Only these two exact values: the status set is open, so any other
+  value (or none) shows nothing, because the result may still arrive as an event. The line goes on the next answer,
+  and as soon as an interaction of that tool call is presented after all.
 
 ### Not decided by the contract (verify on a live session)
 

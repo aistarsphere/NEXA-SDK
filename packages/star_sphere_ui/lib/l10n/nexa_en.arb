@@ -1111,6 +1111,7 @@
     }
   },
   "ixRateLimited": "Too many requests. Try again shortly.",
+  "ixInvokeNothing": "Nothing to show for this.",
   "ixBackToList": "Back to the list",
   "ixSent": "Sent",
   "ixIssuedOn": "Issued {date}",

@@ -3632,6 +3632,12 @@ abstract class NexaLocalizations {
   /// **'Too many requests. Try again shortly.'**
   String get ixRateLimited;
 
+  /// No description provided for @ixInvokeNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to show for this.'**
+  String get ixInvokeNothing;
+
   /// No description provided for @ixBackToList.
   ///
   /// In en, this message translates to:

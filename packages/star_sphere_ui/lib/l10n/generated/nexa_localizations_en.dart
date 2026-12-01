@@ -1973,6 +1973,9 @@ class NexaLocalizationsEn extends NexaLocalizations {
   String get ixRateLimited => 'Too many requests. Try again shortly.';
 
   @override
+  String get ixInvokeNothing => 'Nothing to show for this.';
+
+  @override
   String get ixBackToList => 'Back to the list';
 
   @override

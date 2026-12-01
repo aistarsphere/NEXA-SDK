@@ -589,6 +589,7 @@
   "ixShowMore": "عرض المزيد",
   "ixShownOfTotal": "{shown} من {total}",
   "ixRateLimited": "طلبات كثيرة. حاول بعد قليل.",
+  "ixInvokeNothing": "لا يوجد ما يمكن عرضه.",
   "ixBackToList": "العودة إلى القائمة",
   "ixSent": "تم الإرسال",
   "ixIssuedOn": "صدر في {date}"

@@ -540,6 +540,181 @@ void main() {
       await _finish(tester, s);
     });
 
+    group('an accepted invoke / more whose call presents nothing', () {
+      /// The answer route's 200: the source list with `invoked`.
+      InteractionView accepted(String? status, {String? interactionId}) =>
+          InteractionView.tryParse({
+            ...fxView9(
+              'itx_L1',
+              kind: 'cards',
+              document: _multi(),
+              answerable: _cardsAll,
+            ),
+            'invoked': {
+              'tool_call_id': 'tc_new',
+              'status': ?status,
+              'interaction_id': interactionId,
+            },
+          })!;
+
+      Future<_S> invoked(
+        WidgetTester tester,
+        InteractionView answer, {
+        String control = 'ix_invoke_p1_details',
+      }) async {
+        final s = await _start(tester);
+        s.api.onAnswer = (id, a) async => answer;
+        _present(s, 'itx_L1', 'cards', _multi(), answerable: _cardsAll);
+        await tester.pumpWidget(_list(s));
+        await fxSettle(tester);
+        await tester.tap(fxKey(control));
+        await fxSettle(tester);
+        expect(s.api.answers, hasLength(1));
+        return s;
+      }
+
+      const nothing = 'Nothing to show for this.';
+      const failed = "Couldn't send. Try again.";
+
+      testWidgets('succeeded with no interaction: a neutral notice, the '
+          'control usable again, nothing resent', (tester) async {
+        final s = await invoked(tester, accepted('succeeded'));
+        expect(find.text(nothing), findsOneWidget);
+        expect(fxKey('ix_notice_itx_L1'), findsOneWidget);
+        final theme = Theme.of(tester.element(fxKey('ix_notice_itx_L1')));
+        expect(
+          tester.widget<Text>(fxKey('ix_notice_itx_L1')).style!.color,
+          theme.colorScheme.onSurfaceVariant,
+          reason: 'not an error',
+        );
+        expect(
+          tester.widget<FilledButton>(fxKey('ix_invoke_p1_details')).onPressed,
+          isNotNull,
+        );
+        await tester.pump(const Duration(seconds: 10));
+        expect(s.api.answers, hasLength(1), reason: 'never retried');
+        // The next tap starts clean.
+        s.api.onAnswer = (id, a) async =>
+            accepted('succeeded', interactionId: 'itx_N1');
+        await tester.tap(fxKey('ix_invoke_p1_details'));
+        await fxSettle(tester);
+        expect(s.api.answers, hasLength(2));
+        expect(find.text(nothing), findsNothing);
+        await _finish(tester, s);
+      });
+
+      testWidgets('Arabic', (tester) async {
+        final s = await _start(tester);
+        s.api.onAnswer = (id, a) async => accepted('succeeded');
+        _present(s, 'itx_L1', 'cards', _multi(), answerable: _cardsAll);
+        await tester.pumpWidget(_list(s, locale: const Locale('ar')));
+        await fxSettle(tester);
+        await tester.tap(fxKey('ix_invoke_p1_details'));
+        await fxSettle(tester);
+        expect(find.text('لا يوجد ما يمكن عرضه.'), findsOneWidget);
+        await _finish(tester, s);
+      });
+
+      testWidgets('failed: the failure notice, the control usable '
+          'again', (tester) async {
+        final s = await invoked(tester, accepted('failed'));
+        expect(find.text(failed), findsOneWidget);
+        expect(find.text(nothing), findsNothing);
+        expect(
+          tester.widget<FilledButton>(fxKey('ix_invoke_p1_details')).onPressed,
+          isNotNull,
+        );
+        await tester.pump(const Duration(seconds: 10));
+        expect(s.api.answers, hasLength(1), reason: 'never retried');
+        await _finish(tester, s);
+      });
+
+      testWidgets('succeeded with an interaction id: no notice', (
+        tester,
+      ) async {
+        final s = await invoked(
+          tester,
+          accepted('succeeded', interactionId: 'itx_N1'),
+        );
+        expect(fxKey('ix_notice_itx_L1'), findsNothing);
+        await _finish(tester, s);
+      });
+
+      testWidgets('any other status (the set is open): no notice, the '
+          'result may still arrive', (tester) async {
+        for (final status in [null, 'running', 'pending', 'FAILED', 'done']) {
+          final s = await invoked(tester, accepted(status));
+          expect(
+            fxKey('ix_notice_itx_L1'),
+            findsNothing,
+            reason: 'status $status',
+          );
+          await _finish(tester, s);
+        }
+      });
+
+      testWidgets('more with no interaction: the same notices', (tester) async {
+        var s = await invoked(
+          tester,
+          accepted('succeeded'),
+          control: 'ix_page_more_itx_L1',
+        );
+        expect(s.api.answers.single.$2.action, InteractionAction.more);
+        expect(find.text(nothing), findsOneWidget);
+        expect(
+          tester.widget<FilledButton>(fxKey('ix_page_more_itx_L1')).onPressed,
+          isNotNull,
+        );
+        await _finish(tester, s);
+        s = await invoked(
+          tester,
+          accepted('failed'),
+          control: 'ix_page_more_itx_L1',
+        );
+        expect(find.text(failed), findsOneWidget);
+        await _finish(tester, s);
+      });
+
+      testWidgets('the call presents something after all: the notice '
+          'goes', (tester) async {
+        final s = await invoked(tester, accepted('succeeded'));
+        expect(find.text(nothing), findsOneWidget);
+        // Another call's document leaves it.
+        s.ix.ingest(
+          fxPresented(
+            'itx_O1',
+            view: {
+              ...fxView9(
+                'itx_O1',
+                kind: 'detail',
+                document: fxContractDoc('detail-stay'),
+              ),
+              'tool_call_id': 'tc_other',
+            },
+          ),
+        );
+        await fxSettle(tester);
+        expect(find.text(nothing), findsOneWidget);
+        s.ix.ingest(
+          fxPresented(
+            'itx_N1',
+            view: {
+              ...fxView9(
+                'itx_N1',
+                kind: 'detail',
+                document: fxContractDoc('detail-stay'),
+              ),
+              'tool_call_id': 'tc_new',
+            },
+          ),
+        );
+        await fxSettle(tester);
+        expect(find.text(nothing), findsNothing);
+        expect(fxKey('ix_notice_itx_L1'), findsNothing);
+        await _finish(tester, s);
+      });
+    });
+
     testWidgets('multi-selection: bounds, a count, and ONE select with '
         'every picked id, only on the submit tap', (tester) async {
       final s = await _start(tester);
@@ -817,6 +992,34 @@ void main() {
       expect(s.active.open('itx_D1'), isTrue);
       await fxSettle(tester);
       expect(s.active.activeId, 'itx_D1');
+      await _finish(tester, s);
+    });
+
+    testWidgets('an accepted invoke whose call presents nothing says so '
+        'on the detail; its actions stay usable', (tester) async {
+      final s = await _start(tester);
+      final view = fxView9(
+        'itx_D1',
+        kind: 'detail',
+        document: fxContractDoc('detail-stay'),
+        answerable: ['select', 'invoke'],
+      );
+      s.api.onAnswer = (id, a) async => InteractionView.tryParse({
+        ...view,
+        'invoked': {'tool_call_id': 'tc_new', 'status': 'succeeded'},
+      })!;
+      s.ix.ingest(fxPresented('itx_D1', view: view));
+      await tester.pumpWidget(_list(s));
+      await fxSettle(tester);
+      await tester.ensureVisible(fxKey('ix_detail_invoke_reviews'));
+      await tester.tap(fxKey('ix_detail_invoke_reviews'));
+      await fxSettle(tester);
+      expect(find.text('Nothing to show for this.'), findsOneWidget);
+      expect(s.api.answers, hasLength(1));
+      expect(
+        s.ix.interaction('itx_D1')!.canAnswer(InteractionAction.invoke),
+        isTrue,
+      );
       await _finish(tester, s);
     });
 
