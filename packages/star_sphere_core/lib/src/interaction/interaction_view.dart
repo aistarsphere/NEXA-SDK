@@ -537,7 +537,14 @@ final class InteractionView {
           ? _s(update['superseded_by'])
           : supersededBy,
       outcome: outcome is Map ? InteractionOutcome.bounded(outcome) : null,
-      clearOutcome: update.containsKey('outcome') && outcome is! Map,
+      // A recorded answer (a choice, a submission) is recorded once
+      // (contract §2.3, §15.2): a later update without an outcome (e.g.
+      // `superseded`) does not remove the record. Other outcomes (a
+      // review's `{status: pending}`) are cleared as before.
+      clearOutcome:
+          update.containsKey('outcome') &&
+          outcome is! Map &&
+          !(this.outcome?.isRecorded ?? false),
       approvedVia: update.containsKey('approved_via')
           ? _s(update['approved_via'])
           : approvedVia,

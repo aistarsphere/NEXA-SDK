@@ -542,6 +542,52 @@ void main() {
       expect(InteractionCapabilities.cards2, 'interactions.cards/2');
     });
 
+    test('a recorded answer survives a later update without an outcome; '
+        'another outcome is still cleared', () {
+      // Contract §2.3 / §15.2: a choice and a submission are recorded once.
+      final f = _view('form', answerable: ['submit', 'cancel']).applyUpdate({
+        'state': 'presented',
+        'outcome': {
+          'submitted': {
+            'values': {'name': 'Sara'},
+            'at': '2026-12-01T10:00:00Z',
+          },
+        },
+      });
+      final superseded = f.applyUpdate({
+        'state': 'superseded',
+        'reason': 'new_proposal',
+        'superseded_by': null,
+        'outcome': null,
+      });
+      expect(superseded.state, InteractionState.superseded);
+      expect(superseded.outcome!.submitted!.values, {'name': 'Sara'});
+      expect(superseded.answerable, isEmpty);
+
+      final l = _view('cards', answerable: ['select']).applyUpdate({
+        'state': 'presented',
+        'outcome': {
+          'selected': {
+            'item_ids': ['p1', 'p2'],
+            'action_id': 'pick',
+          },
+        },
+      });
+      final expired = l.applyUpdate({'state': 'expired', 'outcome': null});
+      expect(expired.outcome!.selected!.itemIds, ['p1', 'p2']);
+
+      // Not a record (a review's progress): cleared as before.
+      final p = _view('proposal').applyUpdate({
+        'state': 'executing',
+        'outcome': {'status': 'pending'},
+      });
+      expect(p.outcome!.isPending, isTrue);
+      expect(
+        p.applyUpdate({'state': 'executing', 'outcome': null}).outcome,
+        isNull,
+      );
+    });
+
     test('outcome.submitted; a recorded answer clears answerable', () {
       final f = _view('form', answerable: ['submit', 'cancel']);
       final after = f.applyUpdate({
