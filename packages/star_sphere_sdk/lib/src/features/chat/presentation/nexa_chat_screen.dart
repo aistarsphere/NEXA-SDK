@@ -27,7 +27,7 @@ class NexaChatScreen extends StatelessWidget {
         );
         return Localizations(
           locale: locale,
-          delegates: NexaLocale.delegates,
+          delegates: NexaLocale.delegatesOf(context),
           child: Directionality(
             textDirection: NexaLocale.directionOf(locale),
             child: Theme(

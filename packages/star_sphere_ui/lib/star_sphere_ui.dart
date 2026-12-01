@@ -6,6 +6,8 @@
 library;
 
 export 'l10n/generated/nexa_localizations.dart';
+export 'l10n/generated/nexa_localizations_ar.dart';
+export 'l10n/generated/nexa_localizations_en.dart';
 export 'src/components/nexa_composer.dart';
 export 'src/components/nexa_jump_to_latest_button.dart';
 export 'src/components/nexa_live_announcer.dart';

@@ -154,7 +154,7 @@ class _NexaChatViewState extends State<NexaChatView> {
         final theme = settings.resolveTheme(context, locale);
         return Localizations(
           locale: locale,
-          delegates: NexaLocale.delegates,
+          delegates: NexaLocale.delegatesOf(context),
           child: Directionality(
             textDirection: NexaLocale.directionOf(locale),
             child: Theme(
