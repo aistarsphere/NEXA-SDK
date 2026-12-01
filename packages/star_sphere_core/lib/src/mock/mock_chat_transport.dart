@@ -58,6 +58,10 @@ final class MockChatTransport implements ChatTransport {
   /// Capabilities this mock "grants" regardless of the request.
   final Set<NexaCapability> grantedCapabilities;
 
+  /// Raw `granted_capabilities` strings of the next sessions (e.g.
+  /// `interactions`), as [SessionHandle.grantedCapabilityTokens].
+  Set<String> grantedCapabilityTokens = const {};
+
   final Map<SessionId, _MockSession> _sessions = {};
   int _sessionCounter = 0;
   bool _disposed = false;
@@ -78,6 +82,48 @@ final class MockChatTransport implements ChatTransport {
 
   /// When set, [endSession] throws this (e.g. a 404 for a gone session).
   Object? endSessionError;
+
+  /// Open sessions one subject may have, as the platform enforces it
+  /// (`429 rate_limited` beyond it). Only sessions that are neither ended
+  /// nor past their expiry count. Null: no limit.
+  int? maxSessionsPerSubject = 5;
+
+  /// How long a session stays open when nobody ends it.
+  Duration sessionTtl = const Duration(hours: 1);
+
+  /// `Retry-After` of the rate-limit answer.
+  Duration rateLimitRetryAfter = const Duration(seconds: 30);
+
+  /// The subject (user) a credential belongs to. Default: one subject for
+  /// every credential.
+  String Function(SessionCredential credential) subjectOf = _oneSubject;
+
+  static String _oneSubject(SessionCredential _) => 'mock-subject';
+
+  /// Every session created, in order, for assertions.
+  final List<SessionId> createdSessionIds = [];
+
+  /// Every [endSession] request, in order, for assertions.
+  final List<SessionId> endSessionRequests = [];
+
+  /// Creates refused with the rate-limit answer, for assertions.
+  int rateLimitedCreates = 0;
+
+  /// Sessions that are open now (not ended, not expired), optionally of
+  /// one [subject].
+  List<SessionId> openSessionIds({String? subject}) => [
+    for (final s in _sessions.values)
+      if (s.open && (subject == null || s.subject == subject)) s.id,
+  ];
+
+  /// Makes the "server" forget [sessionId] (retention purge, data reset):
+  /// every later use answers `404 session_not_found`.
+  void forgetSession(SessionId sessionId) {
+    final session = _sessions.remove(sessionId);
+    if (session != null && !session.ended) {
+      session.end(SessionEndReason.serverEnded);
+    }
+  }
 
   final Map<SessionId, String?> _conversationOf = {};
 
@@ -105,8 +151,16 @@ final class MockChatTransport implements ChatTransport {
         serverCode: 'conversation_not_found',
       );
     }
+    final subject = subjectOf(credential);
+    final limit = maxSessionsPerSubject;
+    if (limit != null && openSessionIds(subject: subject).length >= limit) {
+      rateLimitedCreates++;
+      throw RateLimitedException(retryAfter: rateLimitRetryAfter);
+    }
     final id = SessionId('mock-session-${++_sessionCounter}');
-    final session = _MockSession(id, languageTag, this);
+    final expiresAt = clock.now().add(sessionTtl);
+    final session = _MockSession(id, languageTag, this, subject, expiresAt);
+    createdSessionIds.add(id);
     _sessions[id] = session;
     _conversationOf[id] = conversationId;
     session.emit(
@@ -115,15 +169,16 @@ final class MockChatTransport implements ChatTransport {
         sessionId: id,
         sequence: seq,
         occurredAt: at,
-        expiresAt: at.add(const Duration(hours: 1)),
+        expiresAt: expiresAt,
       ),
     );
     return SessionHandle(
       sessionId: id,
-      expiresAt: clock.now().add(const Duration(hours: 1)),
+      expiresAt: expiresAt,
       grantedCapabilities: requestedCapabilities.intersection(
         grantedCapabilities,
       ),
+      grantedCapabilityTokens: grantedCapabilityTokens,
     );
   }
 
@@ -132,11 +187,30 @@ final class MockChatTransport implements ChatTransport {
     SessionId sessionId, {
     int afterSequence = 0,
   }) {
-    final session = _session(sessionId);
+    _checkDisposed();
     StreamSubscription<ConversationEvent>? live;
     late final StreamController<ConversationEvent> out;
     out = StreamController<ConversationEvent>(
       onListen: () {
+        // Like the gateway, a refusal arrives through the stream: an
+        // unknown session is `404 session_not_found`, and a session that
+        // is over answers `410` once the subscriber is past its end.
+        final _MockSession session;
+        try {
+          session = _session(sessionId);
+        } on Object catch (e) {
+          out.addError(e);
+          unawaited(out.close());
+          return;
+        }
+        session.expireIfDue();
+        if (session.ended && afterSequence >= session.lastSequence) {
+          out.addError(
+            const SessionExpiredException('Mock: session already ended.'),
+          );
+          unawaited(out.close());
+          return;
+        }
         // Subscribe to live events *before* replaying so nothing emitted
         // between the snapshot and the subscription is lost.
         live = session.controller.stream.listen(out.add, onDone: out.close);
@@ -160,6 +234,7 @@ final class MockChatTransport implements ChatTransport {
         serverCode: 'conversation_not_found',
       );
     }
+    session.expireIfDue();
     if (session.ended) {
       throw const SessionExpiredException('Mock: session already ended.');
     }
@@ -207,6 +282,7 @@ final class MockChatTransport implements ChatTransport {
 
   @override
   Future<void> endSession(SessionId sessionId) async {
+    endSessionRequests.add(sessionId);
     final error = endSessionError;
     if (error != null) throw error;
     final session = _sessions[sessionId];
@@ -252,7 +328,28 @@ typedef _EventBuilder =
     ConversationEvent Function(int seq, EventId eventId, DateTime at);
 
 final class _MockSession {
-  _MockSession(this.id, this.languageTag, this.transport);
+  _MockSession(
+    this.id,
+    this.languageTag,
+    this.transport,
+    this.subject,
+    this.expiresAt,
+  );
+
+  final String subject;
+  final DateTime expiresAt;
+
+  /// Counts towards the subject's limit.
+  bool get open => !ended && expiresAt.isAfter(clock.now());
+
+  int get lastSequence => _seq;
+
+  /// The server ends a session nobody ended once its time is up.
+  void expireIfDue() {
+    if (!ended && !expiresAt.isAfter(clock.now())) {
+      end(SessionEndReason.expired);
+    }
+  }
 
   final SessionId id;
   final String languageTag;

@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_core/testing.dart';
 import 'package:test/test.dart';
@@ -139,6 +140,105 @@ void main() {
       await sub.cancel();
       final result = events.whereType<ToolResultReceivedEvent>().single;
       expect(result.result, isA<ErrorToolResult>());
+    });
+
+    group('the platform\'s session limit', () {
+      SessionCredential credential(String subject) => SessionCredential(
+        token: '$subject-token',
+        expiresAt: clock.now().add(const Duration(minutes: 15)),
+      );
+      Future<SessionHandle> open(String subject) => t.startSession(
+        credential: credential(subject),
+        requestedCapabilities: const {NexaCapability.textChat},
+        languageTag: 'en',
+      );
+
+      setUp(() => t.subjectOf = (c) => c.token.split('-').first);
+
+      test('the sixth open session of a subject is refused with the typed '
+          'rate-limit error and Retry-After 30', () async {
+        for (var i = 0; i < 5; i++) {
+          await open('a');
+        }
+        await expectLater(
+          open('a'),
+          throwsA(
+            isA<RateLimitedException>().having(
+              (e) => e.retryAfter,
+              'retryAfter',
+              const Duration(seconds: 30),
+            ),
+          ),
+        );
+        expect(t.rateLimitedCreates, 1);
+        expect(t.openSessionIds(subject: 'a'), hasLength(5));
+        // Another subject is not affected.
+        await open('b');
+      });
+
+      test('ended and expired sessions stop counting', () async {
+        var now = DateTime.utc(2026, 12);
+        await withClock(Clock(() => now), () async {
+          final handles = [for (var i = 0; i < 5; i++) await open('a')];
+          await expectLater(open('a'), throwsA(isA<RateLimitedException>()));
+          await t.endSession(handles.first.sessionId);
+          expect(t.endSessionRequests, [handles.first.sessionId]);
+          await open('a');
+          await expectLater(open('a'), throwsA(isA<RateLimitedException>()));
+          // Nobody ends them: they stay open for the TTL, then stop
+          // counting.
+          now = now.add(const Duration(minutes: 59));
+          await expectLater(open('a'), throwsA(isA<RateLimitedException>()));
+          now = now.add(const Duration(minutes: 2));
+          expect(t.openSessionIds(subject: 'a'), isEmpty);
+          await open('a');
+        });
+      });
+
+      test('a session past its expiry answers as expired', () async {
+        var now = DateTime.utc(2026, 12);
+        await withClock(Clock(() => now), () async {
+          final s = await open('a');
+          now = now.add(const Duration(minutes: 61));
+          await expectLater(
+            t.sendMessage(
+              s.sessionId,
+              const OutgoingMessage(
+                clientMessageId: ClientMessageId('late'),
+                text: 'hello',
+              ),
+            ),
+            throwsA(isA<SessionExpiredException>()),
+          );
+        });
+      });
+
+      test('a refusal of the event stream arrives through the stream: 404 '
+          'for an unknown session, 410 past the end of an ended one', () async {
+        final s = await open('a');
+        t.forgetSession(s.sessionId);
+        await expectLater(
+          t.events(s.sessionId),
+          emitsError(
+            isA<ServerException>().having(
+              (e) => e.serverCode,
+              'serverCode',
+              'session_not_found',
+            ),
+          ),
+        );
+
+        final ended = await open('a');
+        await t.endSession(ended.sessionId);
+        // Before the end: the remaining events, the last being the end.
+        final rest = await t.events(ended.sessionId).toList();
+        expect(rest.last, isA<SessionEndedEvent>());
+        // Past the end: 410.
+        await expectLater(
+          t.events(ended.sessionId, afterSequence: rest.last.sequence),
+          emitsError(isA<SessionExpiredException>()),
+        );
+      });
     });
 
     test('expired credential is rejected', () async {
