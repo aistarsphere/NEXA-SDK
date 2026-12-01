@@ -16,7 +16,7 @@ packages/star_sphere_device      device tools: camera, location, pickers, share,
 packages/star_sphere_assistant   Android in-call foreground service (Dart + Kotlin)
 packages/star_sphere_sdk         the public SDK: facade, DI, session, gateway, chat, tools, interactions, voice, history
 packages/nexa_*                  six deprecated shims; each re-exports its star_sphere_* package (MIGRATION.md)
-apps/ameer-assistance-app        the AMEER product app (Dart package name `nexa_example`)
+(AMEER app)                      moved out 2026-12-01: `app/` in `aistarsphere/ameer`, uses these packages as a pinned git dependency
 apps/star_sphere_example         generic host sample (mock chat and voice, a company token provider)
 tools/nexa_reference_gateway     local scripted gateway (shelf); dev and test only, never deployed
 tools/legacy_consumer            compiles against the nexa_* shims to keep them working
@@ -40,7 +40,7 @@ All `star_sphere_*` packages are at 0.2.0 and move together. The shims are at 0.
 Rules:
 * Never import `star_sphere_sdk` from another package. Never import Flutter in `star_sphere_core`.
 * No package imports another package's `src/`. Each package has one barrel (`lib/<name>.dart`); core and sdk also have `testing.dart` (mocks).
-* `livekit_client` belongs in `star_sphere_realtime`. The one exception is the app's developer audio lab (`apps/ameer-assistance-app/lib/dev/aec_lab.dart`).
+* `livekit_client` belongs in `star_sphere_realtime`. The AMEER app's developer audio lab (in its own repository) is the one host that imports it directly.
 * `star_sphere_sdk` depends on realtime and device (ADR 0003). Every host therefore links WebRTC, camera, geolocator and the other plugins, also a text-only host. The split keeps core pure Dart; it does not make the plugins optional.
 * New code goes in `star_sphere_*`. Do not add code to a `nexa_*` shim.
 
@@ -132,7 +132,7 @@ Do not add a fifth. New server-driven UI goes through interaction/v1.
 * Tokens are never logged (`SessionCredential.toString` redacts; the log interceptor logs paths only).
 * Headers: `X-Nexa-App-Id`, `X-Nexa-Sdk-Version`, `X-Nexa-Installation-Id`.
 * AMEER app: Google sign-in → AMEER Backend session (kept in secure storage, `lib/ameer/ameer_session_store.dart`) → `AmeerAuthProvider` asks AMEER Backend for the Star Sphere token (`POST /v1/me/star-sphere/session-token`). The response also names the application and gateway. The app never holds a Star Sphere client key. Sign-out wipes app and SDK local data.
-* Development token: from a secrets file through `--dart-define-from-file` (`apps/ameer-assistance-app/README.md`). Never add in-app token entry.
+* Development token: from a secrets file through `--dart-define-from-file` (the host app's README; for AMEER: `app/README.md` in `aistarsphere/ameer`). Never add in-app token entry.
 
 ## 12. Permissions
 
@@ -141,7 +141,7 @@ Do not add a fifth. New server-driven UI goes through interaction/v1.
 
 ## 13. What is app and what is SDK
 
-| SDK (`packages/`) | AMEER app (`apps/ameer-assistance-app/lib`) |
+| SDK (`packages/`, this repository) | AMEER app (`app/lib` in `aistarsphere/ameer`) |
 |---|---|
 | Chat, voice, tools, interactions, history, their widgets and strings | `ameer/`: sign-in, AMEER Backend API, session store |
 | Generic contracts; no tenant, provider or brand names | `assistant/`: shell, router (go_router), settings, Android call-service bridge |

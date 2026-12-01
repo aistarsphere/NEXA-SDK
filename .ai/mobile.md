@@ -22,7 +22,7 @@ Flutter 3.44.4 stable, Dart 3.12.2; Gradle 9.1, AGP 9.0.1, Kotlin 2.3.20, compil
 
 ## 3. Architecture: current and intended
 
-Current: `apps/ameer-assistance-app` (LABEEB app: branding, auth provider, permissions, Android call-service bridge, dev tools) → `nexa_sdk` (client facade, DI per client, `SessionManager`, `ChatBloc`, `NexaVoiceController`, `LabeebToolCallController`, `NexaHistoryController`, views) → `nexa_ui`, `nexa_realtime`, `nexa_device`, `nexa_assistant` → `nexa_core` (pure contracts, reducers, voice machine, verifier, nexa.ui/1 parser). Dependency direction is enforced by pubspecs; `nexa_core` has no Flutter; `livekit_client` only in `nexa_realtime`; Kotlin only in `nexa_assistant`.
+Current (written before 2026-12-01, when the AMEER app moved to `aistarsphere/ameer`, `app/`): the AMEER app (then `apps/ameer-assistance-app`; LABEEB app: branding, auth provider, permissions, Android call-service bridge, dev tools) → `nexa_sdk` (client facade, DI per client, `SessionManager`, `ChatBloc`, `NexaVoiceController`, `LabeebToolCallController`, `NexaHistoryController`, views) → `nexa_ui`, `nexa_realtime`, `nexa_device`, `nexa_assistant` → `nexa_core` (pure contracts, reducers, voice machine, verifier, nexa.ui/1 parser). Dependency direction is enforced by pubspecs; `nexa_core` has no Flutter; `livekit_client` only in `nexa_realtime`; Kotlin only in `nexa_assistant`.
 
 Intended (plan Phase A/B): add `ConversationCoordinator` (nexa_sdk) as the single owner of the conversation id; the app owns the route graph with go_router (`/`, `/c/:id`, `/c/:id/call`, `/settings`, dev `/dev/*`); the SDK exposes pages and callbacks, pushes only sheets/dialogs; an in-call foreground service lives in `nexa_assistant`; the legacy `NexaSurfaceController` renderer is removed after the theme picker moves to `nexa.ui/1`.
 
@@ -75,9 +75,9 @@ Background behaviour of a call (A-03/A-04, `NexaVoiceController.notePaused/noteR
 
 ```bash
 ./tool/bootstrap.sh && ./tool/gen.sh && ./tool/check.sh   # needs the Flutter of tool/flutter-version first on PATH; the full gate is ./tool/ci.sh (§11)
-cd apps/ameer-assistance-app && flutter run -d <device> --profile --dart-define-from-file=$HOME/.nexa/nexa_dev.json --dart-define=NEXA_DEV_TOOLS=true
+cd apps/star_sphere_example && flutter run -d <device>   # generic host sample; the AMEER app lives in aistarsphere/ameer (app/)
 make gateway   # local reference gateway; make e2e for device journeys
-cd apps/ameer-assistance-app/android && ./gradlew :star_sphere_assistant:testDebugUnitTest   # Kotlin tests
+cd apps/star_sphere_example/android && ./gradlew :star_sphere_assistant:testDebugUnitTest   # Kotlin tests (after one `flutter build apk --debug`)
 ```
 Defines: `NEXA_REAL_BACKEND`, `NEXA_GATEWAY_URL`, `NEXA_APP_ID`, `NEXA_LANGUAGE`, `NEXA_DEV_SDK_TOKEN(_EXPIRES_AT)`, `NEXA_USE_MOCK`, `NEXA_DEV_TOOLS`, `NEXA_LAUNCH_MODE`, `NEXA_SHOW_*`. Release builds: `docs/mobile/RELEASE.md` (signing from `android/key.properties`, refused otherwise; `NEXA_DEBUG_SIGN=1` for local non-distributable builds; cleartext only in debug/profile manifests; R8 on).
 

@@ -1,5 +1,7 @@
 # AMEER Mobile — current implementation status (reconciliation)
 
+> **Moved 2026-12-01.** The AMEER app is no longer in this repository; it is `app/` in `aistarsphere/ameer`. Paths written here as `apps/ameer-assistance-app/…`, and the scripts `tool/build_qa_apk.sh`, `tool/check_android_build_rules.sh` and `tool/branding/`, now live there. This file is kept as a record and is maintained in the AMEER repository from now on.
+
 Written 2026-11-04. Source of truth for "what is actually true now". Supersedes the optimistic wording of earlier
 reports where they differ; `MOBILE_IMPLEMENTATION_STATUS.md` keeps the per-task history and now carries a
 reconciliation block pointing here. No code was changed for this report.

@@ -1,5 +1,7 @@
 # AMEER — official logo and brand integration
 
+> **Moved 2026-12-01.** The AMEER app is no longer in this repository; it is `app/` in `aistarsphere/ameer`. Paths written here as `apps/ameer-assistance-app/…`, and the scripts `tool/build_qa_apk.sh`, `tool/check_android_build_rules.sh` and `tool/branding/`, now live there. This file is kept as a record and is maintained in the AMEER repository from now on.
+
 Status 2026-11-04. The approved logo is integrated in the Android app. The Company
 Dashboard is **not** in this workspace: only its contract and handoff are
 documented here (§7). Facts in §10 were checked; anything not checked is in §11.

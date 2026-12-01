@@ -1,5 +1,7 @@
 # Star Sphere Flutter SDK + AMEER Mobile — audit tracker (2026-11-30)
 
+> **The AMEER app moved out of this repository on 2026-12-01 (`98bad11`): it is now `app/` in `aistarsphere/ameer`. Every path below that starts with `apps/ameer-assistance-app/` refers to that folder there; app-side rows (AUTH-*, AMEER copy, QA build rules, iOS / macOS identity, notifications) are now owned by that repository. This tracker stays as the record of the SDK audit.**
+>
 > **Read the sections "Follow-up 2026-12-01" and "Follow-up 2 (2026-12-02)" at the end first.** It closes many rows that the tables below still show as OPEN or "no change until decided".
 
 Branch `feature/dynamic-interactions`, baseline `a27c49d`.

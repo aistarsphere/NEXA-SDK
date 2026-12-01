@@ -1,5 +1,7 @@
 # AMEER authentication: setup and run modes
 
+> **Moved 2026-12-01.** The AMEER app is no longer in this repository; it is `app/` in `aistarsphere/ameer`. Paths written here as `apps/ameer-assistance-app/…`, and the scripts `tool/build_qa_apk.sh`, `tool/check_android_build_rules.sh` and `tool/branding/`, now live there. This file is kept as a record and is maintained in the AMEER repository from now on.
+
 The AMEER app (`apps/ameer-assistance-app`, package/bundle `com.starsphere.ameer`) has two build-time modes.
 Reference for the API and SDK side: [AMEER_MOBILE_HANDOFF.md](../AMEER_MOBILE_HANDOFF.md).
 

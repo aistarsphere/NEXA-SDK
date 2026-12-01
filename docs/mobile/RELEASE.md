@@ -1,5 +1,7 @@
 # LABEEB Android release build
 
+> **Moved 2026-12-01.** The AMEER app is no longer in this repository; it is `app/` in `aistarsphere/ameer`. Paths written here as `apps/ameer-assistance-app/…`, and the scripts `tool/build_qa_apk.sh`, `tool/check_android_build_rules.sh` and `tool/branding/`, now live there. This file is kept as a record and is maintained in the AMEER repository from now on.
+
 Written for plan task G-03. Facts below were checked on the built artifacts on
 2026-11-04; nothing here has been run on a device yet.
 
