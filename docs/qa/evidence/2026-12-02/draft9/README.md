@@ -49,3 +49,16 @@ Observations (not SDK defects, for the platform / provider side):
 - A voice call is granted the Draft 9 tokens (`voice.created` `granted_capabilities` lists all five): PASS. A list shown
   during a spoken call was not exercised.
 - The rate limit was the platform's five-concurrent-sessions rule; its cause and fix are in `../session-persistence/`.
+
+## Final checks, 2026-12-01 20:45 – 21:30 UTC, clean build from SDK `56f9375` (voice checks on `a852bb9`)
+Real provider traffic on the Nubia. Session ids of these runs are in the AMEER pull request (private repository).
+
+| Check | Result |
+|---|---|
+| Voice call: a spoken "show me restaurants in Baghdad" (played from a Mac next to the phone) | PASS: `food.search_restaurants` ran on the voice surface; a `cards` list was presented during the call as "display only", numbered, with the "say the name or number" hint, no choose / options controls; call controls stayed visible (`07`) |
+| Voice call: a spoken "show me the details of the first restaurant" | PASS: a `detail` presented in the call, display only, no action button, with a back control to the list (`08`) |
+| End of the call | PASS: `voice.ended {reason: user}`, voice session `DELETE` 200, the call's two interactions closed (`session_ended`) |
+| `invoke` whose result has nothing to show | PASS: answer 200 with `invoked_status: succeeded`, `invoked_interaction_id: null`; no `chat.interaction_dropped`; the list now shows "Nothing to show for this." (Arabic in `09`) and its controls stay usable. This is what the two silent "Menu" taps of the first run were: the provider's result carried no interaction for that restaurant |
+| `invoke` with a result | PASS: `invoked_status: succeeded` with the new interaction's id; the list / detail presented |
+| A failed `invoke` (409 `not_invokable`, 429, or `invoked.status: failed`) | NOT TESTED on the device (the provider did not produce one); covered by widget and controller tests |
+| Multi-selection, standalone form, list expiry, a booking and its receipt | NOT TESTED on the device (the provider sent none; restaurants were closed at this hour) |

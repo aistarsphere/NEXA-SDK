@@ -59,3 +59,18 @@ tests with the store disabled: a typed 429 at the sixth launch, and two open ses
 - Not done on the device: a hot restart in a debug build; an adopted session that the platform has already ended or
   expired (covered by the mock-server tests); account B after account A (one QA account on the phone; covered by tests);
   a voice call started first on an adopted session; the 429 recovery with a stored orphan (the limit was not hit).
+
+## Third run: reopening the same conversation keeps its session (SDK `56f9375`), 21:10 – 21:28 UTC
+| Step | Result |
+|---|---|
+| Open another conversation from the list (a different id) | one `DELETE` 204 and one `POST` 201, as before (conversation switching is unchanged) |
+| Back to the list and reopen that same conversation, 9 times | 9 × `session.kept {reason: same_conversation}`; **no** `POST`, **no** `DELETE` |
+| Messages after the reopens | each shown once; lists from an earlier call shown as history |
+| Reopen with an open detail on screen | `session.kept`; no `chat.interaction_dropped`, no `chat.interactions_closed`; the detail still open, and its "Menu" action answered 200 on the kept session and presented the list |
+| A pending review across a reopen | NOT TESTED on the device (the provider's restaurants were closed, so no order review could be produced); covered by `session_reopen_test.dart` (approve goes out once with the same revision and payload version) |
+
+## Expiry semantics (read from the Engine source at `e33936f`, to be confirmed by the Engine owner)
+No statement outside tests updates `sessions.expires_at` after the create (`chat.py` sets it once from `session_ttl_s`;
+the only later updates to a session row are `last_sequence`, the language state and the end), and a maintenance sweep ends
+sessions whose `expires_at` has passed. So the expiry is fixed, not sliding, which is what the client assumes. Expiry
+recovery in the SDK was not changed.
