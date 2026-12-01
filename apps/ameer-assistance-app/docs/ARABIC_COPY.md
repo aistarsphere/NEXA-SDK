@@ -339,8 +339,7 @@ The keys AMEER users meet in normal use. "Before" is the SDK's Modern Standard A
 6. `connectionProblemTitle` "ما گدرنا نتصل" (was "تعذّر الاتصال") and `voiceAgentIssue` "عذرًا، الرد ما طلع. گولها مرة ثانية.".
    "No longer" has no unambiguous short Iraqi form here ("بعد" also means "after" and "yet"), so `ixNotAnswerable`
    and `tcClosed` stay standard Arabic.
-7. `privacyNote` says the microphone is used only during a live voice conversation, in both languages. The iOS prompt
-   also lists voice messages and a voice sample. The meaning was not changed here; the owner should decide the text.
-8. `docs/sdk/BUILT_IN_TEXT.md` still says AMEER overrides "exactly these 26 keys". The list is now in
-   `AmeerNexaLocalizationsAr.overriddenKeys`.
+7. `privacyNote` was corrected after this pass (both languages): the microphone is used during a live
+   conversation and when the user records a voice message or a voice sample they asked for, as the iOS prompt says.
+8. `docs/sdk/BUILT_IN_TEXT.md` now points to this file for AMEER's override list.
 9. Notification text (`lib/notifications/**`) is still Modern Standard Arabic.

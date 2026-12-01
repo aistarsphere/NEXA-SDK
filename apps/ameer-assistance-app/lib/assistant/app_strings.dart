@@ -84,8 +84,10 @@ final class AppStrings {
   );
   String version(String v) => _t('Version $v', 'الإصدار $v');
   String get privacyNote => _t(
-    'The microphone is used only during a live conversation.',
-    'المايك يُستخدم فقط أثناء المحادثة الصوتية المباشرة.',
+    'The microphone is used only during a live conversation, and when '
+        'you record a voice message or a voice sample you asked for.',
+    'المايك يُستخدم فقط أثناء المحادثة الصوتية المباشرة، ولما تسجّل رسالة '
+        'صوتية أو عيّنة صوتية إنت طلبتها.',
   );
 
   String get notConnectedTitle =>

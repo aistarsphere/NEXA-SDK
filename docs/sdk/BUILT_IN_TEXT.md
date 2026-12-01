@@ -63,7 +63,7 @@ Rules:
 
 No key was renamed, added or removed, and English did not change.
 
-The AMEER app keeps the previous wording of exactly these 26 keys
+The AMEER app kept the previous wording of these 26 keys (since 2026-12-02 it overrides many more; its own list is `apps/ameer-assistance-app/docs/ARABIC_COPY.md`)
 (`apps/ameer-assistance-app/lib/brand/ameer_sdk_strings.dart`), so its users see no change. The last two rows are a
 spelling unification ("جاري" → "جارٍ"), not dialect.
 
