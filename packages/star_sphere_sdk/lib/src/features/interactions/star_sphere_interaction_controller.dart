@@ -1246,6 +1246,9 @@ final class StarSphereInteractionController extends ChangeNotifier {
     if (!_answered.contains(older)) return false;
     final o = _entries[older];
     if (o == null) return true;
+    // Only a review revision can be "updated": a review that closes a list,
+    // detail or form the user answered (§15.3) is a new review.
+    if (o.view.kind != InteractionKind.proposal) return false;
     if (o.answering == InteractionAction.edit) return false;
     return o.view.reason != 'edited';
   }

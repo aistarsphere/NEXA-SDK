@@ -917,6 +917,41 @@ void main() {
       expect(e2.canAnswer(InteractionAction.approve), isTrue);
     });
 
+    test(
+      'a new review that closes a list the user chose from is not an '
+      'updated review (interaction/v1 §15.3: a proposal supersedes lists)',
+      () async {
+        c.ingest(_presented('itx_L0000001', kind: 'cards'));
+        api.onAnswer = (id, _) async => _view(
+          id,
+          kind: 'cards',
+          payloadVersion: null,
+          outcome: {
+            'selected': {'item_id': 'p1', 'action_id': 'choose'},
+          },
+        );
+        final chosen = await c.select(
+          'itx_L0000001',
+          itemId: 'p1',
+          actionId: 'choose',
+        );
+        expect(chosen.ok, isTrue);
+        // The platform presents the review and names the list it closes.
+        c
+          ..ingest(
+            _updated(
+              'itx_L0000001',
+              'superseded',
+              reason: 'new_proposal',
+              supersededBy: 'itx_R0000001',
+            ),
+          )
+          ..ingest(_presented('itx_R0000001', supersedes: 'itx_L0000001'));
+        final review = c.interaction('itx_R0000001')!;
+        expect(review.reviewUpdated, isFalse);
+      },
+    );
+
     test('a proposal without payload_version is not answered', () async {
       c.ingest(
         _event(
