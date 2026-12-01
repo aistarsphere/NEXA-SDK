@@ -52,8 +52,9 @@ Rules:
 - Your delegate wins for every locale its `isSupported` accepts. Other locales fall through to the SDK's text, so an
   Arabic-only delegate leaves English untouched.
 - Return a `SynchronousFuture` from `load`. An asynchronous load shows an empty frame in every SDK view.
-- Keep placeholders (`{query}`, `{seconds}`, ...) in the text you return. The method signature is the generated one, so
-  a renamed or removed key is a compile error in your subclass.
+- Keep placeholders (`{query}`, `{seconds}`, ...) in the text you return. Mark every member `@override`: if a later SDK
+  version removes or renames a key, the analyzer reports it (`override_on_non_overriding_member`), and a changed
+  method signature does not compile.
 - Without an override nothing changes: `NexaLocale.delegates` still works as before.
 - If you embed an SDK view under your own `Localizations` widget, pass `NexaLocale.delegatesOf(context)` (or
   `delegatesWith`) to it.
@@ -62,12 +63,11 @@ Rules:
 
 No key was renamed, added or removed, and English did not change.
 
-### Dialect text replaced
+The AMEER app keeps the previous wording of exactly these 26 keys
+(`apps/ameer-assistance-app/lib/brand/ameer_sdk_strings.dart`), so its users see no change. The last two rows are a
+spelling unification ("جاري" → "جارٍ"), not dialect.
 
-The AMEER app keeps the previous wording of exactly these keys
-(`apps/ameer-assistance-app/lib/brand/ameer_sdk_strings.dart`), so its users see no change.
-
-| Key | Before (Iraqi / colloquial) | Now (Modern Standard Arabic) |
+| Key | Before | Now (Modern Standard Arabic) |
 |---|---|---|
 | `voiceUnavailable` | الصوت مو متوفر هسه. جرّب بعد شوية. | الصوت غير متاح الآن. حاول بعد قليل. |
 | `cameraOn` | الكاميرا شغّالة | الكاميرا تعمل |
@@ -93,11 +93,5 @@ The AMEER app keeps the previous wording of exactly these keys
 | `vmAudioFailed` | ما گدرنا نشغّل الصوت | تعذّر تشغيل الصوت |
 | `vmUnavailable` | الرسائل الصوتية غير متاحة هسه | الرسائل الصوتية غير متاحة الآن |
 | `vmCopied` | انتسخ النص | تم نسخ النص |
-
-### Spelling unified (not overridden by AMEER)
-
-| Key | Before | Now |
-|---|---|---|
 | `ixExecuting` | جاري التنفيذ… | جارٍ التنفيذ… |
 | `vmRecordingStatus` | جاري التسجيل، {time} | جارٍ التسجيل، {time} |
-

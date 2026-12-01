@@ -15,6 +15,7 @@ final _readers = <String, String Function(NexaLocalizations l)>{
   'cameraOn': (l) => l.cameraOn,
   'ixRestoredNotice': (l) => l.ixRestoredNotice,
   'ixSendChangesFirst': (l) => l.ixSendChangesFirst,
+  'ixExecuting': (l) => l.ixExecuting,
   'ixFailedGeneric': (l) => l.ixFailedGeneric,
   'ixUnknownBody': (l) => l.ixUnknownBody,
   'ixListReplaced': (l) => l.ixListReplaced,
@@ -29,6 +30,7 @@ final _readers = <String, String Function(NexaLocalizations l)>{
   'vmSecondsLeft': (l) => l.vmSecondsLeft(3),
   'vmMicBlocked': (l) => l.vmMicBlocked,
   'vmRecordFailed': (l) => l.vmRecordFailed,
+  'vmRecordingStatus': (l) => l.vmRecordingStatus('0:03'),
   'vmSent': (l) => l.vmSent,
   'vmNotSent': (l) => l.vmNotSent,
   'vmTranscriptEmpty': (l) => l.vmTranscriptEmpty,
@@ -91,13 +93,13 @@ void main() {
     test('placeholders survive the override', () {
       expect(ameer.ixFilterEmpty('zz'), contains('«zz»'));
       expect(ameer.vmSecondsLeft(7), contains('7'));
+      expect(ameer.vmRecordingStatus('0:03'), endsWith('0:03'));
     });
 
     test('keys that are not listed stay the SDK text', () {
       expect(ameer.composerHint, sdk.composerHint);
       expect(ameer.ixRetry, sdk.ixRetry);
-      expect(ameer.ixExecuting, sdk.ixExecuting);
-      expect(ameer.vmRecordingStatus('0:03'), sdk.vmRecordingStatus('0:03'));
+      expect(ameer.panelWorking, sdk.panelWorking);
       expect(ameer.localeName, 'ar');
     });
 

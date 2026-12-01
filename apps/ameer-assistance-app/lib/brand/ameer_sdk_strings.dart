@@ -17,6 +17,7 @@ class AmeerNexaLocalizationsAr extends NexaLocalizationsAr {
     'cameraOn',
     'ixRestoredNotice',
     'ixSendChangesFirst',
+    'ixExecuting',
     'ixFailedGeneric',
     'ixUnknownBody',
     'ixListReplaced',
@@ -31,6 +32,7 @@ class AmeerNexaLocalizationsAr extends NexaLocalizationsAr {
     'vmSecondsLeft',
     'vmMicBlocked',
     'vmRecordFailed',
+    'vmRecordingStatus',
     'vmSent',
     'vmNotSent',
     'vmTranscriptEmpty',
@@ -50,6 +52,9 @@ class AmeerNexaLocalizationsAr extends NexaLocalizationsAr {
 
   @override
   String get ixSendChangesFirst => 'أرسل تعديلاتك أولاً، بعدين أكّد.';
+
+  @override
+  String get ixExecuting => 'جاري التنفيذ…';
 
   @override
   String get ixFailedGeneric => 'ما تمت العملية.';
@@ -93,6 +98,9 @@ class AmeerNexaLocalizationsAr extends NexaLocalizationsAr {
 
   @override
   String get vmRecordFailed => 'ما گدرنا نشغّل المايك';
+
+  @override
+  String vmRecordingStatus(String time) => 'جاري التسجيل، $time';
 
   @override
   String get vmSent => 'انرسلت';
