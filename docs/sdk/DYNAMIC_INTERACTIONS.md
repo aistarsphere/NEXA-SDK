@@ -388,7 +388,11 @@ industry: colours come from `tone`, labels from the provider, formats from the u
   "2 of 3 selected", "Choose at least 1" below `min_selected`, no further pick at `max_selected`, and one button
   labelled `submit_label` (else "Send selection") that calls `selectMany` once. Picking sends nothing.
 - Pager: "2 of 24" when `page.total` is given, and a button labelled `page.label` (else "Show more") that calls
-  `more`, with a spinner while busy.
+  `more`, with a spinner while busy. It is the list's last entry (a long list scrolls to it); the selection's count
+  and submit stay under the list.
+- A row with a checkbox, or with an `invoke` and a second action at a large text size, puts its actions under its
+  text so it fits a narrow surface. Rows without Draft 9 controls are laid out as before.
+- The picked items survive the surface moving between Peek and Sheet.
 - Expiry: a list whose state is `expired`, or whose `expires_at` passed on the device clock, is greyed with
   "Expired" and has no controls. The same holds for a detail and a standalone form.
 - A multi-selection is never drawn as a single choice: without `cards/2` it has no selection control at all.
@@ -454,7 +458,8 @@ StarSphereTypedValuesScope(
 ```
 
 - `StarSphereCardsView` draws the Draft 9 item controls only when asked: `onInvoke`, `invokeEnabled`, `invokeBusy`,
-  `invokeDisabledReason`, `picked` / `onTogglePick` / `pickEnabled` / `canPickMore`, `showSelect`. With the
+  `invokeDisabledReason`, `picked` / `onTogglePick` / `pickEnabled` / `canPickMore`, `showSelect`, `trailing` (your
+  pager, after the last item). With the
   defaults it draws exactly the Draft 8 item. Keep the picked ids in your state and send one `selectMany`.
 - Pass a callback only when its action is in `answerable`; a null callback draws no button.
 - `StarSphereReceiptBody(document:, onOpenUrl:)`, `StarSphereInteractionLines(lines:, totals:)`,

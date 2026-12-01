@@ -1390,6 +1390,195 @@ void main() {
     });
   });
 
+  group('cards/2 in the surface (a long list: Peek and Sheet)', () {
+    Map<String, Object?> long() {
+      final base = _multi(layout: 'list', max: 3);
+      final item = (base['items']! as List).last as Map<String, Object?>;
+      return {
+        ...base,
+        'items': [
+          for (var n = 1; n <= 14; n++)
+            {
+              ...item,
+              'id': 'p$n',
+              'title': {'en': 'Add-on $n'},
+            },
+        ],
+      };
+    }
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('Peek shows the count, the submit and the pager without '
+          'overflow at text scale $scale; a pick survives "Show all"', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final s = await _start(tester);
+        s.api.onAnswer = (id, a) async => s.ix.interaction(id)!.view;
+        _present(s, 'itx_L1', 'cards', long(), answerable: _cardsAll);
+        await tester.pumpWidget(fxApp(fxHost(s.active), textScale: scale));
+        await fxSettle(tester);
+        expect(tester.takeException(), isNull);
+        expect(s.active.detent, StarSphereSurfaceDetent.peek);
+        expect(fxKey('ix_lazy_list'), findsOneWidget);
+        expect(fxKey('ix_selection_submit_itx_L1'), findsOneWidget);
+        expect(fxKey('ix_page_more_itx_L1'), findsOneWidget);
+
+        await tester.tap(fxKey('ix_pick_p1'));
+        await tester.pump();
+        expect(tester.widget<Checkbox>(fxKey('ix_pick_p1')).value, isTrue);
+
+        await tester.tap(fxKey('ix_surface_show_all'));
+        await fxSettle(tester);
+        await fxSettle(tester);
+        expect(tester.takeException(), isNull);
+        expect(s.active.detent, StarSphereSurfaceDetent.sheet);
+        expect(tester.widget<Checkbox>(fxKey('ix_pick_p1')).value, isTrue);
+        expect(find.text('1 of 3 selected'), findsOneWidget);
+        // The submit stays under the scrolling rows, reachable.
+        await tester.tap(fxKey('ix_selection_submit_itx_L1'));
+        await fxSettle(tester);
+        expect(s.api.answers.single.$2.toJson(), {
+          'action': 'select',
+          'revision': 1,
+          'item_ids': ['p1'],
+          'action_id': 'pick',
+        });
+        await _finish(tester, s);
+      });
+    }
+  });
+
+  group('compatibility: Draft 8 rows and stored entries', () {
+    Map<String, Object?> twoActions() => fxCardsDoc(
+      items: [
+        {
+          ...fxItem('i1'),
+          'actions': [
+            {
+              'id': 'choose',
+              'label': {'en': 'Choose'},
+              'kind': 'select',
+            },
+            {
+              'id': 'site',
+              'label': {'en': 'Site'},
+              'kind': 'open_url',
+              'url': 'https://media.example.com/x',
+            },
+          ],
+        },
+      ],
+    );
+
+    testWidgets('a Draft 8 row with two actions keeps them at its end at a '
+        'large text size', (tester) async {
+      final s = await _start(tester, granted: fxGranted);
+      _present(s, 'itx_L1', 'cards', twoActions(), answerable: ['select']);
+      await tester.pumpWidget(_list(s, scale: 2));
+      await fxSettle(tester);
+      final title = tester.getRect(find.text('Item i1'));
+      final pill = tester.getRect(fxKey('ix_select_i1_choose'));
+      final menu = tester.getRect(fxKey('ix_more_i1'));
+      // Beside the text (same band), after it: not under it.
+      expect(pill.left, greaterThanOrEqualTo(title.right));
+      expect(menu.left, greaterThanOrEqualTo(pill.right - 1));
+      expect(pill.center.dy, closeTo(menu.center.dy, 1));
+      await _finish(tester, s);
+    });
+
+    testWidgets('a stored single-choice list keeps its (disabled) select '
+        'button; a stored receipt keeps its typed facts and status when '
+        'the new session lacks values/1', (tester) async {
+      starSphereDebugLocalTime = (utc) => utc.add(const Duration(hours: 3));
+      final store = InMemoryInteractionSnapshotStore();
+      final first = await _start(tester);
+      first.ix
+        ..snapshots = store
+        ..conversation = () => 'conv_1';
+      _present(first, 'itx_R1', 'receipt', fxContractDoc('receipt-order'));
+      _present(first, 'itx_L1', 'cards', _single(), answerable: ['select']);
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+      first.active.dispose();
+      first.ix.dispose();
+
+      // The app restarts: a new session that negotiated Draft 8 only.
+      final ix = StarSphereInteractionController(api: FxApi())
+        ..snapshots = store
+        ..conversation = () => 'conv_1';
+      await tester.runAsync(
+        () => ix.attachSession('ses_2', grantedTokens: fxGranted),
+      );
+      final r = ix.interaction('itx_R1');
+      expect(r?.stored, isTrue);
+      await tester.pumpWidget(
+        fxApp(
+          SingleChildScrollView(
+            child: StarSphereInteractionList(controller: ix),
+          ),
+        ),
+      );
+      await fxSettle(tester);
+      // Drawn as its document is: the platform filtered it for the
+      // session that showed it.
+      expect(fxKey('ix_receipt'), findsOneWidget);
+      expect(fxKey('ix_status_confirmed'), findsOneWidget);
+      expect(fxKey('ix_typed_date'), findsOneWidget);
+      expect(find.text('Dec 2, 2026'), findsOneWidget);
+      expect(fxKey('ix_greyed_itx_R1'), findsNothing);
+      // The list ended with its session: greyed, its button disabled as
+      // before Draft 9.
+      expect(fxKey('ix_greyed_itx_L1'), findsOneWidget);
+      expect(
+        tester.widget<FilledButton>(fxKey('ix_select_p1_pick')).onPressed,
+        isNull,
+      );
+      expect(fxKey('ix_more_p1'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+      ix.dispose();
+      starSphereDebugLocalTime = null;
+    });
+
+    testWidgets('a form that can only be cancelled keeps Cancel usable; an '
+        'answered list past its time is a record, not "Expired"', (
+      tester,
+    ) async {
+      final s = await _start(tester);
+      s.api.onAnswer = (id, a) async => s.ix.interaction(id)!.view;
+      _present(s, 'itx_F1', 'form', _form(), answerable: ['cancel']);
+      _present(
+        s,
+        'itx_L1',
+        'cards',
+        _multi(
+          layout: 'list',
+          expiresAt: DateTime.now().subtract(const Duration(minutes: 5)),
+        ),
+        outcome: {
+          'selected': {
+            'item_ids': ['p1'],
+            'action_id': 'pick',
+            'at': '2026-12-01T09:00:00Z',
+          },
+        },
+      );
+      await tester.pumpWidget(_list(s));
+      await fxSettle(tester);
+      expect(fxKey('ix_form_submit'), findsNothing);
+      await tester.tap(fxKey('ix_form_cancel_itx_F1'));
+      await fxSettle(tester);
+      expect(s.api.answers.single.$2.toJson()['action'], 'cancel');
+      expect(fxKey('ix_chosen_p1'), findsOneWidget);
+      expect(fxKey('ix_expired_itx_L1'), findsNothing);
+      expect(fxKey('ix_greyed_itx_L1'), findsNothing);
+      await _finish(tester, s);
+    });
+  });
+
   group('the active surface with detail and form (integration fixes)', () {
     testWidgets('a prompt makes a detail and a form step aside to the '
         'pill; a review never does', (tester) async {

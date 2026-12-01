@@ -40,10 +40,15 @@ class StarSphereCardsView extends StatelessWidget {
     this.onTogglePick,
     this.pickEnabled = true,
     this.canPickMore = true,
+    this.trailing,
     super.key,
   });
 
   final CardsDocument document;
+
+  /// Shown after the last item, as part of the list (a long list scrolls
+  /// to it): the pager of a paged list.
+  final Widget? trailing;
 
   /// False: no `select` button is drawn (Draft 9: `select` is not in the
   /// view's `answerable`, so there is nothing to tap). A recorded choice
@@ -222,9 +227,13 @@ class StarSphereCardsView extends StatelessWidget {
         shrinkWrap: lazyShrinkWrap,
         physics: lazyShrinkWrap ? const NeverScrollableScrollPhysics() : null,
         padding: EdgeInsets.zero,
-        itemCount: shown.length + (strayNotice != null ? 1 : 0),
+        itemCount:
+            shown.length +
+            (strayNotice != null ? 1 : 0) +
+            (trailing != null ? 1 : 0),
         itemBuilder: (context, n) {
-          if (n >= shown.length) return strayNotice;
+          if (n == shown.length && strayNotice != null) return strayNotice;
+          if (n >= shown.length) return trailing;
           final i = shown[n];
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -324,6 +333,7 @@ class StarSphereCardsView extends StatelessWidget {
           ),
         items,
         ?strayNotice,
+        ?trailing,
       ],
     );
   }
@@ -890,13 +900,15 @@ class _ItemRow extends StatelessWidget {
             onOpenUrl: onOpenUrl,
             d9: d9,
           );
-    // A multi-selection row leads with its checkbox, and at a large text
-    // size two controls (a pill and the ⋯ menu) leave the text no room:
-    // the actions then go under the text, so the row fits a narrow
-    // surface. One action, or the ordinary text size: at the end as ever.
+    // Draft 9 only (a Draft 8 row is laid out as ever): a multi-selection
+    // row leads with its checkbox, and with `invoke` drawn two controls (a
+    // pill and the ⋯ menu) at a large text size leave the text no room.
+    // The actions then go under the text, so the row fits a narrow
+    // surface.
     final below =
         pick != null ||
-        (actions.length > 1 &&
+        (d9.onInvoke != null &&
+            actions.length > 1 &&
             MediaQuery.textScalerOf(context).scale(100) > 130);
     // Select: the chosen row takes the success tint in 120 ms (design
     // "Select → collapse").

@@ -430,6 +430,8 @@ class StarSphereInteractionCard extends StatefulWidget {
       _StarSphereInteractionCardState();
 }
 
+final Expando<Map<String, Set<String>>> _picks = Expando('star_sphere_picks');
+
 enum _Notice {
   stale,
   notAnswerable,
@@ -610,9 +612,12 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
     }
   }
 
-  /// The picked items of a multi-selection (widget state only: nothing is
-  /// sent until the one submit control).
-  final Set<String> _picked = {};
+  /// The picked items of a multi-selection. Client-only: nothing is sent
+  /// until the one submit control. Kept per controller and interaction
+  /// rather than in this widget's state, because the surface mounts the
+  /// card again when it moves between Peek (docked) and Sheet (overlay).
+  Set<String> get _picked =>
+      (_picks[_c] ??= {}).putIfAbsent(widget.interactionId, () => {});
 
   void _openUrl(Uri uri) {
     final opener = widget.onOpenUrl;
@@ -648,11 +653,15 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
   /// cancelled, expired (the platform's state, or the device clock ahead
   /// of its event), or ended with its session.
   static bool _closed(StarSphereInteraction e) =>
-      e.view.isTerminal || e.closedLocally || e.isExpired();
+      e.view.isTerminal || e.closedLocally || _expired(e);
 
+  /// Expired by the platform, or past its time on the device clock while
+  /// still unanswered (an answered one is a record: it does not expire).
   static bool _expired(StarSphereInteraction e) =>
       e.view.state == InteractionState.expired ||
-      (!e.view.isTerminal && e.isExpired());
+      (!e.view.isTerminal &&
+          !(e.view.outcome?.isRecorded ?? false) &&
+          e.isExpired());
 
   Widget _frame(
     BuildContext context, {
@@ -1212,8 +1221,38 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
         ? (itemId: rowItem, notice: notice)
         : null;
     final lazy = widget.cardsLazy && d.layout == InteractionCardsLayout.list;
+    final pager = page != null && !widget.cardsHideActions
+        ? _pager(
+            context,
+            e,
+            d,
+            page,
+            more: controls && page.hasNext && may(InteractionAction.more),
+          )
+        : null;
+    // Held after a 429: the reason stays until the controls come back.
+    final held = controls && limited && _notice != _Notice.rateLimited
+        ? Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              l10n.ixRateLimited,
+              key: Key('ix_rate_limited_${e.id}'),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          )
+        : null;
+    final tail = pager == null && held == null
+        ? null
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [?pager, ?held],
+          );
     final cardsView = StarSphereCardsView(
       document: d,
+      trailing: tail,
       maxItems: widget.cardsMaxItems,
       itemFilter: widget.cardsFilter,
       showTitle: widget.showCardsTitle,
@@ -1248,9 +1287,11 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
       // A multi-selection is never reduced to a single choice (contract
       // §15.2); with `cards/2` a `select` that is not answerable has no
       // button. Without it the Draft 8 buttons are unchanged.
+      // (A stored list keeps the Draft 8 look: its snapshot has no
+      // `answerable` to decide by.)
       showSelect: d.isMultiSelect
           ? false
-          : !cards2 || (may(InteractionAction.select) && !greyed),
+          : e.stored || !cards2 || (may(InteractionAction.select) && !greyed),
       onInvoke: controls && may(InteractionAction.invoke)
           ? (item, action) => unawaited(
               _run(
@@ -1279,29 +1320,13 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
       pickEnabled: online && e.canAnswer(InteractionAction.select),
       canPickMore: max == null || _picked.length < max,
     );
-    final footer = <Widget>[
-      if (multi && selection != null) _selectionBar(context, e, d, selection),
-      if (page != null && !widget.cardsHideActions)
-        _pager(
-          context,
-          e,
-          d,
-          page,
-          more: controls && page.hasNext && may(InteractionAction.more),
-        ),
-      // Held after a 429: the reason stays until the controls come back.
-      if (controls && limited && _notice != _Notice.rateLimited)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(
-            l10n.ixRateLimited,
-            key: Key('ix_rate_limited_${e.id}'),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-    ];
+    // The selection bar stays with the list's frame (pinned under a long
+    // list's scrolling rows); the pager is the list's last entry.
+    final bar = multi && selection != null
+        ? _selectionBar(context, e, d, selection)
+        : null;
+    final peekScroll =
+        lazy && widget.cardsLazyShrinkWrap && (bar != null || tail != null);
     return _frame(
       context,
       view: view,
@@ -1313,11 +1338,36 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
             child: StarSphereInteractionStateChip(view: view),
           ),
         if (expired) _expiredNote(context, e.id),
-        if (lazy && !widget.cardsLazyShrinkWrap)
-          Flexible(child: cardsView)
-        else
+        if (lazy && !widget.cardsLazyShrinkWrap) ...[
+          Flexible(child: cardsView),
+          // Never taller than a share of the screen: at a large text size
+          // it scrolls inside instead of pushing the rows out.
+          if (bar != null)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.3,
+              ),
+              child: SingleChildScrollView(child: bar),
+            ),
+        ]
+        // Peek of a long list (bounded, its rows not scrolling): with the
+        // selection bar or the pager under them, rows and controls scroll
+        // together in the space there is, as a short list's do.
+        else if (peekScroll)
+          Flexible(
+            child: SingleChildScrollView(
+              key: Key('ix_peek_scroll_${e.id}'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [cardsView, ?bar],
+              ),
+            ),
+          )
+        else ...[
           cardsView,
-        ...footer,
+          ?bar,
+        ],
         if (rowNotice == null) ?notice,
       ],
     );
@@ -1636,7 +1686,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
           ),
         // Display only (a call, a recorded or closed form): no field takes
         // input.
-        if (canSubmit) form else IgnorePointer(child: form),
+        if (canSubmit || canCancel) form else IgnorePointer(child: form),
         ?notice,
       ],
     );

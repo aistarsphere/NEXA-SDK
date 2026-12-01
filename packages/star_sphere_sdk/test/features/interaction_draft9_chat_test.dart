@@ -69,6 +69,69 @@ void main() {
     await _settle(tester);
   }
 
+  testWidgets('a stored receipt of an earlier session is drawn again as a '
+      'card with its typed facts, also when this session lacks values/1', (
+    tester,
+  ) async {
+    final store = InMemoryInteractionSnapshotStore();
+    final earlier = StarSphereInteractionController(api: _NoApi());
+    await tester.runAsync(
+      () => earlier.attachSession(sid, grantedTokens: fxGranted9),
+    );
+    earlier
+      ..snapshots = store
+      ..conversation = () => 'conv_1';
+    earlier.ingest(
+      fxPresented(
+        'itx_R1',
+        view: fxView9(
+          'itx_R1',
+          kind: 'receipt',
+          document: fxContractDoc('receipt-order'),
+        ),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    client = await initMockClient();
+    earlier.dispose();
+
+    ix
+      ..snapshots = store
+      ..conversation = () => 'conv_1';
+    await tester.runAsync(
+      () => ix.attachSession(
+        // A new session, which negotiated Draft 8 only.
+        'ses_next',
+        grantedTokens: {...fxGranted, 'textChat', 'toolCalling'},
+      ),
+    );
+    expect(ix.interaction('itx_R1')?.stored, isTrue);
+    final base = client.chatView() as NexaChatView;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: NexaLocale.delegates,
+        supportedLocales: NexaLocale.supported,
+        home: Scaffold(
+          body: NexaChatView(
+            createBloc: base.createBloc,
+            settings: base.settings,
+            media: base.media,
+            toolCalls: base.toolCalls,
+            interactions: ix,
+          ),
+        ),
+      ),
+    );
+    await _settle(tester);
+    expect(find.byKey(const Key('ix_receipt')), findsOneWidget);
+    expect(find.byKey(const Key('ix_status_confirmed')), findsOneWidget);
+    expect(find.byKey(const Key('ix_typed_date')), findsOneWidget);
+    expect(find.byKey(const Key('ix_ref_itx_R1')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await _settle(tester);
+  });
+
   testWidgets('a receipt is a card in the conversation, not a chip and not '
       'the surface; it stays after a review and the session end', (
     tester,

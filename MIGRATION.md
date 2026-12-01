@@ -261,7 +261,8 @@ Other additions (no change needed):
   `starSphereDecimalLabel`, `starSphereToneColor`, `starSphereToneFill`, `StarSphereDetailBody`,
   `StarSphereReceiptBody`, `StarSphereInteractionLines`, `StarSphereItemBadges`, `StarSphereCardItemRow`;
   `StarSphereCardsView.showSelect` / `.onInvoke` / `.invokeEnabled` / `.invokeBusy` / `.invokeDisabledReason` /
-  `.picked` / `.onTogglePick` / `.pickEnabled` / `.canPickMore`; `StarSphereInteractionForm.submitFallbackLabel` /
+  `.picked` / `.onTogglePick` / `.pickEnabled` / `.canPickMore` / `.trailing`;
+  `starSphereDebugLocalTime` (tests only); `StarSphereInteractionForm.submitFallbackLabel` /
   `.submitIcon` / `.submitPrimary` / `.secondary`; `StarSphereActiveInteractionController.dismiss` /
   `.activeYields`; 19 `NexaLocalizations` members (`ixDuration*`, `ixRatingOf`, `ixYes`, `ixNo`, `ixPriceWas`,
   `ixDiscountOff`, `ixSelectedCount`, `ixSelectedCountOf`, `ixSelectAtLeast`, `ixSubmitSelection`, `ixShowMore`,

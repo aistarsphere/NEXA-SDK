@@ -26,7 +26,6 @@ Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier chang
 - A recorded choice or submission is no longer dropped when a later `interaction_updated` (e.g. `superseded`)
   carries `outcome: null`.
 - The quantity stepper no longer trips a framework semantics assertion for a field without a default and a unit.
-- A list row with two controls at a large text size puts them under the text instead of squeezing it.
 
 ### Added (Dynamic Interactions Draft 9: models, routes, controller)
 - interaction/v1 Draft 9 (contract §15, Engine `e33936f`), off by default and negotiated per token:

@@ -107,6 +107,7 @@ String _title(InteractionView v, String loc) => switch (v.document) {
   if (v.kind != InteractionKind.proposal &&
       !v.isTerminal &&
       !e.closedLocally &&
+      !(v.outcome?.isRecorded ?? false) &&
       e.isExpired()) {
     return p(l10n.ixStateExpired, neutral, Icons.timer_off_outlined);
   }
