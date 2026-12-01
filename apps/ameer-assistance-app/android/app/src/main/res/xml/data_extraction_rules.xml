@@ -1,17 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+. Same exclusions as backup_rules.xml (AMEER session). -->
+<!-- Android 12+. Nothing is backed up or transferred (AUTH-04). On some
+     manufacturers' devices allowBackup="false" stops cloud backup but not
+     a device-to-device transfer, and a missing section means "everything",
+     so both sections exclude every domain.
+     test/android_backup_rules_test.dart checks this file. -->
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+        <!-- Redundant with the lines above; kept so that a later edit of
+             those cannot expose the session or the push files. -->
         <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
         <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
         <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:FlutterSecureStorage.xml" />
+        <!-- AMEER push: the signed-in marker and pushes received in the
+             background belong to this device's session. -->
         <exclude domain="file" path="ameer_push_account" />
         <exclude domain="file" path="ameer_push_inbox.jsonl" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+        <!-- Redundant with the lines above; kept so that a later edit of
+             those cannot expose the session or the push files. -->
         <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
         <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
         <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:FlutterSecureStorage.xml" />
+        <!-- AMEER push: the signed-in marker and pushes received in the
+             background belong to this device's session. -->
         <exclude domain="file" path="ameer_push_account" />
         <exclude domain="file" path="ameer_push_inbox.jsonl" />
     </device-transfer>

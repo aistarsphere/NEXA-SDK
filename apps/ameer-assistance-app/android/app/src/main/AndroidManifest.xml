@@ -12,10 +12,14 @@
     <!-- AMEER notifications (FCM); Android 13+ asks after sign-in. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- https/wss only. The local reference gateway speaks plain http: that
-         is allowed in the debug and profile manifests only. -->
+         is allowed in the debug and profile manifests only.
+         No backup (AUTH-04): allowBackup is off and both rule files exclude
+         every domain (device-to-device transfer can ignore allowBackup on
+         Android 12+). -->
     <application
         android:label="@string/app_name"
         android:usesCleartextTraffic="false"
+        android:allowBackup="false"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:name="${applicationName}"
