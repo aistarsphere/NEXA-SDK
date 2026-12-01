@@ -1,5 +1,7 @@
 # Star Sphere Flutter SDK + AMEER Mobile — audit tracker (2026-11-30)
 
+> **Read the section "Follow-up 2026-12-01" at the end first.** It closes many rows that the tables below still show as OPEN or "no change until decided".
+
 Branch `feature/dynamic-interactions`, baseline `a27c49d`.
 Baseline: `flutter analyze packages apps` 0 issues; tests core 278, ui 122, realtime 60, assistant 49, device 20,
 sdk 852 (13 skipped), AMEER app 244, star_sphere_example 1 — all pass.
@@ -129,7 +131,7 @@ QA-11, QA-17, QA-19, QA-22, UI-20 (device proof of the design work), QA-07 and Q
 ## Follow-up 2026-12-01 (owner decisions applied; baseline `318f5d1`)
 Work ran in five isolated worktrees, merged on `followup/integration`. This section supersedes the rows it names above.
 Regression at the merged HEAD: analyze 0 issues; core 292, ui 137, realtime 60, assistant 8, device 30, sdk 1036 (12 skipped),
-AMEER app 332, star_sphere_example 1, legacy_consumer 3, reference gateway 28 (6 skipped); Kotlin 5. All pass.
+AMEER app 334 (with the notifications commit `0ef898c` merged in), star_sphere_example 1, legacy_consumer 3, reference gateway 28 (6 skipped); Kotlin 5. All pass.
 Test counts fell where the removed feature's tests were deleted (assistant 50 → 8, Kotlin 53 → 5, app wake / setup / panel / island tests).
 
 ### Closed
@@ -162,16 +164,37 @@ Test counts fell where the removed feature's tests were deleted (assistant 50 �
 | UI-06, UI-09, UI-12, UI-13, UI-16, VOICE-16, ARCH-01/02/03/07/08/14/16/17, QA-06(c,d), QA-08 | Unchanged from the tables above |
 | New: macOS bundle id `com.nexa.ameer`, `MainMenu.xib` placeholders; iOS `NSLocalNetworkUsageDescription` says "NEXA reference gateway"; `ameer_gate.dart` uses `NexaLocale.delegates`; README / MIGRATION cite ADR 0009 | Small leftovers, reported not fixed |
 
-### Device, Nubia, merged build (production backends), 2026-12-01
+### Decisions still required from the owner
+| Topic | Question |
+|---|---|
+| AMEER shell text | About 100 Arabic strings of the app's own shell (`lib/assistant/app_strings.dart`: settings, sign-in, account) are MSA, while the brief asks for an Iraqi experience. Nothing was rewritten; a copy pass needs the owner's wording |
+| Upgrade cleanup scope | Besides the voice profile and clips it deletes the Keystore key `nexa_assistant_voice_profile`, the external `models/` folder and two old notification channels |
+| FX-12(a) | `importImage` / `importFile` now delete a source file that lies under the app temp / cache directory, also for hosts that call them directly |
+| AUTH-12 | A machine that has `android/key.properties` can no longer build a dev-tools release, even with `NEXA_DEBUG_SIGN=1` |
+| macOS | Bundle id is `com.nexa.ameer` (iOS / Android: `com.starsphere.ameer`); keep the macOS target at all? |
+| SDK strings left as they were | `ixBackToChat`, `callPillOpen`, `vmTranscribing` and four more were judged acceptable MSA (`docs/sdk/BUILT_IN_TEXT.md`) |
+| Unchanged from above | VOICE-04, ICE restart, VOICE-13, VOICE-16, UI-09/12/13/16, ARCH-01/02/03, QA-08, enabling CI |
+
+### Device, Nubia `bf5c6761`, build from `e0f6908` (all follow-up branches + `0ef898c`), production backends, 2026-12-01
 | Check | Result |
 |---|---|
-| Upgrade install over the previous build (no uninstall), session kept, conversation list loaded | PASS |
-| `legacy assistant cleanup: done` in logcat on first start | PASS (the device held no voice-setup files, so deletion itself was not observable) |
-| Assistant role not held by the app (`settings get secure assistant` = Google, before and after) | PASS |
-| No `ALLOW_BACKUP` package flag; only `CallForegroundService` and the geolocator service run | PASS |
-| Call: `CallForegroundService isForeground=true`, `MODE_IN_COMMUNICATION` | PASS |
-| Call continues 8 s in background, controls back on return | PASS |
+| Upgrade install over the previous build (no uninstall, no data clear): session kept, conversation list loaded | PASS |
+| `legacy assistant cleanup: done` on first start | PASS (the phone held no voice-setup files, so the deletion itself was not observable) |
+| App does not hold the assistant role (`settings get secure assistant` = Google before and after) | PASS |
+| No `ALLOW_BACKUP` package flag; only `CallForegroundService` (in a call) and the geolocator service | PASS |
+| Open an existing conversation: messages load (GET messages 200) | PASS |
+| Call: `CallForegroundService isForeground=true`, `MODE_IN_COMMUNICATION`; continues 8 s in background | PASS |
+| Microphone captures in a call: `mic_dbfs` -18 to -27 while the Mac played sounds, -120 in silence (suppressor); recorder "not silenced" | PASS |
+| AMEER Iraqi override on screen: composer shows "المايك مشغول بالمكالمة" during a call (SDK default is now "الميكروفون مشغول بالمكالمة") | PASS |
 | End call: `voice.ended {reason: user}`, DELETE 200, `MODE_NORMAL` | PASS |
-| Observation: with the phone alone in a silent room `mic_dbfs` reads -120 for most samples in a foreground call too. No capture code changed (realtime diff is one comment); no earlier log to compare | NOT TESTED: a spoken turn must be checked by a person |
-| FX-04 / FX-09 / FX-10 / FX-12 / AMEER Iraqi overrides on screen / TalkBack / 200 % | NOT TESTED |
-| iPhone (physical), macOS | NOT TESTED (simulator only for name, icon, launch screen) |
+| Sign-out: push device deleted, logout 204, "signed out everywhere", sign-in page | PASS |
+| Sign-in with Google: new grant, SDK initialised, list loaded, push device registered | PASS |
+| A spoken turn with the agent; FX-04 / FX-09 / FX-10 / FX-12 on screen; TalkBack; 200 % text; file deletion on sign-out | NOT TESTED |
+
+### iOS simulator (iPhone 18 Pro, iOS 27), build from `e0f6908`
+| Check | Result |
+|---|---|
+| Built `Info.plist`: `CFBundleDisplayName` / `CFBundleName` = AMEER, id `com.starsphere.ameer`, localizations en + ar; `AppIcon` and `ar.lproj` in the bundle | PASS |
+| Home Screen shows the AMEER icon and "AMEER" (`docs/qa/evidence/2026-12-01/ios-identity/home_en_merged_e0f6908.png`); Arabic "أمير" was checked on the `followup/ios` build (`home_ar.png`) | PASS |
+| App launches with the reinstall guard in place | PASS (launch only) |
+| Physical iPhone, release / archive build, App Store icon validation, AUTH-03 reinstall behaviour, macOS | NOT TESTED |
