@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_typed_value.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// A cards document (handoff §5.3): `list` (flat rows with one divider),
@@ -30,10 +31,54 @@ class StarSphereCardsView extends StatelessWidget {
     this.lazyShrinkWrap = false,
     this.horizontalTiles = false,
     this.itemNotice,
+    this.showSelect = true,
+    this.onInvoke,
+    this.invokeEnabled = true,
+    this.invokeBusy,
+    this.invokeDisabledReason,
+    this.picked,
+    this.onTogglePick,
+    this.pickEnabled = true,
+    this.canPickMore = true,
     super.key,
   });
 
   final CardsDocument document;
+
+  /// False: no `select` button is drawn (Draft 9: `select` is not in the
+  /// view's `answerable`, so there is nothing to tap). A recorded choice
+  /// keeps its mark.
+  final bool showSelect;
+
+  /// Draft 9 `invoke` actions (`interactions.cards/2`). Null (default):
+  /// they are not drawn. The handler names only the item and the action;
+  /// the platform owns what runs.
+  final void Function(InteractionCardItem item, InteractionCardAction action)?
+  onInvoke;
+
+  /// Whether `invoke` buttons may be pressed now.
+  final bool invokeEnabled;
+
+  /// The `invoke` on its way: that button shows a spinner.
+  final ({String itemId, String actionId})? invokeBusy;
+
+  /// Why `invoke` is disabled (after a 429): the buttons' tooltip and
+  /// semantics hint.
+  final String? invokeDisabledReason;
+
+  /// Draft 9 multi-selection (`selection.mode: multiple`): the picked item
+  /// ids. Non-null draws a checkbox per selectable item instead of its
+  /// `select` button; nothing is sent until the host's one submit control.
+  final Set<String>? picked;
+
+  /// Toggles an item of [picked].
+  final void Function(InteractionCardItem item)? onTogglePick;
+
+  /// Whether the checkboxes may be changed now.
+  final bool pickEnabled;
+
+  /// False once `max_selected` is reached: unpicked items cannot be added.
+  final bool canPickMore;
 
   /// A long list in the surface: rows are built as they scroll into view
   /// (a [ListView.builder]); needs a bounded height. [lazyShrinkWrap]
@@ -110,6 +155,17 @@ class StarSphereCardsView extends StatelessWidget {
     final all = filter == null ? d.items : d.items.where(filter).toList();
     final shown = maxItems == null ? all : all.take(maxItems!).toList();
     final enabled = selectEnabled && selected == null;
+    final d9 = _Draft9(
+      showSelect: showSelect,
+      onInvoke: onInvoke,
+      invokeEnabled: invokeEnabled,
+      invokeBusy: invokeBusy,
+      invokeDisabledReason: invokeDisabledReason,
+      picked: selected == null ? picked : null,
+      onTogglePick: onTogglePick,
+      pickEnabled: pickEnabled,
+      canPickMore: canPickMore,
+    );
     Widget row(int n, InteractionCardItem i) => _ItemRow(
       item: i,
       locale: loc,
@@ -118,22 +174,24 @@ class StarSphereCardsView extends StatelessWidget {
       readOnly: readOnly,
       hideActions: hideActions,
       viewOnly: _viewOnly,
-      chosen: selected?.itemId == i.id,
+      chosen: selected?.itemIds.contains(i.id) ?? false,
       selectEnabled: enabled,
       sending: sendingItemId == i.id,
       onSelect: onSelect,
       onOpenUrl: onOpenUrl,
+      d9: d9,
     );
     Widget tile(InteractionCardItem i) => _ItemTile(
       item: i,
       locale: loc,
       hideActions: hideActions,
       viewOnly: _viewOnly,
-      chosen: selected?.itemId == i.id,
+      chosen: selected?.itemIds.contains(i.id) ?? false,
       selectEnabled: enabled,
       sending: sendingItemId == i.id,
       onSelect: onSelect,
       onOpenUrl: onOpenUrl,
+      d9: d9,
     );
     final divider = Divider(
       height: 1,
@@ -332,9 +390,12 @@ class _Thumb extends StatelessWidget {
 }
 
 class _Badges extends StatelessWidget {
-  const _Badges({required this.badges, required this.locale});
+  const _Badges({required this.badges, required this.locale, this.status});
   final List<LText> badges;
   final String locale;
+
+  /// Draft 9 (`interactions.values/1`): the item's status chip, first.
+  final InteractionStatus? status;
 
   @override
   Widget build(BuildContext context) {
@@ -342,7 +403,9 @@ class _Badges extends StatelessWidget {
     return Wrap(
       spacing: 4,
       runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        if (status != null) StarSphereStatusChip(status!),
         for (final b in badges)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -394,6 +457,78 @@ class _ChosenMark extends StatelessWidget {
   }
 }
 
+/// The Draft 9 controls of an item (`interactions.cards/2`); the default
+/// draws exactly the Draft 8 item.
+final class _Draft9 {
+  const _Draft9({
+    this.showSelect = true,
+    this.onInvoke,
+    this.invokeEnabled = true,
+    this.invokeBusy,
+    this.invokeDisabledReason,
+    this.picked,
+    this.onTogglePick,
+    this.pickEnabled = true,
+    this.canPickMore = true,
+  });
+
+  static const none = _Draft9();
+
+  final bool showSelect;
+  final void Function(InteractionCardItem, InteractionCardAction)? onInvoke;
+  final bool invokeEnabled;
+  final ({String itemId, String actionId})? invokeBusy;
+  final String? invokeDisabledReason;
+  final Set<String>? picked;
+  final void Function(InteractionCardItem)? onTogglePick;
+  final bool pickEnabled;
+  final bool canPickMore;
+
+  bool get multi => picked != null;
+
+  bool isBusy(InteractionCardItem item, InteractionCardAction a) =>
+      invokeBusy?.itemId == item.id && invokeBusy?.actionId == a.id;
+
+  /// The checkbox of a selectable item of a multi-selection, or null.
+  Widget? pickBox(InteractionCardItem i, String title) {
+    final set = picked;
+    if (set == null ||
+        !i.actions.any((a) => a.kind == InteractionCardActionKind.select)) {
+      return null;
+    }
+    final on = set.contains(i.id);
+    return Checkbox(
+      key: Key('ix_pick_${i.id}'),
+      value: on,
+      semanticLabel: title,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      onChanged: pickEnabled && (on || canPickMore) && onTogglePick != null
+          ? (_) => onTogglePick!(i)
+          : null,
+    );
+  }
+}
+
+/// The item's price: with its struck-through original price where
+/// `interactions.values/1` is drawn, else the plain amount.
+Widget _price(
+  BuildContext context,
+  InteractionCardItem i,
+  TextStyle? style, {
+  bool inline = false,
+}) => i.originalPrice != null && StarSphereTypedValuesScope.of(context)
+    ? StarSpherePriceText(
+        i.price!,
+        original: i.originalPrice,
+        style: style,
+        inline: inline,
+      )
+    : StarSphereMoneyText(i.price!, style: style);
+
+/// The item's status chip where `interactions.values/1` is drawn.
+InteractionStatus? _status(BuildContext context, InteractionCardItem i) =>
+    StarSphereTypedValuesScope.of(context) ? i.status : null;
+
 ({String label, String reason})? _viewOnlyOf(String? label, String? reason) =>
     label == null ? null : (label: label, reason: reason ?? label);
 
@@ -410,15 +545,27 @@ List<Widget> _actions(
   required bool sending,
   required void Function(InteractionCardItem, InteractionCardAction)? onSelect,
   required void Function(Uri url)? onOpenUrl,
+  _Draft9 d9 = _Draft9.none,
 }) {
   // null = the one view-only button standing for every `select`.
   final entries = <InteractionCardAction?>[];
   var viewOnlyShown = false;
   for (final a in item.actions) {
-    if (viewOnly != null && a.kind == InteractionCardActionKind.select) {
-      if (!viewOnlyShown) entries.add(null);
-      viewOnlyShown = true;
-      continue;
+    switch (a.kind) {
+      case InteractionCardActionKind.invoke:
+        // Drawn only where the host handles it (Draft 9, answerable).
+        if (d9.onInvoke == null) continue;
+      case InteractionCardActionKind.select:
+        // A multi-selection picks with the row's checkbox; a list whose
+        // `select` is not answerable has no button for it.
+        if (d9.multi || !d9.showSelect) continue;
+        if (viewOnly != null) {
+          if (!viewOnlyShown) entries.add(null);
+          viewOnlyShown = true;
+          continue;
+        }
+      case InteractionCardActionKind.openUrl:
+        break;
     }
     entries.add(a);
   }
@@ -438,6 +585,7 @@ List<Widget> _actions(
         sending: sending,
         onSelect: onSelect,
         onOpenUrl: onOpenUrl,
+        d9: d9,
       ),
     if (rest.isNotEmpty)
       _OverflowMenu(
@@ -448,6 +596,7 @@ List<Widget> _actions(
         selectEnabled: selectEnabled && !sending,
         onSelect: onSelect,
         onOpenUrl: onOpenUrl,
+        d9: d9,
       ),
   ];
 }
@@ -491,6 +640,7 @@ Widget _action(
   required bool sending,
   required void Function(InteractionCardItem, InteractionCardAction)? onSelect,
   required void Function(Uri url)? onOpenUrl,
+  _Draft9 d9 = _Draft9.none,
 }) {
   final name = a.label.pick(locale);
   final label = StarSphereBidiText(name);
@@ -507,8 +657,31 @@ Widget _action(
   );
   switch (a.kind) {
     case InteractionCardActionKind.invoke:
-      // Draft 9 (`interactions.cards/2`): drawn by the Draft 9 renderers.
-      return const SizedBox.shrink();
+      // Draft 9 (`interactions.cards/2`): the platform runs the provider's
+      // read; only the item and the action are named.
+      final busy = d9.isBusy(item, a);
+      final on = d9.invokeEnabled && !busy && d9.onInvoke != null;
+      final reason = d9.invokeDisabledReason;
+      final button = FilledButton.tonal(
+        key: Key('ix_invoke_${item.id}_${a.id}'),
+        style: pill,
+        onPressed: on ? () => d9.onInvoke!(item, a) : null,
+        child: busy
+            ? SizedBox.square(
+                dimension: 14,
+                child: CircularProgressIndicator(
+                  strokeWidth: 1.6,
+                  semanticsLabel: name,
+                ),
+              )
+            : label,
+      );
+      return reason == null || on || busy
+          ? button
+          : Tooltip(
+              message: reason,
+              child: Semantics(hint: reason, child: button),
+            );
     case InteractionCardActionKind.select:
       return FilledButton.tonal(
         key: Key('ix_select_${item.id}_${a.id}'),
@@ -556,9 +729,11 @@ class _OverflowMenu extends StatelessWidget {
     required this.selectEnabled,
     required this.onSelect,
     required this.onOpenUrl,
+    this.d9 = _Draft9.none,
   });
 
   final InteractionCardItem item;
+  final _Draft9 d9;
 
   /// The actions after the first (null: the view-only button).
   final List<InteractionCardAction?> actions;
@@ -574,7 +749,14 @@ class _OverflowMenu extends StatelessWidget {
     return PopupMenuButton<VoidCallback>(
       key: Key('ix_more_${item.id}'),
       tooltip: l10n.ixMoreActions,
-      icon: const Icon(Icons.more_horiz_rounded, size: 20),
+      // An `invoke` of the menu on its way: the spinner is on the menu.
+      icon: actions.any((a) => a != null && d9.isBusy(item, a))
+          ? const SizedBox.square(
+              key: Key('ix_more_busy'),
+              dimension: 16,
+              child: CircularProgressIndicator(strokeWidth: 1.6),
+            )
+          : const Icon(Icons.more_horiz_rounded, size: 20),
       padding: EdgeInsets.zero,
       onSelected: (f) => f(),
       itemBuilder: (context) => [
@@ -590,6 +772,16 @@ class _OverflowMenu extends StatelessWidget {
               key: Key('ix_select_${item.id}_${a.id}'),
               enabled: selectEnabled && onSelect != null,
               value: () => onSelect?.call(item, a),
+              child: StarSphereBidiText(a.label.pick(locale)),
+            )
+          else if (a.kind == InteractionCardActionKind.invoke)
+            PopupMenuItem<VoidCallback>(
+              key: Key('ix_invoke_${item.id}_${a.id}'),
+              enabled:
+                  d9.invokeEnabled &&
+                  d9.onInvoke != null &&
+                  !d9.isBusy(item, a),
+              value: () => d9.onInvoke?.call(item, a),
               child: StarSphereBidiText(a.label.pick(locale)),
             )
           else
@@ -636,9 +828,11 @@ class _ItemRow extends StatelessWidget {
     this.viewOnly,
     this.onSelect,
     this.onOpenUrl,
+    this.d9 = _Draft9.none,
   });
 
   final InteractionCardItem item;
+  final _Draft9 d9;
   final String locale;
   final bool hideActions;
   final ({String label, String reason})? viewOnly;
@@ -667,15 +861,43 @@ class _ItemRow extends StatelessWidget {
       for (final f in i.facts)
         [
           f.label.pick(locale).trim(),
-          f.value.pick(locale).trim(),
+          starSphereFactValueLabel(context, f).trim(),
         ].where((t) => t.isNotEmpty).join(' '),
     ].where((t) => t.isNotEmpty).join(' · ');
     // Peek and voice rows keep the badges on the meta line (design
     // "Results during a call"), so a row stays ~86 px.
     final inline = dense || readOnly;
+    final status = _status(context, i);
     final hasMeta =
-        i.price != null || facts.isNotEmpty || (inline && i.badges.isNotEmpty);
+        i.price != null ||
+        facts.isNotEmpty ||
+        (inline && (i.badges.isNotEmpty || status != null));
     final thumb = readOnly ? 44.0 : style.rowThumbSize;
+    final pick = readOnly || hideActions
+        ? null
+        : d9.pickBox(i, i.title.pick(locale));
+    final picked = pick != null && (d9.picked?.contains(i.id) ?? false);
+    final actions = chosen || readOnly || hideActions
+        ? const <Widget>[]
+        : _actions(
+            context,
+            item: i,
+            viewOnly: viewOnly,
+            locale: locale,
+            selectEnabled: selectEnabled,
+            sending: sending,
+            onSelect: onSelect,
+            onOpenUrl: onOpenUrl,
+            d9: d9,
+          );
+    // A multi-selection row leads with its checkbox, and at a large text
+    // size two controls (a pill and the ⋯ menu) leave the text no room:
+    // the actions then go under the text, so the row fits a narrow
+    // surface. One action, or the ordinary text size: at the end as ever.
+    final below =
+        pick != null ||
+        (actions.length > 1 &&
+            MediaQuery.textScalerOf(context).scale(100) > 130);
     // Select: the chosen row takes the success tint in 120 ms (design
     // "Select → collapse").
     return AnimatedContainer(
@@ -683,10 +905,13 @@ class _ItemRow extends StatelessWidget {
       key: Key('ix_item_${i.id}'),
       color: chosen
           ? colors.success.withValues(alpha: 0.10)
+          : picked
+          ? scheme.primary.withValues(alpha: 0.08)
           : colors.success.withValues(alpha: 0),
       padding: EdgeInsets.symmetric(vertical: readOnly ? 10 : 12),
       child: Row(
         children: [
+          ?pick,
           if (ordinal != null) ...[
             _Ordinal(ordinal!),
             const SizedBox(width: 12),
@@ -725,7 +950,8 @@ class _ItemRow extends StatelessWidget {
                     child: LayoutBuilder(
                       builder: (context, box) {
                         final lead =
-                            i.price != null || (inline && i.badges.isNotEmpty);
+                            i.price != null ||
+                            (inline && (i.badges.isNotEmpty || status != null));
                         final gap = lead && facts.isNotEmpty ? 10.0 : 0.0;
                         return Row(
                           children: [
@@ -748,21 +974,32 @@ class _ItemRow extends StatelessWidget {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       if (i.price != null)
-                                        StarSphereMoneyText(
-                                          i.price!,
-                                          style: theme.textTheme.titleSmall
-                                              ?.copyWith(
-                                                fontSize: 14,
-                                                height: 18 / 14,
-                                                fontWeight: FontWeight.w700,
-                                              ),
+                                        _price(
+                                          context,
+                                          i,
+                                          theme.textTheme.titleSmall?.copyWith(
+                                            fontSize: 14,
+                                            height: 18 / 14,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                          inline: true,
+                                        ),
+                                      if (inline && status != null)
+                                        Padding(
+                                          padding: EdgeInsetsDirectional.only(
+                                            start: i.price == null ? 0 : 8,
+                                          ),
+                                          child: StarSphereStatusChip(status),
                                         ),
                                       if (inline)
                                         for (final (k, b)
                                             in i.badges.take(2).indexed)
                                           Padding(
                                             padding: EdgeInsetsDirectional.only(
-                                              start: i.price == null && k == 0
+                                              start:
+                                                  i.price == null &&
+                                                      status == null &&
+                                                      k == 0
                                                   ? 0
                                                   : 8,
                                             ),
@@ -790,12 +1027,13 @@ class _ItemRow extends StatelessWidget {
                       },
                     ),
                   ),
-                if (i.badges.isNotEmpty && !inline)
+                if ((i.badges.isNotEmpty || status != null) && !inline)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: _Badges(
                       badges: i.badges.take(4).toList(),
                       locale: locale,
+                      status: status,
                     ),
                   ),
                 if (i.body != null && !dense && !readOnly)
@@ -808,27 +1046,25 @@ class _ItemRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                if (actions.isNotEmpty && below)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Wrap(
+                      spacing: 2,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: actions,
+                    ),
+                  ),
               ],
             ),
           ),
           if (chosen) ...[
             const SizedBox(width: 8),
             _ChosenMark(itemId: i.id),
-          ] else if (!readOnly && !hideActions && i.actions.isNotEmpty) ...[
+          ] else if (actions.isNotEmpty && !below) ...[
             const SizedBox(width: 8),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: _actions(
-                context,
-                item: i,
-                viewOnly: viewOnly,
-                locale: locale,
-                selectEnabled: selectEnabled,
-                sending: sending,
-                onSelect: onSelect,
-                onOpenUrl: onOpenUrl,
-              ),
-            ),
+            Row(mainAxisSize: MainAxisSize.min, children: actions),
           ],
         ],
       ),
@@ -881,9 +1117,11 @@ class _ItemTile extends StatelessWidget {
     this.viewOnly,
     this.onSelect,
     this.onOpenUrl,
+    this.d9 = _Draft9.none,
   });
 
   final InteractionCardItem item;
+  final _Draft9 d9;
   final String locale;
   final bool hideActions;
   final ({String label, String reason})? viewOnly;
@@ -902,6 +1140,21 @@ class _ItemTile extends StatelessWidget {
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: scheme.onSurfaceVariant,
     );
+    final status = _status(context, i);
+    final pick = hideActions ? null : d9.pickBox(i, i.title.pick(locale));
+    final actions = hideActions || chosen && d9.multi
+        ? const <Widget>[]
+        : _actions(
+            context,
+            item: i,
+            viewOnly: viewOnly,
+            locale: locale,
+            selectEnabled: selectEnabled,
+            sending: sending,
+            onSelect: onSelect,
+            onOpenUrl: onOpenUrl,
+            d9: d9,
+          );
     return Column(
       key: Key('ix_item_${i.id}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -931,34 +1184,24 @@ class _ItemTile extends StatelessWidget {
             maxLines: 1,
           ),
         if (i.price != null)
-          StarSphereMoneyText(
-            i.price!,
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+          _price(
+            context,
+            i,
+            theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
           ),
-        if (i.badges.isNotEmpty)
+        if (i.badges.isNotEmpty || status != null)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: _Badges(badges: i.badges, locale: locale),
+            child: _Badges(badges: i.badges, locale: locale, status: status),
           ),
-        if (i.actions.isNotEmpty && !hideActions)
+        if (pick != null || actions.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Wrap(
               spacing: 2,
               runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
-              children: _actions(
-                context,
-                item: i,
-                viewOnly: viewOnly,
-                locale: locale,
-                selectEnabled: selectEnabled,
-                sending: sending,
-                onSelect: onSelect,
-                onOpenUrl: onOpenUrl,
-              ),
+              children: [?pick, ...actions],
             ),
           ),
       ],
@@ -984,5 +1227,39 @@ Color starSphereAccentInk(BuildContext context) {
   return Color.alphaBlend(
     scheme.primary.withValues(alpha: dark ? 0.85 : 0.9),
     dark ? Colors.white : Colors.black,
+  );
+}
+
+/// One item as a list row without actions: the sub-items of a detail's
+/// section (contract §15.2: items without actions).
+class StarSphereCardItemRow extends StatelessWidget {
+  const StarSphereCardItemRow(this.item, {super.key});
+
+  final InteractionCardItem item;
+
+  @override
+  Widget build(BuildContext context) => _ItemRow(
+    item: item,
+    locale: starSphereInteractionLocale(context),
+    chosen: false,
+    selectEnabled: false,
+    sending: false,
+    hideActions: true,
+  );
+}
+
+/// An item's or a detail's chips: its status (where
+/// `interactions.values/1` is drawn) and its badges.
+class StarSphereItemBadges extends StatelessWidget {
+  const StarSphereItemBadges({this.badges = const [], this.status, super.key});
+
+  final List<LText> badges;
+  final InteractionStatus? status;
+
+  @override
+  Widget build(BuildContext context) => _Badges(
+    badges: badges,
+    locale: starSphereInteractionLocale(context),
+    status: StarSphereTypedValuesScope.of(context) ? status : null,
   );
 }
