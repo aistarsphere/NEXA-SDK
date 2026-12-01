@@ -392,6 +392,27 @@ void main() {
       expect(provisioner.conversationIds.single, 'conv_keep');
     });
 
+    for (final code in ['session_ended', 'session_expired']) {
+      test('$code on voice create (a chat session continued after a '
+          'restart that is over on the platform): a new chat session, same '
+          'conversation, one tap', () async {
+        final v = await voice();
+        final sessions = client.injector<SessionManager>()
+          // ignore: deprecated_member_use_from_same_package
+          ..conversationId = 'conv_keep';
+        final old = (await sessions.start()).sessionId;
+        provisioner.overChatSessions[old] = code;
+        await v.start();
+        await waitFor(
+          () => v.state.value.phase == VoiceState.listening,
+          reason: 'listening (now ${v.state.value.phase.name})',
+        );
+        expect(provisioner.createAttempts, 2);
+        expect(provisioner.chatSessionIds.single, isNot(old));
+        expect(provisioner.conversationIds.single, 'conv_keep');
+      });
+    }
+
     test('voice_session_not_found after a drop: the call ended, not a '
         'network error', () async {
       final v = await voice();

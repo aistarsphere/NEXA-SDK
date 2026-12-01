@@ -77,6 +77,11 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
   /// with `404 session_not_found`.
   final Set<SessionId> unknownChatSessions = {};
 
+  /// Chat sessions that are over on the "server" (ended or expired):
+  /// [create] naming one fails with `410` and the given error code
+  /// (`session_ended` or `session_expired`).
+  final Map<SessionId, String> overChatSessions = {};
+
   /// A fixed 32-byte public key; mock transports do not verify signatures.
   static final mockPublicKey = Uint8List(32);
 
@@ -101,6 +106,13 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
         statusCode: 404,
         message: 'Mock: unknown session',
         serverCode: 'session_not_found',
+      );
+    }
+    if (overChatSessions[chatSessionId] case final code?) {
+      throw ServerException(
+        statusCode: 410,
+        message: 'Mock: the session is over',
+        serverCode: code,
       );
     }
     if (unknownConversations.contains(conversationId)) {

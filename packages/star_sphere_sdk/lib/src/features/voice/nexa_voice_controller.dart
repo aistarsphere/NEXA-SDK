@@ -919,8 +919,14 @@ final class NexaVoiceController {
       } on NexaException catch (e) {
         final stale = _sessions.conversationId;
         final convGone = isConversationNotFound(e);
+        // Unknown, ended or expired: a chat session continued after a
+        // process restart may be over on the platform by now.
         final sessionGone =
-            gatewayErrorCode(e) == 'session_not_found' &&
+            const {
+              'session_not_found',
+              'session_ended',
+              'session_expired',
+            }.contains(gatewayErrorCode(e)) &&
             _sessions.current != null;
         if (!(convGone && stale != null) && !sessionGone) rethrow;
         // The stored conversation (or the chat session joined to it) is
