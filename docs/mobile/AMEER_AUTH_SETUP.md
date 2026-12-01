@@ -73,6 +73,12 @@ $F run --dart-define-from-file=$HOME/.nexa/ameer.json
 $F build ios --profile --dart-define-from-file=$HOME/.nexa/ameer.json --dart-define=NEXA_DEV_TOOLS=true
 ```
 
+The three build kinds (store release, internal QA with developer tools, debug), their exact commands and what
+the Android and iOS builds refuse are in [RELEASE.md](RELEASE.md). In short: the Android QA build is
+`tool/build_qa_apk.sh <defines.json>` (release APK, debug-signed, version `-qa`); on iOS a QA build is a
+profile or release build onto a tethered iPhone, and a Release archive (`flutter build ipa`) with
+`NEXA_DEV_TOOLS=true` is refused. The Profile configuration is not checked by that guard.
+
 Do not pass both files to one build. In AMEER mode the dev token is ignored, and a release build refuses it.
 
 Internal QA builds (`NEXA_DEV_TOOLS=true`, AMEER mode) write evidence to `ameer_qa.log` in the app support
