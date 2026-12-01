@@ -115,9 +115,11 @@ Project **`ameer-agent`** (number 818556813421), chosen by you on
 identifiers, not secrets). On purpose there is **no `google-services` Gradle
 plugin and no `google-services.json`** (QA builds with
 `NEXA_APP_ID_SUFFIX=.qa` would fail with the plugin), and **no
-`GoogleService-Info.plist`** in the Xcode project. If closed-state delivery
-turns out to need native initialisation, the fallback is the plugin's string
-resources (`google_app_id`, `gcm_defaultSenderId`, …) added by hand.
+`GoogleService-Info.plist`** in the Xcode project. Closed-state delivery
+was verified without native initialisation (2026-12-01): the FCM SDK posts
+the notification and only skips its analytics. QA builds with the `.qa`
+suffix are a different package that is not registered in Firebase, so they
+get no push.
 
 Still needed:
 
@@ -161,28 +163,31 @@ broadcast history, `dumpsys notification` and logcat:
 | Swiped away (process dead, `stopped=false`) | 13:29:43 | Android started the process for the FCM receiver; the OS posted the notification (no native Firebase config needed: the SDK only skips its analytics); the tap cold-started the app: stored session, sync, registration, Center |
 | Open | 13:38:45 | No system notification; the app synced at once. No banner: console tests carry no `notification_id`, so they are not contract items |
 
-Why the earlier sends "did not arrive":
+Why the earlier sends "did not arrive" (FCM message ids `0:<µs>%…` carry
+the server's send time; it matches the receipt within ~2 s for the prompt
+deliveries):
 
-* The one message before the test (12:17:28) arrived **while the app was
-  open** (on screen 11:58–12:29). Android shows nothing then by design.
-  The build installed then (03:32, version `0.1.0` without `-qa`, so not a
-  dev-tools build) most likely had notifications off, in which case nothing
-  in the app listened either; its log is gone, so this is not proven.
-* The 13:2x token test reached the phone about 4 minutes late: Wi-Fi
-  reconnected at 13:17 and FCM delivered it at the next heartbeat
-  (13:26:24). Network/FCM behaviour, not the app.
-* A console campaign ("public" send) never reached the phone in the
-  observed window. Campaigns are scheduled and targeted by Firebase; the
-  direct token test is the reliable delivery check.
-* No mobile defect was found in the delivery path.
+* Reproduced on the current build at 13:38: with the app **open**, a console
+  push without `notification_id` shows no system notification (Android
+  design) and no banner (not a contract item); the app only syncs. The
+  12:15:25 send (received 12:17:28) arrived the same way, with the app on
+  screen (11:58–12:29), so nothing was visible.
+* Some sends are delivered late by FCM: 12:15:25 → 12:17:28 and
+  13:23:25 → 13:26:26 (the latter two seconds after a heartbeat; Wi-Fi had
+  reconnected at 13:17). Network / FCM behaviour, not the app.
+* A console campaign ("public" send) was not seen arriving; its send time
+  and status were not checked in the console. The direct token test is the
+  reliable delivery check.
+* No mobile defect was found in the delivery path on the tested build.
 
-Leftover on devices that ran a pre-6e3f43d build: the earlier build
+Leftover on devices that ran a build before `17c05a1`: the earlier build
 registered a background handler, and `firebase_messaging` keeps its handle
 in the app's `io.flutter.firebase.messaging.callback` preferences. Each push
 then logs `Dart_LookupLibrary … firebase_push_messaging.dart not found` and
 holds a wake lock for up to a minute; display and taps are unaffected. Only
-internal test phones have it (no store build had the handler). Fix:
-uninstall and reinstall, or clear the app's data.
+internal test phones have it (no store build had the handler), so the app
+does not carry cleanup code for it. Fix: uninstall and reinstall, or clear
+the app's data.
 
 **Not verified yet:** a push produced by a real AMEER Backend event: its
 banner while open, its tap opening that item (or its conversation), read
