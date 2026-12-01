@@ -124,4 +124,5 @@ export 'src/nexa.dart';
 export 'src/nexa_overrides.dart';
 export 'src/nexa_ui_settings.dart';
 export 'src/permissions/nexa_permission_handler.dart';
+export 'src/session/session_store.dart';
 export 'src/version.dart';
