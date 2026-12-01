@@ -4,7 +4,31 @@
 
 Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier changed.
 
-### Added (Dynamic Interactions Draft 9: models, routes, controller; renderers follow)
+### Added (Dynamic Interactions Draft 9: renderers, chat and voice)
+- Every Draft 9 document is drawn by the SDK's own views once its token is granted; nothing changes without the
+  opt-in (`StarSphereInteractionsConfig.draft9` or the single switches).
+- `values/1`: one formatter and widget for typed facts (money, price with struck original / discount / unit, date,
+  time, local datetime, duration, quantity, number, percent, rating, status, boolean), status chips coloured by
+  `tone` only, struck `original_price` with a spoken label (`StarSphereTypedValue`, `StarSphereStatusChip`,
+  `StarSpherePriceText`, `StarSphereFactRow`, `StarSphereTypedValuesScope`).
+- `cards/2`: `invoke` buttons (spinner while busy, disabled with a reason after a 429, refusals inline),
+  multi-selection with bounds and one submit, the pager, list expiry. Controls are drawn only when their action is
+  in `answerable` (none on a voice call).
+- `detail/1`: `StarSphereDetailBody`, opened as a Sheet over the list it came from, with "Back to the list".
+- `form/2`: the standalone form (Send / Cancel, `invalid_values` on the fields, recorded after submit), in Focus.
+- `receipt/1`: `StarSphereReceiptBody`, a card that stays in the conversation and never takes the surface.
+- `StarSphereActiveInteractionController.dismiss` and `.activeYields`; `starSphereDetentFor` gives a detail the
+  Sheet and a standalone form Focus.
+- 19 new built-in strings (English, Modern Standard Arabic), listed in
+  [docs/sdk/DYNAMIC_INTERACTIONS.md](docs/sdk/DYNAMIC_INTERACTIONS.md), "Custom-layout hosts".
+
+### Fixed
+- A recorded choice or submission is no longer dropped when a later `interaction_updated` (e.g. `superseded`)
+  carries `outcome: null`.
+- The quantity stepper no longer trips a framework semantics assertion for a field without a default and a unit.
+- A list row with two controls at a large text size puts them under the text instead of squeezing it.
+
+### Added (Dynamic Interactions Draft 9: models, routes, controller)
 - interaction/v1 Draft 9 (contract §15, Engine `e33936f`), off by default and negotiated per token:
   `interactions.values/1`, `interactions.cards/2`, `interactions.form/2`, `interactions.detail/1`,
   `interactions.receipt/1`. `StarSphereInteractionsConfig.all` is unchanged (Draft 8); the new

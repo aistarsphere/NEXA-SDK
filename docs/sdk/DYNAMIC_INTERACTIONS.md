@@ -208,12 +208,21 @@ A card `select` becomes the user's next turn on the platform (`client_message_id
 `[interaction] …` with internal ids). The card already shows the choice ("Selected"), so the SDK draws neither the
 live turn nor the stored one (`InteractionSelectionTurn`). The raw `conversationMessages()` API is unfiltered.
 
-## Draft 9 (contract §15): models, controller and lifecycle
+## Draft 9 (contract §15): tokens, models, controller, lifecycle, renderers
 
-Draft 9 is additive and **off by default**. This section covers everything below the widgets; the Draft 9
-renderers are a separate step (until they land, a Draft 9 document that is granted and arrives is kept by the
-controller and drawn as nothing by the Draft 8 widgets). Contract fixtures: Engine commit `e33936f`
+Draft 9 is additive and **off by default**. A host opts in per token; the SDK's own views (chat, call) then draw
+every Draft 9 document with the existing surface, cards and form widgets. Contract fixtures: Engine commit `e33936f`
 (`packages/star_sphere_core/test/fixtures/interaction_v1`).
+
+```dart
+final config = StarSphereConfig(
+  // ...
+  // Draft 8 (`all`) plus values/1, cards/2, form/2, detail/1, receipt/1; chat and voice sessions alike.
+  interactions: StarSphereInteractionsConfig.draft9,
+);
+```
+
+Request only what you render: a host with its own layout switches the tokens on one by one (below).
 
 ### Tokens
 
@@ -333,6 +342,137 @@ A snapshot keeps ids, kind, state, reason, revision, chain links, the document a
 `answerable`, `payload_version`, the expiry or `invoked`. Without an `InteractionSnapshotStore` a receipt does not
 survive a restart, exactly like any other finished interaction. The limits of the store
 (`InteractionSnapshotLimits`) apply to receipts too.
+
+### What each token renders
+
+Every component is built once and used by every document. Nothing below reads a tool name, a status code or an
+industry: colours come from `tone`, labels from the provider, formats from the user's locale.
+
+| Token | Drawn by the SDK | Widget |
+|---|---|---|
+| `values/1` | Typed facts in reviews, list rows, details and receipts; status chips on items and details; a struck-through `original_price` next to `price` | `StarSphereTypedValue`, `StarSphereFactValue` / `StarSphereFactRow`, `StarSphereStatusChip`, `StarSpherePriceText` |
+| `cards/2` | `invoke` buttons on items and details; multi-selection (a checkbox per item, a count, one submit); the pager (total and a "more" control); list expiry | `StarSphereCardsView` (new members, off by default), `StarSphereInteractionCard` |
+| `detail/1` | A detail in the surface over the list it came from; a chip in the history | `StarSphereDetailBody` |
+| `form/2` | A standalone form with Send and Cancel; recorded once submitted | `StarSphereInteractionForm` |
+| `receipt/1` | A receipt card at its place in the conversation | `StarSphereReceiptBody` |
+
+**Typed values.** One formatter (`starSphereTypedValueLabel`, also what a screen reader hears) and one widget
+(`StarSphereTypedValue`):
+
+| Type | Shown as |
+|---|---|
+| `money` | the grouped Decimal string and the ISO code ("1,234.50 USD"); never parsed to a double |
+| `price` | the amount; `original` struck through beside it; `discount_percent` ("25% off"); `unit` ("per night"). Read aloud as "90.00 USD per night, was 120.00 USD · 25% off" |
+| `date`, `time` | the locale's short date / time of day (`MaterialLocalizations`) |
+| `datetime` | the UTC instant converted to the device's local date and time |
+| `duration` | "45 min", "2 h 30 min"; from one day on "2 days", "1 day 3 h" |
+| `quantity`, `number` | the value and its unit |
+| `percent` | "10%" |
+| `rating` | a star and "4.7 / 5" (read as "4.7 of 5") |
+| `status` | the status chip |
+| `boolean` | a check or a cross, with "Yes" / "No" as its text alternative |
+
+- Digits follow `StarSphereInteractionStyle.arabicIndicDigits` everywhere, dates included.
+- `fact.value` is shown instead when `typed` is null or `values/1` was not granted for the session.
+- **Status chip**: the provider's label on a tint of the tone colour with a dot of that colour. `neutral` →
+  `colorScheme.outline`, `positive` → `NexaColors.success`, `warning` → `NexaColors.warning`, `negative` →
+  `colorScheme.error`, `info` → `NexaColors.info`. The label is `onSurface`, so it stays readable in light and dark.
+
+**Lists (`cards/2`).**
+
+- `invoke`: the first action of an item is a pill, the others are in the ⋯ menu. The tapped control shows a spinner
+  while `busy` (the menu button when the action is inside it). After a 429 the `invoke` and "more" controls are
+  disabled with "Too many requests. Try again shortly." until `retryAt`; nothing is resent. `not_invokable`,
+  `voice_session` and other refusals are a line under the row; the list stays usable.
+- Multi-selection (`selection.mode: multiple`): a checkbox per item with a `select` action, the picked rows tinted,
+  "2 of 3 selected", "Choose at least 1" below `min_selected`, no further pick at `max_selected`, and one button
+  labelled `submit_label` (else "Send selection") that calls `selectMany` once. Picking sends nothing.
+- Pager: "2 of 24" when `page.total` is given, and a button labelled `page.label` (else "Show more") that calls
+  `more`, with a spinner while busy.
+- Expiry: a list whose state is `expired`, or whose `expires_at` passed on the device clock, is greyed with
+  "Expired" and has no controls. The same holds for a detail and a standalone form.
+- A multi-selection is never drawn as a single choice: without `cards/2` it has no selection control at all.
+
+**Controls follow `answerable`.** A control is drawn only when its action is in the view's `answerable`, and enabled
+only while `canAnswer(action)` is true. On a voice call lists, details and forms arrive with `answerable: []`: they
+are shown in the in-call panel without any control ("View only"), and the user says what they want. In a session
+with `cards/2` this also applies to a list's `select` buttons (a list that cannot be answered has none); a session
+without `cards/2` keeps the Draft 8 buttons unchanged.
+
+**Detail.** Gallery (one image full width, several in a horizontal strip, alt text as semantics), title, subtitle,
+status and badges, price, body, facts, sections (title, body, facts, action-less items), then the actions: `select`
+(sends only `action_id`), `invoke`, `open_url`. In the chat it opens as a Sheet; in a call in the panel (42 %, 70 % on
+demand, the call controls stay visible). While a live list is under it the header shows "Back to the list"
+(`StarSphereActiveInteractionController.dismiss` → `closeDetail`); the swipe down and the scrim do the same. Without
+a list under it, ✕ shrinks it to its pill as for any interaction.
+
+**Standalone form.** The fields, validation and issue texts of a review's form. "Send" (or the form's
+`submit_label`) calls `submitForm`; "Cancel" calls `cancel`. A 422 `invalid_values` shows each issue on its field
+and keeps what the user typed. After the submission is recorded the form shows what was sent with "Sent" and no
+control. It is not a review: there is no Confirm, no hold and no approve wording. In the chat it opens in Focus
+(like a review with a form).
+
+**Receipt.** Title and status chip, summary, reference (selectable, with a copy button), "Issued …" in local time,
+facts, lines, totals, images and `open_url` links. It has no answer control, is never greyed and is never the
+active surface. In the chat view it is a card in the conversation where its tool call is (the other kinds leave a
+reference chip there); it stays after newer interactions and after the session ended, and is drawn again from the
+snapshot store after a restart. The call screen has no conversation history, so a receipt that arrives during a
+call is shown in the chat's history ("from the call" entries), not in the in-call panel.
+
+**History.** An answered list, a chosen detail, a submitted form, and superseded or expired ones stay as reference
+chips ("Chosen", "Sent", "Replaced", "Expired"); a chip opens a read-only snapshot without controls. A recorded
+choice or submission is kept when a later update (e.g. `superseded`) carries no outcome.
+
+**The active surface with the new kinds.** A detail or a standalone form that arrives takes the surface from a
+list the user had opened from its chip. Like a list, both step aside to their pill when another tool call asks the
+user something (`yieldToPrompt`, `activeYields`); a review never does. When the user sends a message, an open
+detail shrinks to its pill so the reply is visible; a form keeps its place. Typing alone hides neither.
+
+### Custom-layout hosts
+
+A host that draws interactions itself uses the same pieces:
+
+```dart
+// One interaction, drawn by kind, with its answers wired to the controller.
+StarSphereInteractionCard(controller: client.interactions, interactionId: id, onOpenUrl: open);
+
+// Or the bodies alone, with your own callbacks.
+StarSphereTypedValuesScope(
+  // Typed facts, status chips and original prices are drawn only below an enabled scope.
+  enabled: client.interactions.grants(InteractionCapabilities.values),
+  child: StarSphereDetailBody(
+    document: view.detail!,
+    onSelect: view.answerable.contains(InteractionAction.select)
+        ? (a) => client.interactions.selectAction(id, actionId: a.id)
+        : null,
+    onInvoke: view.answerable.contains(InteractionAction.invoke)
+        ? (a) => client.interactions.invoke(id, actionId: a.id)
+        : null,
+    onOpenUrl: open,
+  ),
+);
+```
+
+- `StarSphereCardsView` draws the Draft 9 item controls only when asked: `onInvoke`, `invokeEnabled`, `invokeBusy`,
+  `invokeDisabledReason`, `picked` / `onTogglePick` / `pickEnabled` / `canPickMore`, `showSelect`. With the
+  defaults it draws exactly the Draft 8 item. Keep the picked ids in your state and send one `selectMany`.
+- Pass a callback only when its action is in `answerable`; a null callback draws no button.
+- `StarSphereReceiptBody(document:, onOpenUrl:)`, `StarSphereInteractionLines(lines:, totals:)`,
+  `StarSphereItemBadges`, `StarSphereCardItemRow` and `starSphereDateTimeLabel` are exported for the same purpose.
+- Built-in text of the Draft 9 widgets (override as in [BUILT_IN_TEXT.md](BUILT_IN_TEXT.md)): `ixDurationMinutes`,
+  `ixDurationHours`, `ixDurationDays`, `ixDurationJoin`, `ixRatingOf`, `ixYes`, `ixNo`, `ixPriceWas`,
+  `ixDiscountOff`, `ixSelectedCount`, `ixSelectedCountOf`, `ixSelectAtLeast`, `ixSubmitSelection`, `ixShowMore`,
+  `ixShownOfTotal`, `ixRateLimited`, `ixBackToList`, `ixSent`, `ixIssuedOn`. Reused: `send`, `cancel`,
+  `messageCopy`, `messageCopied`, `ixStateExpired`, `ixChosen`, `ixVoiceViewOnly`, `duiDisabled` (409
+  `not_invokable`), `audioBusyInCall` (409 `voice_session`).
+
+### Not decided by the contract (verify on a live session)
+
+- The `client_message_id` of the user turn a `submit` or a multi-selection creates is not stated. Only the Draft 8
+  `select-itx_` turn is hidden from the chat; the others are shown as ordinary messages until that is known.
+- `outcome.selected` of a multi-selection is read as `{item_ids, action_id, at}`; a detail's as `{action_id, at}`.
+- An `interaction_updated` without an outcome never removes a recorded choice or submission (the contract says a
+  choice is "recorded once"; it does not say what a later update carries).
 
 ## Security rules
 

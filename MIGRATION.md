@@ -255,12 +255,33 @@ Other additions (no change needed):
   `StarSphereInteractionException.retryAfterSeconds` / `.retryAfter`,
   `StarSphereActiveInteractionController.beneath` / `.beneathId` / `.closeDetail`.
 
+- `star_sphere_sdk`, renderers: `StarSphereTypedValue`, `StarSphereTypedValuesScope`, `StarSphereFactValue`,
+  `StarSphereFactRow`, `StarSphereStatusChip`, `StarSpherePriceText`, `starSphereTypedValueLabel`,
+  `starSphereFactValueLabel`, `starSpherePriceSemantics`, `starSphereDurationLabel`, `starSphereDateTimeLabel`,
+  `starSphereDecimalLabel`, `starSphereToneColor`, `starSphereToneFill`, `StarSphereDetailBody`,
+  `StarSphereReceiptBody`, `StarSphereInteractionLines`, `StarSphereItemBadges`, `StarSphereCardItemRow`;
+  `StarSphereCardsView.showSelect` / `.onInvoke` / `.invokeEnabled` / `.invokeBusy` / `.invokeDisabledReason` /
+  `.picked` / `.onTogglePick` / `.pickEnabled` / `.canPickMore`; `StarSphereInteractionForm.submitFallbackLabel` /
+  `.submitIcon` / `.submitPrimary` / `.secondary`; `StarSphereActiveInteractionController.dismiss` /
+  `.activeYields`; 19 `NexaLocalizations` members (`ixDuration*`, `ixRatingOf`, `ixYes`, `ixNo`, `ixPriceWas`,
+  `ixDiscountOff`, `ixSelectedCount`, `ixSelectedCountOf`, `ixSelectAtLeast`, `ixSubmitSelection`, `ixShowMore`,
+  `ixShownOfTotal`, `ixRateLimited`, `ixBackToList`, `ixSent`, `ixIssuedOn`). A host class that `implements`
+  `NexaLocalizations` (instead of extending a generated language class) must add them.
+
 Behaviour notes:
 
+- With a Draft 9 token granted, `StarSphereInteractionCard` and `StarSphereInteractionList` draw `detail`, `form`
+  and `receipt` interactions (they drew nothing for them before), and the chat view shows a receipt as a card in
+  the conversation.
+- `starSphereDetentFor` returns `sheet` for a detail and `focus` for a standalone form (both were `peek`).
+- `yieldToPrompt` and `noteUserMessage` of `StarSphereActiveInteractionController` now also act on a detail and a
+  standalone form (see the dartdoc); a review is still never moved.
+- `InteractionView.applyUpdate` keeps a recorded `selected` / `submitted` outcome when the update has
+  `outcome: null`.
 - `InteractionSelection.itemId` is the first chosen item of a multi-selection and an empty string for a detail's
   choice (which names no item); read `itemIds`.
 - A host with its own `StarSphereInteractionApi` implementation needs no change: `answerInteraction` still returns
   an `InteractionView` (it now may carry `invoked`).
-- A card action of kind `invoke` draws nothing in the Draft 8 card widget; it only arrives with
-  `interactions.cards/2`.
+- A card action of kind `invoke` is drawn only when the session was granted `interactions.cards/2` and `invoke` is
+  in the view's `answerable` (`StarSphereCardsView`: only with `onInvoke`).
 

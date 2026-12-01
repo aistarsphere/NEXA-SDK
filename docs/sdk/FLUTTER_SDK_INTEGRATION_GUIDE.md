@@ -825,6 +825,10 @@ ListenableBuilder(
 `StarSphereInteractionTheme` are also exported. See [DYNAMIC_INTERACTIONS.md](DYNAMIC_INTERACTIONS.md) for widgets,
 theming and every state.
 
+**Draft 9** (typed values, multi-selection, pages, `invoke`, details, standalone forms, receipts) is off by default.
+Opt in with `interactions: StarSphereInteractionsConfig.draft9` (or token by token); the chat and call views then
+render it without further code. See [DYNAMIC_INTERACTIONS.md](DYNAMIC_INTERACTIONS.md), "Draft 9".
+
 ### 7.5 Rules the SDK enforces (and you must keep if you answer yourself)
 
 - **Exact version.** Every answer (`approve`, `reject`, `edit`, `select`, `cancel` on `client.interactions`) carries
