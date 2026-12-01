@@ -210,12 +210,33 @@ void main() {
     expect(dismissed.status, ClientToolResultStatus.cancelled);
   });
 
+  test('files: a host picker\'s file is never deleted (refused or '
+      'imported), also inside a temporary directory', () async {
+    final dir = Directory.systemTemp.createTempSync('nexa_files_host');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final store = NexaMediaStore(root: Directory('${dir.path}/m'));
+    final pdf = File('${dir.path}/bill.pdf')..writeAsBytesSync([1, 2, 3]);
+    Future<ClientToolResult> pick(PickedFile f) =>
+        _run(FilesPickTool(media: store, picker: _Picker(f)));
+    await pick((path: pdf.path, name: 'big.pdf', size: 20 << 20));
+    expect(pdf.existsSync(), isTrue, reason: 'refused: too large');
+    await pick((path: pdf.path, name: 'x.exe', size: 3));
+    expect(pdf.existsSync(), isTrue, reason: 'refused: type');
+    final ok = await pick((path: pdf.path, name: 'bill.pdf', size: 3));
+    expect(ok.status, ClientToolResultStatus.succeeded);
+    expect(pdf.existsSync(), isTrue, reason: 'imported');
+  });
+
   test('files: cancel, too large, wrong type, accepted', () async {
     final dir = Directory.systemTemp.createTempSync('nexa_files');
     addTearDown(() => dir.deleteSync(recursive: true));
     final store = NexaMediaStore(root: Directory('${dir.path}/m'));
-    // The picker's copy (in a temporary directory) of each pick.
-    File copy() => File('${dir.path}/bill.pdf')..writeAsBytesSync([1, 2, 3]);
+    addTearDown(NexaMediaStore.forgetOwnedTemporaries);
+    // The copy the SDK's own picker made (registered as SDK-owned) of each
+    // pick, in a temporary directory.
+    File copy() =>
+        File(NexaMediaStore.markOwnedTemporary('${dir.path}/bill.pdf'))
+          ..writeAsBytesSync([1, 2, 3]);
     var pdf = copy();
     Future<ClientToolResult> pick(PickedFile? f) =>
         _run(FilesPickTool(media: store, picker: _Picker(f)));

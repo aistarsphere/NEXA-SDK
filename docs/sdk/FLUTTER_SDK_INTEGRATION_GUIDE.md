@@ -984,6 +984,11 @@ What the SDK does for you:
 - It never logs tokens.
 - It renders interaction images with no cookies or authorization header.
 - It wipes on-device conversation data on `signOut()`.
+- It deletes only files it owns: its own directories (`nexa_tmp/` under the system temp directory, `nexa_media/`
+  under application support) and the temporary copies its own picker or camera made. A file of yours is never
+  deleted, also when it lies in the app's cache or temporary directory: a path you pass to
+  `NexaMediaStore.importImage` / `importFile`, or one your own `imagePicker`, `filePicker` or
+  `cameraSessionFactory` returns. `StarSphere.deleteTemporaryFiles()` removes the `nexa_tmp/` directory only.
 
 `NexaOverrides` test transports (`MockChatTransport` etc. from `package:star_sphere_sdk/testing.dart`) are for tests
 and demos only. The SDK logs a warning when one is active outside `NexaEnvironment.development`.

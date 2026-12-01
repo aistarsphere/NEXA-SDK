@@ -315,6 +315,10 @@ abstract final class StarSphere {
   /// played audio, shared assets: the `nexa_tmp` directory under the system
   /// temp folder). Needs no client.
   ///
+  /// Only that directory, which the SDK created and alone writes to, is
+  /// removed. No other file in the app's temporary or cache directory is
+  /// touched: the host's files there stay.
+  ///
   /// [StarSphereClient.signOut] already does this. Call it from a sign-out
   /// that has no client (e.g. the user signs out from an error screen, or
   /// a stored sign-in is dropped at start-up) so one account's files never

@@ -129,8 +129,9 @@ final class NexaDeviceActions {
     if (picked == null) return null;
     final problem = NexaMediaStore.checkFile(picked.name, picked.size);
     if (problem != null) {
-      // Refused: the picker's copy is not kept.
-      await NexaMediaStore.discardSource(picked.path);
+      // Refused: the SDK picker's copy is not kept (a host picker's file
+      // is never deleted).
+      await NexaMediaStore.discardOwnedTemporary(picked.path);
       return problem;
     }
     final a = _deliverable(await store.importFile(picked.path, picked.name));
@@ -287,7 +288,7 @@ final class NexaDeviceActions {
     final path = await picker.pickFromLibrary();
     if (path == null) return null;
     if (!context.mounted) {
-      await NexaMediaStore.discardSource(path);
+      await NexaMediaStore.discardOwnedTemporary(path);
       return null;
     }
     final ok = await showModalBottomSheet<bool>(
@@ -296,8 +297,9 @@ final class NexaDeviceActions {
       builder: (_) => nexaScoped(context, _PreviewSheet(path: path)),
     );
     if (ok != true) {
-      // Cancelled: the picker's copy is not kept.
-      await NexaMediaStore.discardSource(path);
+      // Cancelled: the SDK picker's copy is not kept (a host picker's
+      // file is never deleted).
+      await NexaMediaStore.discardOwnedTemporary(path);
       return null;
     }
     final a = await store.importImage(
