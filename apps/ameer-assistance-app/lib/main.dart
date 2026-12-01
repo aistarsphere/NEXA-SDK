@@ -9,6 +9,7 @@ import 'package:nexa_example/ameer/ameer_api.dart';
 import 'package:nexa_example/ameer/ameer_config.dart';
 import 'package:nexa_example/ameer/ameer_gate.dart';
 import 'package:nexa_example/ameer/ameer_local_files.dart';
+import 'package:nexa_example/ameer/ameer_reinstall_guard.dart';
 import 'package:nexa_example/ameer/ameer_session_controller.dart';
 import 'package:nexa_example/ameer/ameer_session_store.dart';
 import 'package:nexa_example/ameer/google_id_tokens.dart';
@@ -227,7 +228,14 @@ Future<void> _runAmeer({
   // application's (and the files of earlier builds).
   final controller = AmeerSessionController(
     api: api,
-    store: SecureAmeerSessionStore(),
+    // iOS / macOS: a session left in the Keychain by a deleted install is
+    // cleared before it is read (AUTH-03). The marker is the installation
+    // id file below, which nothing creates before the store is first read.
+    store: ReinstallGuardedSessionStore(
+      SecureAmeerSessionStore(),
+      marker: File('${support.path}/star_sphere_installation_id'),
+      keychainSurvivesUninstall: keychainSurvivesUninstall,
+    ),
     google: GoogleSignInIdTokens(serverClientId: AmeerConfig.googleWebClientId),
     locale: () => StarSphere.isInitialized
         ? StarSphere.instance.uiSettings.value.languageTag
