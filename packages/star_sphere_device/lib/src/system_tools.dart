@@ -621,7 +621,10 @@ final class FilesPickTool implements ClientToolExecutor {
   }) async {
     final picked = await picker.pickFile();
     if (picked == null) return _fail(request, ClientToolErrorCode.cancelled);
-    switch (NexaMediaStore.checkFile(picked.name, picked.size)) {
+    final problem = NexaMediaStore.checkFile(picked.name, picked.size);
+    // Refused: the picker's copy is not kept.
+    if (problem != null) await NexaMediaStore.discardSource(picked.path);
+    switch (problem) {
       case 'too_large':
         return _fail(request, ClientToolErrorCode.fileTooLarge);
       case 'unsupported_type':

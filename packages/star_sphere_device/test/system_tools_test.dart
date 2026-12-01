@@ -214,7 +214,9 @@ void main() {
     final dir = Directory.systemTemp.createTempSync('nexa_files');
     addTearDown(() => dir.deleteSync(recursive: true));
     final store = NexaMediaStore(root: Directory('${dir.path}/m'));
-    final pdf = File('${dir.path}/bill.pdf')..writeAsBytesSync([1, 2, 3]);
+    // The picker's copy (in a temporary directory) of each pick.
+    File copy() => File('${dir.path}/bill.pdf')..writeAsBytesSync([1, 2, 3]);
+    var pdf = copy();
     Future<ClientToolResult> pick(PickedFile? f) =>
         _run(FilesPickTool(media: store, picker: _Picker(f)));
     expect((await pick(null)).status, ClientToolResultStatus.cancelled);
@@ -226,11 +228,16 @@ void main() {
       ))).error!.code,
       ClientToolErrorCode.fileTooLarge,
     );
+    expect(pdf.existsSync(), isFalse, reason: 'FX-12: refused copy removed');
+    pdf = copy();
     expect(
       (await pick((path: pdf.path, name: 'x.exe', size: 3))).error!.code,
       ClientToolErrorCode.fileTypeUnsupported,
     );
+    expect(pdf.existsSync(), isFalse, reason: 'FX-12: refused copy removed');
+    pdf = copy();
     final ok = await pick((path: pdf.path, name: 'bill.pdf', size: 3));
+    expect(pdf.existsSync(), isFalse, reason: 'FX-12: imported copy removed');
     final att = ok.output!['attachment']! as Map;
     expect(att['name'], 'bill.pdf');
     expect(att['mime_type'], 'application/pdf');

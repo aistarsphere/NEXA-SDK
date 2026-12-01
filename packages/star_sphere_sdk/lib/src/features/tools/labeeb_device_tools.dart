@@ -95,20 +95,30 @@ String? uploadMimeFor(String filename) {
 /// 10 MB (contract `chat.attachments`).
 const starSphereMaxUploadBytes = 10 * 1024 * 1024;
 
+/// Uploads the file a picker or the camera produced for this tool call.
+/// Whatever the result, the picker's temporary copy (or, with
+/// [sdkCapture], the photo the SDK's camera screen just took) is deleted
+/// afterwards; a file outside the app's temporary directories is never
+/// deleted (`NexaMediaStore.discardSource`).
 Future<NexaToolCallAnswer> _uploadFile(
   StarSphereToolRunContext ctx,
   String path,
-  String name,
-) async {
-  final mime = uploadMimeFor(name);
-  if (mime == null) return _fail('unsupported_media_type', name);
-  final file = File(path);
-  if (!file.existsSync()) return _fail(NexaDeviceErrorCodes.deviceError);
-  if (file.lengthSync() > starSphereMaxUploadBytes) {
-    return _fail('asset_too_large');
+  String name, {
+  bool sdkCapture = false,
+}) async {
+  try {
+    final mime = uploadMimeFor(name);
+    if (mime == null) return _fail('unsupported_media_type', name);
+    final file = File(path);
+    if (!file.existsSync()) return _fail(NexaDeviceErrorCodes.deviceError);
+    if (file.lengthSync() > starSphereMaxUploadBytes) {
+      return _fail('asset_too_large');
+    }
+    final id = await ctx.upload(await file.readAsBytes(), mime, name);
+    return NexaToolCallAnswer.success({'asset_id': id});
+  } finally {
+    await NexaMediaStore.discardSource(path, sdkCapture: sdkCapture);
   }
-  final id = await ctx.upload(await file.readAsBytes(), mime, name);
-  return NexaToolCallAnswer.success({'asset_id': id});
 }
 
 /// What the user can do on this device so that a failed device tool works
@@ -333,6 +343,7 @@ final class StarSphereCameraTool implements StarSphereDeviceTool {
         ctx,
         path,
         'photo-${DateTime.now().millisecondsSinceEpoch}.jpg',
+        sdkCapture: true,
       ),
       CameraCaptureFailed(:final code) => _fail(
         code == ClientToolErrorCode.permissionDenied ||

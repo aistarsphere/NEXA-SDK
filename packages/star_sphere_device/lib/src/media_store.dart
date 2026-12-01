@@ -2,12 +2,18 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 
 /// Images the user captured or attached, kept in the app's private support
 /// directory (`nexa_media/`) so "Clear all data" can remove them. Nothing
 /// here is uploaded.
+///
+/// An import copies its source. When the source is itself a copy that a
+/// system picker or the camera made in the app's temporary directories, it
+/// is deleted after the import ([discardSource]); a source anywhere else
+/// may be the user's own file and is never deleted.
 final class NexaMediaStore {
   NexaMediaStore({Directory? root}) : _root = root;
 
@@ -21,7 +27,64 @@ final class NexaMediaStore {
     return dir;
   }
 
-  /// Copies [sourcePath] into the store and returns its attachment.
+  /// The app's temporary directories, where the system pickers and the
+  /// Android camera write their copies (tests replace them).
+  @visibleForTesting
+  static List<Directory>? temporaryRoots;
+
+  static Future<List<Directory>> _temporaryRoots() async {
+    final fixed = temporaryRoots;
+    if (fixed != null) return fixed;
+    final roots = [Directory.systemTemp]; // iOS `tmp/`
+    try {
+      roots.add(await getTemporaryDirectory()); // Android cache directory
+    } on Object {
+      // No platform directory (tests): the system one is enough.
+    }
+    return roots;
+  }
+
+  /// Deletes the file at [path] when it is a copy made for the SDK: a file
+  /// inside the app's temporary directories (where the system pickers put
+  /// what the user chose), or, with [sdkCapture], a photo the SDK's own
+  /// camera screen just took (iOS keeps those outside the temporary
+  /// directory). Any other file may be the user's original (a host picker
+  /// can return one) and is left alone. Best effort: never throws.
+  ///
+  /// Called after an import, and by callers that drop a picked file without
+  /// importing it (cancelled preview, refused type or size).
+  static Future<void> discardSource(
+    String path, {
+    bool sdkCapture = false,
+  }) async {
+    try {
+      final file = File(path);
+      if (!file.existsSync()) return;
+      if (!sdkCapture && !await _isTemporary(file)) return;
+      await file.delete();
+    } on Object {
+      // Stays until the OS or "Clear cache" removes it.
+    }
+  }
+
+  /// Whether [file] really lies inside a temporary directory (links and
+  /// `..` resolved; a sibling whose name only starts the same is outside).
+  static Future<bool> _isTemporary(File file) async {
+    final real = file.resolveSymbolicLinksSync();
+    for (final root in await _temporaryRoots()) {
+      if (!root.existsSync()) continue;
+      final dir = root.resolveSymbolicLinksSync();
+      final prefix = dir.endsWith(Platform.pathSeparator)
+          ? dir
+          : '$dir${Platform.pathSeparator}';
+      if (real.startsWith(prefix)) return true;
+    }
+    return false;
+  }
+
+  /// Copies [sourcePath] into the store and returns its attachment. A
+  /// source that is a picker's temporary copy is then deleted
+  /// ([discardSource]).
   Future<NexaAttachment> importImage(
     String sourcePath, {
     required NexaAttachmentOrigin origin,
@@ -34,6 +97,7 @@ final class NexaMediaStore {
     final id = 'att_${DateTime.now().microsecondsSinceEpoch}_${_hex()}';
     final file = File('${(await _dir()).path}/$id.$ext');
     await file.writeAsBytes(bytes, flush: true);
+    await discardSource(sourcePath);
     int? width;
     int? height;
     try {
@@ -85,12 +149,15 @@ final class NexaMediaStore {
     return null;
   }
 
-  /// Copies an accepted file into the store (call [checkFile] first).
+  /// Copies an accepted file into the store (call [checkFile] first). A
+  /// source that is a picker's temporary copy is then deleted
+  /// ([discardSource]).
   Future<NexaAttachment> importFile(String sourcePath, String name) async {
     final ext = name.split('.').last.toLowerCase();
     final id = 'att_${DateTime.now().microsecondsSinceEpoch}_${_hex()}';
     final file = File('${(await _dir()).path}/$id.$ext');
     await File(sourcePath).copy(file.path);
+    await discardSource(sourcePath);
     return NexaAttachment(
       id: id,
       kind: NexaAttachmentKind.file,
