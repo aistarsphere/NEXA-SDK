@@ -286,6 +286,15 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
   /// is still to load (its request failed). Never sent as `before_seq`.
   static const int _firstPageRetry = ChatState.firstPageRetry;
 
+  /// The first history page of the conversation on screen failed to load
+  /// and `ChatOlderRequested` asks for it again. False once the user left
+  /// that conversation (the placeholder in [ChatState.olderBefore] is only
+  /// dropped by the next request).
+  bool get canRetryFirstHistoryPage =>
+      state.historyFirstPageFailed &&
+      _sessions.conversationId != null &&
+      _sessions.resumePending;
+
   StreamSubscription<List<ChatMessage>>? _persistedSub;
 
   void _onHistoryMerged(ChatHistoryMerged event, Emitter<ChatState> emit) {

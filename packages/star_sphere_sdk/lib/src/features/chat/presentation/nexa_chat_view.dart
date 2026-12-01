@@ -1826,7 +1826,8 @@ class _Banners extends StatelessWidget {
           ),
         // The first page of a resumed conversation did not load: without
         // this the chat opens empty with no way to ask again.
-        if (state.historyFirstPageFailed && !state.loadingOlder)
+        if (!state.loadingOlder &&
+            context.read<ChatBloc>().canRetryFirstHistoryPage)
           NexaStatusBanner(
             key: const Key('nexa_history_failed_banner'),
             tone: NexaBannerTone.warning,

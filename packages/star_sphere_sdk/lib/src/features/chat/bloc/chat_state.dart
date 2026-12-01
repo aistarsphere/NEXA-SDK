@@ -42,9 +42,10 @@ final class ChatState {
   /// to load (its request failed). Never sent as `before_seq`.
   static const int firstPageRetry = 0;
 
-  /// The first history page of the resumed conversation failed to load and
-  /// can be asked for again (`ChatOlderRequested`): the view shows an error
-  /// with Retry.
+  /// The first history page of a resumed conversation failed to load and
+  /// its retry placeholder is still set. Whether it belongs to the
+  /// conversation on screen is `ChatBloc.canRetryFirstHistoryPage` (what
+  /// the view shows its error with Retry for).
   bool get historyFirstPageFailed => olderBefore == firstPageRetry;
 
   /// An older page is being loaded.
