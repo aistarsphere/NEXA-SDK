@@ -62,6 +62,20 @@ final class NexaMediaStore {
     return path;
   }
 
+  /// Whether the picker plugins hand back a copy made for the app (Android
+  /// and iOS). On desktop they return the user's own file, which is never
+  /// registered. Tests may set it.
+  @visibleForTesting
+  static bool? pickerReturnsCopy;
+
+  /// Registers a path returned by the SDK's own gallery or file picker
+  /// call, on platforms where that path is the plugin's copy; elsewhere
+  /// (desktop) the path is the user's original and is left unregistered.
+  static String markPickerResult(String path) {
+    final copy = pickerReturnsCopy ?? (Platform.isAndroid || Platform.isIOS);
+    return copy ? markOwnedTemporary(path) : path;
+  }
+
   /// Forgets every registered path (tests).
   @visibleForTesting
   static void forgetOwnedTemporaries() => _owned.clear();

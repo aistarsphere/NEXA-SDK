@@ -60,6 +60,8 @@ kotlin_tests() {
 }
 if [ -x "$APP/android/gradlew" ] && [ -f "$APP/android/local.properties" ]; then
   stage "android: Kotlin unit tests" kotlin_tests
+  # AUTH-12: which release builds Gradle refuses (dry runs, nothing built).
+  stage "android: build rules (dev tools never in a store build)" ./tool/check_android_build_rules.sh
 else
   echo
   echo "== android: Kotlin unit tests"

@@ -188,6 +188,8 @@ void main() {
   // The link from the place that makes the copy to the place that deletes
   // it: the SDK's own image picker registers what the plugin returned.
   test('PluginImagePicker registers the plugin\'s copy as SDK-owned', () async {
+    NexaMediaStore.pickerReturnsCopy = true; // as on Android / iOS
+    addTearDown(() => NexaMediaStore.pickerReturnsCopy = null);
     TestWidgetsFlutterBinding.ensureInitialized();
     final copy = make(cache, 'image_picker_1.jpg');
     const channel = MethodChannel('plugins.flutter.io/image_picker');
@@ -200,6 +202,25 @@ void main() {
     await store.importImage(path!, origin: NexaAttachmentOrigin.uploaded);
     expect(copy.existsSync(), isFalse);
   });
+
+  test(
+    'desktop: PluginImagePicker returns the user\'s own file, which is never registered or deleted',
+    () async {
+      NexaMediaStore.pickerReturnsCopy = false; // as on macOS
+      addTearDown(() => NexaMediaStore.pickerReturnsCopy = null);
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final copy = make(cache, 'image_picker_1.jpg');
+      const channel = MethodChannel('plugins.flutter.io/image_picker');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (_) async => copy.path);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final path = await const PluginImagePicker().pickFromLibrary();
+      expect(path, copy.path);
+      await store.importImage(path!, origin: NexaAttachmentOrigin.uploaded);
+      expect(copy.existsSync(), isTrue);
+    },
+  );
 
   group('second condition: the location (a wrong "owned" mark can never '
       'delete a file outside the temporary directories)', () {

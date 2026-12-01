@@ -29,8 +29,9 @@ final class PluginImagePicker implements NexaImagePicker {
       maxHeight: 2560,
       imageQuality: 90,
     ))?.path;
-    // The plugin's copy in the app's temporary directory, made for the SDK.
-    return path == null ? null : NexaMediaStore.markOwnedTemporary(path);
+    // Android / iOS: the plugin's copy in the app's temporary directory, made
+    // for the SDK. Desktop: the user's own file, never registered.
+    return path == null ? null : NexaMediaStore.markPickerResult(path);
   }
 }
 
@@ -54,8 +55,9 @@ final class PluginFilePicker implements NexaFilePicker {
     final f = await fp.FilePicker.pickFile();
     final path = f?.path;
     if (f == null || path == null) return null;
-    // The plugin's copy in the app's temporary directory, made for the SDK.
-    NexaMediaStore.markOwnedTemporary(path);
+    // Android / iOS: the plugin's copy in the app's temporary directory, made
+    // for the SDK. Desktop: the user's own file, never registered.
+    NexaMediaStore.markPickerResult(path);
     return (path: path, name: f.name, size: File(path).lengthSync());
   }
 }
