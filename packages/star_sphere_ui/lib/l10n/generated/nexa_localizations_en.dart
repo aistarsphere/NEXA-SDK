@@ -1895,4 +1895,91 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get audioBusyInCall => 'Not available during a call';
+
+  @override
+  String ixDurationMinutes(int n) {
+    return '$n min';
+  }
+
+  @override
+  String ixDurationHours(int n) {
+    return '$n h';
+  }
+
+  @override
+  String ixDurationDays(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n days',
+      one: '1 day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ixDurationJoin(String a, String b) {
+    return '$a $b';
+  }
+
+  @override
+  String ixRatingOf(String value, String max) {
+    return '$value of $max';
+  }
+
+  @override
+  String get ixYes => 'Yes';
+
+  @override
+  String get ixNo => 'No';
+
+  @override
+  String ixPriceWas(String price, String original) {
+    return '$price, was $original';
+  }
+
+  @override
+  String ixDiscountOff(String percent) {
+    return '$percent% off';
+  }
+
+  @override
+  String ixSelectedCount(String count) {
+    return '$count selected';
+  }
+
+  @override
+  String ixSelectedCountOf(String count, String max) {
+    return '$count of $max selected';
+  }
+
+  @override
+  String ixSelectAtLeast(String min) {
+    return 'Choose at least $min';
+  }
+
+  @override
+  String get ixSubmitSelection => 'Send selection';
+
+  @override
+  String get ixShowMore => 'Show more';
+
+  @override
+  String ixShownOfTotal(String shown, String total) {
+    return '$shown of $total';
+  }
+
+  @override
+  String get ixRateLimited => 'Too many requests. Try again shortly.';
+
+  @override
+  String get ixBackToList => 'Back to the list';
+
+  @override
+  String get ixSent => 'Sent';
+
+  @override
+  String ixIssuedOn(String date) {
+    return 'Issued $date';
+  }
 }

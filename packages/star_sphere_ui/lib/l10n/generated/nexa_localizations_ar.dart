@@ -1883,4 +1883,112 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get audioBusyInCall => 'غير متاح أثناء المكالمة';
+
+  @override
+  String ixDurationMinutes(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n دقيقة',
+      many: '$n دقيقة',
+      few: '$n دقائق',
+      two: 'دقيقتان',
+      one: 'دقيقة واحدة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ixDurationHours(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n ساعة',
+      many: '$n ساعة',
+      few: '$n ساعات',
+      two: 'ساعتان',
+      one: 'ساعة واحدة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ixDurationDays(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n يوم',
+      many: '$n يومًا',
+      few: '$n أيام',
+      two: 'يومان',
+      one: 'يوم واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ixDurationJoin(String a, String b) {
+    return '$a و$b';
+  }
+
+  @override
+  String ixRatingOf(String value, String max) {
+    return '$value من $max';
+  }
+
+  @override
+  String get ixYes => 'نعم';
+
+  @override
+  String get ixNo => 'لا';
+
+  @override
+  String ixPriceWas(String price, String original) {
+    return '$price، السعر السابق $original';
+  }
+
+  @override
+  String ixDiscountOff(String percent) {
+    return 'خصم $percent%';
+  }
+
+  @override
+  String ixSelectedCount(String count) {
+    return 'تم اختيار $count';
+  }
+
+  @override
+  String ixSelectedCountOf(String count, String max) {
+    return 'تم اختيار $count من $max';
+  }
+
+  @override
+  String ixSelectAtLeast(String min) {
+    return 'اختر $min على الأقل';
+  }
+
+  @override
+  String get ixSubmitSelection => 'إرسال الاختيار';
+
+  @override
+  String get ixShowMore => 'عرض المزيد';
+
+  @override
+  String ixShownOfTotal(String shown, String total) {
+    return '$shown من $total';
+  }
+
+  @override
+  String get ixRateLimited => 'طلبات كثيرة. حاول بعد قليل.';
+
+  @override
+  String get ixBackToList => 'العودة إلى القائمة';
+
+  @override
+  String get ixSent => 'تم الإرسال';
+
+  @override
+  String ixIssuedOn(String date) {
+    return 'صدر في $date';
+  }
 }

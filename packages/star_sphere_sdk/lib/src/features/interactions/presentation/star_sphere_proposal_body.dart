@@ -3,6 +3,7 @@ import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_surface_motion.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_typed_value.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// The read-only part of a proposal (design "Review block"), top to
@@ -282,13 +283,9 @@ class _FactRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          Expanded(
-            flex: 3,
-            child: StarSphereBidiText(
-              fact.value.pick(locale),
-              style: theme.textTheme.bodyMedium,
-            ),
-          ),
+          // Typed (`interactions.values/1`) when drawn here, else the
+          // provider's own text.
+          Expanded(flex: 3, child: StarSphereFactValue(fact)),
         ],
       ),
     );
@@ -399,6 +396,52 @@ class _AmountRow extends StatelessWidget {
               )
             : amount,
       ),
+    );
+  }
+}
+
+/// Lines and totals as a review shows them (label, detail, quantity ×
+/// unit price, amount; the `emphasis` total larger). Shared with receipts.
+/// Never computes: only the provider's Money values are shown.
+class StarSphereInteractionLines extends StatelessWidget {
+  const StarSphereInteractionLines({
+    this.lines = const [],
+    this.totals = const [],
+    super.key,
+  });
+
+  final List<InteractionLine> lines;
+  final List<InteractionTotal> totals;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final loc = starSphereInteractionLocale(context);
+    TextStyle? totalStyle(InteractionTotal t) => t.emphasis
+        ? theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)
+        : theme.textTheme.bodyMedium;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final l in lines) _LineRow(line: l, locale: loc),
+        if (totals.isNotEmpty) ...[
+          if (lines.isNotEmpty)
+            Divider(height: 20, color: theme.colorScheme.outlineVariant),
+          for (final (i, t) in totals.indexed)
+            Padding(
+              key: Key('ix_total_$i'),
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: _AmountRow(
+                start: StarSphereBidiText(
+                  t.label.pick(loc),
+                  style: totalStyle(t),
+                ),
+                amount: StarSphereMoneyText(t.amount, style: totalStyle(t)),
+              ),
+            ),
+        ],
+      ],
     );
   }
 }

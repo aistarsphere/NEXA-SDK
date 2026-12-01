@@ -3535,6 +3535,120 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Not available during a call'**
   String get audioBusyInCall;
+
+  /// No description provided for @ixDurationMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} min'**
+  String ixDurationMinutes(int n);
+
+  /// No description provided for @ixDurationHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} h'**
+  String ixDurationHours(int n);
+
+  /// No description provided for @ixDurationDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 day} other{{n} days}}'**
+  String ixDurationDays(int n);
+
+  /// Two parts of a duration, e.g. "2 h 30 min".
+  ///
+  /// In en, this message translates to:
+  /// **'{a} {b}'**
+  String ixDurationJoin(String a, String b);
+
+  /// A typed rating, read by screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} of {max}'**
+  String ixRatingOf(String value, String max);
+
+  /// No description provided for @ixYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes'**
+  String get ixYes;
+
+  /// No description provided for @ixNo.
+  ///
+  /// In en, this message translates to:
+  /// **'No'**
+  String get ixNo;
+
+  /// A price with its struck-through original price (screen readers).
+  ///
+  /// In en, this message translates to:
+  /// **'{price}, was {original}'**
+  String ixPriceWas(String price, String original);
+
+  /// No description provided for @ixDiscountOff.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% off'**
+  String ixDiscountOff(String percent);
+
+  /// No description provided for @ixSelectedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} selected'**
+  String ixSelectedCount(String count);
+
+  /// No description provided for @ixSelectedCountOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} of {max} selected'**
+  String ixSelectedCountOf(String count, String max);
+
+  /// No description provided for @ixSelectAtLeast.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose at least {min}'**
+  String ixSelectAtLeast(String min);
+
+  /// No description provided for @ixSubmitSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Send selection'**
+  String get ixSubmitSelection;
+
+  /// No description provided for @ixShowMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more'**
+  String get ixShowMore;
+
+  /// No description provided for @ixShownOfTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'{shown} of {total}'**
+  String ixShownOfTotal(String shown, String total);
+
+  /// No description provided for @ixRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests. Try again shortly.'**
+  String get ixRateLimited;
+
+  /// No description provided for @ixBackToList.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the list'**
+  String get ixBackToList;
+
+  /// No description provided for @ixSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get ixSent;
+
+  /// No description provided for @ixIssuedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Issued {date}'**
+  String ixIssuedOn(String date);
 }
 
 class _NexaLocalizationsDelegate

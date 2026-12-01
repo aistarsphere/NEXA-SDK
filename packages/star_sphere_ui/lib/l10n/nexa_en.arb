@@ -999,5 +999,126 @@
   "audioBusyInCall": "Not available during a call",
   "@audioBusyInCall": {
     "description": "Why Play is disabled on a voice message or audio preview while a live call is active."
+  },
+  "ixDurationMinutes": "{n} min",
+  "@ixDurationMinutes": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "ixDurationHours": "{n} h",
+  "@ixDurationHours": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "ixDurationDays": "{n, plural, =1{1 day} other{{n} days}}",
+  "@ixDurationDays": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "ixDurationJoin": "{a} {b}",
+  "@ixDurationJoin": {
+    "description": "Two parts of a duration, e.g. \"2 h 30 min\".",
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
+  "ixRatingOf": "{value} of {max}",
+  "@ixRatingOf": {
+    "description": "A typed rating, read by screen readers.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "ixYes": "Yes",
+  "ixNo": "No",
+  "ixPriceWas": "{price}, was {original}",
+  "@ixPriceWas": {
+    "description": "A price with its struck-through original price (screen readers).",
+    "placeholders": {
+      "price": {
+        "type": "String"
+      },
+      "original": {
+        "type": "String"
+      }
+    }
+  },
+  "ixDiscountOff": "{percent}% off",
+  "@ixDiscountOff": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "ixSelectedCount": "{count} selected",
+  "@ixSelectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "ixSelectedCountOf": "{count} of {max} selected",
+  "@ixSelectedCountOf": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "ixSelectAtLeast": "Choose at least {min}",
+  "@ixSelectAtLeast": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      }
+    }
+  },
+  "ixSubmitSelection": "Send selection",
+  "ixShowMore": "Show more",
+  "ixShownOfTotal": "{shown} of {total}",
+  "@ixShownOfTotal": {
+    "placeholders": {
+      "shown": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "ixRateLimited": "Too many requests. Try again shortly.",
+  "ixBackToList": "Back to the list",
+  "ixSent": "Sent",
+  "ixIssuedOn": "Issued {date}",
+  "@ixIssuedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
   }
 }
