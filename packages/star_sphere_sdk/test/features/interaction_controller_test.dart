@@ -921,6 +921,14 @@ void main() {
       'a new review that closes a list the user chose from is not an '
       'updated review (interaction/v1 §15.3: a proposal supersedes lists)',
       () async {
+        // With the present hold on, as in production.
+        final c = StarSphereInteractionController(
+          api: api,
+          diagnostics: diagnostics,
+          presentArmingDelay: const Duration(seconds: 2),
+        );
+        addTearDown(c.dispose);
+        await c.attachSession(_sid, grantedTokens: _granted);
         c.ingest(_presented('itx_L0000001', kind: 'cards'));
         api.onAnswer = (id, _) async => _view(
           id,
@@ -949,6 +957,9 @@ void main() {
           ..ingest(_presented('itx_R0000001', supersedes: 'itx_L0000001'));
         final review = c.interaction('itx_R0000001')!;
         expect(review.reviewUpdated, isFalse);
+        // The ordinary hold of a newly shown review still applies.
+        expect(review.confirmArmedAt, isNotNull);
+        expect(review.canAnswer(InteractionAction.approve), isFalse);
       },
     );
 

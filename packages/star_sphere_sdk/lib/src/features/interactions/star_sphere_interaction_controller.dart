@@ -994,7 +994,15 @@ final class StarSphereInteractionController extends ChangeNotifier {
       case InteractionPresentedEvent():
         if (!enabled) return;
         final view = e.view;
-        if (view == null) return;
+        if (view == null) {
+          // Ids only: an event that could not be read is never silent.
+          _diagnostics.record('chat.interaction_dropped', {
+            'interaction_id': e.interactionId,
+            'reason': 'unreadable',
+            'seq': e.sequence,
+          });
+          return;
+        }
         if (_upsert(view, sequence: e.sequence)) {
           _diagnostics.record('chat.interaction_presented', {
             'interaction_id': view.interactionId,
@@ -1132,11 +1140,22 @@ final class StarSphereInteractionController extends ChangeNotifier {
 
   /// Merges [view] into its entry. Returns false when it was stale.
   bool _upsert(InteractionView view, {int? sequence}) {
-    if (view.kind == InteractionKind.unknown) return false;
+    if (view.kind == InteractionKind.unknown) {
+      _diagnostics.record('chat.interaction_dropped', {
+        'interaction_id': view.interactionId,
+        'reason': 'unknown_kind',
+      });
+      return false;
+    }
     // Draft 9 document kinds only for a session that negotiated them (the
     // platform sends no other; before Draft 9 these kinds were unknown).
     if (_draft9Kinds.contains(view.kind) &&
         !grants(InteractionCapabilities.forKind(view.kind)!)) {
+      _diagnostics.record('chat.interaction_dropped', {
+        'interaction_id': view.interactionId,
+        'reason': 'kind_not_granted',
+        'kind': view.kind.name,
+      });
       return false;
     }
     final id = view.interactionId;
@@ -1816,6 +1835,11 @@ final class StarSphereInteractionController extends ChangeNotifier {
       'action': action.name,
       'result_id': result.interactionId,
       'state': result.state.wire,
+      // invoke / more: what the platform started (ids and status only).
+      if (result.invoked case final i?) ...{
+        'invoked_status': i.status,
+        'invoked_interaction_id': i.interactionId,
+      },
     });
     return StarSphereAnswerResult(
       StarSphereAnswerStatus.accepted,

@@ -839,10 +839,16 @@ class _ItemRow extends StatelessWidget {
     this.onSelect,
     this.onOpenUrl,
     this.d9 = _Draft9.none,
+    this.factLines = 1,
   });
 
   final InteractionCardItem item;
   final _Draft9 d9;
+
+  /// Lines the facts may take: one in a list row (fixed row height), more
+  /// for an item shown inside a detail section, where nothing else tells
+  /// the user the rest.
+  final int factLines;
   final String locale;
   final bool hideActions;
   final ({String label, String reason})? viewOnly;
@@ -1029,7 +1035,7 @@ class _ItemRow extends StatelessWidget {
                               Flexible(
                                 child: StarSphereBidiText(
                                   facts,
-                                  maxLines: 1,
+                                  maxLines: factLines,
                                   overflow: TextOverflow.ellipsis,
                                   style: muted,
                                 ),
@@ -1257,6 +1263,7 @@ class StarSphereCardItemRow extends StatelessWidget {
     selectEnabled: false,
     sending: false,
     hideActions: true,
+    factLines: 3,
   );
 }
 
