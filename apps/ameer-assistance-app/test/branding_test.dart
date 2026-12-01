@@ -384,6 +384,84 @@ void main() {
     });
   });
 
+  // macOS is a development / QA target only (README, Platforms); it still
+  // carries the product's identity, not the template's or the old one.
+  group('macos identity (development target)', () {
+    const runner = 'macos/Runner';
+
+    test('the name, bundle id and copyright are AMEER / Star Sphere', () {
+      final info = File('$runner/Configs/AppInfo.xcconfig').readAsStringSync();
+      expect(
+        info,
+        contains(RegExp(r'^PRODUCT_NAME = AMEER$', multiLine: true)),
+      );
+      expect(
+        info,
+        contains(
+          RegExp(
+            r'^PRODUCT_BUNDLE_IDENTIFIER = com\.starsphere\.ameer$',
+            multiLine: true,
+          ),
+        ),
+      );
+      expect(
+        info,
+        contains(
+          RegExp(r'^PRODUCT_COPYRIGHT = .*Star Sphere.*$', multiLine: true),
+        ),
+      );
+      expect(info, isNot(contains('com.nexa')));
+    });
+
+    test('the menu bar and the window say AMEER, not the template name', () {
+      final xib = File('$runner/Base.lproj/MainMenu.xib').readAsStringSync();
+      expect(xib, isNot(contains('APP_NAME')));
+      for (final title in ['About AMEER', 'Hide AMEER', 'Quit AMEER']) {
+        expect(xib, contains('<menuItem title="$title"'));
+      }
+      expect(xib, contains('<window title="AMEER"'));
+      expect(xib, isNot(contains(RegExp('LABEEB|Labeeb|NEXA|Nexa'))));
+    });
+
+    test('the old bundle id is only left where an old build listens', () {
+      final old = <String>[];
+      for (final f in Directory(runner).listSync(recursive: true)) {
+        if (f is! File) continue;
+        if (!RegExp(
+          r'\.(swift|plist|xcconfig|entitlements)$',
+        ).hasMatch(f.path)) {
+          continue;
+        }
+        for (final line in f.readAsLinesSync()) {
+          if (line.contains('com.nexa')) old.add(line.trim());
+        }
+      }
+      // The menu-bar helper of builds before 2026-12-01 stops on this name.
+      expect(old, hasLength(1));
+      expect(old.single, contains('"com.nexa.ameer.helperQuit"'));
+    });
+
+    test('every app icon named by the asset catalog has its size', () {
+      const icons = '$runner/Assets.xcassets/AppIcon.appiconset';
+      final contents =
+          jsonDecode(File('$icons/Contents.json').readAsStringSync())
+              as Map<String, dynamic>;
+      final images = (contents['images'] as List).cast<Map<String, dynamic>>();
+      expect(images, hasLength(10));
+      for (final image in images) {
+        final name = image['filename'] as String;
+        final points = int.parse((image['size'] as String).split('x').first);
+        final scale = int.parse((image['scale'] as String).replaceAll('x', ''));
+        final b = ByteData.sublistView(File('$icons/$name').readAsBytesSync());
+        expect(
+          (b.getUint32(16), b.getUint32(20)),
+          (points * scale, points * scale),
+          reason: name,
+        );
+      }
+    });
+  });
+
   group('notification icon', () {
     test('a white silhouette on transparent at every density', () async {
       for (final MapEntry(key: d, value: scale) in densities.entries) {
