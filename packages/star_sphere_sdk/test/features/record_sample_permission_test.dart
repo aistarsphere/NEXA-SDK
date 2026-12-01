@@ -216,9 +216,15 @@ void main() {
         'asynchronous': false,
       })!,
     );
-    await Future<void>.delayed(const Duration(milliseconds: 30));
+    // The tool runs asynchronously: wait for it (bounded), not for a fixed
+    // time, so a loaded machine cannot fail this.
+    for (var i = 0; i < 200 && probe.seen == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
     expect(probe.seen, isNotNull);
     expect(probe.seen!.requestMicrophone, same(ask));
+    // Let the run settle before the controller is disposed.
+    await Future<void>.delayed(const Duration(milliseconds: 50));
   });
 
   testWidgets('the chat view gives the controller the host handler\'s '
