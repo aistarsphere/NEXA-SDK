@@ -4,12 +4,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:star_sphere_core/testing.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 import '../helpers.dart';
 
 const _hostHint = 'نص التطبيق المضيف';
 const _hostTitle = 'عنوان المضيف';
+const _hostStart = 'ابدأ من المضيف';
 
 class _HostAr extends NexaLocalizationsAr {
   @override
@@ -17,6 +19,9 @@ class _HostAr extends NexaLocalizationsAr {
 
   @override
   String get chatTitle => _hostTitle;
+
+  @override
+  String get voiceStart => _hostStart;
 }
 
 class _HostStrings extends LocalizationsDelegate<NexaLocalizations> {
@@ -36,7 +41,29 @@ class _HostStrings extends LocalizationsDelegate<NexaLocalizations> {
 void main() {
   late StarSphereClient client;
 
-  setUp(() async => client = await initMockClient());
+  setUp(() async {
+    client = await StarSphere.initialize(
+      config: testConfig().copyWith(
+        requestedCapabilities: const {
+          NexaCapability.textChat,
+          NexaCapability.liveVoice,
+        },
+      ),
+      auth: MockAuthProvider(),
+      overrides: NexaOverrides(
+        chatTransport: MockChatTransport(
+          tokenDelay: Duration.zero,
+          thinkDelay: Duration.zero,
+          grantedCapabilities: const {
+            NexaCapability.textChat,
+            NexaCapability.liveVoice,
+          },
+        ),
+        voiceTransport: MockRealtimeVoiceTransport(),
+        voiceProvisioner: MockVoiceProvisioner(),
+      ),
+    );
+  });
   tearDown(() => client.dispose());
 
   Widget host(Widget home, {bool override = true}) => MaterialApp(
@@ -106,5 +133,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(_hostHint), findsOneWidget);
     expect(find.text('اكتب رسالة'), findsNothing);
+  });
+
+  testWidgets('voice view', (tester) async {
+    client.setLanguage('ar');
+    await tester.pumpWidget(host(Scaffold(body: client.voiceView())));
+    await tester.pumpAndSettle();
+    expect(find.text(_hostStart), findsOneWidget);
+    expect(find.text('ابدأ الصوت'), findsNothing);
   });
 }
