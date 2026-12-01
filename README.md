@@ -75,7 +75,7 @@ resolving through the shims.
 |---|---|---|
 | Android | minSdk 24, compileSdk per Flutter | `INTERNET`, `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `BLUETOOTH_CONNECT` (+ `BLUETOOTH` maxSdk 30) for voice. Device tools: `CAMERA`, `ACCESS_FINE_LOCATION`/`ACCESS_COARSE_LOCATION`, and a `<queries>` entry for `https` VIEW intents (maps/browser). |
 | iOS | 13.0 minimum for the SDK plugins (both example apps target 15.0) | `NSMicrophoneUsageDescription`; for device tools `NSCameraUsageDescription`, `NSLocationWhenInUseUsageDescription`, `NSPhotoLibraryUsageDescription`; `UIBackgroundModes: audio` to keep a call alive in the background. |
-| Web, desktop | Not supported (macOS is used for development only) | |
+| Web, desktop | Not supported | The SDK is not offered for web or desktop. The AMEER app keeps a macOS runner as a development / QA target only (not distributed, not built in CI): see `apps/ameer-assistance-app/README.md`, "macOS". |
 
 - Flutter >= 3.44, Dart >= 3.12. CI uses Flutter 3.47.7.
 - The SDK never asks for OS permissions itself: pass a `NexaPermissionHandler` in `NexaOverrides` (the default denies

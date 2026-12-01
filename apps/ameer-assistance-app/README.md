@@ -115,6 +115,26 @@ Interactive test: build and run as in the section above, open Settings → Devel
 label (and transcript capture if needed), go back, talk/chat, end the call, then
 `pull` and `report latest-voice`.
 
+## macOS (development / QA target only)
+
+`macos/` is kept so the app can be run on the developer's Mac. It is **not a product platform**: it is not
+distributed, not notarised, and CI (Ubuntu) does not build it. Status as of 2026-12-01
+(`docs/qa/evidence/2026-12-02/macos/`):
+
+| | |
+|---|---|
+| Identity | Name AMEER, bundle id `com.starsphere.ameer` (same as iOS / Android), copyright Star Sphere, AMEER icon |
+| Build | `flutter build macos --debug`; `tool/build_release_macos.sh` makes an internal test release (dev token inside, Apple Silicon only) |
+| Signing | Ad-hoc ("Sign to Run Locally"), no development team, no provisioning profile. App Sandbox is **off**; entitlements: network client, microphone (and JIT in debug / profile) |
+| What the window does | The same Flutter app in a plain window. `lib/desktop/` + `DesktopBridge.swift`: microphone permission, the privacy settings page, and ending a running call before the app quits |
+| Sign-in | The development SDK token only (`--dart-define-from-file`). Google sign-in is **not configured** (no `GIDClientID` / URL scheme in `macos/Runner/Info.plist`, no macOS OAuth client); the AMEER account flow is not verified here |
+| Push / Firebase | **Not configured**: `firebase_options.dart` has no macOS app and push starts on Android / iOS only |
+| Voice calls | The plugins and the microphone entitlement are present; not part of any acceptance run. Voice is accepted on Android and iOS devices only |
+
+Data on a developer's Mac is keyed to the bundle id (`~/Library/Application Support/<bundle id>`, preferences,
+the microphone permission). Builds before 2026-12-01 used `com.nexa.ameer`: after the change the app starts with
+empty local data and asks for the microphone again; the old folder can be deleted by hand.
+
 ## Other modes
 
 * Local reference gateway (`make gateway`): `flutter run` with no defines.
