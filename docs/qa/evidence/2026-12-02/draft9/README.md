@@ -42,3 +42,10 @@ Observations (not SDK defects, for the platform / provider side):
 - One turn showed a "did not complete" tool row with a retry chip next to a successful order; a tool call of that turn had
   ended `failed` (its name is not in the SDK's title table, so it reads "Assistant tool"). The cause was not captured.
 - The backend took about three minutes to answer one search.
+
+## Update, 19:41 UTC, clean build from SDK `a852bb9`
+- Facts of an item inside a detail section wrap (`06`): PASS on the device.
+- `invoke` answer: the SDK reads `invoked` (`invoked_status: succeeded`, the new interaction's id): PASS.
+- A voice call is granted the Draft 9 tokens (`voice.created` `granted_capabilities` lists all five): PASS. A list shown
+  during a spoken call was not exercised.
+- The rate limit was the platform's five-concurrent-sessions rule; its cause and fix are in `../session-persistence/`.
