@@ -20,6 +20,13 @@ abstract interface class StarSphereInteractionApi {
   /// answered interaction's view; for `edit`, the NEW interaction that
   /// supersedes it. `approve` waits for the provider (≤ 120 s), so the
   /// request allows [starSphereApproveReceiveTimeout].
+  ///
+  /// Draft 9: for `invoke` / `more` the returned view is the SOURCE
+  /// interaction's, with [InteractionView.invoked] naming what was started;
+  /// the resulting document arrives as its own `interaction_presented`.
+  /// Refusals: 409 `not_invokable`, 409 `voice_session`, 429 `rate_limited`
+  /// (with [StarSphereInteractionException.retryAfterSeconds]), and 422
+  /// `invalid_values` with `issues` for `submit` as for `edit`.
   Future<InteractionView> answerInteraction(
     String sessionId,
     String interactionId,
@@ -40,6 +47,7 @@ final class StarSphereInteractionException implements Exception {
     this.status,
     this.retryable = false,
     this.issues = const [],
+    this.retryAfterSeconds,
   });
 
   /// The request was sent but its answer timed out: the platform may
@@ -48,16 +56,27 @@ final class StarSphereInteractionException implements Exception {
     : code = 'timeout',
       status = null,
       retryable = false,
-      issues = const [];
+      issues = const [],
+      retryAfterSeconds = null;
 
   /// `stale_revision`, `interaction_not_answerable`, `interaction_expired`,
-  /// `session_ended`, `invalid_values`, `assistant_busy`, … (open set).
+  /// `session_ended`, `invalid_values`, `assistant_busy`, `not_invokable`,
+  /// `rate_limited`, `voice_session`, … (open set).
   final String code;
 
   /// HTTP status, null for a timeout.
   final int? status;
   final bool retryable;
   final List<InteractionIssue> issues;
+
+  /// 429 `rate_limited`: `error.retry_after_seconds` (else the
+  /// `Retry-After` header, in seconds). Never retry sooner; the SDK never
+  /// retries by itself. Null when the gateway gave none.
+  final int? retryAfterSeconds;
+
+  /// [retryAfterSeconds] as a duration.
+  Duration? get retryAfter =>
+      retryAfterSeconds == null ? null : Duration(seconds: retryAfterSeconds!);
 
   bool get timedOut => code == 'timeout' && status == null;
 

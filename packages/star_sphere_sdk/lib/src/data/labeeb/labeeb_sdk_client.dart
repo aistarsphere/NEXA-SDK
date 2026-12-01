@@ -121,8 +121,8 @@ final class StarSphereSdkClient
       '/v1/sdk/sessions/${_s(sessionId)}/interactions';
 
   /// Interaction routes: a gateway refusal becomes a
-  /// [StarSphereInteractionException] with its `code`, `retryable` and
-  /// `issues`; a timeout is [StarSphereInteractionException.timeout].
+  /// [StarSphereInteractionException] with its `code`, `retryable`,
+  /// `issues` and `retry_after_seconds`; a timeout is [StarSphereInteractionException.timeout].
   Future<T> _itxCall<T>(Future<T> Function() f) async {
     try {
       return await f();
@@ -142,6 +142,10 @@ final class StarSphereSdkClient
               status: status,
               retryable: err['retryable'] == true,
               issues: InteractionIssue.listFrom(err['issues']),
+              retryAfterSeconds: _retryAfterSeconds(
+                err['retry_after_seconds'],
+                e.response?.headers.value('retry-after'),
+              ),
             );
           }
           if (status == 404) {
@@ -157,6 +161,14 @@ final class StarSphereSdkClient
     } on Object catch (e) {
       throw mapError(e);
     }
+  }
+
+  /// `error.retry_after_seconds`, else a `Retry-After` header in seconds
+  /// (an HTTP date is not read). Bounded to a day.
+  static int? _retryAfterSeconds(Object? body, String? header) {
+    final n = body is num ? body.ceil() : int.tryParse(header?.trim() ?? '');
+    if (n == null || n < 0) return null;
+    return n > 86400 ? 86400 : n;
   }
 
   InteractionView _view(Object? data) =>
