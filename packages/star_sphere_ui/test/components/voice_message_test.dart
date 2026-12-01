@@ -364,7 +364,7 @@ void main() {
           locale: const Locale('ar'),
         ),
       );
-      expect(find.text('المايك مشغول بالمكالمة'), findsWidgets);
+      expect(find.text('الميكروفون مشغول بالمكالمة'), findsWidgets);
       await tester.tap(find.byKey(const Key('nexa_composer_mic')));
       await tester.pump();
       expect(c.phase, NexaVoiceRecorderPhase.idle);
@@ -923,7 +923,7 @@ void main() {
       await tester.pumpWidget(bubble(false, 'voice_transcription_failed'));
       expect(find.text('تحويل الصوت لنص غير متاح'), findsOneWidget);
       await tester.pumpWidget(bubble(true, 'voice_transcript_empty'));
-      expect(find.textContaining('ما انسمع كلام'), findsOneWidget);
+      expect(find.textContaining('لم يُسمع كلام'), findsOneWidget);
     });
 
     testWidgets('audio unavailable: ▶ disabled, transcript readable', (

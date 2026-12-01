@@ -533,7 +533,10 @@ void main() {
             locale: const Locale('ar'),
           ),
         );
-        expect(find.text('الصوت مو متوفر هسه. جرّب بعد شوية.'), findsOneWidget);
+        expect(
+          find.text('الصوت غير متاح الآن. حاول بعد قليل.'),
+          findsOneWidget,
+        );
       },
     );
 

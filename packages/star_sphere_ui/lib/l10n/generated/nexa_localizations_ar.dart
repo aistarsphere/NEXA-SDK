@@ -293,7 +293,7 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get semanticsEndCallButton => 'إنهاء المكالمة الصوتية';
 
   @override
-  String get voiceUnavailable => 'الصوت مو متوفر هسه. جرّب بعد شوية.';
+  String get voiceUnavailable => 'الصوت غير متاح الآن. حاول بعد قليل.';
 
   @override
   String get chatEmptyTitle => 'كيف يمكنني مساعدتك اليوم؟';
@@ -830,7 +830,7 @@ class NexaLocalizationsAr extends NexaLocalizations {
   }
 
   @override
-  String get cameraOn => 'الكاميرا شغّالة';
+  String get cameraOn => 'الكاميرا تعمل';
 
   @override
   String get attachChooseFile => 'اختيار ملف';
@@ -1570,7 +1570,8 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get ixSnapshotSessionEnded => 'انتهت الجلسة — للعرض فقط';
 
   @override
-  String get ixRestoredNotice => 'رجعنا لمراجعتك المفتوحة · راجعها قبل التأكيد';
+  String get ixRestoredNotice =>
+      'عدنا إلى مراجعتك المفتوحة · راجعها قبل التأكيد';
 
   @override
   String get ixOpenReview => 'فتح المراجعة';
@@ -1593,32 +1594,32 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get ixVoiceSayHint => 'قل الاسم أو الرقم — «الأول»، «الثاني»…';
 
   @override
-  String get ixSendChangesFirst => 'أرسل تعديلاتك أولاً، بعدين أكّد.';
+  String get ixSendChangesFirst => 'أرسل تعديلاتك أولًا، ثم أكّد.';
 
   @override
-  String get ixExecuting => 'جاري التنفيذ…';
+  String get ixExecuting => 'جارٍ التنفيذ…';
 
   @override
-  String get ixFailedGeneric => 'ما تمت العملية.';
+  String get ixFailedGeneric => 'لم تتم العملية.';
 
   @override
   String get ixBackToChat => 'رجوع للمحادثة';
 
   @override
   String get ixUnknownBody =>
-      'ما تأكدنا إذا تمت العملية. لا تعيدها قبل ما نتأكد.';
+      'لم نتأكد من إتمام العملية. لا تُعدها قبل أن نتأكد.';
 
   @override
   String get ixValuesChanged => 'تم تحديث المراجعة · راجع القيم الجديدة';
 
   @override
-  String get ixListReplaced => 'استُبدلت القائمة السابقة بهذي';
+  String get ixListReplaced => 'استُبدلت القائمة السابقة بهذه';
 
   @override
   String get ixConfirmArming => 'يتهيأ التأكيد';
 
   @override
-  String get ixOffline => 'غير متصل — راح تتفعّل لما يرجع الاتصال';
+  String get ixOffline => 'غير متصل — تُفعَّل عند عودة الاتصال';
 
   @override
   String get ixSurfaceLoading => 'يتم التحميل…';
@@ -1641,17 +1642,17 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String ixFilterEmpty(String query) {
-    return 'ما في شي يطابق «$query»';
+    return 'لا شيء يطابق «$query»';
   }
 
   @override
   String get ixFilterClear => 'مسح البحث';
 
   @override
-  String get ixActivityNoResults => 'ما في نتائج';
+  String get ixActivityNoResults => 'لا توجد نتائج';
 
   @override
-  String get ixActivityRetry => 'جرّب مرة ثانية';
+  String get ixActivityRetry => 'حاول مرة أخرى';
 
   @override
   String get ixUiDocument => 'لوحة';
@@ -1670,7 +1671,7 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get ixFormEditOnScreen => 'عدّل من الشاشة';
 
   @override
-  String get ixFormOpenInChat => 'افتح بالمحادثة';
+  String get ixFormOpenInChat => 'افتح في المحادثة';
 
   @override
   String get ixFromCall => 'من المكالمة';
@@ -1723,7 +1724,7 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get ixMoreActions => 'خيارات أكثر';
 
   @override
-  String get composerMicBusy => 'المايك مشغول بالمكالمة';
+  String get composerMicBusy => 'الميكروفون مشغول بالمكالمة';
 
   @override
   String get vmRecord => 'سجّل رسالة صوتية';
@@ -1738,7 +1739,7 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get vmLock => 'ثبّت التسجيل';
 
   @override
-  String get vmStop => 'وقّف التسجيل';
+  String get vmStop => 'أوقف التسجيل';
 
   @override
   String get vmSend => 'أرسل الرسالة الصوتية';
@@ -1747,7 +1748,7 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get vmDelete => 'احذف التسجيل';
 
   @override
-  String get vmDeleted => 'انحذف التسجيل';
+  String get vmDeleted => 'حُذف التسجيل';
 
   @override
   String get vmUndo => 'تراجع';
@@ -1757,21 +1758,21 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String vmSecondsLeft(int seconds) {
-    return 'باقي $seconds ثواني على الحد الأقصى';
+    return 'بقي $seconds ثوانٍ على الحد الأقصى';
   }
 
   @override
-  String get vmMicBlocked => 'الميكروفون مقفول للتطبيق';
+  String get vmMicBlocked => 'الوصول إلى الميكروفون متوقف';
 
   @override
   String get vmOpenSettings => 'الإعدادات';
 
   @override
-  String get vmRecordFailed => 'ما گدرنا نشغّل المايك';
+  String get vmRecordFailed => 'تعذّر تشغيل الميكروفون';
 
   @override
   String vmRecordingStatus(String time) {
-    return 'جاري التسجيل، $time';
+    return 'جارٍ التسجيل، $time';
   }
 
   @override
@@ -1836,10 +1837,10 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get vmSending => 'يرسل…';
 
   @override
-  String get vmSent => 'انرسلت';
+  String get vmSent => 'أُرسلت';
 
   @override
-  String get vmNotSent => 'ما انرسلت';
+  String get vmNotSent => 'لم تُرسل';
 
   @override
   String get vmTapToRetry => 'اضغط للإعادة';
@@ -1851,7 +1852,7 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get vmTranscriptFailed => 'تعذّر النص';
 
   @override
-  String get vmTranscriptEmpty => 'ما انسمع كلام — سجّل مرة ثانية';
+  String get vmTranscriptEmpty => 'لم يُسمع كلام — سجّل مرة أخرى';
 
   @override
   String get vmTranscriptUnavailable => 'تحويل الصوت لنص غير متاح';
@@ -1860,7 +1861,7 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get vmAudioUnavailable => 'الصوت غير متاح';
 
   @override
-  String get vmAudioFailed => 'ما گدرنا نشغّل الصوت';
+  String get vmAudioFailed => 'تعذّر تشغيل الصوت';
 
   @override
   String get vmTooLong => 'التسجيل أطول من المسموح';
@@ -1872,10 +1873,10 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get vmFormatUnsupported => 'صيغة التسجيل غير مدعومة';
 
   @override
-  String get vmUnavailable => 'الرسائل الصوتية غير متاحة هسه';
+  String get vmUnavailable => 'الرسائل الصوتية غير متاحة الآن';
 
   @override
-  String get vmCopied => 'انتسخ النص';
+  String get vmCopied => 'تم نسخ النص';
 
   @override
   String get vmCopy => 'انسخ النص';

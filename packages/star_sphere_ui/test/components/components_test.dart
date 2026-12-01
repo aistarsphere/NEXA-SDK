@@ -160,12 +160,12 @@ void main() {
           locale: const Locale('ar'),
         ),
       );
-      expect(find.text('المايك مشغول بالمكالمة'), findsOneWidget);
+      expect(find.text('الميكروفون مشغول بالمكالمة'), findsOneWidget);
       final button = tester.widget<IconButton>(
         find.byKey(const Key('nexa_composer_voice')),
       );
       expect(button.onPressed, isNull);
-      expect(button.tooltip, 'المايك مشغول بالمكالمة');
+      expect(button.tooltip, 'الميكروفون مشغول بالمكالمة');
       await tester.tap(
         find.byKey(const Key('nexa_composer_voice')),
         warnIfMissed: false,
