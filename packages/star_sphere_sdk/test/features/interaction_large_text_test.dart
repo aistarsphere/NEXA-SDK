@@ -222,4 +222,166 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
     });
   });
+
+  group('FX-09: review amounts in a narrow card', () {
+    ProposalDocument doc() =>
+        InteractionDocument.parse({
+              'schema': 'interaction/v1',
+              'kind': 'proposal',
+              'title': {'en': 'Order'},
+              'summary': {'en': 'Two items.'},
+              'risk': 'normal',
+              'lines': [
+                {
+                  'id': 'l1',
+                  'label': {'en': 'Line one'},
+                  'quantity': 2,
+                  'amount': {'amount': '1250000', 'currency': 'IQD'},
+                },
+              ],
+              'totals': [
+                {
+                  'label': {'en': 'Delivery'},
+                  'amount': {'amount': '5000', 'currency': 'IQD'},
+                },
+                {
+                  'label': {'en': 'Total'},
+                  'amount': {'amount': '1255000', 'currency': 'IQD'},
+                  'emphasis': true,
+                },
+              ],
+            })
+            as ProposalDocument;
+
+    Future<void> pumpBody(
+      WidgetTester tester, {
+      required double width,
+      required double scale,
+    }) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        fxApp(
+          Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              key: const Key('card'),
+              width: width,
+              child: SingleChildScrollView(
+                child: StarSphereProposalBody(document: doc()),
+              ),
+            ),
+          ),
+          textScale: scale,
+        ),
+      );
+      await tester.pump();
+    }
+
+    /// The amount's text inside [row].
+    Finder amountIn(String row) => find.descendant(
+      of: fxKey(row),
+      matching: find.byType(StarSphereMoneyText),
+    );
+
+    testWidgets('200 % in a 200 dp card: the totals and line amounts do '
+        'not overflow and stay inside the card', (tester) async {
+      await pumpBody(tester, width: 200, scale: 2);
+      expect(tester.takeException(), isNull);
+      final card = tester.getRect(fxKey('card'));
+      for (final row in ['ix_total_0', 'ix_total_1', 'ix_line_l1']) {
+        final amount = tester.getRect(amountIn(row));
+        expect(amount.left, greaterThanOrEqualTo(card.left), reason: row);
+        expect(amount.right, lessThanOrEqualTo(card.right), reason: row);
+        expect(amount.width, greaterThan(0), reason: row);
+      }
+      expect(find.text('Total'), findsOneWidget);
+      expect(find.text('Delivery'), findsOneWidget);
+    });
+
+    testWidgets('100 %: an amount stays on one line at the end of its row', (
+      tester,
+    ) async {
+      await pumpBody(tester, width: 360, scale: 1);
+      expect(tester.takeException(), isNull);
+      final card = tester.getRect(fxKey('card'));
+      for (final row in ['ix_total_0', 'ix_total_1', 'ix_line_l1']) {
+        final amount = tester.getRect(amountIn(row));
+        expect(amount.right, card.right, reason: row);
+        final box = tester.renderObject<RenderBox>(amountIn(row));
+        expect(
+          box.size.width,
+          box.getMaxIntrinsicWidth(double.infinity),
+          reason: '$row: not wrapped',
+        );
+      }
+    });
+  });
+
+  group('FX-09: Peek rows and the "Show all" bar', () {
+    // A phone: 360 × 800 with 600 dp above the composer (the shared
+    // fixture's 440 dp is too short for two rows even at 100 %).
+    Future<void> pumpPhone(WidgetTester tester, double scale) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final s = await fxStart(tester);
+      s.ix.ingest(
+        fxPresented(
+          'itx_L1',
+          view: fxViewJson(
+            'itx_L1',
+            kind: 'cards',
+            document: fxCardsDoc(
+              items: [
+                fxItem('i1', price: '5000', badges: ['New'], fact: '25 min'),
+                fxItem('i2', price: '7000', fact: '30 min'),
+                fxItem('i3'),
+                fxItem('i4'),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(
+        fxApp(
+          StarSphereInteractionHost(
+            active: s.active,
+            dockedHeight: 600,
+            overlayHeight: 720,
+            builder: (context, docked) => Column(
+              children: [
+                const Expanded(child: SizedBox.expand()),
+                ?docked,
+              ],
+            ),
+          ),
+          textScale: scale,
+        ),
+      );
+      await fxSettle(tester);
+      expect(s.active.detent, StarSphereSurfaceDetent.peek);
+    }
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('${(scale * 100).round()} %: the second row ends above '
+          '"Show all"', (tester) async {
+        await pumpPhone(tester, scale);
+        expect(tester.takeException(), isNull);
+        final second = tester.getRect(fxKey('ix_item_i2'));
+        final bar = tester.getRect(fxKey('ix_surface_show_all'));
+        expect(
+          second.bottom,
+          lessThanOrEqualTo(bar.top),
+          reason: 'the second row is not cut by the bar',
+        );
+        // Still a Peek: the conversation keeps part of the screen.
+        expect(
+          tester.getRect(fxKey('ix_surface')).height,
+          lessThanOrEqualTo(600 * 0.85),
+        );
+      });
+    }
+  });
 }
