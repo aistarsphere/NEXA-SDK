@@ -19,13 +19,26 @@ provider in its **test environment** (reviews and receipts say so). Everything b
 | 11 | Restart the app and reopen the conversation: the receipt is still shown (from the snapshot store) | PASS |
 | 12 | Reject a review: `rejected` (`user_rejected`), the tool call `denied`, no order | PASS |
 
+Checks 2 to 12 ran on the build with SDK `a32ea39`. Two changes came after it, in `910a32b`, and have **no device proof**:
+- facts of an item inside a detail section may wrap to three lines (`03` shows the defect: the delivery-time fact is cut
+  mid-word at normal text size). Widget-tested only;
+- ids-only diagnostics `chat.interaction_dropped` and `invoked_status` / `invoked_interaction_id`.
+
+The build with `910a32b` (AMEER `ecfc46e`) is installed, but the platform then answered `POST /v1/sdk/sessions` with 429
+`rate_limited` (retry after 30 s, repeated for more than ten minutes, after about twelve test sessions in under an hour),
+so no further session could be opened: BLOCKED. The app showed its rate-limit message and a retry button.
+
 Not tested on the device: multi-selection lists and standalone forms (the provider sends none), list expiry, a booking and its
-receipt, 429 / 409 answers, Draft 9 during a voice call (needs a spoken conversation), TalkBack, 200 % text. These are covered
+receipt, 429 / 409 answers on `invoke`, Draft 9 during a voice call (not attempted: blocked by the rate limit; whether a call
+is granted the Draft 9 tokens is therefore not confirmed on a device), TalkBack, 200 % text. These are covered
 by widget and controller tests driven by the contract fixtures (not real traffic).
 
 Observations (not SDK defects, for the platform / provider side):
-- In a conversation resumed from the pre-Draft 9 build, one search ran its tool and no interaction was presented; the same
-  search in a new conversation presented the list.
+- Cause not determined: in a conversation resumed from the pre-Draft 9 build, one search ran its tool and no interaction
+  event reached the app (no "unsupported event" record either); the same search in a new conversation presented the list.
+- Cause not determined: "Menu" on one restaurant twice ended with the provider call `succeeded`, answer 200, and no
+  interaction event. Whether the answer carried `invoked.interaction_id` was not captured (the diagnostics for it were added
+  afterwards and could not be exercised because of the rate limit).
 - One turn showed a "did not complete" tool row with a retry chip next to a successful order; a tool call of that turn had
   ended `failed` (its name is not in the SDK's title table, so it reads "Assistant tool"). The cause was not captured.
 - The backend took about three minutes to answer one search.
