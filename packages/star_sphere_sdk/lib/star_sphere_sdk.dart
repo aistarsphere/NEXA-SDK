@@ -72,6 +72,7 @@ export 'src/features/history/nexa_conversation_list_page.dart';
 export 'src/features/history/nexa_history.dart';
 export 'src/features/history/nexa_history_view.dart';
 export 'src/features/interactions/presentation/star_sphere_cards_view.dart';
+export 'src/features/interactions/presentation/star_sphere_detail_body.dart';
 export 'src/features/interactions/presentation/star_sphere_interaction_card.dart';
 export 'src/features/interactions/presentation/star_sphere_interaction_form.dart';
 export 'src/features/interactions/presentation/star_sphere_interaction_host.dart';
