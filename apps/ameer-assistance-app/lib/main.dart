@@ -30,6 +30,7 @@ import 'package:nexa_example/dev_token_auth_provider.dart';
 import 'package:nexa_example/example_config.dart';
 import 'package:nexa_example/host_auth_provider.dart';
 import 'package:nexa_example/host_permission_handler.dart';
+import 'package:nexa_example/not_configured_app.dart';
 import 'package:nexa_example/notifications/dev_sample_notifications.dart';
 import 'package:nexa_example/notifications/firebase_push_messaging.dart';
 import 'package:nexa_example/notifications/notification_backend.dart';
@@ -99,7 +100,13 @@ Future<void> main() async {
     runApp(const AecLabApp());
     return;
   }
-  ExampleConfig.validate();
+  // A refused configuration shows a static screen, not a blank one
+  // (AUTH-18).
+  final notConfigured = notConfiguredScreen(ExampleConfig.validate);
+  if (notConfigured != null) {
+    runApp(notConfigured);
+    return;
+  }
   await Labeeb.loadAssets();
 
   // DEVELOPMENT ONLY: per-session QA diagnostics on the device. Compiled
