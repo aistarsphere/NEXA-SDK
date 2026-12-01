@@ -10,8 +10,8 @@ import 'package:nexa_example/notifications/push_messaging.dart';
 import 'package:nexa_example/notifications/ui/notification_strings.dart';
 import 'package:nexa_example/notifications/ui/notification_widgets.dart';
 
-/// Development-build actions in the Center's menu (sample data). Null in
-/// production builds.
+/// Developer-tools-build diagnostics in the Center's menu (no sample data).
+/// Null in production builds.
 typedef NotificationDebugActions =
     List<(String, void Function())> Function(AmeerNotificationService service);
 
@@ -101,14 +101,13 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
               onPressed: () => unawaited(service.markAllRead()),
               icon: const Icon(Icons.done_all_rounded),
             ),
-          if (service.syncsWithBackend)
-            IconButton(
-              key: const Key('notifications_preferences'),
-              tooltip: s.preferences,
-              onPressed: () =>
-                  unawaited(context.push<void>(notificationPreferencesPath)),
-              icon: const Icon(Icons.tune_rounded),
-            ),
+          IconButton(
+            key: const Key('notifications_preferences'),
+            tooltip: s.preferences,
+            onPressed: () =>
+                unawaited(context.push<void>(notificationPreferencesPath)),
+            icon: const Icon(Icons.tune_rounded),
+          ),
           if (debug != null && debug.isNotEmpty)
             PopupMenuButton<int>(
               key: const Key('notifications_debug_menu'),

@@ -3,9 +3,10 @@
 Status 2026-12-01: connected to AMEER Backend `5e6f409`
 (`ameer.notification/1`, see [`NOTIFICATIONS_CONTRACT.md`](NOTIFICATIONS_CONTRACT.md)).
 History, sync, read state, preferences and device registration work against
-the live backend on the Nubia. Still open: a real push delivered to the
-phone (needs a real restaurant event or a Firebase test message), and APNs
-for iOS.
+the live backend on the Nubia, and real FCM pushes reach the phone open, in
+the background and swiped away. Still open: a push produced by a real
+backend event (its sync, read and destination on the phone), and APNs for
+iOS.
 
 ## What the app does
 
@@ -22,9 +23,16 @@ for iOS.
 | App Settings | Settings → Notifications | On/Off and the unread count; opens the Center |
 | Android | `MainActivity.kt`, `AmeerPushChannels.kt`, manifest | Channels `ameer_updates` (default, also the FCM default channel) and `ameer_important`. `POST_NOTIFICATIONS`. Sign-out clears only the app's push notifications from the tray |
 
-Feature switch: `AmeerConfig.notifications`. On in AMEER debug and
-dev-tools builds. A store build needs `--dart-define=AMEER_NOTIFICATIONS=true`
-until real-device push is signed off.
+Feature switch: `AmeerConfig.notifications` (AMEER mode only). On in every
+Android build (store, internal QA, debug) and in iOS debug and dev-tools
+builds; an iOS store build stays off until APNs is set up.
+`--dart-define=AMEER_NOTIFICATIONS=true|false` overrides it on any platform
+(`false` is the kill switch).
+
+The Center shows only what the backend syncs: there are no sample
+notifications, simulated pushes or local-only mode in the app (the service
+requires the backend client). The only developer-tools item in the Center's
+menu is "Log push token", for Firebase console delivery tests.
 
 ### Provider-agnostic by design
 
@@ -134,28 +142,60 @@ Debug build, AMEER mode, the existing signed-in session, live backend:
   `POST /v1/notifications/read -> 200` then a sync; the badge went 12 → 11.
 * Settings: `GET /v1/notifications/preferences -> 200` (all on), one switch
   turned off and back on (`PUT … -> 200` twice), state restored.
-* "Simulate push while open" (dev menu): banner with the push text, then a
-  sync.
 * None of the 12 real items has a `conversation_id` (AMEER did not record
   one for them), so opening a conversation from a real notification was not
   seen on the phone; it is covered by tests.
 
-**Not verified yet:** a real push delivered to the phone (open, background,
-closed), its tray tap and the sync it triggers; the sign-out cleanup on the
-phone (it would end the session there; unit tests cover it); iOS.
+### Real FCM delivery, 2026-12-01 afternoon
 
-**Blocker for the real push (2026-12-01):** a controlled event can only
-enter through the existing pipeline, MAIDA → `POST /v1/hooks/restaurant`
-(signed by MAIDA, not for the app). The backend's rule is no artificial
-notifications for real users, and the mobile side must not create orders or
-bookings on the user's account. Needed from the MAIDA sandbox / AMEER
-Backend owners: a sandbox order or booking owned by the tester's AMEER
-account, moved by the restaurant side (e.g. accepted, then preparing, then
-ready) at times agreed with the mobile tester, each within 30 minutes of
-the event, with "Orders" push on. One event per app state: closed (swiped
-from recents, not force-stopped), background, open. Ideally the order is
-placed in an AMEER conversation so `conversation_id` is set and the
-conversation route is exercised too.
+Internal QA build `0.1.0-qa` (installed 12:39 by the audit session, same
+notification code), token `eK6KUnmC…JFBCGU` registered at 12:42
+(`POST /v1/push/devices -> 200`). Firebase console "Send test message" to
+that token, project `ameer-agent`. Evidence from Play services' FCM log
+(`dumpsys activity service com.google.android.gms/.gcm.GcmService`),
+broadcast history, `dumpsys notification` and logcat:
+
+| App state | Received by the phone | What happened |
+|---|---|---|
+| Background | 13:26:26 and 13:27:17 | Posted by the OS on `ameer_updates` ("ameer" / "body test"); tapping one opened the app, synced (`GET /v1/notifications -> 200`) and showed the Center |
+| Swiped away (process dead, `stopped=false`) | 13:29:43 | Android started the process for the FCM receiver; the OS posted the notification (no native Firebase config needed: the SDK only skips its analytics); the tap cold-started the app: stored session, sync, registration, Center |
+| Open | 13:38:45 | No system notification; the app synced at once. No banner: console tests carry no `notification_id`, so they are not contract items |
+
+Why the earlier sends "did not arrive":
+
+* The one message before the test (12:17:28) arrived **while the app was
+  open** (on screen 11:58–12:29). Android shows nothing then by design.
+  The build installed then (03:32, version `0.1.0` without `-qa`, so not a
+  dev-tools build) most likely had notifications off, in which case nothing
+  in the app listened either; its log is gone, so this is not proven.
+* The 13:2x token test reached the phone about 4 minutes late: Wi-Fi
+  reconnected at 13:17 and FCM delivered it at the next heartbeat
+  (13:26:24). Network/FCM behaviour, not the app.
+* A console campaign ("public" send) never reached the phone in the
+  observed window. Campaigns are scheduled and targeted by Firebase; the
+  direct token test is the reliable delivery check.
+* No mobile defect was found in the delivery path.
+
+Leftover on devices that ran a pre-6e3f43d build: the earlier build
+registered a background handler, and `firebase_messaging` keeps its handle
+in the app's `io.flutter.firebase.messaging.callback` preferences. Each push
+then logs `Dart_LookupLibrary … firebase_push_messaging.dart not found` and
+holds a wake lock for up to a minute; display and taps are unaffected. Only
+internal test phones have it (no store build had the handler). Fix:
+uninstall and reinstall, or clear the app's data.
+
+**Not verified yet:** a push produced by a real AMEER Backend event: its
+banner while open, its tap opening that item (or its conversation), read
+state and badge from the push; the sign-out cleanup on the phone (unit
+tests cover it); iOS.
+
+**Dependency for a real event (MAIDA sandbox / AMEER Backend owners):**
+console tests cannot create history items, and the backend's rule is no
+artificial notifications for real users. Needed: a sandbox order or booking
+owned by the tester's AMEER account, moved by the restaurant side (e.g.
+accepted, then preparing, then ready), each within 30 minutes of the event,
+with "Orders" push on; one event per app state (swiped away, background,
+open). Ideally placed in an AMEER conversation so `conversation_id` is set.
 
 ## Send a test push
 
@@ -163,12 +203,16 @@ conversation route is exercised too.
   tester's own account that AMEER pushes (for example the restaurant accepts
   an order). `order.created` is history only. Events older than 30 minutes
   are never pushed.
-* **Delivery only:** Notification Center → ⋮ → "Log push token", read it
-  with `adb logcat | grep "DEV push token"`, then Firebase console →
-  Messaging → "Send test message" to that token, with custom data
-  `schema` = `ameer.notification/1`, `notification_id`, `destination_kind`
-  (and optionally `conversation_id`). Its id is not in the history, so a
-  launch tap opens the Center.
+* **Delivery only:** in a developer-tools build, Notification Center → ⋮ →
+  "Log push token", read it with `adb logcat | grep "DEV push token"`, then
+  Firebase console (`ameer-agent`) → Messaging → "Send test message" to
+  that token. Add custom data `schema` = `ameer.notification/1`,
+  `notification_id`, `destination_kind` to see the in-app banner while the
+  app is open. Its id is not in the history, so a tap opens the Center.
+* **Was it delivered?** `adb shell dumpsys activity service
+  com.google.android.gms/.gcm.GcmService | grep starsphere` lists every
+  message Play services received for the app; `dumpsys notification
+  --noredact` shows what the OS posted.
 
 ## Verify
 

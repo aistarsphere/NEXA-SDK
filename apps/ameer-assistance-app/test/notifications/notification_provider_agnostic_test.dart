@@ -151,6 +151,7 @@ void main() {
       files: NotificationFiles(dir),
       tray: FakeTray([]),
       remote: remote,
+      registrar: FakeRegistrar([]),
     );
     addTearDown(s.dispose);
     await tester.runAsync(

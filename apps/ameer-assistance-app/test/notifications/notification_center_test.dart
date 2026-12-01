@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nexa_example/brand/labeeb_brand.dart';
 import 'package:nexa_example/notifications/notification_destinations.dart';
+import 'package:nexa_example/notifications/notification_models.dart';
 import 'package:nexa_example/notifications/notification_service.dart';
 import 'package:nexa_example/notifications/notification_store.dart';
 import 'package:nexa_example/notifications/push_messaging.dart';
@@ -25,27 +26,37 @@ void main() {
 
   late Directory dir;
   late FakePush push;
-  FakeRemote? remote;
+  late FakeRemote remote;
 
   setUp(() {
     dir = Directory.systemTemp.createTempSync('ameer_center_');
     push = FakePush()..current = PushPermission.granted;
-    remote = null;
+    remote = FakeRemote();
   });
   tearDown(() => dir.deleteSync(recursive: true));
 
-  Future<AmeerNotificationService> signedIn(WidgetTester tester) async {
+  /// Signed in with [seed] already on the (fake) server: the Center shows
+  /// only what sync brings.
+  Future<AmeerNotificationService> signedIn(
+    WidgetTester tester, [
+    List<AmeerNotification> seed = const [],
+  ]) async {
+    for (final n in seed) {
+      remote.put(n);
+    }
     final s = AmeerNotificationService(
       push: push,
       files: NotificationFiles(dir),
       tray: FakeTray([]),
       remote: remote,
+      registrar: FakeRegistrar([]),
       now: () => now,
     );
     addTearDown(s.dispose);
-    await tester.runAsync(
-      () => s.attach(accountId: 'usr_1', authorized: fakeAuthorized),
-    );
+    await tester.runAsync(() async {
+      await s.start();
+      await s.attach(accountId: 'usr_1', authorized: fakeAuthorized);
+    });
     return s;
   }
 
@@ -139,8 +150,7 @@ void main() {
   });
 
   testWidgets('grouped list, unread filter, mark all read', (tester) async {
-    final s = await signedIn(tester);
-    s.debugAdd([
+    final s = await signedIn(tester, [
       sample('today', at: now.subtract(const Duration(minutes: 5))),
       sample(
         'yesterday',
@@ -168,8 +178,9 @@ void main() {
   });
 
   testWidgets('tap opens the destination with the app router', (tester) async {
-    final s = await signedIn(tester);
-    s.debugAdd([sample('c', kind: 'conversation', conversationId: 'conv_1')]);
+    final s = await signedIn(tester, [
+      sample('c', kind: 'conversation', conversationId: 'conv_1'),
+    ]);
     await pump(tester, s);
     await tester.tap(find.text('Title c'));
     await tester.pumpAndSettle();
@@ -180,8 +191,7 @@ void main() {
   testWidgets('no screen: details sheet; stale: dimmed note, no dot', (
     tester,
   ) async {
-    final s = await signedIn(tester);
-    s.debugAdd([
+    final s = await signedIn(tester, [
       sample('order', number: 'R-000260'),
       sample('old', stale: true, kind: 'conversation', conversationId: 'cnv_1'),
     ]);
@@ -208,8 +218,9 @@ void main() {
   testWidgets('a tap whose destination is gone lands on its details', (
     tester,
   ) async {
-    final s = await signedIn(tester);
-    s.debugAdd([sample('bad', kind: 'conversation', conversationId: '../x')]);
+    final s = await signedIn(tester, [
+      sample('bad', kind: 'conversation', conversationId: '../x'),
+    ]);
     await pump(tester, s, location: '/');
     await tester.runAsync(() => s.openNotification(s.byId('bad')));
     await tester.pumpAndSettle();
@@ -220,14 +231,13 @@ void main() {
   testWidgets('bell shows the unread count; banner on foreground push', (
     tester,
   ) async {
-    remote = FakeRemote();
     final s = await signedIn(tester);
     await pump(tester, s, location: '/');
     expect(find.byKey(const Key('notifications_bell')), findsOneWidget);
     expect(find.text('1'), findsNothing);
 
-    remote!.put(sample('fg'));
-    s.debugSimulateForeground(pushFor('fg', title: 'Order accepted'));
+    remote.put(sample('fg'));
+    push.fg.add(pushFor('fg', title: 'Order accepted'));
     await tester.runAsync(pumpEventQueue);
     await tester.pumpAndSettle();
     expect(find.text('1'), findsOneWidget, reason: 'badge after sync');
@@ -246,19 +256,18 @@ void main() {
   testWidgets('a tap before its item is synced shows it once it arrives', (
     tester,
   ) async {
-    remote = FakeRemote();
     final s = await signedIn(tester);
     await pump(tester, s, location: '/');
-    remote!.gate = Completer<void>();
-    remote!.put(sample('slow'));
+    remote.gate = Completer<void>();
+    remote.put(sample('slow'));
     await tester.runAsync(() => s.openNotification(pushOf('slow')));
     // A spinner while the first sync is pending: no settle.
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byKey(const Key('notification_center')), findsOneWidget);
     expect(find.byKey(const Key('notification_details')), findsNothing);
-    remote!.gate!.complete();
-    remote!.gate = null;
+    remote.gate!.complete();
+    remote.gate = null;
     // The sync runs real I/O: let it and the frames alternate.
     final details = find.byKey(const Key('notification_details'));
     for (var i = 0; i < 40 && details.evaluate().isEmpty; i++) {
@@ -275,7 +284,8 @@ void main() {
   testWidgets('banner hides by itself', (tester) async {
     final s = await signedIn(tester);
     await pump(tester, s, location: '/');
-    s.debugSimulateForeground(pushFor('fg2', title: 'Hello'));
+    push.fg.add(pushFor('fg2', title: 'Hello'));
+    await tester.runAsync(pumpEventQueue);
     await tester.pump();
     expect(find.byKey(const Key('notification_banner')), findsOneWidget);
     await tester.pump(const Duration(seconds: 6));
@@ -284,7 +294,6 @@ void main() {
   });
 
   testWidgets('preferences: one switch per known category', (tester) async {
-    remote = FakeRemote();
     final s = await signedIn(tester);
     final r = await pump(tester, s);
     await tester.tap(find.byKey(const Key('notifications_preferences')));
@@ -297,7 +306,7 @@ void main() {
     await tester.tap(find.byKey(const Key('notification_pref_orders')));
     await tester.runAsync(pumpEventQueue);
     await tester.pumpAndSettle();
-    expect(remote!.prefs.push['orders'], isFalse);
+    expect(remote.prefs.push['orders'], isFalse);
     expect(
       tester
           .widget<SwitchListTile>(
@@ -309,8 +318,9 @@ void main() {
   });
 
   testWidgets('Arabic, RTL, dark theme', (tester) async {
-    final s = await signedIn(tester);
-    s.debugAdd([sample('ar', at: now.subtract(const Duration(minutes: 2)))]);
+    final s = await signedIn(tester, [
+      sample('ar', at: now.subtract(const Duration(minutes: 2))),
+    ]);
     await pump(
       tester,
       s,

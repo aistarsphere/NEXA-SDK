@@ -1,4 +1,5 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kDebugMode;
 import 'package:star_sphere_sdk/star_sphere_sdk.dart' show NexaEnvironment;
 
 /// AMEER Backend mode (build-time configuration, not a feature flag).
@@ -38,16 +39,26 @@ abstract final class AmeerConfig {
       enabled &&
       bool.fromEnvironment('STAR_SPHERE_INTERACTIONS', defaultValue: true);
 
-  /// AMEER notifications (Notification Center, sync, push). On by default
-  /// in development builds; a store build opts in with
-  /// `--dart-define=AMEER_NOTIFICATIONS=true` until real-device push is
-  /// signed off (docs/NOTIFICATIONS.md; iOS also needs the APNs key).
-  static const bool notifications =
+  /// AMEER notifications (Notification Center, sync, push). On in every
+  /// Android build (store, internal QA, debug) and in iOS debug and
+  /// developer-tools builds. An iOS store build stays off until the APNs
+  /// key and the Push Notifications capability exist (docs/NOTIFICATIONS.md).
+  /// `--dart-define=AMEER_NOTIFICATIONS=true|false` overrides the default
+  /// on any platform (false is the kill switch).
+  static bool get notifications =>
       enabled &&
-      bool.fromEnvironment(
-        'AMEER_NOTIFICATIONS',
-        defaultValue: kDebugMode || bool.fromEnvironment('NEXA_DEV_TOOLS'),
-      );
+      (_notificationsDefined
+          ? _notificationsDefine
+          : kDebugMode ||
+                const bool.fromEnvironment('NEXA_DEV_TOOLS') ||
+                defaultTargetPlatform == TargetPlatform.android);
+
+  static const _notificationsDefined = bool.hasEnvironment(
+    'AMEER_NOTIFICATIONS',
+  );
+  static const _notificationsDefine = bool.fromEnvironment(
+    'AMEER_NOTIFICATIONS',
+  );
 
   static Uri get baseUri => Uri.parse(baseUrl);
 

@@ -32,7 +32,6 @@ import 'package:nexa_example/example_config.dart';
 import 'package:nexa_example/host_auth_provider.dart';
 import 'package:nexa_example/host_permission_handler.dart';
 import 'package:nexa_example/not_configured_app.dart';
-import 'package:nexa_example/notifications/dev_sample_notifications.dart';
 import 'package:nexa_example/notifications/firebase_push_messaging.dart';
 import 'package:nexa_example/notifications/notification_backend.dart';
 import 'package:nexa_example/notifications/notification_destinations.dart';
@@ -674,15 +673,17 @@ class ExampleApp extends StatelessWidget {
               builder: (context, state) => NotificationCenterPage(
                 openId: state.uri.queryParameters['open'],
                 gone: state.uri.queryParameters['gone'] == '1',
-                // DEVELOPMENT ONLY: sample data in the Center's menu.
+                // Developer-tools builds only: print this device's FCM token
+                // so a delivery test can be sent from the Firebase console.
                 debugActions: ExampleConfig.devTools
-                    ? (service) => devNotificationActions(
-                        service,
-                        arabic: client.uiSettings.value.languageTag.startsWith(
-                          'ar',
+                    ? (service) => [
+                        (
+                          client.uiSettings.value.languageTag.startsWith('ar')
+                              ? 'طباعة رمز الإشعارات في السجل'
+                              : 'Log push token',
+                          () => unawaited(service.debugLogPushToken()),
                         ),
-                        conversationId: client.conversationId,
-                      )
+                      ]
                     : null,
               ),
               routes: [

@@ -25,13 +25,13 @@ void main() {
   late List<String> events;
   late DateTime now;
 
-  AmeerNotificationService service({bool backend = true}) {
+  AmeerNotificationService service() {
     final s = AmeerNotificationService(
       push: push,
       files: files,
       tray: FakeTray(events),
-      remote: backend ? remote : null,
-      registrar: backend ? registrar : null,
+      remote: remote,
+      registrar: registrar,
       appId: 'com.starsphere.ameer',
       language: 'ar',
       now: () => now,

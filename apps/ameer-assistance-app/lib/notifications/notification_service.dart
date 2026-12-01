@@ -29,8 +29,8 @@ final class AmeerNotificationService extends ChangeNotifier
     required this.push,
     required this.files,
     this.tray = const PushTray(),
-    this.remote,
-    this.registrar,
+    required this.remote,
+    required this.registrar,
     this.appId,
     String? language,
     DateTime Function()? now,
@@ -44,9 +44,9 @@ final class AmeerNotificationService extends ChangeNotifier
   final NotificationFiles files;
   final PushTray tray;
 
-  /// AMEER Backend. Null: the Center shows what is on the device only.
-  final NotificationsRemote? remote;
-  final PushDeviceRegistrar? registrar;
+  /// AMEER Backend: the only source of notifications (server-authoritative).
+  final NotificationsRemote remote;
+  final PushDeviceRegistrar registrar;
 
   /// Package / bundle id sent with the registration (informational).
   final String? appId;
@@ -100,11 +100,10 @@ final class AmeerNotificationService extends ChangeNotifier
   NotificationsLoad get load => _load;
   PushPermission get permission => _permission;
   bool get pushAvailable => push.available;
-  bool get syncsWithBackend => remote != null;
   NotificationPreferences? get preferences => _preferences;
 
   /// Older history exists on the backend ([loadMore]).
-  bool get hasMore => remote != null && _nextBefore != null;
+  bool get hasMore => _nextBefore != null;
 
   /// Pushes received while the app is open, for the in-app banner.
   Stream<AmeerNotification> get banners => _banners.stream;
@@ -182,7 +181,8 @@ final class AmeerNotificationService extends ChangeNotifier
     _generation++;
     _account = null;
     _authorized = null;
-    if (registrar case final r? when accessToken != null && hadAccount) {
+    if (accessToken != null && hadAccount) {
+      final r = registrar;
       await _quietly(
         'unregister',
         () => r.unregister(accessToken: accessToken).timeout(unregisterTimeout),
@@ -280,7 +280,7 @@ final class AmeerNotificationService extends ChangeNotifier
     final r = registrar;
     final authorized = _authorized;
     final account = _account;
-    if (r == null || authorized == null || account == null) return;
+    if (authorized == null || account == null) return;
     final locale = _language;
     final key = '$account|$token|$locale';
     if (key == _registered) return;
@@ -396,7 +396,7 @@ final class AmeerNotificationService extends ChangeNotifier
     final r = remote;
     final authorized = _authorized;
     if (account == null) return;
-    if (r == null || authorized == null) {
+    if (authorized == null) {
       _load = NotificationsLoad.ready;
       _notify();
       return;
@@ -444,7 +444,7 @@ final class AmeerNotificationService extends ChangeNotifier
     final authorized = _authorized;
     final before = _nextBefore;
     final account = _account;
-    if (r == null || authorized == null || before == null) return;
+    if (authorized == null || before == null) return;
     try {
       final page = await r.history(authorized: authorized, before: before);
       if (_account != account) return;
@@ -488,7 +488,7 @@ final class AmeerNotificationService extends ChangeNotifier
     }
     // Also an item not synced yet (a tap from the tray): the server
     // ignores ids it does not know.
-    if (remote != null) _pendingReads.add(id);
+    _pendingReads.add(id);
     _notify();
     await _persist();
     await _flushReads();
@@ -503,7 +503,7 @@ final class AmeerNotificationService extends ChangeNotifier
     await _persist();
     final r = remote;
     final authorized = _authorized;
-    if (r == null || authorized == null) return;
+    if (authorized == null) return;
     try {
       _serverUnread = await r.markRead(authorized: authorized, all: true);
       _pendingReads.clear();
@@ -548,7 +548,7 @@ final class AmeerNotificationService extends ChangeNotifier
   Future<void> _flushReads() async {
     final r = remote;
     final authorized = _authorized;
-    if (r == null || authorized == null || _pendingReads.isEmpty) return;
+    if (authorized == null || _pendingReads.isEmpty) return;
     final ids = _pendingReads.take(500).toList();
     try {
       _serverUnread = await r.markRead(authorized: authorized, ids: ids);
@@ -564,7 +564,7 @@ final class AmeerNotificationService extends ChangeNotifier
   Future<NotificationPreferences?> loadPreferences() async {
     final r = remote;
     final authorized = _authorized;
-    if (r == null || authorized == null) return null;
+    if (authorized == null) return null;
     final account = _account;
     final p = await r.preferences(authorized: authorized);
     if (_account != account) return null;
@@ -577,7 +577,7 @@ final class AmeerNotificationService extends ChangeNotifier
   Future<void> setCategoryPush(String category, bool on) async {
     final r = remote;
     final authorized = _authorized;
-    if (r == null || authorized == null) return;
+    if (authorized == null) return;
     final before = _preferences;
     final account = _account;
     _preferences = (before ?? const NotificationPreferences({})).withPush(
@@ -615,24 +615,12 @@ final class AmeerNotificationService extends ChangeNotifier
     );
   }
 
-  /// DEVELOPMENT BUILDS ONLY (the caller checks): files sample
-  /// notifications on this device.
-  void debugAdd(List<AmeerNotification> samples) {
-    if (_account == null) return;
-    _merge(samples);
-    unawaited(_persist());
-    _notify();
-  }
-
   /// DEVELOPMENT BUILDS ONLY: prints this device's push token so a test
   /// push can be sent from the Firebase console.
   Future<void> debugLogPushToken() async {
     final t = await push.token();
     debugPrint('[notifications] DEV push token: ${t ?? 'none'}');
   }
-
-  /// DEVELOPMENT BUILDS ONLY: a push that arrives while the app is open.
-  void debugSimulateForeground(PushMessage m) => _onForeground(m);
 
   Future<void> _quietly(String step, Future<void> Function() run) async {
     try {
