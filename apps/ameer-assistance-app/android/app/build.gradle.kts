@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -87,6 +88,50 @@ gradle.taskGraph.whenReady {
                 "build that must NOT be distributed.",
         )
     }
+}
+
+// AUTH-12: a store build must never carry the developer tools.
+//
+// Flutter hands `--dart-define` / `--dart-define-from-file` values to Gradle
+// as the property `dart-defines`: comma-separated entries, each the base64
+// of `KEY=value`. `bool.fromEnvironment` is true for exactly `true`.
+fun dartDefinesTurnDevToolsOn(encoded: String?): Boolean =
+    encoded.orEmpty().split(",").any { entry ->
+        val define = try {
+            String(Base64.getDecoder().decode(entry.trim()), Charsets.UTF_8)
+        } catch (e: IllegalArgumentException) {
+            ""
+        }
+        define == "NEXA_DEV_TOOLS=true"
+    }
+
+// Why this build must stop, or null. An app bundle only ever goes to a
+// store, and a package signed with the release key can be distributed; the
+// internal QA build is the debug-signed APK (NEXA_DEBUG_SIGN=1, no
+// android/key.properties), which stays allowed.
+fun devToolsStoreBuildProblem(
+    devTools: Boolean,
+    releaseKey: Boolean,
+    tasks: Collection<String>,
+): String? {
+    if (!devTools) return null
+    val bundle = "bundleRelease" in tasks
+    val releaseSigned = releaseKey &&
+        tasks.any { it in setOf("assembleRelease", "bundleRelease", "packageRelease") }
+    if (!bundle && !releaseSigned) return null
+    return "NEXA_DEV_TOOLS=true is for internal QA builds only and must not be in " +
+        (if (bundle) "an app bundle" else "a build signed with the release key") +
+        ". Remove the define (also from any --dart-define-from-file). For an " +
+        "internal QA build use a debug-signed APK: NEXA_DEBUG_SIGN=1 without " +
+        "android/key.properties (never distributed)."
+}
+
+gradle.taskGraph.whenReady {
+    devToolsStoreBuildProblem(
+        devTools = dartDefinesTurnDevToolsOn(project.findProperty("dart-defines")?.toString()),
+        releaseKey = hasReleaseKey,
+        tasks = allTasks.filter { it.project == project }.map { it.name },
+    )?.let { throw GradleException(it) }
 }
 
 kotlin {
