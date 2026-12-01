@@ -5,7 +5,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
-import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// `device.location.get_current` and the Android runtime permission:
 /// first request, already granted, denied, refused for good, location

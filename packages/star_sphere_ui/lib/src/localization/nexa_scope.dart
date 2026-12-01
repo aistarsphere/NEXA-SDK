@@ -13,7 +13,7 @@ Widget nexaScoped(BuildContext context, Widget child) {
   return Localizations.override(
     context: context,
     locale: locale,
-    delegates: NexaLocale.delegates,
+    delegates: NexaLocale.delegatesOf(context),
     child: Directionality(
       textDirection: NexaLocale.directionOf(locale),
       child: themes.wrap(child),

@@ -669,6 +669,10 @@ client.assistantView(brand: const NexaBrand(name: 'Example Assistant')); // head
 `voiceView`), `showEndAction` and `onEnded`. Include `NexaLocale.delegates` in your `MaterialApp`. The SDK views follow
 your `ThemeData`. Adjust them with `client.setThemeOverrides(...)`, `setThemeMode(...)` and `setThemeSource(...)`.
 
+The built-in text is English and neutral Modern Standard Arabic. To replace some of it (a dialect, your own wording),
+install `NexaLocale.delegatesWith(yourDelegate)` instead of `NexaLocale.delegates`: see
+[Customising built-in text](BUILT_IN_TEXT.md#customising-built-in-text).
+
 ### 6.2 Headless chat
 
 The same engine without widgets: SSE with automatic long-poll fallback, reconnect, and idempotent retry.

@@ -94,6 +94,6 @@ void main() {
     );
     await record(tester);
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('ما انرسلت'), findsOneWidget);
+    expect(find.text('لم تُرسل'), findsOneWidget);
   });
 }

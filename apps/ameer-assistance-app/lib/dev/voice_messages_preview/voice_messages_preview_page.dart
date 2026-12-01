@@ -383,7 +383,7 @@ class _VoiceMessagesPreviewPageState extends State<VoiceMessagesPreviewPage> {
       ),
       body: Localizations(
         locale: locale,
-        delegates: NexaLocale.delegates,
+        delegates: NexaLocale.delegatesOf(context),
         child: Directionality(
           textDirection: NexaLocale.directionOf(locale),
           child: Theme(

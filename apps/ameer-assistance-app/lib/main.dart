@@ -18,6 +18,7 @@ import 'package:nexa_example/assistant/assistant_page.dart';
 import 'package:nexa_example/assistant/assistant_settings_page.dart';
 import 'package:nexa_example/assistant/device_assistant.dart';
 import 'package:nexa_example/assistant/labeeb_router.dart';
+import 'package:nexa_example/brand/ameer_sdk_strings.dart';
 import 'package:nexa_example/brand/labeeb_brand.dart';
 import 'package:nexa_example/brand/labeeb_theme_controller.dart';
 import 'package:nexa_example/crash/crash_sink.dart';
@@ -750,7 +751,8 @@ class ExampleApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           locale: locale,
           supportedLocales: NexaLocale.supported,
-          localizationsDelegates: NexaLocale.delegates,
+          // AMEER's Iraqi wording of the SDK's built-in Arabic comes first.
+          localizationsDelegates: ameerLocalizationsDelegates,
           // LABEEB supplies its own theme; the SDK views inherit it.
           theme: themed(Brightness.light),
           darkTheme: themed(Brightness.dark),

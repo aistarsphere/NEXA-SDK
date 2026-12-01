@@ -6,7 +6,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
-import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// A recorded request.
 typedef _Req = ({String method, String path, Object? body});

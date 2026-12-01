@@ -26,6 +26,11 @@ export 'package:star_sphere_ui/star_sphere_ui.dart'
     show
         NexaColors,
         NexaLocale,
+        // Built-in text and its host override (NexaLocale.delegatesWith).
+        NexaLocalizations,
+        NexaLocalizationsAr,
+        NexaLocalizationsEn,
+        NexaStringsOverride,
         NexaMotion,
         NexaTheme,
         NexaThemeOverrides,
