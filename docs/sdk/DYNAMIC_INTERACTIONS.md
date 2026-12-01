@@ -208,6 +208,130 @@ A card `select` becomes the user's next turn on the platform (`client_message_id
 `[interaction] …` with internal ids). The card already shows the choice ("Selected"), so the SDK draws neither the
 live turn nor the stored one (`InteractionSelectionTurn`). The raw `conversationMessages()` API is unfiltered.
 
+## Draft 9 (contract §15): models, controller and lifecycle
+
+Draft 9 is additive and **off by default**. This section covers everything below the widgets; the Draft 9
+renderers are a separate step (until they land, a Draft 9 document that is granted and arrives is kept by the
+controller and drawn as nothing by the Draft 8 widgets). Contract fixtures: Engine commit `e33936f`
+(`packages/star_sphere_core/test/fixtures/interaction_v1`).
+
+### Tokens
+
+| `StarSphereInteractionsConfig` | Token (`InteractionCapabilities`) | Enables |
+|---|---|---|
+| `values` | `interactions.values/1` (`values`) | `fact.typed`, `status`, `original_price` on any document |
+| `cardsV2` | `interactions.cards/2` (`cards2`) | `selection`, `page`, list `expires_at`, `invoke` actions in cards and details |
+| `standaloneForm` | `interactions.form/2` (`form2`) | a standalone form (`submit` / `cancel`) |
+| `detail` | `interactions.detail/1` (`detail`) | `detail` documents |
+| `receipt` | `interactions.receipt/1` (`receipt`) | `receipt` documents |
+
+- `StarSphereInteractionsConfig.all` is **unchanged**: the three Draft 8 tokens. A host that used `all` requests
+  exactly what it did before. `StarSphereInteractionsConfig.draft9` is `all` plus the five tokens above.
+- `cardsV2: true` also requests `interactions.cards/1` (the platform expects them together).
+- Chat and voice negotiate separately with the same list (`requestedTokens`; voice:
+  `requested_capabilities` on the voice session). The full list is 9 strings, inside the 16-string limit.
+- What was GRANTED to a session: `StarSphereInteractionController.grantedTokens` / `grants(token)` (the chat's
+  controller for the chat session, `StarSphereCallInteractions.controller` for a call's tool session). The platform
+  never sends a member that was not negotiated; a renderer that wants to be defensive draws a member only when its
+  token is granted.
+- A `form`, `detail` or `receipt` interaction is kept only when its token was granted to that session; otherwise it
+  is dropped, as every unknown kind was before Draft 9.
+
+### Models (`star_sphere_core`)
+
+- **Typed facts.** `InteractionFact.typed` is an `InteractionTypedValue?`: a sealed class with one subtype per
+  contract type (`InteractionTypedMoney`, `…Price`, `…Date`, `…Time`, `…DateTime`, `…Duration`, `…Quantity`,
+  `…Number`, `…Percent`, `…Rating`, `…Status`, `…Boolean`), so a renderer switches exhaustively. `fact.value` is
+  always kept: show it when `typed` is null (not negotiated, malformed, or a type this SDK does not know).
+  Decimals are strings; `InteractionTypedDateTime.at` is UTC (show `at.toLocal()`).
+- **Status.** `InteractionStatus {code, label, tone}`; `InteractionTone` (`neutral`, `positive`, `warning`,
+  `negative`, `info`; unknown → `neutral`). Colour by tone only.
+- **Items.** `InteractionCardItem.originalPrice` (only with a `price` in the same currency) and `.status`.
+- **Actions.** `InteractionCardActionKind.invoke`. An `invoke` action has an id and a label only: what it runs
+  (`tool`, `arguments`) is not part of the model, is absent from the client view, and is never sent.
+- **Cards.** `CardsDocument.selection` (`InteractionCardsSelection {mode, minSelected, maxSelected, submitLabel}`,
+  `isMultiSelect`, `selection.allows(count)`), `.page` (`InteractionCardsPage {hasNext, total, label}`; `hasNext`
+  is the presence of `next`, which is `{}` in a view), `.expiresAt`.
+- **Detail.** `DetailDocument` (title, subtitle, body, images ≤ 8, badges, status, price, originalPrice, facts ≤ 20,
+  sections ≤ 10 with facts ≤ 20 and action-less items ≤ 20, actions ≤ 4, expiresAt).
+- **Receipt.** `ReceiptDocument` (title, status, summary, `InteractionReference` reference, issuedAt, facts, lines,
+  totals, images ≤ 4, `open_url` actions ≤ 3; any other action kind is dropped).
+- **Standalone form.** The existing `FormDocument`, as an interaction of kind `InteractionKind.form`
+  (`InteractionView.form`). A proposal's form is still `view.proposal?.form`.
+- **View.** `InteractionKind.form / detail / receipt`; `InteractionAction.submit / invoke / more`;
+  `InteractionView.detail / receipt / form`; `InteractionOutcome.submitted` (`{values, at}`), `.selected.itemIds`
+  (several for a multi-selection, none for a detail's choice), `.isRecorded`; `InteractionView.invoked`
+  (`InteractionInvoked {toolCallId, status, interactionId}`, only on the answer response of `invoke` / `more`).
+  `reason` stays an open string; the names the contract uses are constants in `InteractionReason`.
+
+The parser stays a tolerant reader: unknown members, action kinds, tones and typed types never drop a document.
+
+### Controller API (`StarSphereInteractionController`)
+
+| Method | Body sent | For |
+|---|---|---|
+| `select(id, itemId:, actionId:)` | `select {revision, item_id, action_id}` (on a multi list: `item_ids: [itemId]`) | cards |
+| `selectMany(id, itemIds:, actionId:)` | `select {revision, item_ids, action_id}` | cards with `selection.mode: multiple` |
+| `selectAction(id, actionId:)` | `select {revision, action_id}` | detail |
+| `invoke(id, actionId:, itemId:)` | `invoke {revision, item_id?, action_id}` | cards (with `itemId`), detail (without) |
+| `more(id)` | `more {revision}` | cards |
+| `submitForm(id, values)` | `submit {revision, values}` | standalone form |
+| `cancel(id)` | `cancel {revision}` (+ `payload_version` for a review) | standalone form, review |
+
+- **Refused locally, nothing sent**, when the action is not in the view's `answerable`, does not belong to the
+  interaction's kind, names an item / action that was not shown (`unknown_item`), is a selection outside
+  `min_selected..max_selected` (`selection_bounds`), has invalid form values (`invalidValues` with issues, the
+  user's values kept in `lastValues`), or is an `invoke` / `more` during a 429 hold.
+- **Busy.** While an answer is on its way `StarSphereInteraction.busy` is the tapped control
+  (`StarSphereInteractionControl {action, itemId, actionId, itemIds}`; `isBusy(action, itemId:, actionId:)`): show
+  the spinner there. It clears with the response, or earlier when the interaction ends (a list replaced by its
+  next page). At most one answer per interaction is in flight.
+- **`invoke` / `more` result.** `StarSphereAnswerResult.invoked` names the new tool call; the new document arrives
+  as `interaction_presented`.
+- **Errors.** `StarSphereAnswerStatus.notInvokable` (409 `not_invokable`), `.voiceSession` (409 `voice_session`),
+  `.rateLimited` (429 `rate_limited`), `.invalidValues` (422, `submit` as `edit`).
+- **429.** `StarSphereAnswerResult.retryAfter` is `retry_after_seconds`. `invoke` and `more` of the whole session
+  are held until `StarSphereInteraction.retryAt` (`isRateLimited()`, `retryIn()`;
+  `controller.rateLimitedUntil`): `canAnswer` is false for them, every other action is unaffected. Listeners are
+  notified once when the hold ends. The SDK never resends. Without `retry_after_seconds` there is no hold.
+- **Approval safety is unchanged.** `submit`, `select`, `invoke` and `more` are never sent to a review and do not
+  touch a review's revision, `payload_version` or Confirm hold.
+
+### Lifecycle
+
+- **Who closes whom is the platform's decision** (contract §15.3). It sends `interaction_updated superseded` with
+  `reason` (`new_proposal`, `new_cards`, `next_page`, `new_detail`, `new_form`, …) and the controller applies it.
+  The SDK closes nothing locally because something arrived; the one local replacement is a newer revision of a
+  review taking the older review's place, as before.
+- **Detail over list.** A detail does not close the list it was opened from.
+  `StarSphereActiveInteractionController.active` is the newest open form / detail / list (after a review);
+  while it is a detail, `beneath` is the live list under it. `closeDetail()` is client-only: the list is active
+  again if it is still live. A detail the platform closes gives way by itself. `open(id)` shows a closed-by-user
+  detail again.
+- **Receipts are history.** Never answerable (`canAnswer` is always false); an update that would end one is
+  ignored; `session_ended`, `sessionEnded()` and a new session leave it as it is; it is not expected in
+  `?open=true` and is never re-read on reconnect; it never takes the active surface (it stays in
+  `controller.interactions` / `forToolCall`).
+- **Expiry.** `interaction_updated expired` on a list, detail or form: state `expired`, no controls, the document
+  stays for a greyed card. `StarSphereInteraction.localExpiresAt` / `remaining()` come from the view's
+  `expires_at`, else the document's (`CardsDocument.expiresAt`, `DetailDocument.expiresAt`); once it passes on the
+  device clock `canAnswer` is false.
+- **Voice.** On a call's tool session lists, details and forms arrive with `answerable: []`: they are exposed for
+  display and every answer is refused locally.
+- A redundant `interaction_updated presented` changes nothing.
+
+### What survives a reconnect and a restart
+
+| | Reconnect (same process) | App restart, session resumed | App restart, new session |
+|---|---|---|---|
+| Open list / detail / form | kept; re-read with `?open=true` | restored from `?open=true` ("restored" notice) | stored snapshot, shown `cancelled` / `session_ended` |
+| Receipt | kept as it is; not re-read | **only from the snapshot store** (it is not in `?open=true`) | stored snapshot, shown as it was (state and document unchanged) |
+
+A snapshot keeps ids, kind, state, reason, revision, chain links, the document and the outcome; never
+`answerable`, `payload_version`, the expiry or `invoked`. Without an `InteractionSnapshotStore` a receipt does not
+survive a restart, exactly like any other finished interaction. The limits of the store
+(`InteractionSnapshotLimits`) apply to receipts too.
+
 ## Security rules
 
 - Every answer names the exact `revision` and `payload_version` the user saw (answer route and voice approval

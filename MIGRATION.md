@@ -218,3 +218,49 @@ namespace and the `nexa_call` notification channel did not change.
 **Not removed.** In `star_sphere_sdk`, `NexaAssistantView.voiceRequests`, `NexaCompactVoicePanel` (with
 `voiceVerified` and `activationSource`) and `NexaOrbMode.wake` are generic call UI and stay; the SDK never listened
 to the microphone for them.
+
+## 9. Dynamic Interactions Draft 9 (additive public API)
+
+Nothing changes for a host that does not opt in: `StarSphereInteractionsConfig.all` still requests only the Draft 8
+tokens, and Draft 9 documents never reach a session that did not negotiate them. Opt in per token (`values`,
+`cardsV2`, `standaloneForm`, `detail`, `receipt`) or with `StarSphereInteractionsConfig.draft9`
+([docs/sdk/DYNAMIC_INTERACTIONS.md](docs/sdk/DYNAMIC_INTERACTIONS.md), "Draft 9").
+
+**Hosts that switch exhaustively must add cases** (compile errors, not behaviour changes):
+
+| Type | New values / subtypes |
+|---|---|
+| `InteractionDocument` (sealed) | `DetailDocument`, `ReceiptDocument` |
+| `InteractionKind` | `form`, `detail`, `receipt` |
+| `InteractionAction` | `submit`, `invoke`, `more` |
+| `InteractionCardActionKind` | `invoke` |
+| `StarSphereAnswerStatus` | `notInvokable`, `rateLimited`, `voiceSession` |
+
+Other additions (no change needed):
+
+- `star_sphere_core`: `InteractionTypedValue` and its 12 subtypes, `InteractionFact.typed`, `InteractionStatus`,
+  `InteractionTone`, `InteractionCardItem.originalPrice` / `.status` / `.action()`, `InteractionCardsSelection`,
+  `InteractionSelectionMode`, `InteractionCardsPage`, `CardsDocument.selection` / `.page` / `.expiresAt` /
+  `.isMultiSelect`, `InteractionDetailSection`, `InteractionReference`, `InteractionCaps.detail*` /
+  `.receiptActions`, `InteractionCapabilities.values` / `.cards2` / `.form2` / `.detail` / `.receipt` / `.forKind`,
+  `InteractionReason`, `InteractionKind.isHistory`, `InteractionSelection.itemIds`, `InteractionSubmission`,
+  `InteractionOutcome.submitted` / `.isRecorded`, `InteractionInvoked`, `InteractionView.invoked` / `.form` /
+  `.detail` / `.receipt`, `InteractionAnswer.selectMany` / `.selectAction` / `.invoke` / `.more` / `.submit` and
+  `.itemIds`, `StarSphereInteractionsConfig.values` / `.cardsV2` / `.standaloneForm` / `.detail` / `.receipt` /
+  `.draft9`.
+- `star_sphere_sdk`: `StarSphereInteractionController.selectMany` / `.selectAction` / `.invoke` / `.more` /
+  `.submitForm` / `.grantedTokens` / `.grants` / `.rateLimitedUntil`, `answer(…, itemIds:)`,
+  `StarSphereInteractionControl`, `StarSphereInteraction.busy` / `.retryAt` / `.isBusy` / `.isRateLimited` /
+  `.retryIn`, `StarSphereAnswerResult.retryAfter` / `.invoked`,
+  `StarSphereInteractionException.retryAfterSeconds` / `.retryAfter`,
+  `StarSphereActiveInteractionController.beneath` / `.beneathId` / `.closeDetail`.
+
+Behaviour notes:
+
+- `InteractionSelection.itemId` is the first chosen item of a multi-selection and an empty string for a detail's
+  choice (which names no item); read `itemIds`.
+- A host with its own `StarSphereInteractionApi` implementation needs no change: `answerInteraction` still returns
+  an `InteractionView` (it now may carry `invoked`).
+- A card action of kind `invoke` draws nothing in the Draft 8 card widget; it only arrives with
+  `interactions.cards/2`.
+

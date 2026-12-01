@@ -4,6 +4,27 @@
 
 Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier changed.
 
+### Added (Dynamic Interactions Draft 9: models, routes, controller; renderers follow)
+- interaction/v1 Draft 9 (contract §15, Engine `e33936f`), off by default and negotiated per token:
+  `interactions.values/1`, `interactions.cards/2`, `interactions.form/2`, `interactions.detail/1`,
+  `interactions.receipt/1`. `StarSphereInteractionsConfig.all` is unchanged (Draft 8); the new
+  `StarSphereInteractionsConfig.draft9` requests everything; `cardsV2` also requests `cards/1`.
+- Models: typed fact values (12 types, `fact.value` kept as the fallback), status chips, `original_price`,
+  `invoke` actions, cards `selection` / `page` / `expires_at`, `detail` and `receipt` documents, the standalone
+  form as its own interaction kind. Vendored fixtures are parsed in provider and in client-view shape.
+- Answers: `selectMany`, `selectAction`, `invoke`, `more`, `submitForm`, form `cancel`, with the exact bodies of
+  the handoff; refused locally when not in `answerable` (always on a voice call's lists, details and forms).
+  A busy state per control; 409 `not_invokable` / `voice_session`; 429 `rate_limited` holds `invoke` / `more` for
+  `retry_after_seconds` and is never resent; 422 `invalid_values` for `submit`.
+- Lifecycle: the platform's `superseded` reasons are applied and nothing else is closed locally; a detail keeps
+  the list it was opened from beneath it (`StarSphereActiveInteractionController.beneath`, `closeDetail`);
+  receipts are history (never answerable, superseded, ended with the session or re-read; their snapshot is drawn
+  again unchanged).
+- `StarSphereInteractionController.grantedTokens` / `grants(token)` for the session (chat or call) it is bound to.
+- Hosts that switch exhaustively over `InteractionDocument`, `InteractionKind`, `InteractionAction`,
+  `InteractionCardActionKind` or `StarSphereAnswerStatus` must add cases: [MIGRATION.md §9](MIGRATION.md).
+  See [docs/sdk/DYNAMIC_INTERACTIONS.md](docs/sdk/DYNAMIC_INTERACTIONS.md), "Draft 9".
+
 ### Removed (breaking, owner decision 2026-12-01)
 - The standalone device voice assistant: the Android default-assistant role (assist gesture, assistant panel,
   lock-screen session), the on-device wake phrase, the owner-voice check and its setup, and the AMEER macOS wake
