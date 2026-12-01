@@ -13,6 +13,7 @@ import 'package:nexa_example/ameer/ameer_reinstall_guard.dart';
 import 'package:nexa_example/ameer/ameer_session_controller.dart';
 import 'package:nexa_example/ameer/ameer_session_store.dart';
 import 'package:nexa_example/ameer/google_id_tokens.dart';
+import 'package:nexa_example/app_logging.dart';
 import 'package:nexa_example/assistant/assistant_page.dart';
 import 'package:nexa_example/assistant/assistant_settings_page.dart';
 import 'package:nexa_example/assistant/device_assistant.dart';
@@ -79,6 +80,12 @@ const _accountKey = 'default';
 /// Google sign-in: AMEER Backend holds the session and mints the Star Sphere
 /// token, and the development token path is not compiled in.
 Future<void> main() async {
+  // Before anything can log: a build without the developer tools prints
+  // nothing (AUTH-11). Debug and QA builds are unchanged.
+  debugPrint = debugPrintFor(
+    devTools: ExampleConfig.devTools,
+    current: debugPrint,
+  );
   // Uncaught errors go to a CrashSink (type and stack, never message text).
   // No vendor yet: debug builds print the type, release builds report nothing.
   installCrashHandlers(
@@ -465,7 +472,8 @@ Future<StarSphereClient> _initialize({
           : null,
       voiceProvisioner: ExampleConfig.useMock ? MockVoiceProvisioner() : null,
       permissionHandler: const HostPermissionHandler(),
-      logger: const _PrintLogger(),
+      // Store builds: no SDK log lines (AUTH-11).
+      logger: sdkLoggerFor(devTools: ExampleConfig.devTools),
       // AMEER QA builds: SDK diagnostics are mirrored to ameer_qa.log too.
       diagnostics: AmeerConfig.enabled && qa != null
           ? _MirroredDiagnostics(qa)
@@ -798,21 +806,6 @@ final class _MirroredDiagnostics implements NexaDiagnostics {
       encoded = data.keys.join(',');
     }
     debugPrint('[nexa diag] $event $encoded');
-  }
-}
-
-final class _PrintLogger implements NexaLogger {
-  const _PrintLogger();
-  @override
-  void log(
-    NexaLogLevel level,
-    String message, {
-    Object? error,
-    StackTrace? stackTrace,
-  }) {
-    debugPrint(
-      '[nexa ${level.name}] $message${error == null ? '' : ' $error'}',
-    );
   }
 }
 
