@@ -127,13 +127,15 @@ distributed, not notarised, and CI (Ubuntu) does not build it. Status as of 2026
 | Build | `flutter build macos --debug`; `tool/build_release_macos.sh` makes an internal test release (dev token inside, Apple Silicon only) |
 | Signing | Ad-hoc ("Sign to Run Locally"), no development team, no provisioning profile. App Sandbox is **off**; entitlements: network client, microphone (and JIT in debug / profile) |
 | What the window does | The same Flutter app in a plain window. `lib/desktop/` + `DesktopBridge.swift`: microphone permission, the privacy settings page, and ending a running call before the app quits |
-| Sign-in | The development SDK token only (`--dart-define-from-file`). Google sign-in is **not configured** (no `GIDClientID` / URL scheme in `macos/Runner/Info.plist`, no macOS OAuth client); the AMEER account flow is not verified here |
+| Sign-in | The development SDK token only (`--dart-define-from-file`). Google sign-in is **not configured** (no `GIDClientID` / URL scheme in `macos/Runner/Info.plist`, no macOS OAuth client in the build); the AMEER account flow is NOT TESTED here. The session store uses the plugin's default (data-protection Keychain) and the build has no keychain access group: whether it can store a session under ad-hoc signing is NOT TESTED |
 | Push / Firebase | **Not configured**: `firebase_options.dart` has no macOS app and push starts on Android / iOS only |
-| Voice calls | The plugins and the microphone entitlement are present; not part of any acceptance run. Voice is accepted on Android and iOS devices only |
+| Voice calls | The plugins, the microphone entitlement and the usage text are present. NOT TESTED in the 2026-12-01 check |
 
 Data on a developer's Mac is keyed to the bundle id (`~/Library/Application Support/<bundle id>`, preferences,
-the microphone permission). Builds before 2026-12-01 used `com.nexa.ameer`: after the change the app starts with
-empty local data and asks for the microphone again; the old folder can be deleted by hand.
+the microphone permission). Builds before 2026-12-01 used `com.nexa.ameer`. With the new id the app starts with an
+empty support folder; the installation-id file in it is the marker of `ReinstallGuardedSessionStore`, so a stored
+AMEER session is cleared on the first start and the developer signs in again. Expected, not observed: preferences
+start empty and macOS asks for the microphone again. The old folder is left in place and can be deleted by hand.
 
 ## Other modes
 
