@@ -490,17 +490,45 @@ final class StarSphereClient {
   /// the gateway accepts it during a voice call is verified on device
   /// (T-M05-05); a refusal code goes back to the card unchanged.
   Future<String?> _sendUiEventOnChatSession(NexaUiEvent event) async {
-    try {
+    final clientMessageId = ClientMessageId(_uuid.v4());
+    Future<void> send() async {
       final handle = await _sessions.start();
-      await _sessions.transport.sendMessage(
-        handle.sessionId,
-        OutgoingMessage(
-          clientMessageId: ClientMessageId(_uuid.v4()),
-          languageTag: config.languageTag,
-          uiEvent: event.toJson(),
-        ),
-      );
+      try {
+        await _sessions.transport.sendMessage(
+          handle.sessionId,
+          OutgoingMessage(
+            clientMessageId: clientMessageId,
+            languageTag: config.languageTag,
+            uiEvent: event.toJson(),
+          ),
+        );
+      } on NexaException catch (e) {
+        // A session continued from the previous run that is over on the
+        // platform: forget it, so the caller can send in a new one.
+        if (_sessions.isAdopted(handle.sessionId)) {
+          if (e is SessionExpiredException) {
+            _sessions.markEnded(handle.sessionId, 'expired');
+            throw _ContinuedSessionOver(e);
+          }
+          if (gatewayErrorCode(e) == 'session_not_found') {
+            _sessions.forgetStale(sessionId: handle.sessionId);
+            throw _ContinuedSessionOver(e);
+          }
+        }
+        rethrow;
+      }
+    }
+
+    try {
+      try {
+        await send();
+      } on _ContinuedSessionOver {
+        // Once: the next session is created by this process.
+        await send();
+      }
       return null;
+    } on _ContinuedSessionOver catch (e) {
+      return gatewayErrorCode(e.error) ?? e.error.code.name;
     } on NexaException catch (e) {
       return gatewayErrorCode(e) ?? e.code.name;
     }
@@ -1135,4 +1163,11 @@ final class StarSphereClient {
       throw const NotInitializedException('StarSphereClient was disposed.');
     }
   }
+}
+
+/// The stored session a client continued turned out to be over on the
+/// platform (it was forgotten locally; [error] is what the platform said).
+final class _ContinuedSessionOver implements Exception {
+  const _ContinuedSessionOver(this.error);
+  final NexaException error;
 }

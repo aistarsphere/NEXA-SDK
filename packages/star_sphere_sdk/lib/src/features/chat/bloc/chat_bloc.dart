@@ -236,6 +236,16 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       // A session continued from the previous run is subscribed after its
       // `session_started`, which would otherwise make it active.
       final adopted = _sessions.isAdopted(handle.sessionId);
+      // Its events before the stored sequence are not replayed, so every
+      // chat that opens on it (the first, and one opened again after
+      // leaving the screen) shows the earlier messages from the
+      // conversation's history, as after a history resume.
+      if (adopted &&
+          !resuming &&
+          _sessions.conversationId != null &&
+          _sessions.historyLoader != null) {
+        _sessions.resumePending = true;
+      }
       emit(
         state.copyWith(
           conversation: state.conversation.copyWith(

@@ -642,13 +642,9 @@ final class SessionManager {
       return null;
     }
     final conversation = record.conversationId;
-    if (conversation != null && wanted == null) {
-      _setConversation(conversation);
-      // As after a history resume: the chat of this process is empty, so
-      // it shows the conversation's earlier messages (when the client can
-      // load them).
-      if (historyLoader != null) resumePending = true;
-    }
+    // The chat of this process is empty: each chat that opens on this
+    // session loads the conversation's earlier messages (see ChatBloc).
+    if (conversation != null && wanted == null) _setConversation(conversation);
     final known = {for (final c in NexaCapability.values) c.name: c};
     final handle = SessionHandle(
       sessionId: SessionId(record.sessionId),

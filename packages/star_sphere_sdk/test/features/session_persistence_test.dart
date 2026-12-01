@@ -716,6 +716,55 @@ void main() {
       });
     });
 
+    test('leaving the chat and coming back in the run that continued the '
+        'session shows the same messages again', () async {
+      await timed(() async {
+        final store = InMemorySessionStore();
+        final first = _Process(platform, store: store);
+        final chat = first.openChat();
+        await _connected(chat);
+        await _exchange(chat, 'before the restart');
+        final persisted = [...chat.state.conversation.messages];
+        await first.sessions.flushSequence();
+        expect((await store.read())!.lastSequence, greaterThan(1));
+        await first.kill();
+
+        final app = _Process(platform, store: store);
+        final history = <ChatMessage>[...persisted];
+        app.sessions.historyLoader = (cid, {beforeSeq}) async =>
+            ChatHistoryPage([...history]);
+        List<MessageId> shown(ChatBloc c) => [
+          for (final m in c.state.conversation.messages) m.id,
+        ];
+
+        final one = app.openChat();
+        await _connected(one);
+        await waitFor(() => shown(one).length == 2, reason: 'history');
+        await _exchange(one, 'after the restart');
+        expect(shown(one), hasLength(4));
+        // The platform has persisted the new turn as well.
+        history
+          ..clear()
+          ..addAll(one.state.conversation.messages);
+        final all = shown(one);
+        await one.close();
+
+        for (var visit = 0; visit < 3; visit++) {
+          final back = app.openChat();
+          await _connected(back);
+          await waitFor(
+            () => shown(back).length >= 4,
+            reason: 'visit $visit shows ${shown(back).length} messages',
+          );
+          await settle();
+          expect(shown(back), all, reason: 'visit $visit');
+          expect(back.state.conversation.canSend, isTrue);
+          await back.close();
+        }
+        expect(platform.creates, 1);
+      });
+    });
+
     test('the sequence is written once after a pause, not per event, and '
         'never after the session ended', () {
       fakeAsync((async) {
@@ -950,14 +999,19 @@ void main() {
       },
     );
 
-    test('five restarts within the hour do not exhaust the limit', () async {
+    test('eight launches within the hour do not exhaust the limit', () async {
       await timed(() async {
         final store = InMemorySessionStore();
         for (var i = 0; i < 8; i++) {
           now = now.add(const Duration(minutes: 5));
           final app = _Process(platform, store: store);
           final chat = app.openChat();
-          await _connected(chat);
+          await waitFor(
+            () =>
+                chat.state.connection == ChatConnection.connected ||
+                chat.state.error != null,
+          );
+          // Without the fix the sixth launch is refused here.
           expect(chat.state.error, isNull, reason: 'launch ${i + 1}');
           await app.kill();
         }
@@ -1192,6 +1246,44 @@ void main() {
       expect(mock.endSessionRequests, [old.sessionId]);
       expect(await store.read(), isNull);
     });
+
+    test(
+      'a selection sent with no chat open (voice-only) on a continued '
+      'session that is over on the platform goes out in one new session',
+      () async {
+        for (final unknown in [false, true]) {
+          final mock = fastMock();
+          final store = InMemorySessionStore();
+          final old = await previousRun(mock, store);
+          if (unknown) {
+            mock.forgetSession(old.sessionId); // 404 session_not_found
+          } else {
+            mock.endFromServer(
+              old.sessionId,
+              SessionEndReason.userEnded,
+            ); // 410
+          }
+          final client = await initClient(mock, store);
+          final code = await client.toolCalls.sendUiEvent(
+            const NexaUiEvent(
+              uiId: 'ui_1',
+              componentId: 'list',
+              event: 'select',
+              optionIds: ['pl_2'],
+            ),
+          );
+          expect(code, isNull, reason: 'unknown: $unknown');
+          expect(mock.createdSessionIds, hasLength(2));
+          expect(mock.sentMessages, hasLength(1));
+          expect(mock.openSessionIds(), [client.currentSession!.sessionId]);
+          expect(
+            (await store.read())!.sessionId,
+            client.currentSession!.sessionId.value,
+          );
+          await client.dispose();
+        }
+      },
+    );
 
     test('newConversation() right after a restart ends the stored '
         'session; the next start creates one', () async {
