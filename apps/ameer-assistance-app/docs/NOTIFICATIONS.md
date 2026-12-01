@@ -189,10 +189,33 @@ internal test phones have it (no store build had the handler), so the app
 does not carry cleanup code for it. Fix: uninstall and reinstall, or clear
 the app's data.
 
-**Not verified yet:** a push produced by a real AMEER Backend event: its
-banner while open, its tap opening that item (or its conversation), read
-state and badge from the push; the sign-out cleanup on the phone (unit
-tests cover it); iOS.
+### Cleaned build on the phone, 2026-12-01 13:49–15:04
+
+QA build of `af743b0` (`0.1.0-qa`, installed 13:49 over the 12:39 build,
+data kept):
+
+* The Center's ⋮ menu has only "Log push token"; the sample and simulate
+  items are gone. Badge 11 from the server, history unchanged.
+* A push in the contract shape (title "تجربة: المطعم قبل طلبك R-TEST01",
+  Android tag `order:<id>`, data with `notification_id`, an `order`
+  destination and `conversation_id`) arrived at 14:34:01 with the app in
+  the background: the OS posted it per resource tag; the tap opened the
+  conversation (`order` → `conversation_id`), sent
+  `POST /v1/notifications/read -> 200` (after a token refresh) and synced.
+  It was a push-only test: no matching item appeared in the history.
+* Sign-out on the phone (14:35:40): `DELETE /v1/push/devices/current ->
+  204`, "device, tray and history cleared" (no AMEER notification left in
+  the tray), `POST /v1/auth/logout -> 204`. A console send to the old token
+  then failed with `UNREGISTERED`. Signing in again (15:02) loaded the
+  history and registered a new token (`POST /v1/push/devices -> 200`).
+* A push to the new token at 15:04:00 with the app open: no system
+  notification, immediate sync. The in-app banner was not captured (the
+  screen recording failed); console tests without `notification_id` never
+  show one by design, and the banner is covered by widget tests.
+
+**Not verified yet:** a push produced by a real AMEER Backend event, i.e.
+one whose item is also in the history (the launch tap opening that item,
+the badge moving with it); the in-app banner on the phone; iOS.
 
 **Dependency for a real event (MAIDA sandbox / AMEER Backend owners):**
 console tests cannot create history items, and the backend's rule is no
