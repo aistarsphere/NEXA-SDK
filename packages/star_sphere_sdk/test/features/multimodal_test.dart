@@ -178,6 +178,9 @@ void main() {
     requests.add(null);
     await frames(tester);
     expect(find.byKey(const Key('live_voice_view')), findsOneWidget);
+    // The call belongs to the client (closing the page kept it): hang up.
+    await client.voice.end();
+    await frames(tester);
   });
 
   testWidgets('share location from chat: approval → structured card', (
@@ -333,7 +336,8 @@ void main() {
     expect(item.attachment.status, NexaAttachmentStatus.uploadUnavailable);
     expect(item.attachment.toJson().containsKey('local_path'), isFalse);
 
-    // Closing voice ends the call; the chat shows the same photo.
+    // Closing the voice page (the call goes on); the chat shows the same
+    // photo.
     await tester.tap(find.byKey(const Key('live_voice_close')));
     await frames(tester);
     expect(
@@ -341,6 +345,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const Key('nexa_attachment_status')), findsOneWidget);
+    await client.voice.end();
+    await frames(tester);
   });
 
   testWidgets('history: cache-backed list, honest deletion flow', (

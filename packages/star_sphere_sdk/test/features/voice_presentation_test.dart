@@ -714,7 +714,9 @@ void main() {
     });
 
     testWidgets('call page: "Chat" leaves the call running; the pill '
-        'brings the call page back; ✕ ends it', (tester) async {
+        'brings the call page back; ✕ closes the page, the call goes on', (
+      tester,
+    ) async {
       await init(tester);
       await tester.pumpWidget(
         MaterialApp(
@@ -736,10 +738,12 @@ void main() {
       await _settle(tester, 40);
       expect(find.byKey(const Key('live_voice_view')), findsOneWidget);
       expect(client.voice.state.value.isActive, isTrue);
-      // ✕ still ends the call.
+      // ✕ closes the page; the call belongs to the client and goes on
+      // (voice_call_ownership_test.dart; `endCallOnPop` restores the end).
       await tester.tap(find.byKey(const Key('live_voice_close')));
       await _settle(tester, 40);
-      expect(client.voice.state.value.isActive, isFalse);
+      expect(find.byKey(const Key('live_voice_view')), findsNothing);
+      expect(client.voice.state.value.isActive, isTrue);
       await finish(tester);
     });
 
@@ -749,11 +753,36 @@ void main() {
       home: client.assistantView(brand: const NexaBrand(name: 'Brand')),
     );
 
-    testWidgets('a call handed to the chat ends when that chat goes', (
+    testWidgets('a call handed to the chat goes on when that chat goes', (
       tester,
     ) async {
       await init(tester);
       await tester.pumpWidget(assistant());
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('assistant_voice')));
+      await _settle(tester, 40);
+      await tester.tap(find.byKey(const Key('live_voice_to_chat')));
+      await _settle(tester, 40);
+      expect(client.voice.state.value.isActive, isTrue);
+      await tester.pumpWidget(const SizedBox());
+      await _settle(tester);
+      expect(client.voice.state.value.isActive, isTrue);
+      await finish(tester);
+    });
+
+    testWidgets('endCallOnPop: a call handed to the chat ends when that '
+        'chat goes', (tester) async {
+      await init(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          supportedLocales: NexaLocale.supported,
+          localizationsDelegates: NexaLocale.delegates,
+          home: client.assistantView(
+            brand: const NexaBrand(name: 'Brand'),
+            endCallOnPop: true,
+          ),
+        ),
+      );
       await _settle(tester);
       await tester.tap(find.byKey(const Key('assistant_voice')));
       await _settle(tester, 40);

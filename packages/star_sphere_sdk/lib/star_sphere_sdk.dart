@@ -115,6 +115,7 @@ export 'src/features/voice/presentation/nexa_compact_voice_panel.dart';
 export 'src/features/voice/presentation/nexa_voice_identity_note.dart';
 export 'src/features/voice/presentation/nexa_voice_orb.dart';
 export 'src/features/voice/presentation/star_sphere_call_pill.dart';
+export 'src/features/voice/star_sphere_voice_session_store.dart';
 export 'src/features/voice_messages/star_sphere_voice_message_api.dart';
 export 'src/features/voice_messages/star_sphere_voice_message_options.dart';
 export 'src/features/voice_messages/star_sphere_voice_playback.dart';

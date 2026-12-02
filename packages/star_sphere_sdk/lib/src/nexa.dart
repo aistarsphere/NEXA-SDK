@@ -35,6 +35,7 @@ import 'package:star_sphere_sdk/src/features/voice/nexa_voice_controller.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_lifecycle.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_state.dart';
 import 'package:star_sphere_sdk/src/features/voice/presentation/nexa_voice_view.dart';
+import 'package:star_sphere_sdk/src/features/voice/star_sphere_voice_session_store.dart';
 import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_message_options.dart';
 import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_recorder_port.dart';
 import 'package:star_sphere_sdk/src/identity/nexa_installation.dart';
@@ -84,6 +85,7 @@ abstract final class StarSphere {
     StarSpherePendingStore? pendingStore,
     InteractionSnapshotStore? interactionSnapshots,
     StarSphereSessionStore? sessionStore,
+    StarSphereVoiceSessionStore? voiceSessionStore,
   }) async {
     // Checked and set before the first `await`: a second call while this
     // one is still pending is refused like a second call after it.
@@ -106,6 +108,7 @@ abstract final class StarSphere {
         pendingStore: pendingStore,
         interactionSnapshots: interactionSnapshots,
         sessionStore: sessionStore,
+        voiceSessionStore: voiceSessionStore,
       );
     } on Object {
       // Failed after the client was assigned (its container and
@@ -138,6 +141,7 @@ abstract final class StarSphere {
     required StarSpherePendingStore? pendingStore,
     required InteractionSnapshotStore? interactionSnapshots,
     required StarSphereSessionStore? sessionStore,
+    required StarSphereVoiceSessionStore? voiceSessionStore,
   }) async {
     config.validate();
     final injector = buildSdkInjector(
@@ -1065,6 +1069,7 @@ final class StarSphereClient {
     Widget? headerBadge,
     Stream<void>? voiceRequests,
     void Function(BuildContext context, {required bool fromHome})? onOpenCall,
+    bool endCallOnPop = false,
   }) {
     _checkAlive();
     return NexaAssistantView(
@@ -1079,6 +1084,7 @@ final class StarSphereClient {
       headerBadge: headerBadge,
       voiceRequests: voiceRequests,
       onOpenCall: onOpenCall,
+      endCallOnPop: endCallOnPop,
     );
   }
 

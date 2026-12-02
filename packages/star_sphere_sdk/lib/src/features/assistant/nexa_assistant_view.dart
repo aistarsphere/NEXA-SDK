@@ -36,8 +36,17 @@ class NexaAssistantView extends StatelessWidget {
     this.headerBadge,
     this.voiceRequests,
     this.onOpenCall,
+    this.endCallOnPop = false,
     super.key,
   });
+
+  /// Whether closing the call page (its close button, the system back
+  /// button, a route replacement) ends the call, as it did before the call
+  /// belonged to the client. Default false: the call goes on until the
+  /// user hangs up, it fails, the platform ends it or the app exits, and
+  /// the host shows `StarSphereCallOverlay` so the call keeps a control on
+  /// every screen. See `docs/sdk/VOICE_LIFECYCLE.md`.
+  final bool endCallOnPop;
 
   final StarSphereClient client;
   final NexaBrand brand;
@@ -115,8 +124,12 @@ class NexaAssistantView extends StatelessWidget {
   }
 
   /// The live-call page for a host route such as `/c/:id/call`. The call
-  /// starts on open and ends when the page is disposed; [onClose] is the
-  /// close button (the host pops its route).
+  /// starts on open (a call already running is shown, never started
+  /// again) and **goes on when the page is closed or disposed**: it belongs
+  /// to the client, and only the hang-up button, a failure, the platform or
+  /// the app's exit end it. [onClose] is the close button (the host pops
+  /// its route). With [endCallOnPop] true on the assistant view the page
+  /// ends the call when it is disposed, as it did before.
   Widget callPage({VoidCallback? onClose}) => _AssistantScope(
     client: client,
     child: _LiveVoicePage(assistant: this, onClose: onClose),
@@ -184,6 +197,52 @@ final Expando<int> _callPages = Expando<int>('nexa call pages');
 /// call ends with the chat. Calls hosted elsewhere (a compact panel, a bare
 /// `voiceView()`) are never ended by a chat page.
 final Expando<bool> _callInChat = Expando<bool>('nexa call in chat');
+
+/// Keeps the client's calls in its local history (voice session id and the
+/// final transcript lines when transcripts are kept). One per client, with
+/// one listener for the client's life: a call is recorded when it ends,
+/// whether or not a call page is mounted then.
+final class _CallRecorder {
+  _CallRecorder._(this._client) {
+    _client.voice.state.addListener(_onState);
+    _onState();
+  }
+
+  static final Expando<_CallRecorder> _of = Expando('nexa call recorder');
+
+  /// Installed by the first call page of [client].
+  static void ensure(StarSphereClient client) =>
+      _of[client] ??= _CallRecorder._(client);
+
+  final StarSphereClient _client;
+  String? _voiceSessionId;
+  String? _conversationId;
+
+  void _onState() {
+    final voice = _client.voice;
+    final id = voice.currentGrant?.voiceSessionId;
+    if (id != null && id != _voiceSessionId) {
+      _voiceSessionId = id;
+      // The conversation the call was made in (the user may open another
+      // one while it runs).
+      _conversationId = _client.conversationId;
+    }
+    final phase = voice.state.value.phase;
+    if (phase != VoiceState.ended && !phase.isTerminal) return;
+    final ended = _voiceSessionId;
+    final history = _client.history;
+    if (ended == null) return;
+    _voiceSessionId = null;
+    if (history == null) return;
+    unawaited(
+      history.recordVoice(
+        ended,
+        voice.state.value.transcript,
+        conversationId: _conversationId ?? _client.conversationId,
+      ),
+    );
+  }
+}
 
 /// Locale, direction and theme of the assistant chrome (the chat and voice
 /// views apply the same themselves).
@@ -357,11 +416,13 @@ class _ChatPageState extends State<_ChatPage> {
 
   @override
   void dispose() {
-    // A call the call page left running for the chat (its pill) ends with
-    // it, unless a call page shows it again: never a live microphone
-    // without any call UI.
+    // The call belongs to the client: it goes on when this chat goes (the
+    // host's `StarSphereCallOverlay` keeps its control on screen). Only
+    // with `endCallOnPop` a call the call page left running for the chat
+    // (its pill) ends with it, unless a call page shows it again.
     final a = widget.assistant;
-    if (a.voiceEnabled &&
+    if (a.endCallOnPop &&
+        a.voiceEnabled &&
         (_callInChat[a.client] ?? false) &&
         (_callPages[a.client] ?? 0) == 0) {
       _callInChat[a.client] = false;
@@ -659,6 +720,7 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
     final client = widget.assistant.client;
     _callPages[client] = (_callPages[client] ?? 0) + 1;
     _callInChat[client] = false;
+    _CallRecorder.ensure(client);
     _voice.state.addListener(_onState);
     // Re-opened on a call already live (from the chat's call pill).
     _syncTimer();
@@ -666,8 +728,6 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
     final tc = widget.assistant.client.toolCalls;
     _removePresenter = tc.addPresenter(() => mounted ? context : null);
   }
-
-  String? _voiceSessionId;
 
   /// Surfaces the user dismissed during this call.
   final Set<String> _dismissedSurfaces = {};
@@ -677,39 +737,14 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
     _removePresenter?.call();
     _voice.state.removeListener(_onState);
     _tick?.cancel();
-    _recordVoice();
     final client = widget.assistant.client;
     _callPages[client] = (_callPages[client] ?? 1) - 1;
-    if (_keepCall && _voice.state.value.isActive) {
-      _recordWhenEnded();
-    } else {
-      // Leaving the page ends the call.
+    // The call belongs to the client, not to this page: closing, popping
+    // or replacing it keeps the call. Explicit only: `endCallOnPop`.
+    if (widget.assistant.endCallOnPop && !_keepCall) {
       unawaited(_voice.end());
     }
     super.dispose();
-  }
-
-  /// The call goes on in the chat: keep it in the local history when it
-  /// ends there.
-  void _recordWhenEnded() {
-    final history = widget.assistant.client.history;
-    final voice = _voice;
-    final conversationId = widget.assistant.client.conversationId;
-    final client = widget.assistant.client;
-    void listener() {
-      if (voice.state.value.isActive) return;
-      voice.state.removeListener(listener);
-      _callInChat[client] = false;
-      final id = voice.currentGrant?.voiceSessionId ?? _voiceSessionId;
-      if (history == null || id == null) return;
-      history.recordVoice(
-        id,
-        voice.state.value.transcript,
-        conversationId: conversationId,
-      );
-    }
-
-    voice.state.addListener(listener);
   }
 
   /// To the chat with the call still running.
@@ -724,23 +759,7 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
     }
   }
 
-  /// Keeps the call in the local history (voice session id + final
-  /// transcript lines when transcripts are kept).
-  void _recordVoice() {
-    final id = _voiceSessionId;
-    final history = widget.assistant.client.history;
-    if (id == null || history == null) return;
-    history.recordVoice(
-      id,
-      _voice.state.value.transcript,
-      conversationId: widget.assistant.client.conversationId,
-    );
-  }
-
   void _onState() {
-    _voiceSessionId = _voice.currentGrant?.voiceSessionId ?? _voiceSessionId;
-    final phase = _voice.state.value.phase;
-    if (phase == VoiceState.ended || phase.isTerminal) _recordVoice();
     _syncTimer();
     if (mounted) setState(() {});
   }

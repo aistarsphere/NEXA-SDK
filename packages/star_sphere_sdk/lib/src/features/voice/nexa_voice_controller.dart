@@ -115,9 +115,13 @@ final class NexaVoiceController {
   // updates have not arrived yet.
   bool _agentHeard = false;
 
-  final ValueNotifier<NexaVoiceState> _state = ValueNotifier(
+  final _CountingNotifier<NexaVoiceState> _state = _CountingNotifier(
     const NexaVoiceState(),
   );
+
+  /// Listeners on [state] now (tests: a view that closes leaves none).
+  @visibleForTesting
+  int get debugListenerCount => _state.count;
   final ValueNotifier<NexaVoiceLevels> _levels = ValueNotifier(
     NexaVoiceLevels.silent,
   );
@@ -2183,6 +2187,26 @@ final class NexaVoiceController {
 
   void _check() {
     if (_disposed) throw const NotInitializedException('Voice disposed.');
+  }
+}
+
+/// A `ValueNotifier` that knows how many listeners it has.
+final class _CountingNotifier<T> extends ValueNotifier<T> {
+  _CountingNotifier(super.value);
+
+  final List<VoidCallback> _listeners = [];
+  int get count => _listeners.length;
+
+  @override
+  void addListener(VoidCallback listener) {
+    _listeners.add(listener);
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    _listeners.remove(listener);
+    super.removeListener(listener);
   }
 }
 
