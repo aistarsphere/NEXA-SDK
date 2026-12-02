@@ -54,6 +54,10 @@ class NexaAssistantPlugin :
         events.setStreamHandler(null)
         CallForegroundService.onEndRequested = null
         CallForegroundService.onStartFailed = null
+        // The engine is gone and the call with it: a service left running
+        // would hold a microphone notification for a call that no longer
+        // exists.
+        CallForegroundService.stop(b.applicationContext)
     }
 
     // ---------------------------------------------------------------- events

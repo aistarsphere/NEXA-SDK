@@ -9,7 +9,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 
 /**
@@ -23,7 +25,8 @@ import android.util.Log
  * the host carries on without it when that fails.
  *
  * Not sticky: after a process kill nothing restarts, the server ends the
- * call by its own timeout.
+ * call by its own timeout (and the SDK ends the remembered voice session at
+ * the next launch, when the host gave it a store).
  */
 class CallForegroundService : Service() {
     companion object {
@@ -60,10 +63,39 @@ class CallForegroundService : Service() {
             else context.startService(i)
         }
 
+        /** The running service (main thread), for [stop]. */
+        private var instance: CallForegroundService? = null
+
+        /**
+         * The call is over (Flutter's `callEnded`): also the confirmation an
+         * end asked for outside the app waits for.
+         */
         internal fun stop(context: Context) {
-            if (!running) return
+            val service = instance
+            if (service != null && service.handshake.pending) {
+                service.handshake.confirmed()
+                return
+            }
+            if (!running && service == null) return
             context.stopService(Intent(context, CallForegroundService::class.java))
         }
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+
+    private val handshake = CallEndHandshake(
+        schedule = { delayMs, run ->
+            val r = Runnable { run() }
+            main.postDelayed(r, delayMs)
+            val cancel: () -> Unit = { main.removeCallbacks(r) }
+            cancel
+        },
+        stop = { stopSelf() },
+    )
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -74,10 +106,7 @@ class CallForegroundService : Service() {
                 intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.nexa_assistant_call_title),
                 intent.getStringExtra(EXTRA_END_LABEL) ?: getString(R.string.nexa_assistant_call_end),
             )
-            ACTION_END -> {
-                onEndRequested?.invoke("notification")
-                stopSelf()
-            }
+            ACTION_END -> handshake.request("notification", onEndRequested)
             else -> stopSelf()
         }
         return START_NOT_STICKY
@@ -101,14 +130,20 @@ class CallForegroundService : Service() {
         }
     }
 
-    /** The app was swiped away: end the call (nothing else would hold it). */
+    /**
+     * The app was swiped away: end the call (nothing else would hold it).
+     * The service stays until Flutter confirmed the end or the bounded
+     * time passed ([CallEndHandshake]); stopping at once could let the
+     * process die before the platform was told.
+     */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        onEndRequested?.invoke("task_removed")
-        stopSelf()
+        handshake.request("task_removed", onEndRequested)
     }
 
     override fun onDestroy() {
+        handshake.cancel()
         running = false
+        if (instance === this) instance = null
         super.onDestroy()
     }
 
