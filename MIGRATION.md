@@ -372,3 +372,35 @@ Added, nothing removed or renamed:
   `awaiting_client` (before: `running`, then terminal).
 - No value was added to an existing enum and no subtype to an existing sealed class.
 
+## 11. Interaction surface: the whole conversation viewport (2026-12-02)
+
+No removal and no rename. Three defaults changed; all can be set back.
+
+| Change | Before | Now | To keep the earlier look |
+|---|---|---|---|
+| `StarSphereInteractionStyle.sheetMaxHeight` | `0.85` | `1.0`: a Sheet is as tall as its content, up to the conversation viewport | `StarSphereInteractionTheme(style: const StarSphereInteractionStyle(sheetMaxHeight: 0.85), …)` |
+| `StarSphereInteractionSurface(voice: true)` | every kind 42 % of the screen, 70 % after ⤢ | a list 42 %, after ⤢ the space it is given; a review, detail or form its content, up to that space (no ⤢) | bound it yourself: wrap it in a `ConstrainedBox(maxHeight: …)` |
+| `NexaVoiceCapsule(interaction:)` | at most the area above the controls less 88 px | all of the area the banners and the progress phrase leave | give `interaction` a bounded child |
+
+Also different, with nothing to do in a host that uses `chatView()` / `voiceView()`:
+
+- The same style value sizes the `nexa.ui/1` document surface (`StarSphereUiDocumentSurface`) and the drag target of
+  a list. The read-only snapshot sheet stays at 85 %. Peek is unchanged.
+- A long list's Sheet can cover the whole chat: there may be no scrim left to tap; ⤡, ✕, a drag on the header and
+  back still collapse or minimise it.
+- A host that draws its own layout around `StarSphereInteractionHost` under a `StarSphereCallOverlay`: Sheet and
+  Focus now end above the floating control by themselves. Pad your composer with
+  `StarSphereCallControlInsets.of(context).bottom`.
+- The managed chat keeps the user's view of the surface with `client.interactions`
+  (`StarSphereActiveInteractionController(keepViewState: true)`): what was minimised stays minimised when the chat
+  is opened again on the same session. A controller you create yourself keeps the earlier behaviour (the default
+  is `false`).
+
+### Additive public API
+
+| Symbol | Purpose |
+|---|---|
+| `StarSphereActiveInteractionController(keepViewState:)` | Keep the surface's view state with the conversation's interaction controller |
+| `StarSphereInteractionController.noteSurfaceShown(id, detent:, surface:)` / `noteSurfaceHidden(id, reason:)` | Record `interaction.surface_shown` / `interaction.surface_hidden` from a surface of your own |
+| `starSphereSurfaceFade(t)`, `starSphereSnapshotMaxHeight`, `starSphereCallListShare` | Motion / size constants of the surface |
+

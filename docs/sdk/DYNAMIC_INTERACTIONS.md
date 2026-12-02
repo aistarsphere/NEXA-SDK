@@ -55,6 +55,82 @@ totals, warnings), `StarSphereInteractionForm` (the 11 field types; `onSubmit` g
 The widgets lay out in the ambient `Directionality` (the chat view sets it from the session language) and need
 `NexaLocalizations` (`NexaLocale.delegates`); strings exist in English and Arabic.
 
+## The surface: size, transitions, the call control, dismissal
+
+The managed chat and the call screen show the one active interaction in the **Active Interaction Surface**
+(`StarSphereInteractionHost` / `StarSphereInteractionSurface`). It keeps its detents (Peek, Sheet, Focus); since
+2026-12-02 the largest one may use the **whole conversation viewport**. The earlier rule "voice panel 42 % by
+default, 70 % on demand" and the 85 % Sheet cap are superseded.
+
+**Size. Content decides; the surface scrolls inside beyond its bound.**
+
+| Interaction | Chat: opens as | Chat: largest | Call screen: opens as | Call screen: largest |
+|---|---|---|---|---|
+| List (`cards`) | Peek: two rows (or the tiles), about 40 % | Sheet: its content, up to the viewport (drag the header, ⤢, "Show all") | 42 % of the screen | ⤢: all the space above the call controls |
+| Light review (≤ 4 lines, not high risk, no form, voice allowed) | Sheet: its content (totals and both buttons without scrolling when they fit) | the viewport | its content | all the space above the call controls |
+| Heavy review (high risk, tap only, a form, > 4 lines) | Focus: the whole screen below the status bar, lines scroll above the sticky buttons | the same | its content | all the space above the call controls |
+| Detail | Sheet: its content | the viewport | its content | all the space above the call controls |
+| Standalone form | Focus | the same | its content (display only) | all the space above the call controls |
+
+- *The viewport* is the host's own area: from under its header (a Sheet over a page that reaches under the status
+  bar stays below the status bar) down to the keyboard, or to the lower edge. A Sheet is drawn over the composer.
+- A short document is never stretched (Focus is the exception: it is a page of its own, as before).
+- `StarSphereInteractionStyle.sheetMaxHeight` is now `1.0` (it was `0.85`); `0.85` restores the strip of
+  conversation above every Sheet. `peekMaxHeight` (0.4) is unchanged. The read-only snapshot sheet of a closed chip
+  keeps its 85 %.
+- On the call screen `NexaVoiceCapsule` gives the panel all the space left above its control row (banners and the
+  progress phrase keep theirs; the captions get what the panel leaves, down to nothing under a full-height panel;
+  ⌄ brings them back). A review footer that is taller than that space (very large text) scrolls too.
+
+**Transitions** (`StarSphereMotion`, no new tokens). A surface fades in while it rises (docked: 280 ms; Sheet /
+Focus: 280 ms) and fades out while it leaves (minimise 240 ms, close 220 ms, a choice or a success folds into its
+chip). One interaction replaced by another cross-fades (200 ms, 8 px toward the reading direction); the leaving one
+takes no taps and is not announced, so one surface is live at every frame. The new one is a new element: no scroll
+position, picks or form draft of the previous one. A newer revision under the **same** id updates the same surface
+in place (changed values flash once; the form draft and the Confirm hold rules of the controller apply). When a
+Sheet / Focus is replaced by a docked Peek the old content is removed at once and the new one fades in. With
+`MediaQuery.disableAnimations` everything is a 120 ms fade, nothing slides; the Confirm arming hold stays.
+
+**The call control is never covered and never covers.**
+
+- *Chat with its own call pill* (`chatView()` while voice is on): the pill sits above the docked surface; over a
+  Sheet / Focus it floats at the top of the chat and the overlay leaves its row free (Focus stays inside the chat).
+- *The host's floating control* (`StarSphereCallOverlay`, shown when no call view or chat pill is on screen): the
+  host and the chat read `StarSphereCallControlInsets`. Focus (root overlay), a Sheet, the docked surface and the
+  composer all end above the control; the control stands on the keyboard, so a focused form field and Submit are
+  between the header and the control. A custom layout around `StarSphereInteractionHost` gets this for Sheet and
+  Focus; it pads its own composer with `StarSphereCallControlInsets.of(context).bottom`.
+- *Call screen*: the panel is laid out above the control row.
+
+Tests assert, at 320 and 412 dp, text 1.0 and 2.0, LTR and RTL, that Confirm, Reject, Submit, the selection
+submit, "More", the totals row and the last list row take a tap at their centre and that their rects do not meet
+the control's, and the same for mute and hang-up (`interaction_call_control_test.dart`).
+
+**Dismissal never answers.** ✕, ⌄, a swipe down on the header, a scrim tap, system back, "Back to the list",
+dragging a list down to its pill, sending a message, and leaving the chat or the call screen are client-only:
+nothing is sent, a pending review stays pending with the same revision and is answered once when it is opened and
+tapped. Only the explicit buttons answer: Confirm, Reject, a form's Submit and Cancel, a list's choice, and
+"Cancel" on a restored review. A review that is approved / executing cannot be hidden; it keeps running when the
+screen is left and shows its outcome when it arrives (as a chip state when no view is mounted).
+
+**State belongs to the conversation.** The interactions live in `client.interactions` (chat) and
+`client.callInteractions` (call). The chat's view state — what is minimised to its pill, the expanded list, the
+chip the user opened, details they closed, acknowledged unknown outcomes — is kept with `client.interactions`
+(`StarSphereActiveInteractionController(keepViewState: true)`), so leaving the chat and coming back to the same
+session shows the same surface once, with the multi-selection picks; the scroll position starts at the top.
+Another session starts empty. Not kept: a failed review that was on screen (it is a chip with its state after the
+return). After a reconnect the open interactions are re-read (`GET …/interactions?open=true`) and shown once.
+
+**Diagnostics** (ids, kinds and names only):
+
+| Event | Fields |
+|---|---|
+| `interaction.surface_shown` | `interaction_id`, `kind`, `detent` (`peek` / `sheet` / `focus`), `surface` (`chat` / `call`). Recorded after the frame that shows it, and again when its detent changes |
+| `interaction.surface_hidden` | `interaction_id`, `reason`: `minimised` (put away, still open), `replaced` (another one took the surface), `ended` (no longer open), `navigation` (the view went away) |
+
+`chat.interaction_presented` without a following `interaction.surface_shown` means "received, not on screen". On
+the call screen `detent` is the controller's (a list: `peek`, expanded `sheet`); the panel has no Focus there.
+
 ## Theming
 
 Colours come from the active `ThemeData` and `NexaColors` (success, warning, info); nothing is brand specific.
@@ -405,8 +481,8 @@ without `cards/2` keeps the Draft 8 buttons unchanged.
 
 **Detail.** Gallery (one image full width, several in a horizontal strip, alt text as semantics), title, subtitle,
 status and badges, price, body, facts, sections (title, body, facts, action-less items), then the actions: `select`
-(sends only `action_id`), `invoke`, `open_url`. In the chat it opens as a Sheet; in a call in the panel (42 %, 70 % on
-demand, the call controls stay visible). While a live list is under it the header shows "Back to the list"
+(sends only `action_id`), `invoke`, `open_url`. In the chat it opens as a Sheet; in a call in the panel (as tall as its
+content, up to the space above the call controls, which stay visible). While a live list is under it the header shows "Back to the list"
 (`StarSphereActiveInteractionController.dismiss` → `closeDetail`); the swipe down and the scrim do the same. Without
 a list under it, ✕ shrinks it to its pill as for any interaction.
 

@@ -1,5 +1,12 @@
 # Dynamic Interactions: design-to-Flutter gap assessment (2026-11-30)
 
+> **2026-12-02, product decision (supersedes the boards on size):** the surface may use the whole conversation
+> viewport. The Sheet's 78–85 % cap is now "its content, up to the viewport" (`sheetMaxHeight: 1.0`), and the voice
+> panel's "42 % → 70 %" is "a list opens at 42 % and expands to the space above the call controls; a review, detail
+> or form opens as tall as its content". Rows below that state the old caps are kept as the design's text; the
+> current rule is in [DYNAMIC_INTERACTIONS.md](DYNAMIC_INTERACTIONS.md) ("The surface: size, transitions, the call
+> control, dismissal").
+
 Design source of truth: the design package "Star Sphere SDK — Chat & Dynamic Interactions" (25 artboards). It is kept
 outside the repository; no copy is committed here. It is identical to the copy packaged earlier
 (`star-sphere-dynamic-interactions-design.zip`, also outside the repository): the only body differences are `&amp;`
@@ -172,7 +179,7 @@ Done on `di/voice-ux` (widget tests: `star_sphere_sdk/test/features/voice_presen
 |---|---|---|---|---|---|
 | Speaking: live caption + quiet progress pill with the provider phrase; no panel until presented | Voice Speaking | ST · SDK | **Matched (SDK side)** | `NexaVoiceCapsule.progress` → `_ProgressPill` (under the captions, above the panel, every in-call state incl. speaking); `vv` `starSphereCallProgressPhrase`: newest open `progressMessages` of the call's controller, else `lastProgressPhrase` of a running call tool; else the generic `toolLabel` ("panelWorking + tool title") as before | Phrases come only from the call's tool session (`callInteractions`, i.e. when `interactions` was granted for the call). Whether AMEER sends `tool_call_progress` phrases in calls is unverified. Captions are still a scrolling transcript, not one live sentence. |
 | Controls fixed 96 px band, never covered | Speaking; Results | SDK | Partial | `cap` panel capped above `_Panel`; the voice surface now also bounds itself to that space (`srf` `LayoutBuilder` → `bound - 12`, scrolls inside) | Never covered: yes (tests at 360 × 640 and 390 × 844). The control area is still pill + state label + buttons, not a 96 px band. |
-| Results panel: read-only, ordinals, 42 % → 70 %, ⌄ to pill, say-hint | Voice Results | ST · SDK | Matched | `srf` voice branch: 0.42 / 0.70 of the screen height, never more than the space above the controls | Confirmed decision verified in code + tests (42 % default, 70 % on demand, controls visible). On a short screen the panel takes less than 42 % rather than covering the controls. |
+| Results panel: read-only, ordinals, 42 % → 70 %, ⌄ to pill, say-hint | Voice Results | ST · SDK | **Superseded on size (2026-12-02)**; the rest matched | `srf` voice branch: 0.42 / 0.70 of the screen height, never more than the space above the controls | Confirmed decision verified in code + tests (42 % default, 70 % on demand, controls visible). On a short screen the panel takes less than 42 % rather than covering the controls. |
 | Orb 120 → 64 px when the panel opens | Transitions "Voice" | SDK | **Matched** | `cap` `nexa_voice_orb_slot`: `AnimatedContainer` 120 ↔ 64 px, 300 ms `NexaMotion.emphasized`, instant under reduced motion; the state pill scales uniformly inside (`FittedBox`, never wider than the screen); `vv` `compact` = a panel open and not minimised | The "orb" is the existing state pill scaled, not the design's round orb. Controls never move (rect-equality tests before / during / after). |
 | Review in a call: summary, voice/tap hint, tap works | Voice Review | ST | Matched (code; not device-tested) | `srf` voice + `card` `StarSphereConfirmHint(inCall:)`: "قل «أكّد» أو «لا»، أو اضغط" | — |
 | Forms never editable in a call ("عدّل من الشاشة", opens Focus in chat) | Voice Review | ST | **Matched** | `card` `formReadOnly` (call screen): the form drawn disabled under `IgnorePointer`, "عدّل من الشاشة" + "افتح بالمحادثة" when the host passes `voiceView(onOpenChat:)` (the SDK call page passes its "Chat" action); unsent-form gate ignored there, approve rules unchanged. In the chat the call's form review opens in Focus and is editable | Without `onOpenChat` (bare `voiceView()`) only the note shows. |
@@ -202,7 +209,7 @@ Done on `di/voice-ux` (widget tests: `star_sphere_sdk/test/features/voice_presen
 ## 2. Design-internal conflicts (resolved by confirmed product decisions)
 - **failed — resolved:** stays visible with the failure reason and "رجوع للمحادثة"; never auto-closes (Outcome / ReviewStates boards win over the StateModel's 1.2 s). Implemented on `di/review-states`.
 - **Notice after the user's own edit — resolved:** a subtle, non-repeating notice whenever an applied revision materially changes values (lines, totals, form values, summary), the user's own edit included; none when nothing material changed. The prominent answered-revision notice (stale / superseded approve) is kept as is. Implemented on `di/review-states`.
-- **Voice expanded height — resolved:** 42 % default, 70 % on demand; call controls always visible (verified in code and tests on `di/voice-ux`; the panel also never takes more than the space above the controls).
+- **Voice expanded height — superseded 2026-12-02** (a list: 42 % then the space above the controls; other kinds: their content up to that space). Before: 42 % default, 70 % on demand; call controls always visible (verified in code and tests on `di/voice-ux`; the panel also never takes more than the space above the controls).
 
 ## 3. SDK-owned, implementable without a contract change, not yet done (ranked by user impact)
 1. ~~**Local snapshot store**~~ done on `di/snapshots` (code + tests; device check pending). ~~Session-end divider with a timestamp~~ done (`di/polish`; the end time is not persisted, so no divider for an earlier session after a restart).

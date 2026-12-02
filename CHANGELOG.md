@@ -4,6 +4,30 @@
 
 Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier changed.
 
+### Changed (interaction surface: the whole conversation viewport)
+- A Sheet takes what its content needs, up to the whole conversation viewport (it was capped at 85 %):
+  `StarSphereInteractionStyle.sheetMaxHeight` defaults to `1.0`. On the call screen a review, detail or form opens as
+  tall as its content and a list expands from 42 % to all the space above the call controls (the "42 % / 70 %"
+  rule is superseded). See [MIGRATION.md §11](MIGRATION.md) and docs/sdk/DYNAMIC_INTERACTIONS.md ("The surface").
+- The surface, the chat's composer and Focus stay above the host's floating call control
+  (`StarSphereCallControlInsets`); every answer button stays visible and tappable, with the keyboard up too.
+- Surfaces fade while they rise and leave (existing motion tokens; reduced motion: 120 ms fades).
+- The chat's view of its surface (minimised, expanded, opened chip, closed details) is kept with the conversation:
+  a chat opened again on the same session shows the same surface once.
+
+### Added (interaction surface)
+- `StarSphereActiveInteractionController(keepViewState:)`.
+- Diagnostics `interaction.surface_shown {interaction_id, kind, detent, surface}` and
+  `interaction.surface_hidden {interaction_id, reason}` (ids only), through
+  `StarSphereInteractionController.noteSurfaceShown` / `noteSurfaceHidden`.
+
+### Fixed (interaction surface)
+- A long review that ended (cancelled, expired, superseded) overflowed the surface while it left.
+- At large text the docked surface could push past the composer (the chat assumed a 96 px composer); it is now
+  bounded by the space that is there.
+- On the call screen a review footer taller than the panel was cut; with a connection banner and a progress phrase
+  at 200 % text the call body overflowed. The footer scrolls and the panel takes what is left.
+
 ### Changed (live voice: a call belongs to the client, not to its page)
 - Closing the call page (its close button, the system back button, a popped or replaced route) no longer ends the
   call, and neither does closing the chat that had taken the call over. A call ends by a hang-up, a failure, the

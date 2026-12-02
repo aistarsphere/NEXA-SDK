@@ -56,7 +56,8 @@ Rules of the overlay:
   what it takes: `visible`, `height` (the control with its margins) and `bottom` (from the lower edge of the
   overlay up to the control's upper edge: height + keyboard or safe area + `bottomOffset`). It is
   `StarSphereCallControlInsets.zero` when no control floats. A screen with an input or buttons at the bottom keeps
-  `bottom` free. The SDK's interaction surface does not read it yet.
+  `bottom` free. The SDK's chat and interaction surface read it: the composer, the docked surface, a Sheet and
+  Focus end above the control (see DYNAMIC_INTERACTIONS.md, "The surface").
 - **Accessibility.** Each button has a name and a 48 px target. The state is a live region that changes only when
   the *kind* of state changes (connecting, reconnecting, in progress, muted, a request is waiting, disconnected):
   the timer and the listening / thinking / speaking turns are not announced. Text grows to 130 % inside the 56 px
