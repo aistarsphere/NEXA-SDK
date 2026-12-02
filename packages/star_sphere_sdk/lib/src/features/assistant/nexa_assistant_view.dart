@@ -14,6 +14,7 @@ import 'package:star_sphere_sdk/src/features/tools/labeeb_pending_store.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_voice_companion.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_controller.dart';
 import 'package:star_sphere_sdk/src/features/voice/presentation/nexa_voice_identity_note.dart';
+import 'package:star_sphere_sdk/src/features/voice/presentation/star_sphere_call_overlay.dart';
 import 'package:star_sphere_sdk/src/features/voice/presentation/star_sphere_call_surface.dart';
 import 'package:star_sphere_sdk/src/features/voice/star_sphere_call_surfaces.dart';
 import 'package:star_sphere_sdk/src/nexa.dart';
@@ -106,9 +107,17 @@ class NexaAssistantView extends StatelessWidget {
         builder: (context) => NexaConversationListPage(
           history: history,
           title: _BrandTitle(assistant: this),
-          onNew: () => onNew(context),
+          // During a live call another conversation is not opened or
+          // started: the page says why, the host is not asked to navigate.
+          onNew: () {
+            if (!_explainSwitchBlock(context, client)) onNew(context);
+          },
           onCall: voiceEnabled && onCall != null ? () => onCall(context) : null,
-          onOpen: (e) => onOpen(context, e),
+          onOpen: (e) {
+            if (!_explainSwitchBlock(context, client, to: e.conversationId)) {
+              onOpen(context, e);
+            }
+          },
           onOpenSettings: onOpenSettings,
           // The next message must not go to a conversation that is gone.
           onDeleted: (e) async {
@@ -116,7 +125,8 @@ class NexaAssistantView extends StatelessWidget {
               e.conversationId,
               const StarSpherePendingState(),
             );
-            if (client.conversationId == e.conversationId) {
+            if (client.conversationId == e.conversationId &&
+                client.conversationSwitchBlock() == null) {
               await client.newConversation();
             }
           },
@@ -377,6 +387,14 @@ Widget? _historyAction(
                 : (entry) async {
                     final nav = Navigator.of(context);
                     final chat = ModalRoute.of(context);
+                    // During a live call only its own conversation opens.
+                    if (_explainSwitchBlock(
+                      context,
+                      a.client,
+                      to: entry.conversationId,
+                    )) {
+                      return;
+                    }
                     await a.client.resumeConversation(entry.conversationId);
                     // Back to the chat, which mounts on that conversation.
                     nav.popUntil((r) => r == chat || r.isFirst);
@@ -388,6 +406,37 @@ Widget? _historyAction(
     ),
     icon: const Icon(Icons.history_rounded),
   );
+}
+
+/// Another conversation ([to]; null: a new one) cannot be opened now (a
+/// live call): tells the user why and returns true. False: go on.
+bool _explainSwitchBlock(
+  BuildContext context,
+  StarSphereClient client, {
+  String? to,
+}) {
+  if (client.conversationSwitchBlock(to: to) == null) return false;
+  final l10n = NexaLocalizations.of(context);
+  // The floating call control sits at the bottom of every route: the
+  // explanation stays above it.
+  final control = StarSphereCallControlInsets.of(context).bottom;
+  ScaffoldMessenger.maybeOf(context)
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        key: const Key('assistant_call_blocks_switch'),
+        behavior: control > 0 ? SnackBarBehavior.floating : null,
+        margin: control > 0
+            ? EdgeInsets.fromLTRB(16, 0, 16, control + 8)
+            : null,
+        content: Text(
+          to == null
+              ? l10n.callBlocksNewConversation
+              : l10n.callBlocksOpenConversation,
+        ),
+      ),
+    );
+  return true;
 }
 
 Widget? _settingsAction(BuildContext context, NexaAssistantView a) {
@@ -437,6 +486,8 @@ class _ChatPageState extends State<_ChatPage> {
   Future<void> _newConversation() async {
     final l10n = NexaLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    // A live call keeps its conversation: say why nothing starts.
+    if (_explainSwitchBlock(context, widget.assistant.client)) return;
     await widget.assistant.client.newConversation();
     if (!mounted) return;
     setState(() => _conversation++);

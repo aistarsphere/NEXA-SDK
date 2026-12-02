@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:star_sphere_sdk/src/features/history/nexa_history.dart';
+import 'package:star_sphere_sdk/src/features/voice/presentation/star_sphere_call_overlay.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// Conversation history (design D1): server pages when the service offers
@@ -506,6 +507,11 @@ class _DeletionSheetState extends State<_DeletionSheet> {
             conversation: widget.conversation,
             deleteLocalMedia: widget.deleteLocalMedia,
           );
+    if (o.blocked != null) {
+      // Refused (a call became live meanwhile): nothing was deleted.
+      if (mounted) setState(() => _step = _Step.confirm);
+      return;
+    }
     // Before the mounted check: the sheet may already be dismissed.
     if (!retry) await widget.onDeleted?.call(o);
     if (!mounted) return;
@@ -540,7 +546,30 @@ class _DeletionSheetState extends State<_DeletionSheet> {
     final o = _outcome;
     final List<Widget> body;
     final List<Widget> actions;
+    final blocked = _step == _Step.confirm
+        ? widget.history.deletionBlock(
+            widget.scope,
+            conversation: widget.conversation,
+          )
+        : null;
     switch (_step) {
+      case _Step.confirm when blocked != null:
+        // A live call owns what would be deleted: say why, delete nothing.
+        body = [
+          Text(
+            widget.scope == NexaDeletionScope.conversation
+                ? l10n.callBlocksDeleteConversation
+                : l10n.callBlocksDelete,
+            key: const Key('nexa_deletion_blocked'),
+          ),
+        ];
+        actions = [
+          FilledButton(
+            key: const Key('nexa_deletion_blocked_close'),
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.done),
+          ),
+        ];
       case _Step.confirm:
         body = [
           Text(note, key: const Key('nexa_deletion_note')),
@@ -660,10 +689,14 @@ class _DeletionSheetState extends State<_DeletionSheet> {
           ),
         ];
     }
+    // The floating call control sits over the bottom of every route: the
+    // sheet's buttons stay above it.
+    final control = StarSphereCallControlInsets.of(context).bottom;
     return SafeArea(
+      bottom: control == 0,
       child: SingleChildScrollView(
         key: const Key('nexa_deletion_sheet'),
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+        padding: EdgeInsets.fromLTRB(20, 20, 20, 24 + control),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -688,14 +721,15 @@ class _DeletionSheetState extends State<_DeletionSheet> {
             const SizedBox(height: 12),
             ...body,
             const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                for (final (i, a) in actions.indexed) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  a,
-                ],
-              ],
+            // Wraps at a large text scale instead of overflowing.
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: actions,
+              ),
             ),
           ],
         ),

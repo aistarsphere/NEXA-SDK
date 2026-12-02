@@ -3278,6 +3278,30 @@ abstract class NexaLocalizations {
   /// **'Dismiss'**
   String get callControlDismiss;
 
+  /// No description provided for @callBlocksOpenConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'End the call to open another conversation.'**
+  String get callBlocksOpenConversation;
+
+  /// No description provided for @callBlocksNewConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'End the call to start a new conversation.'**
+  String get callBlocksNewConversation;
+
+  /// No description provided for @callBlocksDeleteConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'End the call to delete this conversation.'**
+  String get callBlocksDeleteConversation;
+
+  /// No description provided for @callBlocksDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'End the call to delete this data.'**
+  String get callBlocksDelete;
+
   /// No description provided for @assistantBackToChat.
   ///
   /// In en, this message translates to:

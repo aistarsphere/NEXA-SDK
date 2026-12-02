@@ -1730,6 +1730,18 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get callControlDismiss => 'إغلاق';
 
   @override
+  String get callBlocksOpenConversation => 'أنهِ المكالمة لفتح محادثة أخرى.';
+
+  @override
+  String get callBlocksNewConversation => 'أنهِ المكالمة لبدء محادثة جديدة.';
+
+  @override
+  String get callBlocksDeleteConversation => 'أنهِ المكالمة لحذف هذه المحادثة.';
+
+  @override
+  String get callBlocksDelete => 'أنهِ المكالمة لحذف هذه البيانات.';
+
+  @override
   String get assistantBackToChat => 'المحادثة';
 
   @override

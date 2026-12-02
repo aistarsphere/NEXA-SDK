@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:star_sphere_sdk/src/features/history/nexa_history.dart';
 import 'package:star_sphere_sdk/src/features/history/nexa_history_view.dart';
+import 'package:star_sphere_sdk/src/features/voice/presentation/star_sphere_call_overlay.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// The conversation list: the root screen of an assistant that keeps one
@@ -87,6 +88,15 @@ class _NexaConversationListPageState extends State<NexaConversationListPage> {
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
     final h = widget.history;
+    // The floating call control sits over the bottom of every route: the
+    // "new conversation" button and the last rows stay above it.
+    final callControl = StarSphereCallControlInsets.of(context).bottom;
+    final lift = callControl > 0
+        ? (callControl - MediaQuery.viewPaddingOf(context).bottom).clamp(
+            0.0,
+            double.infinity,
+          )
+        : 0.0;
     return Scaffold(
       appBar: AppBar(
         title: widget.title ?? Text(l10n.historyTitle),
@@ -108,13 +118,16 @@ class _NexaConversationListPageState extends State<NexaConversationListPage> {
           const SizedBox(width: 4),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        key: const Key('nexa_list_new'),
-        heroTag: null, // an extended FAB overflows while hero-flying
-        tooltip: l10n.assistantNewConversation,
-        onPressed: widget.onNew,
-        icon: const Icon(Icons.edit_square),
-        label: Text(l10n.assistantNewConversation),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: lift),
+        child: FloatingActionButton.extended(
+          key: const Key('nexa_list_new'),
+          heroTag: null, // an extended FAB overflows while hero-flying
+          tooltip: l10n.assistantNewConversation,
+          onPressed: widget.onNew,
+          icon: const Icon(Icons.edit_square),
+          label: Text(l10n.assistantNewConversation),
+        ),
       ),
       body: ListenableBuilder(
         listenable: h,
@@ -170,7 +183,7 @@ class _NexaConversationListPageState extends State<NexaConversationListPage> {
               key: const Key('nexa_list'),
               controller: _scroll,
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsetsDirectional.only(bottom: 88),
+              padding: EdgeInsetsDirectional.only(bottom: 88 + lift),
               itemCount: entries.length + (h.loading ? 1 : 0),
               itemBuilder: (context, i) {
                 if (i == entries.length) {

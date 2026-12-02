@@ -1745,6 +1745,21 @@ class NexaLocalizationsEn extends NexaLocalizations {
   String get callControlDismiss => 'Dismiss';
 
   @override
+  String get callBlocksOpenConversation =>
+      'End the call to open another conversation.';
+
+  @override
+  String get callBlocksNewConversation =>
+      'End the call to start a new conversation.';
+
+  @override
+  String get callBlocksDeleteConversation =>
+      'End the call to delete this conversation.';
+
+  @override
+  String get callBlocksDelete => 'End the call to delete this data.';
+
+  @override
   String get assistantBackToChat => 'Chat';
 
   @override

@@ -879,6 +879,10 @@
   "callControlFailed": "The call was disconnected",
   "callControlRetry": "Call again",
   "callControlDismiss": "Dismiss",
+  "callBlocksOpenConversation": "End the call to open another conversation.",
+  "callBlocksNewConversation": "End the call to start a new conversation.",
+  "callBlocksDeleteConversation": "End the call to delete this conversation.",
+  "callBlocksDelete": "End the call to delete this data.",
   "assistantBackToChat": "Chat",
   "ixMoreLines": "{count, plural, =1{+ 1 more item} other{+ {count} more items}}",
   "@ixMoreLines": {
