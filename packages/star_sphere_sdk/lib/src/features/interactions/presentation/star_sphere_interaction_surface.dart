@@ -1565,7 +1565,10 @@ class StarSphereInteractionSurface extends StatelessWidget {
 /// screen or changes its detent, `interaction.surface_hidden` with the
 /// reason when it leaves (see
 /// [StarSphereInteractionController.noteSurfaceShown]). A minimised
-/// interaction (its pill) counts as hidden. Nothing here answers anything.
+/// interaction (its pill) counts as hidden. So does a surface the user
+/// cannot see: mounted under an opaque route (the chat under the call
+/// page) or in a hidden tab; it is `hidden {reason: navigation}` then and
+/// shown again when it is uncovered. Nothing here answers anything.
 class _SurfaceVisibility extends StatefulWidget {
   const _SurfaceVisibility({
     required this.active,
@@ -1590,10 +1593,15 @@ class _SurfaceVisibilityState extends State<_SurfaceVisibility> {
   StarSphereInteractionController? _told;
   bool _scheduled = false;
 
+  /// The surface can be seen (the same test as the call overlay's): false
+  /// for a route under an opaque route and for a hidden `IndexedStack` /
+  /// `Visibility` child.
+  bool _visible = true;
+
   ({String id, String detent})? _now() {
     final a = widget.active;
     final e = a.active;
-    if (e == null || a.minimised) return null;
+    if (e == null || a.minimised || !_visible) return null;
     return (id: e.id, detent: (a.detent ?? StarSphereSurfaceDetent.peek).name);
   }
 
@@ -1608,7 +1616,7 @@ class _SurfaceVisibilityState extends State<_SurfaceVisibility> {
     if (was != null && (was.id != now?.id || !identical(_told, ix))) {
       (_told ?? ix).noteSurfaceHidden(
         was.id,
-        reason: !identical(_told, ix)
+        reason: !identical(_told, ix) || !_visible
             ? 'navigation'
             : now != null
             ? 'replaced'
@@ -1634,6 +1642,7 @@ class _SurfaceVisibilityState extends State<_SurfaceVisibility> {
 
   @override
   Widget build(BuildContext context) {
+    _visible = TickerMode.valuesOf(context).enabled && Visibility.of(context);
     if (!_scheduled) {
       _scheduled = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => _report());

@@ -5,6 +5,8 @@
 // what is on screen.
 //
 // Documents are the vendored contract fixtures where one exists.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
@@ -976,6 +978,49 @@ void main() {
           isEmpty,
         );
       }
+      await vpFinish(tester, s);
+    });
+
+    testWidgets('"shown" means visible: a chat covered by another route '
+        '(the call page over it) is hidden; uncovered, it is shown again', (
+      tester,
+    ) async {
+      vpView(tester);
+      final s = await vpStart(tester);
+      vpPresent(s, vpListView('itx_L', 14));
+      await tester.pumpWidget(vpApp(VpPage(s.active)));
+      await vpSettle(tester);
+      expect(shown(s), hasLength(1));
+      expect(hidden(s), isEmpty);
+
+      // An opaque route covers the chat, which stays mounted under it.
+      final nav = tester.state<NavigatorState>(find.byType(Navigator));
+      unawaited(
+        nav.push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('call page')),
+          ),
+        ),
+      );
+      await vpSettle(tester, 30);
+      expect(find.byType(VpPage, skipOffstage: false), findsOneWidget);
+      expect(hidden(s), [
+        {'interaction_id': 'itx_L', 'reason': 'navigation'},
+      ]);
+      // An interaction that arrives while the chat is covered is not shown.
+      vpPresent(s, vpReviewView('itx_R', lines: 2));
+      await vpSettle(tester);
+      expect(shown(s), hasLength(1), reason: 'nothing is on screen');
+      expect(hidden(s), hasLength(1));
+      // Hiding answered nothing.
+      expect(s.api.answers, isEmpty);
+      expect(s.ix.interaction('itx_R')!.view.state, InteractionState.presented);
+
+      nav.pop();
+      await vpSettle(tester, 30);
+      expect(shown(s), hasLength(2));
+      expect(shown(s).last['interaction_id'], 'itx_R');
+      expect(shown(s).last['surface'], 'chat');
       await vpFinish(tester, s);
     });
 
