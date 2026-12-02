@@ -73,6 +73,12 @@ abstract final class StarSphere {
   /// `JsonFileSessionStore.forAccount`) keeps the open chat session across
   /// restarts: the next launch continues it instead of opening another
   /// one. Without it the session lives in memory only.
+  ///
+  /// [voiceSessionStore] (one per application and signed-in account, e.g.
+  /// `JsonFileVoiceSessionStore.forAccount`) lists the voice session of a
+  /// running call (ids only): a call that died with its process is ended
+  /// before the next one is created, instead of the platform refusing it
+  /// (`429 rate_limited`) until the old session expires there.
   static Future<StarSphereClient> initialize({
     required StarSphereConfig config,
     required StarSphereAuthProvider auth,
@@ -256,6 +262,10 @@ abstract final class StarSphere {
     if (injector.isRegistered<NexaVoiceController>()) {
       // Tools in a call: same lifecycle, answered in `tools.session_id`.
       final voice = injector<NexaVoiceController>()
+        // The open voice session survives a process death when the host
+        // supplies a store (per application and account): the next call
+        // ends it first instead of being refused until it expires.
+        ..sessionMemory = voiceSessionStore
         ..clientToolsProvider = client.toolCalls.declaredTools
         // interaction/v1 §9.1: the same renderers as chat, for the call's
         // tool session (empty when the host did not opt in).

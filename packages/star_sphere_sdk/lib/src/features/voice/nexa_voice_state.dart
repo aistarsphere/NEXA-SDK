@@ -312,6 +312,7 @@ final class NexaVoiceOptions {
     this.allowLegacyHmac = false,
     this.restartOnVoiceActivation = true,
     this.backgroundGrace = const Duration(seconds: 25),
+    this.rememberedSessionEndTimeout = const Duration(seconds: 4),
     this.holdOnPhoneCall = true,
     this.earlyMicrophone = true,
     this.audioProcessing = const NexaAudioProcessingPolicy(),
@@ -353,6 +354,11 @@ final class NexaVoiceOptions {
   /// deliberately. Shorter than the server's reconnect grace (30 s) so the
   /// server is not left to its idle timeout.
   final Duration backgroundGrace;
+
+  /// How long a new call waits for the voice sessions an earlier process
+  /// left open to be ended (`StarSphere.initialize(voiceSessionStore:)`)
+  /// before it is created anyway.
+  final Duration rememberedSessionEndTimeout;
 
   /// With [earlyMicrophone]: how long "connecting" waits, after the
   /// agent is ready, for the microphone's audio to actually leave the device

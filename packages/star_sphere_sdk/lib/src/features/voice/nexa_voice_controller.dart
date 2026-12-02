@@ -9,6 +9,7 @@ import 'package:star_sphere_sdk/src/features/voice/nexa_live_call_gate.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_effective_config.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_signals.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_state.dart';
+import 'package:star_sphere_sdk/src/features/voice/star_sphere_voice_session_store.dart';
 import 'package:star_sphere_sdk/src/permissions/nexa_permission_handler.dart';
 import 'package:star_sphere_sdk/src/session/session_manager.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart' show NexaVoiceHold;
@@ -384,6 +385,128 @@ final class NexaVoiceController {
     _dispatch(const VoiceEndRequested());
     _ending = false;
   }
+
+  /// Where the voice sessions this device opened and has not seen end are
+  /// kept between runs (set by `StarSphereClient` from
+  /// `StarSphere.initialize(voiceSessionStore:)`). Null: nothing is kept.
+  StarSphereVoiceSessionStore? sessionMemory;
+
+  /// Ends the voice sessions an earlier process left open
+  /// ([sessionMemory]): `DELETE` each, best effort, within
+  /// `NexaVoiceOptions.rememberedSessionEndTimeout`; never throws.
+  ///
+  /// Runs by itself before every call is created. A host that knows the
+  /// user is signed in may call it at launch, so a session left by a
+  /// killed process is released before the user asks for a call. Sessions
+  /// whose `DELETE` could not be made stay listed for the next attempt;
+  /// the platform's own expiry remains the fallback.
+  Future<void> endRememberedSessions() {
+    if (_disposed || sessionMemory == null) return Future.value();
+    return _releasing ??= _endRemembered().whenComplete(
+      () => _releasing = null,
+    );
+  }
+
+  Future<void>? _releasing;
+
+  /// Beyond `limits.max_seconds`, how long a listed session is still asked
+  /// to end (the platform ends a call at its cap).
+  static const rememberedSessionMargin = Duration(minutes: 2);
+
+  Future<void> _endRemembered() async {
+    final listed = await _memory((sessions) => sessions);
+    final own = _voiceSessionId;
+    final stale = [
+      for (final s in listed)
+        if (s.voiceSessionId != own) s.voiceSessionId,
+    ];
+    if (stale.isEmpty) return;
+    final watch = Stopwatch()..start();
+    final released = <String>{};
+    await Future.wait([
+      for (final id in stale)
+        () async {
+          // Null: the request could not be made; the id stays listed.
+          if (await _provisioner.end(id) != null) released.add(id);
+        }(),
+    ]).timeout(_options.rememberedSessionEndTimeout, onTimeout: () => const []);
+    final done = {...released};
+    _diagnostics.record('voice.remembered_sessions_ended', {
+      'found': stale.length,
+      'ended': done.length,
+      'ms': watch.elapsedMilliseconds,
+    });
+    if (done.isEmpty) return;
+    await _memory(
+      (sessions) => [
+        for (final s in sessions)
+          if (!done.contains(s.voiceSessionId)) s,
+      ],
+    );
+  }
+
+  Future<void> _memoryQueue = Future.value();
+
+  /// Reads the listed sessions (those past their time dropped), applies
+  /// [change] and writes the result when it differs. One at a time; never
+  /// throws: the list is a convenience, a call works without it.
+  Future<List<StarSphereOpenVoiceSession>> _memory(
+    List<StarSphereOpenVoiceSession> Function(
+      List<StarSphereOpenVoiceSession> sessions,
+    )
+    change,
+  ) {
+    final store = sessionMemory;
+    if (store == null) return Future.value(const []);
+    final result = _memoryQueue.then((_) async {
+      try {
+        final stored = await store.read();
+        final now = clock.now();
+        final current = [
+          for (final s in stored)
+            if (s.endsBy.isAfter(now)) s,
+        ];
+        var next = change(current);
+        if (next.length > StarSphereVoiceSessionStore.maxIds) {
+          next = next.sublist(next.length - StarSphereVoiceSessionStore.maxIds);
+        }
+        if (next.length != stored.length ||
+            !Iterable<int>.generate(
+              next.length,
+            ).every((i) => next[i] == stored[i])) {
+          await store.write(next);
+        }
+        return next;
+      } on Object catch (e) {
+        _diagnostics.record('voice.session_store_failed', {
+          'error': e.runtimeType.toString(),
+        });
+        return const <StarSphereOpenVoiceSession>[];
+      }
+    });
+    _memoryQueue = result.then((_) {});
+    return result;
+  }
+
+  /// The call [grant] was created: list it until its session has ended.
+  Future<void> _remember(VoiceGrant grant) => _memory(
+    (sessions) => [
+      for (final s in sessions)
+        if (s.voiceSessionId != grant.voiceSessionId) s,
+      StarSphereOpenVoiceSession(
+        voiceSessionId: grant.voiceSessionId,
+        endsBy: clock.now().add(grant.maxDuration + rememberedSessionMargin),
+      ),
+    ],
+  );
+
+  /// The platform answered the `DELETE` of [voiceSessionId].
+  Future<void> _forget(String voiceSessionId) => _memory(
+    (sessions) => [
+      for (final s in sessions)
+        if (s.voiceSessionId != voiceSessionId) s,
+    ],
+  );
 
   /// Ends the call in progress and starts a new one in the same
   /// conversation, so a voice activated with `voice.profile.activate`
@@ -906,6 +1029,13 @@ final class NexaVoiceController {
       }
       if (superseded() || _state.value.phase != VoiceState.connecting) return;
     }
+    // A voice session an earlier process left open (killed during a call)
+    // makes the platform refuse this create (429): end it first. Bounded;
+    // if the create is refused all the same, its typed error is shown.
+    if (sessionMemory != null) {
+      await endRememberedSessions();
+      if (superseded() || _state.value.phase != VoiceState.connecting) return;
+    }
     VoiceGrant grant;
     final watch = Stopwatch()..start();
     Future<VoiceGrant> create() async => _provisioner.create(
@@ -1009,6 +1139,8 @@ final class NexaVoiceController {
     });
     _grant = grant;
     _voiceSessionId = grant.voiceSessionId;
+    // Kept across a process death, so the next launch can end it.
+    unawaited(_remember(grant));
     _callClock
       ..reset()
       ..start();
@@ -2143,7 +2275,11 @@ final class NexaVoiceController {
           // best effort; the room is left right after the DELETE
         }
       }
-      if (id != null) await _provisioner.end(id);
+      if (id != null) {
+        // Forgotten only when the platform answered: a DELETE that could
+        // not be made is repeated before the next call.
+        if (await _provisioner.end(id) != null) unawaited(_forget(id));
+      }
       try {
         await _transport.disconnect();
       } on Object catch (e) {
