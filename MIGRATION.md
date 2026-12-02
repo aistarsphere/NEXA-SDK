@@ -372,7 +372,7 @@ Added, nothing removed or renamed:
   `awaiting_client` (before: `running`, then terminal).
 - No value was added to an existing enum and no subtype to an existing sealed class.
 
-## 11. Interaction surface: the whole conversation viewport (2026-12-02)
+## 12. Interaction surface: the whole conversation viewport (2026-12-02)
 
 No removal and no rename. Three defaults changed; all can be set back.
 

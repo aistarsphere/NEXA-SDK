@@ -32,9 +32,16 @@ pushed**. Spoken requests were played from a Mac next to the phone. All traffic 
 | F | Back from the call view with the review open | PASS: `interaction.surface_hidden {reason: navigation}`, nothing answered; the review is shown in the chat, still pending, with the call control on top marked "a request is waiting" and not covering the buttons (`after-09`) |
 | — | Reject the review, hang up from the control | PASS: `rejected / user_rejected`; `voice.ended {reason: user}`, DELETE 200 |
 
+| G | Re-entered through the control over Settings, left again, 90 s of silence | PASS: still in-communication; one `voice.created`, one `voice.local_track_published` for the whole call |
+| — | A location request left unanswered while the call page is closed | PASS: the control shows "a request is waiting"; the platform expired the request at its 30 s deadline (`tool.call … expired`) |
+| — | Back from the call page while the "turn on location" prompt waits, then re-enter | PASS: nothing answered, the prompt is still there |
+| — | Hang up while the prompt waits | PASS: `tool.location_wait_ended {reason: session_ended}`, no `tool.answered` afterwards |
+| H | Home for 36 s during a call, then return | PASS: in-communication, the call service in the foreground, the call view re-attached, no `voice.ended` |
+| — | Back at the root (conversation list) with a live call | PASS: the app goes to the background like Home; the call continues; the activity is not finished |
+| — | Back at the root without a call | PASS: backgrounded; process and activity kept |
+
 ## Not tested on the device
-B (permission denied / permanently denied: needs `pm revoke`, which restarts the app), D (fix timeout), H as a separate step
-(Home during a call and return; unchanged code path, covered by tests), root-level Back backgrounding, the notification's End
+B (permission denied / permanently denied: needs `pm revoke`, which restarts the app), D (fix timeout), the notification's End
 action, sign-out during a call, N as a timed sequence (list → detail → review happened, transitions were not measured),
 L (stream reconnect), TalkBack, 200 % text, the keyboard with the floating control, iPhone.
 One call in this run ended about 4.5 minutes in with no speech; the log for that moment was lost (the phone's buffer had
