@@ -188,8 +188,8 @@ class NexaAssistantView extends StatelessWidget {
       Navigator.of(context).push(_chatRoute());
 }
 
-/// Clients with an SDK-pushed call page open (a second push would end the
-/// call under the first when either closes).
+/// Clients with an SDK-pushed call page open (never two call pages over
+/// one call).
 final Expando<bool> _callRouteOpen = Expando<bool>('nexa call route open');
 
 /// Call pages mounted per client (SDK-pushed or on a host route).
@@ -676,8 +676,10 @@ Route<void> _liveVoiceRoute(NexaAssistantView assistant) =>
     );
 
 /// Live conversation (design L1): status dot, title and elapsed time over
-/// the SDK voice view. Pushed: the call starts on open and ends when the
-/// page closes. As the root ([NexaLaunchMode.voice]): the user starts it.
+/// the SDK voice view. Pushed: the call starts on open (a running call is
+/// shown, not started again) and goes on when the page closes; the
+/// hang-up button ends it. As the root ([NexaLaunchMode.voice]): the user
+/// starts it.
 class _LiveVoicePage extends StatefulWidget {
   const _LiveVoicePage({
     required this.assistant,
@@ -712,8 +714,9 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
 
   void Function()? _removePresenter;
 
-  /// The user went to the chat with the call still running ("Chat"): the
-  /// page closes without ending it (the chat's call pill comes back here).
+  /// The user went to the chat with the call still running ("Chat"): with
+  /// `endCallOnPop` the page then closes without ending it, and that chat
+  /// ends it when it goes (the chat's call pill comes back here).
   bool _keepCall = false;
 
   @override
@@ -876,7 +879,7 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
               icon: const Icon(Icons.add_a_photo_outlined),
             ),
           // Design "المحادثة": the chat, with the call still running
-          // (its pill there comes back here; ✕ ends the call).
+          // (its pill there comes back here).
           if (!widget.root)
             // An icon (with its label as tooltip) so the title keeps its
             // room at large text sizes.

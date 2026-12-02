@@ -25,17 +25,25 @@ calls nothing.
   The call continues without the service in every case; the host decides what a background call without it does.
 * `NexaAssistant.callEnded()` stops the service. Safe when none runs.
 * `NexaAssistant.events` delivers `NexaCallEndRequested` when the user pressed "End call" in the notification
-  (`notification`) or swiped the app away (`task_removed`). The host ends the call.
+  (`notification`) or swiped the app away (`task_removed`). The host ends the call and then calls `callEnded()`.
+  **The service stays up until that `callEnded()`** (at most 5 s), so the process is still there to end the call on
+  the platform; with no Flutter engine to tell, it stops at once.
+* `NexaCallServiceBinding` does this wiring for a host: it asks for the service when a call becomes live, releases
+  it when the call ends, and on `NexaCallEndRequested` ends the call first and then confirms once. `holding` says
+  whether the service holds the call (give it to the SDK's `keepAliveInBackground`); `sync()` asks again after a
+  refused start.
 * `NexaAssistant.callServiceFailures` delivers `NexaCallServiceStartFailed` when Android accepted the start and then
   refused to put the service in the foreground.
 
-The service is not sticky: after a process kill nothing restarts, and the server ends the call by its own timeout.
+The service is not sticky: after a process kill nothing restarts, and the server ends the call by its own timeout
+(the SDK also ends the voice session it remembered at the next call, when the host gave it a `voiceSessionStore`).
+A service still running when the Flutter engine detaches is stopped.
 
 ## Host integration
 
 1. Add the dependency.
-2. When a call becomes active, call `callStarted`; when it ends, call `callEnded`. End the call on
-   `NexaCallEndRequested`.
+2. Create one `NexaCallServiceBinding` (see its dartdoc), or do the same by hand: when a call becomes active, call
+   `callStarted`; when it ends, call `callEnded`; on `NexaCallEndRequested` end the call, then call `callEnded`.
 3. Optional: ship `drawable/nexa_notification_icon` (white on transparent, 24 dp) for the notification's small icon
    and keep it with `res/raw/keep.xml`. Without it the plugin's microphone glyph is used.
 
@@ -52,6 +60,6 @@ channels `nexa_assistant_listening` and `nexa_assistant_activation`. Nothing els
 
 ## Tests
 
-* `android/src/test`: JVM unit tests of the upgrade cleanup. Run them with
+* `android/src/test`: JVM unit tests of the upgrade cleanup and of the end handshake (`CallEndHandshake`). Run them with
   `./gradlew :star_sphere_assistant:testDebugUnitTest` from an app's `android/` folder.
 * `test/`: the Dart API with mocked channels.

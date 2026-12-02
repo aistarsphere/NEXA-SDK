@@ -812,6 +812,25 @@ await voice.end();
 client.voiceView();                      // managed Live Voice Capsule; you own navigation
 ```
 
+**A call belongs to the client, not to a screen.** Closing or popping a call view never ends the call; opening one
+again attaches to the running call. Mount `StarSphereCallOverlay` once above your navigator so the call keeps a
+control (state, mute, hang-up, back to the call) on every screen, and pass a `voiceSessionStore` so a call that died
+with the process does not block the next one:
+
+```dart
+MaterialApp.router(
+  routerConfig: router,
+  builder: (context, child) => StarSphereCallOverlay(
+    client: client,
+    onOpenCall: () => router.push('/call'),
+    child: child!,
+  ),
+);
+```
+
+What ends a call, the Android call service, process death and requests that arrive while the call view is closed:
+[VOICE_LIFECYCLE.md](VOICE_LIFECYCLE.md).
+
 **Standard and Realtime voice.** The platform has two voice paths: `standard`, and `realtime` (GPU). The **platform**
 chooses one for each call from your application's voice configuration. The SDK has no switch for it and uses the same
 API and UI for both. It records the path it got (`voice_path`) in its diagnostics only. Realtime depends on the

@@ -4,6 +4,32 @@
 
 Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier changed.
 
+### Changed (live voice: a call belongs to the client, not to its page)
+- Closing the call page (its close button, the system back button, a popped or replaced route) no longer ends the
+  call, and neither does closing the chat that had taken the call over. A call ends by a hang-up, a failure, the
+  platform or the app's exit. `assistantView(endCallOnPop: true)` keeps the earlier behaviour. See
+  [MIGRATION.md §10](MIGRATION.md) and [docs/sdk/VOICE_LIFECYCLE.md](docs/sdk/VOICE_LIFECYCLE.md).
+- Opening the call view on a running call attaches to it: no second create, room or microphone track.
+
+### Added (live voice)
+- `StarSphereCallOverlay`: mounted once above the host's navigator, it floats the call pill (state, time, mute,
+  hang-up, tap to reopen the call) over every route while a call is live, above the keyboard and the safe area, and
+  hides while a call view or the chat's pill is on screen. `StarSphereCallControlInsets` reports the space it takes.
+- The pill marks a tool approval or a review of the call that waits while no screen draws it
+  (`voice.attention`; diagnostics `voice.request_unseen` / `voice.request_shown`, ids only). Nothing is answered.
+- A failed call stays in the overlay's pill with "Call again" and "Dismiss".
+
+### Fixed (live voice: `429 rate_limited` on the call after a force-stop during a call)
+- A call that died with its process left its voice session open on the platform, which refused the next create
+  until the session expired there (about a minute). With `StarSphere.initialize(voiceSessionStore:)` the client
+  remembers the open voice session (id and an ends-by time only, per account) and `DELETE`s it before the next
+  create. A create that is refused all the same fails with its typed error as before; nothing is retried in a loop.
+
+### Fixed (Android call service: the task swiped away during a call)
+- The service told Flutter and stopped at once, so the process could die before the call was ended on the platform.
+  It now waits for the host's `callEnded()` (at most 5 s). `NexaCallServiceBinding` is the host wiring.
+- A call that nothing holds is ended when the Flutter engine is detached (`endReason: detached`).
+
 ### Fixed (chat session lifecycle: `429 rate_limited` on session create after restarts)
 - The open chat session was kept in memory only, so every kill, crash, reinstall or hot restart opened another
   session and left the old one open on the platform for up to an hour; five restarts within the hour exhausted the

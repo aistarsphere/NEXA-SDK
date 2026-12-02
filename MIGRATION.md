@@ -286,3 +286,69 @@ Behaviour notes:
 - A card action of kind `invoke` is drawn only when the session was granted `interactions.cards/2` and `invoke` is
   in the view's `answerable` (`StarSphereCardsView`: only with `onInvoke`).
 
+## 10. Live voice: a call belongs to the client (2026-12-02)
+
+Full rules and the exit table: [docs/sdk/VOICE_LIFECYCLE.md](docs/sdk/VOICE_LIFECYCLE.md).
+
+### Behaviour change: closing the call page no longer ends the call
+
+`NexaAssistantView.callPage()` (and the call page the SDK pushes itself) used to end the call when the page was
+disposed; its dartdoc said so. A chat page that had taken a call over ("Chat" on the call page) ended it when that
+chat was disposed. **Both now keep the call.** The close button, the system back button, a popped or replaced route
+and a disposed widget tree change nothing in the call. It ends by the hang-up button, `voice.end()`, a failure, the
+platform, or the app's exit.
+
+| You have | Do |
+|---|---|
+| A call route with `callPage()` and nothing else | Mount `StarSphereCallOverlay` once above your navigator (below), so the call keeps a control on every screen. Without it a closed call page leaves a live call with no control in the app; the SDK records `voice.call_without_control`. |
+| Code that relies on "page closed = call over" (analytics, a follow-up screen) | Listen to `client.voice.events` for `NexaVoiceEnded`, or `client.voice.state`. |
+| A product that must end the call with its page | `client.assistantView(endCallOnPop: true)`: the earlier behaviour, unchanged. |
+| A bare `client.voiceView()` or `NexaCompactVoicePanel` | No change: `voiceView()` never ended the call; the compact panel still ends it on its own close button and idle timeout. |
+
+The call page opened on a running call attaches to it (it always did when it came back from the chat's pill): the
+same voice session, room and microphone track.
+
+```dart
+MaterialApp.router(
+  routerConfig: router,
+  builder: (context, child) => StarSphereCallOverlay(
+    client: client,
+    onOpenCall: () => router.push('/call'),
+    child: child!,
+  ),
+);
+```
+
+### Other behaviour changes
+
+- **Call history** (`NexaHistoryOptions`, device cache): a call is recorded once, when it ends, also when no call
+  page is mounted then. It used to be recorded when the call page was disposed, too (a partial entry of a running
+  call); that write is gone.
+- **`AppLifecycleState.detached`** during a call that nothing holds (`keepAliveInBackground` false) ends it at once
+  with `endReason: detached`. It was ignored (the call was left to the platform).
+- **The chat's call pill** now also shows a mark and "A request is waiting for you" when a tool approval of the call
+  waits (the chat does not draw a call's tool cards).
+- **`star_sphere_assistant`, Android.** After `NexaCallEndRequested` the call service stays up until the host calls
+  `callEnded()` (at most 5 s); it used to stop at once. A host that already calls `callEnded()` when its call ends
+  needs no change. A service still running when the Flutter engine detaches is stopped.
+
+### Additive public API
+
+| Symbol | Purpose |
+|---|---|
+| `StarSphereCallOverlay(client:, onOpenCall:, child:, bottomOffset:)` | The floating call control, once above the navigator |
+| `StarSphereCallControlInsets.of(context)` / `.listenableOf(context)` / `.zero` | The space the floating control takes |
+| `StarSphereCallPill(attention:, showFailure:, onDismiss:, inline:)`, `.outerHeight`, `.callFailed(state)` | New optional parameters of the existing pill |
+| `StarSphereCallSurface(voice:, child:, kind:)`, `StarSphereCallSurfaceKind`, `StarSphereCallSurfaces` (`voice.callSurfaces`) | A call screen of your own tells the overlay it is on screen |
+| `StarSphereCallAttention` (`voice.attention`) | A request of the call waits unseen |
+| `NexaAssistantView.endCallOnPop`, `assistantView(endCallOnPop:)` | The earlier end-on-close |
+| `StarSphere.initialize(voiceSessionStore:)`, `StarSphereVoiceSessionStore`, `StarSphereOpenVoiceSession`, `JsonFileVoiceSessionStore`, `InMemoryVoiceSessionStore` | The open voice session across a process death |
+| `NexaVoiceController.endRememberedSessions()`, `.sessionMemory`, `.noteDetached()` | |
+| `NexaVoiceOptions.rememberedSessionEndTimeout` | Bound for ending stored voice sessions (4 s) |
+| `NexaCallServiceBinding` (`star_sphere_assistant`) | Call ↔ Android call service wiring |
+| Strings `callControlLive`, `callControlAttention`, `callControlFailed`, `callControlRetry`, `callControlDismiss` | en + ar |
+
+No symbol was removed or renamed. No value was added to an existing enum and no subtype to an existing sealed class.
+`endReason` (a `String`) can now also be `detached`, and `notification` / `task_removed` when the host passes the
+service's reason to `voice.end(reason:)`.
+
