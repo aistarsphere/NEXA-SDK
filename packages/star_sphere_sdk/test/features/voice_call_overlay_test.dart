@@ -657,6 +657,9 @@ void main() {
     expect(host.transport.grants, hasLength(1));
     expect(host.microphoneOn, 1);
     expect(host.voice.callSurfaces.callViewVisible, isFalse);
+    // Opening and closing the call view under the overlay never left the
+    // call without a control.
+    expect(host.diagnostics.of('voice.call_without_control'), isEmpty);
     await host.finish(tester);
   });
 
@@ -683,7 +686,9 @@ void main() {
     // No overlay, no call view: a host that mounted nothing.
     await tester.pumpWidget(const MaterialApp(home: Text('bare')));
     await start(tester);
-    await settle(tester, 4);
+    await settle(tester, 30);
+    expect(host.diagnostics.of('voice.call_without_control'), hasLength(1));
+    await settle(tester, 30);
     expect(host.diagnostics.of('voice.call_without_control'), hasLength(1));
     await host.finish(tester);
   });

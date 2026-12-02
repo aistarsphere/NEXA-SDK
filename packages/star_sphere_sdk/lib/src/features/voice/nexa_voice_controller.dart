@@ -417,7 +417,12 @@ final class NexaVoiceController {
   /// `StarSphereClient`; null for a controller built without a client).
   StarSphereCallAttention? attention;
 
-  bool _withoutControl = false;
+  Timer? _withoutControl;
+
+  /// How long a live call may have no control on screen before it is
+  /// recorded (a view that opens with the call reports itself a frame
+  /// later; a route change passes through such a moment too).
+  static const withoutControlDelay = Duration(seconds: 1);
 
   /// A live call the user cannot reach from the screen (no call view, no
   /// call pill, no `StarSphereCallOverlay`): recorded once per stretch, so
@@ -426,14 +431,22 @@ final class NexaVoiceController {
   void _noteControl() {
     if (_disposed) return;
     final without = _state.value.isActive && !callSurfaces.hasControl;
-    if (without == _withoutControl) return;
-    _withoutControl = without;
-    if (without) {
+    if (!without) {
+      _withoutControl?.cancel();
+      _withoutControl = null;
+      return;
+    }
+    _withoutControl ??= Timer(withoutControlDelay, () {
+      if (_disposed || !_state.value.isActive || callSurfaces.hasControl) {
+        _withoutControl = null;
+        return;
+      }
+      // Kept (not null) until a control shows or the call ends: once.
       _diagnostics.record('voice.call_without_control', {
         'phase': _state.value.phase.name,
         'voice_session_id': _voiceSessionId,
       });
-    }
+    });
   }
 
   /// Where the voice sessions this device opened and has not seen end are
@@ -901,6 +914,7 @@ final class NexaVoiceController {
     _configFollowUp?.cancel();
     if (_voiceSessionId != null) await _teardown();
     _disposed = true;
+    _withoutControl?.cancel();
     StarSphereLiveCallGate.mark(this, active: false);
     _backgroundTimer?.cancel();
     _capTimer?.cancel();

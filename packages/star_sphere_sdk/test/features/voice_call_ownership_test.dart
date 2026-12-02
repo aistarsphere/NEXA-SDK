@@ -50,6 +50,8 @@ void main() {
     await tester.pumpWidget(app());
     await openCall(tester);
     expect(host.voice.state.value.isActive, isTrue);
+    // The page that starts the call is its control.
+    expect(host.diagnostics.of('voice.call_without_control'), isEmpty);
 
     await tester.tap(find.byKey(const Key('live_voice_close')));
     await settle(tester, 30);
@@ -57,6 +59,10 @@ void main() {
     expect(host.voice.state.value.isActive, isTrue);
     expect(host.provisioner.ended, isEmpty);
     expect(host.transport.isConnected, isTrue);
+    // This host mounted no overlay: the call has no control now (recorded
+    // once it lasted a second).
+    await settle(tester, 20);
+    expect(host.diagnostics.of('voice.call_without_control'), hasLength(1));
     await host.finish(tester);
   });
 
