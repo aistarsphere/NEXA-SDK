@@ -286,3 +286,21 @@ Behaviour notes:
 - A card action of kind `invoke` is drawn only when the session was granted `interactions.cards/2` and `invoke` is
   in the view's `answerable` (`StarSphereCardsView`: only with `onInvoke`).
 
+## 10. Location request flow (additive public API, one behaviour change)
+
+Behaviour: an approved `device.location.get_current` call no longer fails at once when the device's location
+services are off or the permission is refused for good. It stays `awaiting_client` with a prompt on the tool card
+and resumes by itself (`docs/sdk/LOCATION_REQUEST_FLOW.md`). `StarSphereLocationTool.run` called directly (outside
+the tool-call controller) answers at once as before.
+
+Added, nothing removed or renamed:
+
+- `StarSphereLocationState`, `StarSphereLocationRequest`, `StarSphereLocationWaitEnd`, `StarSphereCallOpen`.
+- `StarSphereToolActivity.location`, `.locationCanRetry` (and `copyWith(location:, locationCanRetry:, clearLocation:)`).
+- `StarSphereToolCallController.openLocationSettings`, `retryLocation`, `declineLocation`,
+  `recheckLocationRequests`, `sessionEnded`.
+- `StarSphereLocationTool.request(...)`; `StarSphereDeviceReasons.fixTimeout`.
+- `star_sphere_device`: `LocationServiceEvents` (optional, next to `LocationPlatform`);
+  `GeolocatorLocationPlatform` implements it.
+- No value was added to an existing enum and no subtype to an existing sealed class.
+

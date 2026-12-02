@@ -4,6 +4,15 @@
 
 Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier changed.
 
+### Fixed (location: "location services off" arrived after the request was dead)
+- With the permission granted and the device's location services off, Allow on the location card answered the
+  platform `failed` at once; the "Open settings" action came after it, so turning location on changed nothing and
+  the assistant had already said it could not get the location. The approved request is now a state machine that
+  **waits** where the user can fix the device (location services off, permission refused for good, no fix in time)
+  and **resumes by itself** when the app comes back or the switch changes, bounded by the call's `deadline_at`.
+  It is still answered once; a call the platform closed meanwhile is never answered and no fix is read for it.
+  See `docs/sdk/LOCATION_REQUEST_FLOW.md`.
+
 ### Fixed (chat session lifecycle: `429 rate_limited` on session create after restarts)
 - The open chat session was kept in memory only, so every kill, crash, reinstall or hot restart opened another
   session and left the old one open on the platform for up to an hour; five restarts within the hour exhausted the
