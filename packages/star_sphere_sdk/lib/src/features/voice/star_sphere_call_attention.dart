@@ -5,8 +5,10 @@ import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
 import 'package:star_sphere_sdk/src/features/voice/star_sphere_call_surfaces.dart';
 
 /// Requests of the live call that wait for the user and that no surface on
-/// screen shows: a device tool's approval (e.g. the location consent) or a
-/// review, received while the call view is closed.
+/// screen shows: a device tool's approval (e.g. the location consent), an
+/// approved location request that waits for the user to act on the device
+/// (location services off, permission blocked, no fix: "turn on location")
+/// or a review, received or left while the call view is closed.
 ///
 /// Requests belong to the conversation, not to the call view: they stay
 /// with the client's tool-call and interaction controllers whatever is
@@ -19,8 +21,9 @@ import 'package:star_sphere_sdk/src/features/voice/star_sphere_call_surfaces.dar
 /// * `voice.request_shown {kind, id, was_unseen}`: a surface that draws it
 ///   is on screen.
 ///
-/// `kind` is `tool_approval` or `review`. Each is recorded once per
-/// request. Obtain through `NexaVoiceController.attention`.
+/// `kind` is `tool_approval`, `location_action` or `review`. Each is
+/// recorded once per request and kind. A request of a call that ended is
+/// never counted (it is closed for display). Obtain through `NexaVoiceController.attention`.
 final class StarSphereCallAttention extends ChangeNotifier
     implements ValueListenable<bool> {
   StarSphereCallAttention({
@@ -46,6 +49,10 @@ final class StarSphereCallAttention extends ChangeNotifier
   static const toolApproval = 'tool_approval';
   static const review = 'review';
 
+  /// An approved location request waits for the user (location services
+  /// off, permission blocked, no fix in time).
+  static const locationAction = 'location_action';
+
   final StarSphereToolCallController _tools;
   final StarSphereInteractionController _interactions;
   final StarSphereCallSurfaces _surfaces;
@@ -67,7 +74,7 @@ final class StarSphereCallAttention extends ChangeNotifier
   int get waiting => _waiting;
 
   bool _showsNow(String kind) => switch (kind) {
-    toolApproval => _surfaces.requestCardsVisible,
+    toolApproval || locationAction => _surfaces.requestCardsVisible,
     // The call view draws the call's reviews; so does the chat, whose
     // call pill is the compact control.
     _ => _surfaces.callViewVisible || _surfaces.controlVisible,
@@ -76,9 +83,15 @@ final class StarSphereCallAttention extends ChangeNotifier
   Iterable<(String, String)> _pending() sync* {
     if (!_callActive()) return;
     for (final a in _tools.activities) {
-      if (a.surface == NexaItemSurface.voice &&
-          a.call.status == NexaToolCallStatus.awaitingApproval) {
+      if (a.surface != NexaItemSurface.voice ||
+          a.phase == StarSphereLocalPhase.failed) {
+        continue;
+      }
+      if (a.call.status == NexaToolCallStatus.awaitingApproval) {
         yield (toolApproval, a.call.id);
+      } else if (a.location?.waitsForUser ?? false) {
+        // Approved, and now the user has to act on the device.
+        yield (locationAction, a.call.id);
       }
     }
     for (final i in _interactions.interactions) {

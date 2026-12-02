@@ -1163,16 +1163,52 @@ final class StarSphereToolCallController extends ChangeNotifier {
     }
   }
 
-  /// The voice call ended (hang-up, failure, the platform): the location
-  /// requests that call asked for stop at once and answer nothing. For the
-  /// owner of the call, who may not know its tools session id.
+  /// The voice call ended (hang-up, failure, the platform): what that call
+  /// was waiting for stops at once and answers nothing. For the owner of
+  /// the call, who may not know its tools session id.
+  ///
+  /// * Its waiting location requests stop.
+  /// * Its calls that still wait for the user (a consent or review
+  ///   `awaiting_approval`, a device tool `awaiting_client`) are closed on
+  ///   the device: they stay in the conversation for display
+  ///   ([StarSphereLocalPhase.failed], `localError` [callEndedCode]), can
+  ///   no longer be answered, and are never run. Nothing is approved,
+  ///   refused or cancelled on the user's behalf; the platform closes them
+  ///   with their session. The next call starts with none of them.
   void voiceCallEnded() {
     for (final id in _locationRuns.keys.toList()) {
       if (_calls[id]?.surface == NexaItemSurface.voice) {
         _locationRuns[id]?.cancel(StarSphereLocationWaitEnd.sessionEnded);
       }
     }
+    var closed = 0;
+    for (final a in _calls.values.toList()) {
+      final c = a.call;
+      if (a.surface != NexaItemSurface.voice || c.status.terminal) continue;
+      final waitsForUser =
+          c.status == NexaToolCallStatus.awaitingApproval ||
+          (c.isClient && c.status == NexaToolCallStatus.awaitingClient);
+      if (!waitsForUser || a.phase == StarSphereLocalPhase.failed) continue;
+      _answered.add(c.id);
+      _armTimers.remove(c.id)?.cancel();
+      _staleTaps.remove(c.id);
+      _closeReviewCards(c.id);
+      _calls[c.id] = a.copyWith(
+        phase: StarSphereLocalPhase.failed,
+        localError: callEndedCode,
+        clearLocation: true,
+      );
+      closed++;
+    }
+    if (closed == 0) return;
+    _diagnostics.record('tool.call_ended_closed', {'count': closed});
+    _schedulePersist();
+    notifyListeners();
   }
+
+  /// `localError` of a call's request that was still waiting for the user
+  /// when its voice call ended (nothing was sent).
+  static const callEndedCode = 'call_ended';
 
   /// Opens the system page that fixes a failed device call (location
   /// services, app permissions). Never re-runs the call: the assistant

@@ -1,4 +1,6 @@
 // A client with mock voice for the call-ownership / call-overlay tests.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_core/testing.dart';
@@ -41,10 +43,15 @@ final class CallHost {
     WidgetTester tester, {
     VoiceProvisioner? provisionerOverride,
     StarSphereVoiceSessionStore? voiceSessionStore,
+    NexaClientToolOptions clientTools = const NexaClientToolOptions(),
+    NexaHistoryOptions? history,
+    ChatTransport? chat,
+    VoiceToolsGrant? toolsGrant,
   }) async {
     diagnostics.events.clear();
     transport = MockRealtimeVoiceTransport();
     provisioner = MockVoiceProvisioner();
+    if (toolsGrant != null) provisioner.toolsGrant = toolsGrant;
     client = (await tester.runAsync(
       () => StarSphere.initialize(
         config: testConfig().copyWith(
@@ -55,15 +62,19 @@ final class CallHost {
         ),
         auth: MockAuthProvider(),
         voiceSessionStore: voiceSessionStore,
+        clientTools: clientTools,
+        history: history,
         overrides: NexaOverrides(
-          chatTransport: MockChatTransport(
-            tokenDelay: Duration.zero,
-            thinkDelay: Duration.zero,
-            grantedCapabilities: const {
-              NexaCapability.textChat,
-              NexaCapability.liveVoice,
-            },
-          ),
+          chatTransport:
+              chat ??
+              MockChatTransport(
+                tokenDelay: Duration.zero,
+                thinkDelay: Duration.zero,
+                grantedCapabilities: const {
+                  NexaCapability.textChat,
+                  NexaCapability.liveVoice,
+                },
+              ),
           voiceTransport: transport,
           voiceProvisioner: provisionerOverride ?? provisioner,
           permissionHandler: GrantAll(),
@@ -101,4 +112,88 @@ Future<void> phone(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
+}
+
+/// The chat mock, with the event streams of the calls' tool sessions
+/// ([toolSessions]) in the test's hands.
+final class ToolStreamTransport implements ChatTransport {
+  ToolStreamTransport(this.toolSessions);
+
+  final Set<String> toolSessions;
+  final inner = MockChatTransport(
+    tokenDelay: Duration.zero,
+    thinkDelay: Duration.zero,
+    grantedCapabilities: const {
+      NexaCapability.textChat,
+      NexaCapability.liveVoice,
+    },
+  );
+
+  /// Each time a tool session's stream was followed.
+  final follows = <String>[];
+  final streams = <String, StreamController<ConversationEvent>>{};
+
+  /// Chat sessions ended by the client.
+  final ended = <String>[];
+
+  @override
+  Stream<ConversationEvent> events(
+    SessionId sessionId, {
+    int afterSequence = 0,
+  }) {
+    if (!toolSessions.contains(sessionId.value)) {
+      return inner.events(sessionId, afterSequence: afterSequence);
+    }
+    follows.add(sessionId.value);
+    return (streams[sessionId.value] = StreamController()).stream;
+  }
+
+  @override
+  Future<SessionHandle> startSession({
+    required SessionCredential credential,
+    required Set<NexaCapability> requestedCapabilities,
+    required String languageTag,
+    Map<String, String> clientMetadata = const {},
+    List<String> clientTools = const [],
+    String? conversationId,
+  }) => inner.startSession(
+    credential: credential,
+    requestedCapabilities: requestedCapabilities,
+    languageTag: languageTag,
+    clientMetadata: clientMetadata,
+    clientTools: clientTools,
+    conversationId: conversationId,
+  );
+
+  @override
+  Future<void> sendMessage(SessionId sessionId, OutgoingMessage message) =>
+      inner.sendMessage(sessionId, message);
+
+  @override
+  Future<void> submitToolAction(SessionId sessionId, ToolAction action) =>
+      inner.submitToolAction(sessionId, action);
+
+  @override
+  Future<void> reportPermissionResult(
+    SessionId sessionId, {
+    required String requestId,
+    required bool granted,
+  }) => inner.reportPermissionResult(
+    sessionId,
+    requestId: requestId,
+    granted: granted,
+  );
+
+  @override
+  Future<void> cancelMessage(SessionId sessionId, MessageId messageId) =>
+      inner.cancelMessage(sessionId, messageId);
+
+  @override
+  Future<void> endSession(SessionId sessionId) {
+    ended.add(sessionId.value);
+    return inner.endSession(sessionId);
+  }
+
+  @override
+  Future<void> dispose() => inner.dispose();
 }

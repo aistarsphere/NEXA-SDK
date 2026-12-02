@@ -17,6 +17,7 @@ import 'package:star_sphere_sdk/src/features/chat/presentation/nexa_chat_screen.
 import 'package:star_sphere_sdk/src/features/chat/presentation/nexa_chat_view.dart';
 import 'package:star_sphere_sdk/src/features/chat/star_sphere_chat.dart';
 import 'package:star_sphere_sdk/src/features/conversation/conversation_coordinator.dart';
+import 'package:star_sphere_sdk/src/features/conversation/star_sphere_conversation_guard.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_host_capabilities.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_controller.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_presentation.dart';
@@ -222,6 +223,9 @@ abstract final class StarSphere {
     // A conversation the server no longer knows leaves the history cache.
     final cachedHistory = client.history;
     if (cachedHistory != null) {
+      // A live call's conversation is never deleted under it.
+      cachedHistory.deletionGuard = (scope, id) =>
+          client.conversationDeletionBlock(scope, conversationId: id);
       client.conversations.onStaleConversation = (id) =>
           unawaited(cachedHistory.forgetConversation(id));
       if (interactionSnapshots != null) {
@@ -316,6 +320,21 @@ abstract final class StarSphere {
             client.toolCalls.voiceCallEnded();
             unawaited(client.callInteractions.end());
           });
+      // A call that failed leaves `isActive` without a `NexaVoiceEnded`
+      // (it can be called again): its waiting requests end with it too, so
+      // the next call inherits none.
+      var callLive = voice.state.value.isActive;
+      void onCallState() {
+        final now = voice.state.value.isActive;
+        if (callLive && !now) {
+          client.toolCalls.voiceCallEnded();
+          unawaited(client.callInteractions.end());
+        }
+        callLive = now;
+      }
+
+      voice.state.addListener(onCallState);
+      client._callStateListener = onCallState;
       client._voiceTools = voice.toolEvents.listen(
         (e) => client.toolCalls.ingestVoice(
           e.type,
@@ -445,6 +464,7 @@ final class StarSphereClient {
   bool get _voiceAvailable => _injector.isRegistered<NexaVoiceController>();
   StreamSubscription<NexaVoiceToolSession>? _voiceCall;
   StreamSubscription<NexaVoiceEvent>? _voiceCallEnded;
+  VoidCallback? _callStateListener;
 
   StreamSubscription<ConversationEvent>? _interactionEvents;
   StreamSubscription<NexaLifecycleEvent>? _sessionLifecycle;
@@ -514,11 +534,29 @@ final class StarSphereClient {
   /// In every other case (another conversation, no session, an expired or
   /// ended one) the current session is ended first and the next chat or
   /// [startSession] opens a new one in [conversationId].
+  ///
+  /// **While a voice call is live** ([conversationSwitchBlock]):
+  ///
+  /// * another conversation is refused with a
+  ///   [StarSphereConversationBlockedException]; nothing is ended, opened
+  ///   or reset. The call's turns, tool calls and waiting requests belong
+  ///   to its conversation and are not moved to another one;
+  /// * the call's own conversation can always be opened again. When its
+  ///   chat session is no longer usable (none yet, expired, ended) the next
+  ///   chat starts a new one as above, and what the call is waiting for (a
+  ///   consent, a review, a location request) stays as it is.
   Future<void> resumeConversation(String conversationId) async {
     _checkAlive();
     // Already found gone on the server (stale-id recovery): keep the
     // conversation that replaced it instead of reopening the old id.
     if (conversations.isGone(conversationId)) return;
+    final callLive = _callLive;
+    if (conversationSwitchBlock(to: conversationId) case final block?) {
+      throw StarSphereConversationBlockedException(
+        block,
+        StarSphereConversationAction.open,
+      );
+    }
     // The same conversation again: its live session goes on. Media, tool
     // calls and interactions are the session's and stay: the chat opened
     // next replays the session's events, and what this client already
@@ -531,10 +569,17 @@ final class StarSphereClient {
       conversations.open(conversationId);
       return;
     }
-    media.clear();
-    toolCalls.reset();
-    interactions.reset();
-    _resetCallInteractions();
+    // The live call's own conversation, without a chat session to keep:
+    // the media, tool calls and interactions here are the call's too (its
+    // waiting requests): they stay. The ended chat session's own
+    // interactions are closed by its end, as when a session expires under
+    // an open chat.
+    if (!callLive) {
+      media.clear();
+      toolCalls.reset();
+      interactions.reset();
+      _resetCallInteractions();
+    }
     // A session of this very conversation stored by the previous run is
     // kept: the next start continues it.
     await _sessions.end(reason: 'resume', keepStoredFor: conversationId);
@@ -723,8 +768,17 @@ final class StarSphereClient {
   }
 
   /// Starts a fresh server conversation on the next session.
+  ///
+  /// Refused while a voice call is live ([conversationSwitchBlock]) with a
+  /// [StarSphereConversationBlockedException]: nothing is ended or reset.
   Future<void> newConversation() async {
     _checkAlive();
+    if (conversationSwitchBlock() case final block?) {
+      throw StarSphereConversationBlockedException(
+        block,
+        StarSphereConversationAction.startNew,
+      );
+    }
     media.clear();
     toolCalls.reset();
     interactions.reset();
@@ -732,6 +786,71 @@ final class StarSphereClient {
     await _sessions.end(reason: 'new_conversation');
     conversations.startNew();
   }
+
+  // ------------------------------------- conversations during a live call
+
+  /// A voice call is live (from the moment it connects until it ended).
+  bool get _callLive =>
+      !_disposed &&
+      _voiceAvailable &&
+      _injector<NexaVoiceController>().state.value.isActive;
+
+  /// The conversation the live voice call belongs to (null without a live
+  /// call, and while a call that starts has no conversation yet).
+  String? get callConversationId => _callLive ? conversationId : null;
+
+  /// Why another conversation cannot be opened now, or null when it can.
+  /// The one rule to ask **before** navigating:
+  ///
+  /// * [to] is the conversation the user wants to open
+  ///   ([resumeConversation]); omit it for "new conversation"
+  ///   ([newConversation]).
+  /// * While a voice call is live the answer is
+  ///   [StarSphereConversationBlock.liveCall] for every conversation but
+  ///   the call's own ([callConversationId]), which can always be opened.
+  ///
+  /// The call is not transferred and its waiting requests are not moved:
+  /// the user ends the call first. Browsing the conversation list and
+  /// every screen of the host stays possible. [resumeConversation] and
+  /// [newConversation] refuse the same cases.
+  StarSphereConversationBlock? conversationSwitchBlock({String? to}) {
+    if (!_callLive) return null;
+    final own = conversationId;
+    if (to != null && own != null && to == own) return null;
+    return StarSphereConversationBlock.liveCall;
+  }
+
+  /// Why [scope] cannot be deleted now, or null when it can. While a voice
+  /// call is live only **another** conversation can be deleted
+  /// ([NexaDeletionScope.conversation] with a [conversationId] that is not
+  /// [callConversationId]). Refused: the call's own conversation, every
+  /// scope that includes it (all conversations, all chats, all voice,
+  /// everything) and the scopes that clear the media and request cards
+  /// shown in the call (assets, the device cache). `history.delete`
+  /// refuses the same cases ([NexaDeletionOutcome.blocked]).
+  StarSphereConversationBlock? conversationDeletionBlock(
+    NexaDeletionScope scope, {
+    String? conversationId,
+  }) {
+    if (!_callLive) return null;
+    if (scope != NexaDeletionScope.conversation) {
+      return StarSphereConversationBlock.liveCall;
+    }
+    final own = this.conversationId;
+    return own != null && conversationId == own
+        ? StarSphereConversationBlock.liveCall
+        : null;
+  }
+
+  /// False while [conversationSwitchBlock] refuses "another conversation"
+  /// (a voice call is live): for a host that disables its "new
+  /// conversation" and "open" actions. Always true on a client without
+  /// voice.
+  ValueListenable<bool> get canSwitchConversation =>
+      _switchGate ??= _voiceAvailable
+      ? _CallGate(_injector<NexaVoiceController>().state)
+      : ValueNotifier(true);
+  ValueNotifier<bool>? _switchGate;
 
   /// Dynamic UI surfaces of this client (chat, voice, host pickers).
   late final NexaSurfaceController surfaces = NexaSurfaceController(
@@ -961,10 +1080,16 @@ final class StarSphereClient {
   }
 
   /// Ends the active session. Safe when none is active.
+  ///
+  /// While a voice call is live the call goes on, and the media and tool
+  /// calls of the conversation (the call's waiting requests among them)
+  /// are kept: only the chat session and its interactions end.
   Future<void> endSession() {
     _checkAlive();
-    media.clear();
-    toolCalls.reset();
+    if (!_callLive) {
+      media.clear();
+      toolCalls.reset();
+    }
     interactions.reset();
     _resetCallInteractions();
     return _sessions.end(reason: 'host');
@@ -1180,9 +1305,17 @@ final class StarSphereClient {
         unawaited(_voiceCancelledReplies?.cancel());
         unawaited(_voiceCall?.cancel());
         unawaited(_voiceCallEnded?.cancel());
+        if (_callStateListener case final listener?) {
+          _injector<NexaVoiceController>().state.removeListener(listener);
+          _callStateListener = null;
+        }
         unawaited(_voiceActivation?.cancel());
         unawaited(_interactionEvents?.cancel());
         unawaited(_sessionLifecycle?.cancel());
+      });
+      await step('switch_gate', () {
+        _switchGate?.dispose();
+        _switchGate = null;
       });
       await step('call_attention', () {
         if (!_injector.isRegistered<NexaVoiceController>()) return;
@@ -1237,4 +1370,21 @@ final class StarSphereClient {
 final class _ContinuedSessionOver implements Exception {
   const _ContinuedSessionOver(this.error);
   final NexaException error;
+}
+
+/// True while no voice call is live.
+final class _CallGate extends ValueNotifier<bool> {
+  _CallGate(this._call) : super(!_call.value.isActive) {
+    _call.addListener(_sync);
+  }
+
+  final ValueListenable<NexaVoiceState> _call;
+
+  void _sync() => value = !_call.value.isActive;
+
+  @override
+  void dispose() {
+    _call.removeListener(_sync);
+    super.dispose();
+  }
 }

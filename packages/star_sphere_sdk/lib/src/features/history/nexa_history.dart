@@ -6,6 +6,7 @@ import 'package:clock/clock.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_sdk/src/features/conversation/star_sphere_conversation_guard.dart';
 
 // =================================================================== models
 
@@ -336,7 +337,13 @@ final class NexaDeletionOutcome {
     this.server,
     this.serverError,
     this.serverAvailable = false,
+    this.blocked,
   });
+
+  /// Not null: the deletion was refused and **nothing was deleted**, on
+  /// the device or on the server (a live call owns a conversation in the
+  /// scope). See [NexaHistoryController.deletionBlock].
+  final StarSphereConversationBlock? blocked;
 
   final NexaDeletionScope scope;
   final int localRemoved;
@@ -402,6 +409,29 @@ final class NexaHistoryController extends ChangeNotifier {
       // Best effort: the history part already happened.
     }
   }
+
+  /// Decides whether a deletion may run now (null: yes). Set by the
+  /// client: while a voice call is live, its own conversation and every
+  /// scope that includes it are refused. [conversationId] is given for
+  /// [NexaDeletionScope.conversation] only.
+  StarSphereConversationBlock? Function(
+    NexaDeletionScope scope,
+    String? conversationId,
+  )?
+  deletionGuard;
+
+  /// Why [scope] (for [NexaDeletionScope.conversation]: of [conversation])
+  /// cannot be deleted now, or null when it can. [delete] and
+  /// [retryServer] refuse the same cases: they change nothing and return
+  /// an outcome with [NexaDeletionOutcome.blocked]. Ask first to tell the
+  /// user why instead of offering the deletion.
+  StarSphereConversationBlock? deletionBlock(
+    NexaDeletionScope scope, {
+    NexaHistoryEntry? conversation,
+  }) => deletionGuard?.call(
+    scope,
+    scope == NexaDeletionScope.conversation ? conversation?.sessionId : null,
+  );
 
   bool get loading => _loading;
   bool get hasMore => _hasMore;
@@ -764,11 +794,18 @@ final class NexaHistoryController extends ChangeNotifier {
   /// Runs one deletion scope: the local part first (always), then the
   /// server part when the server supports it. Never reports server deletion
   /// the server did not acknowledge.
+  ///
+  /// Refused while [deletionBlock] says so (a live call owns a
+  /// conversation in the scope): nothing is deleted anywhere and the
+  /// outcome carries [NexaDeletionOutcome.blocked].
   Future<NexaDeletionOutcome> delete(
     NexaDeletionScope scope, {
     NexaHistoryEntry? conversation,
     Future<int> Function()? deleteLocalMedia,
   }) async {
+    if (deletionBlock(scope, conversation: conversation) case final block?) {
+      return NexaDeletionOutcome(scope: scope, blocked: block);
+    }
     await _loadCache();
     var local = 0;
     final removed = <String>{};
@@ -841,6 +878,9 @@ final class NexaHistoryController extends ChangeNotifier {
     NexaDeletionScope scope, {
     NexaHistoryEntry? conversation,
   }) async {
+    if (deletionBlock(scope, conversation: conversation) case final block?) {
+      return NexaDeletionOutcome(scope: scope, blocked: block);
+    }
     try {
       final receipt = await server.delete(
         scope,

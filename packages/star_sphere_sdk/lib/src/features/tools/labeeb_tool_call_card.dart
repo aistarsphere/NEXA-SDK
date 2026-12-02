@@ -133,7 +133,9 @@ String starSphereErrorText(
   'no_model_selected' => l10n.tcGpuBlocked,
   // Operator action needed (GPU, app feature or token scope).
   'gpu_not_permitted' || 'forbidden' || 'tools_disabled' => l10n.tcNotEnabled,
-  'tool_call_closed' || 'not_awaiting_approval' => l10n.tcClosed,
+  'tool_call_closed' ||
+  'call_ended' ||
+  'not_awaiting_approval' => l10n.tcClosed,
   'stale_revision' => l10n.ixStale,
   StarSphereToolCallController.reviewUpdatedCode => l10n.ixReviewUpdated,
   'cancelled' => l10n.tcCancelled,
