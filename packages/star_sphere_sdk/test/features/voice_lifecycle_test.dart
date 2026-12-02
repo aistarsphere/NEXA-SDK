@@ -110,6 +110,60 @@ void main() {
     });
   });
 
+  testWidgets('H: held in the background, then back: the same call, no '
+      'second create, room or microphone track', (tester) async {
+    late NexaVoiceController v;
+    await tester.runAsync(() async {
+      v = await voice();
+      v.keepAliveInBackground = () => true;
+      await live(v);
+      final session = v.currentGrant!.voiceSessionId;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(v.currentGrant!.voiceSessionId, session);
+    });
+    expect(v.state.value.phase, VoiceState.listening);
+    expect(provisioner.createAttempts, 1);
+    expect(transport.grants, hasLength(1));
+    expect(transport.microphoneCalls.where((on) => on), hasLength(1));
+    expect(provisioner.ended, isEmpty);
+  });
+
+  testWidgets('I: the engine is detached with nothing holding the call '
+      '(genuine exit): the call ends at once with reason "detached" and '
+      'DELETE', (tester) async {
+    late NexaVoiceController v;
+    await tester.runAsync(() async {
+      // A long grace: the end must not wait for it.
+      v = await voice(grace: const Duration(seconds: 30));
+      await live(v);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.detached);
+      await waitFor(() => v.state.value.phase == VoiceState.ended);
+      await waitFor(() => provisioner.ended.isNotEmpty);
+    });
+    expect(v.state.value.endReason, 'detached');
+    expect(provisioner.ended, ['vs_mock_1']);
+    expect(transport.isConnected, isFalse);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  });
+
+  testWidgets('detached while the host\'s call service holds the call: it '
+      'goes on (the service ends it when the task is removed)', (tester) async {
+    late NexaVoiceController v;
+    await tester.runAsync(() async {
+      v = await voice();
+      v.keepAliveInBackground = () => true;
+      await live(v);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.detached);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    expect(v.state.value.isActive, isTrue);
+    expect(provisioner.ended, isEmpty);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  });
+
   testWidgets('no call: lifecycle changes do nothing', (tester) async {
     late NexaVoiceController v;
     await tester.runAsync(() async {

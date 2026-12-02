@@ -12,6 +12,7 @@ import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_controller.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_output.dart';
 import 'package:star_sphere_sdk/src/features/voice/presentation/nexa_voice_identity_note.dart';
+import 'package:star_sphere_sdk/src/features/voice/presentation/star_sphere_call_surface.dart';
 import 'package:star_sphere_sdk/src/nexa_ui_settings.dart' as sdk;
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
@@ -195,6 +196,15 @@ class _VoiceBodyState extends State<_VoiceBody> {
 
   @override
   Widget build(BuildContext context) {
+    // While this view is on screen it is the call's control: the host's
+    // floating control hides (the call itself never depends on the view).
+    return StarSphereCallSurface(
+      voice: widget.controller,
+      child: _body(context),
+    );
+  }
+
+  Widget _body(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([
         widget.controller.state,

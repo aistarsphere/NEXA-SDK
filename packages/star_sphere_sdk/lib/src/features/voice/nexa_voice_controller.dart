@@ -9,6 +9,8 @@ import 'package:star_sphere_sdk/src/features/voice/nexa_live_call_gate.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_effective_config.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_signals.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_state.dart';
+import 'package:star_sphere_sdk/src/features/voice/star_sphere_call_attention.dart';
+import 'package:star_sphere_sdk/src/features/voice/star_sphere_call_surfaces.dart';
 import 'package:star_sphere_sdk/src/features/voice/star_sphere_voice_session_store.dart';
 import 'package:star_sphere_sdk/src/permissions/nexa_permission_handler.dart';
 import 'package:star_sphere_sdk/src/session/session_manager.dart';
@@ -305,6 +307,24 @@ final class NexaVoiceController {
     });
   }
 
+  /// The Flutter engine lost its view for good (`AppLifecycleState
+  /// .detached`: the activity was destroyed, the window closed). With
+  /// nothing holding the call (see [keepAliveInBackground]) nothing would
+  /// run to end it later: it is ended now (`endReason: detached`). A call
+  /// held by the host's call service goes on (the service decides, e.g.
+  /// when the task is removed).
+  void noteDetached() {
+    if (_disposed || !_state.value.isActive) return;
+    final held = keepAliveInBackground?.call() ?? false;
+    _diagnostics.record('voice.app_detached', {
+      'phase': _state.value.phase.name,
+      'held': held,
+    });
+    if (held) return;
+    _backgroundTimer?.cancel();
+    unawaited(end(reason: 'detached'));
+  }
+
   /// The app is back. A stalled reconnect is retried at once (the OS may
   /// have frozen the sockets while backgrounded).
   void noteResumed() {
@@ -384,6 +404,36 @@ final class NexaVoiceController {
     _ending = true;
     _dispatch(const VoiceEndRequested());
     _ending = false;
+  }
+
+  /// Which call surfaces are on screen (the call view, the chat's call
+  /// pill, the host's `StarSphereCallOverlay`). The call itself never
+  /// depends on them: a view that closes changes nothing here but what is
+  /// shown.
+  late final StarSphereCallSurfaces callSurfaces = StarSphereCallSurfaces()
+    ..addListener(_noteControl);
+
+  /// The call's requests that wait with no surface showing them (set by
+  /// `StarSphereClient`; null for a controller built without a client).
+  StarSphereCallAttention? attention;
+
+  bool _withoutControl = false;
+
+  /// A live call the user cannot reach from the screen (no call view, no
+  /// call pill, no `StarSphereCallOverlay`): recorded once per stretch, so
+  /// a host that pops its call page without mounting the overlay shows up
+  /// in its diagnostics. The call goes on.
+  void _noteControl() {
+    if (_disposed) return;
+    final without = _state.value.isActive && !callSurfaces.hasControl;
+    if (without == _withoutControl) return;
+    _withoutControl = without;
+    if (without) {
+      _diagnostics.record('voice.call_without_control', {
+        'phase': _state.value.phase.name,
+        'voice_session_id': _voiceSessionId,
+      });
+    }
   }
 
   /// Where the voice sessions this device opened and has not seen end are
@@ -859,6 +909,8 @@ final class NexaVoiceController {
     await _toolSessions.close();
     await _toolEvents.close();
     await _cancelledReplies.close();
+    attention?.dispose();
+    callSurfaces.dispose();
     _state.dispose();
     _levels.dispose();
     _stats.dispose();
@@ -2315,6 +2367,7 @@ final class NexaVoiceController {
     // The SDK's other players stay silent while a call is active.
     StarSphereLiveCallGate.mark(this, active: next.isActive);
     _state.value = next;
+    _noteControl();
   }
 
   void _emit(NexaVoiceEvent event) {

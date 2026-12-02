@@ -14,6 +14,8 @@ import 'package:star_sphere_sdk/src/features/tools/labeeb_pending_store.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_voice_companion.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_controller.dart';
 import 'package:star_sphere_sdk/src/features/voice/presentation/nexa_voice_identity_note.dart';
+import 'package:star_sphere_sdk/src/features/voice/presentation/star_sphere_call_surface.dart';
+import 'package:star_sphere_sdk/src/features/voice/star_sphere_call_surfaces.dart';
 import 'package:star_sphere_sdk/src/nexa.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
@@ -914,13 +916,20 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
                         () => _dismissedSurfaces.add(surface.surfaceId),
                       ),
                     ),
-                  StarSphereVoiceCompanion(
-                    media: a.client.media,
-                    controller: a.client.toolCalls,
-                    interactions: a.client.callInteractions.controller,
-                    openExternal: (u) =>
-                        (actions.options.urlOpener ?? const PluginUrlOpener())
-                            .openInBrowser(u),
+                  // The call's tool cards (approvals) are drawn here: a
+                  // request that arrives while this page is closed waits
+                  // with the client and is marked on the call control.
+                  StarSphereCallSurface(
+                    voice: _voice,
+                    kind: StarSphereCallSurfaceKind.requestCards,
+                    child: StarSphereVoiceCompanion(
+                      media: a.client.media,
+                      controller: a.client.toolCalls,
+                      interactions: a.client.callInteractions.controller,
+                      openExternal: (u) =>
+                          (actions.options.urlOpener ?? const PluginUrlOpener())
+                              .openInBrowser(u),
+                    ),
                   ),
                   NexaMediaTray(
                     items: [...items.whereType<NexaAttachmentItem>()],

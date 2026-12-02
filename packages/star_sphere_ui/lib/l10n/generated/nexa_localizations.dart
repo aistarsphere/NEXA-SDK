@@ -3206,6 +3206,36 @@ abstract class NexaLocalizations {
   /// **'Call · {time}'**
   String callPillLabel(String time);
 
+  /// No description provided for @callControlLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Call in progress'**
+  String get callControlLive;
+
+  /// No description provided for @callControlAttention.
+  ///
+  /// In en, this message translates to:
+  /// **'A request is waiting for you'**
+  String get callControlAttention;
+
+  /// No description provided for @callControlFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The call was disconnected'**
+  String get callControlFailed;
+
+  /// No description provided for @callControlRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Call again'**
+  String get callControlRetry;
+
+  /// No description provided for @callControlDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get callControlDismiss;
+
   /// No description provided for @assistantBackToChat.
   ///
   /// In en, this message translates to:

@@ -1691,6 +1691,21 @@ class NexaLocalizationsAr extends NexaLocalizations {
   }
 
   @override
+  String get callControlLive => 'المكالمة جارية';
+
+  @override
+  String get callControlAttention => 'يوجد طلب بانتظارك';
+
+  @override
+  String get callControlFailed => 'انقطعت المكالمة';
+
+  @override
+  String get callControlRetry => 'اتصل مرة أخرى';
+
+  @override
+  String get callControlDismiss => 'إغلاق';
+
+  @override
   String get assistantBackToChat => 'المحادثة';
 
   @override

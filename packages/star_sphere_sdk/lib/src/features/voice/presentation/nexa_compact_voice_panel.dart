@@ -10,6 +10,8 @@ import 'package:star_sphere_sdk/src/features/voice/nexa_voice_controller.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_idle_timeout.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_output.dart';
 import 'package:star_sphere_sdk/src/features/voice/presentation/nexa_voice_orb.dart';
+import 'package:star_sphere_sdk/src/features/voice/presentation/star_sphere_call_surface.dart';
+import 'package:star_sphere_sdk/src/features/voice/star_sphere_call_surfaces.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// Why the compact panel closed the call.
@@ -207,6 +209,19 @@ class _NexaCompactVoicePanelState extends State<NexaCompactVoicePanel> {
 
   @override
   Widget build(BuildContext context) {
+    // The panel is the call's control and draws its tool approvals: the
+    // host's floating control hides while it is on screen.
+    return StarSphereCallSurface(
+      voice: _voice,
+      child: StarSphereCallSurface(
+        voice: _voice,
+        kind: StarSphereCallSurfaceKind.requestCards,
+        child: _panel(context),
+      ),
+    );
+  }
+
+  Widget _panel(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;

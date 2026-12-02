@@ -1706,6 +1706,21 @@ class NexaLocalizationsEn extends NexaLocalizations {
   }
 
   @override
+  String get callControlLive => 'Call in progress';
+
+  @override
+  String get callControlAttention => 'A request is waiting for you';
+
+  @override
+  String get callControlFailed => 'The call was disconnected';
+
+  @override
+  String get callControlRetry => 'Call again';
+
+  @override
+  String get callControlDismiss => 'Dismiss';
+
+  @override
   String get assistantBackToChat => 'Chat';
 
   @override

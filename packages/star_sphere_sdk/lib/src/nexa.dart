@@ -35,6 +35,7 @@ import 'package:star_sphere_sdk/src/features/voice/nexa_voice_controller.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_lifecycle.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_state.dart';
 import 'package:star_sphere_sdk/src/features/voice/presentation/nexa_voice_view.dart';
+import 'package:star_sphere_sdk/src/features/voice/star_sphere_call_attention.dart';
 import 'package:star_sphere_sdk/src/features/voice/star_sphere_voice_session_store.dart';
 import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_message_options.dart';
 import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_recorder_port.dart';
@@ -285,6 +286,16 @@ abstract final class StarSphere {
               ],
             );
       }
+      // The call's requests belong to the conversation: with the call
+      // view closed they wait here, and the call control says so.
+      voice.attention = StarSphereCallAttention(
+        tools: client.toolCalls,
+        interactions: client.callInteractions.controller,
+        surfaces: voice.callSurfaces,
+        call: voice.state,
+        callActive: () => voice.state.value.isActive,
+        diagnostics: injector<NexaDiagnostics>(),
+      );
       client._voiceLifecycle = NexaVoiceLifecycle(voice)..attach();
       client._voiceEnded = voice.events
           .where((e) => e is NexaVoiceEnded)
@@ -1164,6 +1175,13 @@ final class StarSphereClient {
         unawaited(_voiceActivation?.cancel());
         unawaited(_interactionEvents?.cancel());
         unawaited(_sessionLifecycle?.cancel());
+      });
+      await step('call_attention', () {
+        if (!_injector.isRegistered<NexaVoiceController>()) return;
+        final voice = _injector<NexaVoiceController>();
+        // Before the controllers it listens to are disposed.
+        voice.attention?.dispose();
+        voice.attention = null;
       });
       await step('call_interactions', () async {
         await _callInteractions?.dispose();

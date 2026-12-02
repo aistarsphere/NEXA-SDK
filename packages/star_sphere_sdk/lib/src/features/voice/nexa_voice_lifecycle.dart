@@ -2,8 +2,10 @@ import 'package:flutter/widgets.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_controller.dart';
 
 /// Tells the voice controller when the app leaves and returns to the
-/// foreground (`paused` / `resumed`). The controller decides what that
-/// means for a call (see [NexaVoiceController.notePaused]).
+/// foreground (`paused` / `resumed`) and when the engine loses its view
+/// for good (`detached`). The controller decides what that means for a
+/// call (see [NexaVoiceController.notePaused] and
+/// [NexaVoiceController.noteDetached]).
 final class NexaVoiceLifecycle with WidgetsBindingObserver {
   NexaVoiceLifecycle(this._voice);
 
@@ -34,9 +36,9 @@ final class NexaVoiceLifecycle with WidgetsBindingObserver {
         _voice.notePaused();
       case AppLifecycleState.resumed:
         _voice.noteResumed();
-      case AppLifecycleState.inactive ||
-          AppLifecycleState.hidden ||
-          AppLifecycleState.detached:
+      case AppLifecycleState.detached:
+        _voice.noteDetached();
+      case AppLifecycleState.inactive || AppLifecycleState.hidden:
         break;
     }
   }
