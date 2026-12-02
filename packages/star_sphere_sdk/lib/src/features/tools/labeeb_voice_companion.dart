@@ -171,6 +171,12 @@ class _LabeebVoiceCompanionState extends State<StarSphereVoiceCompanion> {
                               NexaToolCallStatus.awaitingApproval) {
                             _dismissed.add(c.id);
                           }
+                          // A location request the user approved and that
+                          // waits for them: closing its prompt is "Not
+                          // now" (answered once), never left hanging.
+                          if (a?.location?.waitsForUser ?? false) {
+                            widget.controller.declineLocation(c.toolCallId);
+                          }
                         }
                       }),
                       icon: const Icon(Icons.close_rounded),

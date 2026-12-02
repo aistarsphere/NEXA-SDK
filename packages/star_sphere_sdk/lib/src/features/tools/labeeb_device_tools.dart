@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_device/star_sphere_device.dart';
@@ -8,6 +9,7 @@ import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_host_capabilities.d
 import 'package:star_sphere_sdk/src/features/media/nexa_conversation_media.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_record_sample.dart';
 import 'package:star_sphere_sdk/src/features/tools/sdk_temp_files.dart';
+import 'package:star_sphere_sdk/src/features/tools/star_sphere_location_flow.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// What a device tool may use while it runs (all scoped to the current
@@ -137,6 +139,9 @@ abstract final class StarSphereDeviceReasons {
   static const permissionBlocked = 'permission_blocked';
   static const permissionDenied = 'permission_denied_by_user';
   static const noActivity = 'permission_prompt_unavailable';
+
+  /// No location fix arrived in time.
+  static const fixTimeout = 'timeout';
 }
 
 /// The recovery a failed [answer] calls for, if any.
@@ -178,13 +183,17 @@ abstract interface class StarSphereRecoverableTool {
 ///    the OS dialog.
 /// 3. one fix, bounded by the call's `deadline_at`. Coordinates are never
 ///    invented, cached or logged.
+///
+/// In the tool-call controller the request waits where the user can fix
+/// the device (steps 1 "refused for good" and 2, and a fix that timed out)
+/// and resumes by itself: [request].
 final class StarSphereLocationTool
     implements StarSphereDeviceTool, StarSphereRecoverableTool {
   StarSphereLocationTool(
     this.platform, {
     this.onOpenSettings,
     DateTime Function()? now,
-  }) : _now = now ?? DateTime.now;
+  }) : _now = now ?? clock.now;
   final LocationPlatform platform;
 
   /// The host's app-settings opener (falls back to the platform's).
@@ -226,77 +235,39 @@ final class StarSphereLocationTool
     return left;
   }
 
+  /// The request as a state machine that can wait for the user (location
+  /// services off, permission refused for good, no fix in time) and resume
+  /// by itself; the tool-call controller drives it. See
+  /// [StarSphereLocationRequest].
+  StarSphereLocationRequest request({
+    required NexaToolCall Function() call,
+    bool waits = true,
+    void Function(StarSphereLocationState state)? onState,
+    void Function()? onResumed,
+    void Function(String reason)? onWaitEnded,
+    Future<StarSphereCallOpen> Function()? stillOpen,
+    bool Function()? inForeground,
+  }) => StarSphereLocationRequest(
+    tool: this,
+    call: call,
+    waits: waits,
+    onState: onState,
+    onResumed: onResumed,
+    onWaitEnded: onWaitEnded,
+    stillOpen: stillOpen,
+    inForeground: inForeground,
+  );
+
+  /// Runs the request without waiting for the user: the first obstacle is
+  /// the answer (the tool-call controller uses [request] instead, which
+  /// waits).
   @override
   Future<NexaToolCallAnswer> run(
     StarSphereToolRunContext ctx,
     NexaToolCall call,
   ) async {
-    LocationPermissionState perm;
-    try {
-      perm = await platform.permission();
-      if (perm == LocationPermissionState.denied ||
-          perm == LocationPermissionState.notDetermined) {
-        perm = await platform.requestPermission();
-      }
-    } on Object {
-      // No activity to show the OS dialog on (e.g. the assistant panel).
-      return _fail(
-        NexaDeviceErrorCodes.permissionDenied,
-        StarSphereDeviceReasons.noActivity,
-        true,
-      );
-    }
-    switch (perm) {
-      case LocationPermissionState.blocked:
-        return _fail(
-          NexaDeviceErrorCodes.permissionDenied,
-          StarSphereDeviceReasons.permissionBlocked,
-        );
-      case LocationPermissionState.denied ||
-          LocationPermissionState.notDetermined:
-        return _fail(
-          NexaDeviceErrorCodes.permissionDenied,
-          StarSphereDeviceReasons.permissionDenied,
-        );
-      case LocationPermissionState.granted:
-        break;
-    }
-    if (!await platform.serviceEnabled()) {
-      return _fail(
-        NexaDeviceErrorCodes.unavailable,
-        StarSphereDeviceReasons.locationServicesOff,
-        true,
-      );
-    }
-    try {
-      final fix = await platform.currentFix(
-        // GPS only when asked for: a balanced (network) fix arrives in
-        // time for the deadline and is enough for "nearby".
-        highAccuracy: call.arguments['accuracy'] == 'fine',
-        timeout: fixWait(call),
-      );
-      return NexaToolCallAnswer.success({
-        'latitude': fix.latitude,
-        'longitude': fix.longitude,
-        'accuracy_m': fix.accuracyMeters,
-        'timestamp': fix.timestamp.toUtc().toIso8601String(),
-      });
-    } on LocationFixException catch (e) {
-      return switch (e.code) {
-        // Turned off between the check and the fix.
-        ClientToolErrorCode.serviceDisabled => _fail(
-          NexaDeviceErrorCodes.unavailable,
-          StarSphereDeviceReasons.locationServicesOff,
-          true,
-        ),
-        ClientToolErrorCode.permissionDenied ||
-        ClientToolErrorCode.permissionBlocked => _fail(
-          NexaDeviceErrorCodes.permissionDenied,
-          StarSphereDeviceReasons.permissionDenied,
-        ),
-        _ => _fail(NexaDeviceErrorCodes.unavailable, e.code.name, true),
-      };
-    }
+    final r = request(call: () => call, waits: false)..start();
+    return (await r.done)!;
   }
 }
 

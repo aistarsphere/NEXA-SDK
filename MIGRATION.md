@@ -352,3 +352,23 @@ No symbol was removed or renamed. No value was added to an existing enum and no 
 `endReason` (a `String`) can now also be `detached`, and `notification` / `task_removed` when the host passes the
 service's reason to `voice.end(reason:)`.
 
+## 11. Location request flow (additive public API, one behaviour change)
+
+Behaviour: an approved `device.location.get_current` call no longer fails at once when the device's location
+services are off or the permission is refused for good. It stays `awaiting_client` with a prompt on the tool card
+and resumes by itself (`docs/sdk/LOCATION_REQUEST_FLOW.md`). `StarSphereLocationTool.run` called directly (outside
+the tool-call controller) answers at once as before.
+
+Added, nothing removed or renamed:
+
+- `StarSphereLocationState`, `StarSphereLocationRequest`, `StarSphereLocationWaitEnd`, `StarSphereCallOpen`.
+- `StarSphereToolActivity.location`, `.locationCanRetry` (and `copyWith(location:, locationCanRetry:, clearLocation:)`).
+- `StarSphereToolCallController.openLocationSettings`, `retryLocation`, `declineLocation`,
+  `recheckLocationRequests`, `sessionEnded`, `voiceCallEnded`; `starSphereLocationPromptTitle`.
+- `StarSphereLocationTool.request(...)`; `StarSphereDeviceReasons.fixTimeout`.
+- `star_sphere_device`: `LocationServiceEvents` (optional, next to `LocationPlatform`);
+  `GeolocatorLocationPlatform` implements it.
+- While a location request waits for the user, `StarSphereToolActivity.phase` is `awaitingUser` with status
+  `awaiting_client` (before: `running`, then terminal).
+- No value was added to an existing enum and no subtype to an existing sealed class.
+

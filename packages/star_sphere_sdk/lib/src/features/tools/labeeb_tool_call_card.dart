@@ -10,6 +10,7 @@ import 'package:star_sphere_sdk/src/features/tools/labeeb_audio_player.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_device_tools.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
 import 'package:star_sphere_sdk/src/features/tools/sdk_temp_files.dart';
+import 'package:star_sphere_sdk/src/features/tools/star_sphere_location_flow.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// "Working on it… (tool title)" while a call-scoped tool runs or waits (same rule
@@ -28,10 +29,24 @@ String? starSphereWorkingLabel(
         },
       )
       .lastOrNull;
-  return active == null
-      ? null
-      : '${l10n.panelWorking} ${starSphereToolTitle(l10n, active.call.tool)}';
+  if (active == null) return null;
+  // A location request waiting for the user is not "working": say what it
+  // waits for.
+  if (active.location case final state? when state.waitsForUser) {
+    return starSphereLocationPromptTitle(l10n, state);
+  }
+  return '${l10n.panelWorking} ${starSphereToolTitle(l10n, active.call.tool)}';
 }
+
+/// What a waiting location request asks of the user, in one line.
+String starSphereLocationPromptTitle(
+  NexaLocalizations l10n,
+  StarSphereLocationState state,
+) => switch (state) {
+  StarSphereLocationState.servicesOff => l10n.tcLocServicesOffTitle,
+  StarSphereLocationState.permissionBlocked => l10n.tcLocBlockedTitle,
+  _ => l10n.locationFailed,
+};
 
 /// User-facing title of a contract tool (never the raw name).
 String starSphereToolTitle(NexaLocalizations l10n, String tool) =>
@@ -180,6 +195,8 @@ class StarSphereToolCallCard extends StatelessWidget {
       return false;
     }
     if (a.recovery != null || a.isReview || a.assets.isNotEmpty) return false;
+    // A location request waiting for the user shows its prompt.
+    if (a.location?.waitsForUser ?? false) return false;
     if (c.asynchronous && !c.status.terminal) return false;
     if (c.status == NexaToolCallStatus.succeeded && c.result != null) {
       final key = StarSphereResultList._listKeys[c.tool];
@@ -204,6 +221,12 @@ class StarSphereToolCallCard extends StatelessWidget {
         final c = a.call;
         final title = starSphereToolTitle(l10n, c.tool);
         final purpose = c.arguments['purpose'];
+        // The prompt of a location request that waits for the user.
+        final waiting =
+            c.status == NexaToolCallStatus.awaitingClient &&
+                (a.location?.waitsForUser ?? false)
+            ? a.location
+            : null;
 
         final (String status, Color color, Widget? lead) = switch (c.status) {
           NexaToolCallStatus.awaitingApproval => (
@@ -215,9 +238,26 @@ class StarSphereToolCallCard extends StatelessWidget {
             colors.warning,
             null,
           ),
+          // A location request waiting for the user: a prompt, no spinner.
+          NexaToolCallStatus.awaitingClient when waiting != null => (
+            starSphereLocationPromptTitle(l10n, waiting),
+            colors.warning,
+            null,
+          ),
+          // Nothing can be sent any more (closed, deadline passed, the
+          // answer did not arrive): said plainly, no spinner.
+          NexaToolCallStatus.awaitingClient
+              when a.phase == StarSphereLocalPhase.failed =>
+            (
+              starSphereErrorText(l10n, a.localError ?? 'tool_call_closed'),
+              scheme.error,
+              null,
+            ),
           NexaToolCallStatus.awaitingClient => (
             a.phase == StarSphereLocalPhase.answering
                 ? l10n.tcSending
+                : a.location == StarSphereLocationState.gettingFix
+                ? l10n.locationWorking
                 : l10n.tcRunning,
             colors.info,
             const _Spinner(),
@@ -235,6 +275,9 @@ class StarSphereToolCallCard extends StatelessWidget {
           NexaToolCallStatus.failed => (
             a.recovery == StarSphereRecovery.locationServices
                 ? l10n.locationServiceOff
+                : c.tool == StarSphereTools.location &&
+                      c.error?.message == StarSphereDeviceReasons.fixTimeout
+                ? l10n.locationFailed
                 : starSphereErrorText(l10n, c.error?.code ?? 'internal_error'),
             scheme.error,
             null,
@@ -369,7 +412,11 @@ class StarSphereToolCallCard extends StatelessWidget {
                 ],
               ),
             ),
-          if (a.localError != null && c.status != NexaToolCallStatus.failed)
+          if (waiting != null) _LocationPrompt(a: a, controller: controller),
+          if (a.localError != null &&
+              c.status != NexaToolCallStatus.failed &&
+              !(c.status == NexaToolCallStatus.awaitingClient &&
+                  a.phase == StarSphereLocalPhase.failed))
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
@@ -478,6 +525,82 @@ class StarSphereToolCallCard extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// What a waiting location request asks of the user: what is wrong, the
+/// one action that fixes it, and "Not now". Nothing was answered yet; the
+/// request resumes by itself when the user comes back.
+class _LocationPrompt extends StatelessWidget {
+  const _LocationPrompt({required this.a, required this.controller});
+
+  final StarSphereToolActivity a;
+  final StarSphereToolCallController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = NexaLocalizations.of(context);
+    final theme = Theme.of(context);
+    final id = a.call.id;
+    final state = a.location!;
+    final ios = theme.platform == TargetPlatform.iOS;
+    final (String body, String? action, IconData icon) = switch (state) {
+      StarSphereLocationState.servicesOff => (
+        l10n.tcLocServicesOffBody,
+        // iOS has no page for the switch alone: the Settings app opens.
+        ios ? l10n.openSettings : l10n.tcLocOpenLocationSettings,
+        Icons.location_on_outlined,
+      ),
+      StarSphereLocationState.permissionBlocked => (
+        l10n.tcLocBlockedBody,
+        l10n.tcLocOpenAppSettings,
+        Icons.settings_outlined,
+      ),
+      _ => (
+        l10n.tcLocFixFailedBody,
+        a.locationCanRetry ? l10n.ixRetry : null,
+        Icons.refresh_rounded,
+      ),
+    };
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            container: true,
+            liveRegion: true,
+            child: Text(
+              body,
+              key: Key('labeeb_tc_loc_body_$id'),
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            alignment: WrapAlignment.end,
+            children: [
+              OutlinedButton(
+                key: Key('labeeb_tc_loc_not_now_$id'),
+                onPressed: () => controller.declineLocation(id),
+                child: Text(l10n.tcNotNow),
+              ),
+              if (action != null)
+                FilledButton.icon(
+                  key: Key('labeeb_tc_loc_action_$id'),
+                  onPressed: () => state == StarSphereLocationState.fixFailed
+                      ? controller.retryLocation(id)
+                      : controller.openLocationSettings(id),
+                  icon: Icon(icon, size: 18),
+                  label: Text(action),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

@@ -166,6 +166,7 @@ void main() {
       media: media,
       tools: [StarSphereLocationTool(phone)],
     )..chatSession = (() => 'ses_1');
+    addTearDown(c.dispose);
     gw.routes['POST $_path/approval'] = (r) => (200, _call('awaiting_client'));
     gw.routes['POST $_path/result'] = (r) {
       final body = r.body! as Map;
@@ -266,46 +267,76 @@ void main() {
     expect(find.byKey(const Key('labeeb_tc_recover_tc_1')), findsNothing);
   });
 
-  testWidgets('refused for good: no dialog, card opens app settings', (
-    tester,
-  ) async {
+  testWidgets('refused for good: no dialog; the request waits and the card '
+      'opens app settings', (tester) async {
     build(_Phone(state: LocationPermissionState.blocked));
     await requestAndAllow(tester);
     expect(phone.dialogs, 0);
     expect(phone.fixes, 0);
     expect(
-      (resultBody()['error']! as Map)['message'],
-      StarSphereDeviceReasons.permissionBlocked,
+      c.activity('tc_1')!.location,
+      StarSphereLocationState.permissionBlocked,
     );
-    expect(c.activity('tc_1')!.recovery, StarSphereRecovery.appSettings);
-    await tester.tap(find.byKey(const Key('labeeb_tc_recover_tc_1')));
+    await tester.tap(find.byKey(const Key('labeeb_tc_loc_action_tc_1')));
     await tester.pump();
     expect(phone.appSettingsOpened, 1);
     expect(phone.locationSettingsOpened, 0);
-    expect(calls(), hasLength(2), reason: 'recovery never re-answers');
+    expect(calls(), ['POST $_path/approval'], reason: 'not answered yet');
+    c.reset();
   });
 
   testWidgets('location services off: the first request still shows the OS '
-      'dialog, then the card offers the location page', (tester) async {
+      'dialog, then the card prompts for the location page and waits', (
+    tester,
+  ) async {
     build(_Phone(services: false));
     await requestAndAllow(tester);
     expect(phone.dialogs, 1, reason: 'permission is asked before services');
     expect(phone.fixes, 0);
-    expect(resultBody(), {
-      'error': {
-        'code': 'unavailable',
-        'message': StarSphereDeviceReasons.locationServicesOff,
-        'retryable': true,
-      },
-    });
+    expect(calls(), ['POST $_path/approval'], reason: 'not answered yet');
     final l10n = NexaLocalizations.of(
       tester.element(find.byType(StarSphereToolCallCard)),
     );
-    expect(find.text(l10n.locationServiceOff), findsOneWidget);
-    await tester.tap(find.byKey(const Key('labeeb_tc_recover_tc_1')));
+    expect(find.text(l10n.tcLocServicesOffTitle), findsOneWidget);
+    await tester.tap(find.byKey(const Key('labeeb_tc_loc_action_tc_1')));
     await tester.pump();
     expect(phone.locationSettingsOpened, 1);
-    expect(calls(), hasLength(2));
+    expect(calls(), hasLength(1));
+    c.reset();
+  });
+
+  test('outside the controller (no wait): services off and refused for '
+      'good answer at once with their codes', () async {
+    Future<Map<String, Object?>> run(_Phone p) async {
+      final answer = await StarSphereLocationTool(p).run(
+        StarSphereToolRunContext(
+          upload: (_, _, _) async => '',
+          download: (_) async => Uint8List(0),
+        ),
+        NexaToolCall.fromJson(_call('awaiting_client'))!,
+      );
+      return answer.toJson();
+    }
+
+    expect(
+      await run(
+        _Phone(state: LocationPermissionState.granted, services: false),
+      ),
+      {
+        'error': {
+          'code': 'unavailable',
+          'message': StarSphereDeviceReasons.locationServicesOff,
+          'retryable': true,
+        },
+      },
+    );
+    expect(await run(_Phone(state: LocationPermissionState.blocked)), {
+      'error': {
+        'code': 'permission_denied',
+        'message': StarSphereDeviceReasons.permissionBlocked,
+        'retryable': false,
+      },
+    });
   });
 
   testWidgets('no activity for the dialog: answered once, no crash', (
@@ -351,8 +382,8 @@ void main() {
     expect(calls(), ['POST $_path/approval', 'POST $_path/result']);
   });
 
-  testWidgets('voice: a call failed for location services stays in the '
-      'companion with its fix', (tester) async {
+  testWidgets('voice: a call waiting for location services stays in the '
+      'companion with its prompt', (tester) async {
     build(_Phone(state: LocationPermissionState.granted, services: false));
     await host(tester, StarSphereVoiceCompanion(media: media, controller: c));
     c.ingestVoice(
@@ -364,8 +395,10 @@ void main() {
     await tester.tap(find.byKey(const Key('labeeb_tc_allow_tc_1')));
     await settle(tester);
     await tester.pump();
-    expect(c.activity('tc_1')!.call.status, NexaToolCallStatus.failed);
-    expect(find.byKey(const Key('labeeb_tc_recover_tc_1')), findsOneWidget);
+    expect(c.activity('tc_1')!.call.status, NexaToolCallStatus.awaitingClient);
+    expect(find.byKey(const Key('labeeb_tc_loc_action_tc_1')), findsOneWidget);
+    expect(calls(), ['POST $_path/approval']);
+    c.reset();
   });
 
   test('the fix wait leaves time to answer before deadline_at', () {

@@ -48,8 +48,22 @@ abstract interface class LocationPlatform {
   Future<bool> openLocationSettings();
 }
 
-final class GeolocatorLocationPlatform implements LocationPlatform {
+/// Optional addition to a [LocationPlatform]: tells when the device's
+/// location services are switched on or off (quick-settings tile, system
+/// settings), so a waiting request need not rely on polling alone.
+abstract interface class LocationServiceEvents {
+  /// `true` when location services were switched on, `false` when off.
+  Stream<bool> serviceChanges();
+}
+
+final class GeolocatorLocationPlatform
+    implements LocationPlatform, LocationServiceEvents {
   const GeolocatorLocationPlatform();
+
+  @override
+  Stream<bool> serviceChanges() => geo.Geolocator.getServiceStatusStream().map(
+    (s) => s == geo.ServiceStatus.enabled,
+  );
 
   @override
   Future<bool> serviceEnabled() => geo.Geolocator.isLocationServiceEnabled();

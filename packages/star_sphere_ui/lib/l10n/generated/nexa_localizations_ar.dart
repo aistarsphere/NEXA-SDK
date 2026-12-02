@@ -1057,6 +1057,30 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get tcNotNow => 'ليس الآن';
 
   @override
+  String get tcLocServicesOffTitle => 'شغّل خدمات الموقع';
+
+  @override
+  String get tcLocServicesOffBody =>
+      'الموقع متوقف في هذا الجهاز. شغّله للمتابعة، وسيكتمل طلبك تلقائيًا.';
+
+  @override
+  String get tcLocOpenLocationSettings => 'فتح إعدادات الموقع';
+
+  @override
+  String get tcLocBlockedTitle => 'الوصول إلى الموقع متوقف لهذا التطبيق';
+
+  @override
+  String get tcLocBlockedBody =>
+      'اسمح بالموقع لهذا التطبيق من الإعدادات للمتابعة، وسيكتمل طلبك تلقائيًا.';
+
+  @override
+  String get tcLocOpenAppSettings => 'فتح إعدادات التطبيق';
+
+  @override
+  String get tcLocFixFailedBody =>
+      'لم يصل موقعك في الوقت المحدد. حاول مرة أخرى أو تابع بدونه.';
+
+  @override
   String get tcWaitingForYou => 'بانتظار موافقتك';
 
   @override

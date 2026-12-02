@@ -310,7 +310,12 @@ abstract final class StarSphere {
       );
       client._voiceCallEnded = voice.events
           .where((e) => e is NexaVoiceEnded)
-          .listen((_) => unawaited(client.callInteractions.end()));
+          .listen((_) {
+            // A location request that call asked for stops waiting at once
+            // and answers nothing further.
+            client.toolCalls.voiceCallEnded();
+            unawaited(client.callInteractions.end());
+          });
       client._voiceTools = voice.toolEvents.listen(
         (e) => client.toolCalls.ingestVoice(
           e.type,
@@ -457,6 +462,9 @@ final class StarSphereClient {
         );
       case NexaSessionEnded(:final sessionId):
         interactions.sessionEnded(sessionId.value);
+        // A location request of that session that waits for the user
+        // stops at once (nothing can be answered any more).
+        toolCalls.sessionEnded(sessionId.value);
       default:
         break;
     }

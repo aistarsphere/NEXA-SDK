@@ -107,6 +107,7 @@ export 'src/features/tools/labeeb_record_sample.dart';
 export 'src/features/tools/labeeb_tool_call_card.dart';
 export 'src/features/tools/labeeb_tool_calls.dart';
 export 'src/features/tools/labeeb_voice_companion.dart';
+export 'src/features/tools/star_sphere_location_flow.dart';
 export 'src/features/voice/nexa_voice_controller.dart';
 export 'src/features/voice/nexa_voice_effective_config.dart';
 export 'src/features/voice/nexa_voice_idle_timeout.dart';

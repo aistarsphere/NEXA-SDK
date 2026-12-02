@@ -11,6 +11,7 @@ import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_host_capabilities.d
 import 'package:star_sphere_sdk/src/features/media/nexa_conversation_media.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_device_tools.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_pending_store.dart';
+import 'package:star_sphere_sdk/src/features/tools/star_sphere_location_flow.dart';
 
 /// What the device is doing with a call (the gateway's status is
 /// authoritative; this only covers the local part).
@@ -98,6 +99,8 @@ final class StarSphereToolActivity {
     this.interaction,
     this.reviewUpdated = false,
     this.confirmArmedAt,
+    this.location,
+    this.locationCanRetry = false,
   });
 
   final NexaToolCall call;
@@ -114,6 +117,16 @@ final class StarSphereToolActivity {
   /// What the user can fix on the device after this call failed locally
   /// (location services off, permission refused for good).
   final StarSphereRecovery? recovery;
+
+  /// Where an approved location request stands on the device while the
+  /// call is `awaiting_client` (null for every other tool, and once the
+  /// request answered or was closed). While it
+  /// [StarSphereLocationState.waitsForUser] the card shows a prompt with
+  /// its action and "Not now"; nothing was answered yet.
+  final StarSphereLocationState? location;
+
+  /// With [location] `fixFailed`: "Try again" is still offered.
+  final bool locationCanRetry;
 
   /// The latest `result.interaction` seen for this call (kept when a later
   /// event carries no result): the revision a tap approves.
@@ -148,6 +161,9 @@ final class StarSphereToolActivity {
     StarSphereToolInteraction? interaction,
     bool? reviewUpdated,
     DateTime? confirmArmedAt,
+    StarSphereLocationState? location,
+    bool? locationCanRetry,
+    bool clearLocation = false,
   }) => StarSphereToolActivity(
     call: call ?? this.call,
     firstSeen: firstSeen,
@@ -160,6 +176,9 @@ final class StarSphereToolActivity {
     interaction: interaction ?? this.interaction,
     reviewUpdated: reviewUpdated ?? this.reviewUpdated,
     confirmArmedAt: confirmArmedAt ?? this.confirmArmedAt,
+    location: clearLocation ? null : location ?? this.location,
+    locationCanRetry:
+        !clearLocation && (locationCanRetry ?? this.locationCanRetry),
   );
 }
 
@@ -175,6 +194,10 @@ typedef StarSphereSessionResolver = String? Function();
 ///   `POST .../approval` → `awaiting_client` → the device tool runs →
 ///   `POST .../result` once. A closed call (409 `tool_call_closed`) is
 ///   shown as such, never retried.
+/// * Location: the approved request may wait for the user (location
+///   services off, permission refused for good, no fix in time) and
+///   resumes by itself, bounded by the call's `deadline_at`
+///   ([StarSphereLocationRequest]); it is still answered once.
 /// * Server tools and jobs: shown with their status and progress; a job is
 ///   never shown as finished before `tool_call_completed`/`asset_created`.
 /// * Nothing runs that the gateway did not request, and only tools this
@@ -604,6 +627,9 @@ final class StarSphereToolCallController extends ChangeNotifier {
           if (spec != null) unawaited(host.theme?.previewSpec(spec));
         }
       } else if (c.status == NexaToolCallStatus.awaitingClient &&
+          // A location request in progress (it may wait for the user) is
+          // never started twice by a repeated event.
+          !_locationRuns.containsKey(c.id) &&
           (a.phase == StarSphereLocalPhase.idle ||
               a.phase == StarSphereLocalPhase.awaitingUser ||
               a.phase == StarSphereLocalPhase.approving)) {
@@ -611,6 +637,18 @@ final class StarSphereToolCallController extends ChangeNotifier {
         _calls[c.id] = a;
         unawaited(_run(c, tool));
       }
+    }
+    if (c.status.terminal && _locationRuns.containsKey(c.id)) {
+      // The platform closed the call (cancelled, expired, reply cut, hang
+      // up): stop waiting at once, clear the prompt, answer nothing.
+      _answered.add(c.id);
+      _endLocation(c.id, StarSphereLocationWaitEnd.cancelled);
+      a = a.copyWith(
+        phase: a.phase == StarSphereLocalPhase.awaitingUser
+            ? StarSphereLocalPhase.idle
+            : null,
+        clearLocation: true,
+      );
     }
     if (c.status.terminal && c.tool == StarSphereTools.themeApply) {
       // Denied/expired/cancelled: drop a preview that was never applied.
@@ -860,6 +898,10 @@ final class StarSphereToolCallController extends ChangeNotifier {
       );
       return;
     }
+    if (tool is StarSphereLocationTool) {
+      await _runLocation(c, tool, sid);
+      return;
+    }
     try {
       answer = await tool.run(
         StarSphereToolRunContext(
@@ -903,6 +945,10 @@ final class StarSphereToolCallController extends ChangeNotifier {
         'tool': c.tool,
         'ok': answer.ok,
         if (!answer.ok) 'device_code': answer.error!.code,
+        // Location reasons are fixed words (never free text): they tell
+        // "services off" from "no fix in time" under the same code.
+        if (!answer.ok && c.tool == StarSphereTools.location)
+          'device_reason': ?answer.error!.message,
         'status': updated.status.wire,
       });
       _set(
@@ -926,6 +972,205 @@ final class StarSphereToolCallController extends ChangeNotifier {
           localError: code,
         ),
       );
+    }
+  }
+
+  // ------------------------------------------------------------ location
+
+  final Map<String, StarSphereLocationRequest> _locationRuns = {};
+  AppLifecycleListener? _locationLifecycle;
+
+  /// Runs an approved location request as a state machine that may wait
+  /// for the user and resume ([StarSphereLocationRequest]). Its one answer
+  /// goes through [_answer]; a request the platform closed sends nothing.
+  Future<void> _runLocation(
+    NexaToolCall c,
+    StarSphereLocationTool tool,
+    String sid,
+  ) async {
+    final id = c.id;
+    String? ended;
+    late final StarSphereLocationRequest run;
+    run = tool.request(
+      call: () => _calls[id]?.call ?? c,
+      onState: (state) {
+        _diagnostics.record('tool.location_state', {
+          'tool_call_id': id,
+          'state': state.name,
+        });
+        final a = _calls[id];
+        if (a == null || !identical(_locationRuns[id], run)) return;
+        _set(
+          id,
+          a.copyWith(
+            // Waiting for the user is said as such: the surfaces that only
+            // know the phase (the compact call panel's "open to continue",
+            // the chat's active interaction giving way) show it.
+            phase: state.waitsForUser
+                ? StarSphereLocalPhase.awaitingUser
+                : StarSphereLocalPhase.running,
+            location: state,
+            locationCanRetry: state == StarSphereLocationState.fixFailed,
+          ),
+        );
+      },
+      onResumed: () =>
+          _diagnostics.record('tool.location_resumed', {'tool_call_id': id}),
+      onWaitEnded: (reason) {
+        ended = reason;
+        _diagnostics.record('tool.location_wait_ended', {
+          'tool_call_id': id,
+          'reason': reason,
+        });
+      },
+      stillOpen: () => _locationStillOpen(id, sid),
+      inForeground: _appInForeground,
+    );
+    _locationRuns[id] = run;
+    _watchLocationLifecycle();
+    run.start();
+    final answer = await run.done;
+    if (identical(_locationRuns[id], run)) {
+      _locationRuns.remove(id);
+      _watchLocationLifecycle();
+    }
+    final a = _calls[id];
+    if (_disposed || a == null) return;
+    if (answer != null) {
+      _calls[id] = a.copyWith(clearLocation: true);
+      await _answer(c, answer, sid);
+      return;
+    }
+    if (a.call.status.terminal) return; // closed by the platform: shown as is
+    // Nothing may be sent any more (deadline passed, session over, call
+    // closed): never run or answered again; its real status is read once.
+    _answered.add(id);
+    _set(
+      id,
+      a.copyWith(
+        phase: StarSphereLocalPhase.failed,
+        localError: ended == StarSphereLocationWaitEnd.deadlinePassed
+            ? 'deadline_exceeded'
+            : 'tool_call_closed',
+        clearLocation: true,
+      ),
+    );
+    unawaited(_loadReview(id));
+  }
+
+  static bool _appInForeground() {
+    try {
+      final state = WidgetsBinding.instance.lifecycleState;
+      return state == null || state == AppLifecycleState.resumed;
+    } on Object {
+      return true; // no widgets binding
+    }
+  }
+
+  /// Follows the app coming back to the front only while a location
+  /// request is open.
+  void _watchLocationLifecycle() {
+    if (_locationRuns.isEmpty || _disposed) {
+      _locationLifecycle?.dispose();
+      _locationLifecycle = null;
+    } else {
+      try {
+        _locationLifecycle ??= AppLifecycleListener(
+          onResume: recheckLocationRequests,
+        );
+      } on Object {
+        // No widgets binding (a pure Dart host): the request's poll and
+        // [recheckLocationRequests] cover it.
+      }
+    }
+  }
+
+  /// Looks again at every waiting location request (the app came back from
+  /// the system settings). Called by the SDK on app resume; a request also
+  /// polls while the app stays in front. Never shows a system dialog.
+  void recheckLocationRequests() {
+    for (final run in _locationRuns.values.toList()) {
+      unawaited(run.recheck());
+    }
+  }
+
+  /// Reads the call again before a waiting request reads a fix: only a
+  /// call that is still `awaiting_client` is resumed.
+  Future<StarSphereCallOpen> _locationStillOpen(String id, String sid) async {
+    try {
+      final c = await api.toolCall(sid, id);
+      final a = _calls[id];
+      if (_disposed || a == null || !_locationRuns.containsKey(id)) {
+        return StarSphereCallOpen.closed;
+      }
+      if (c.status == NexaToolCallStatus.awaitingClient) {
+        // Keeps the latest `deadline_at`.
+        _calls[id] = a.copyWith(call: c);
+        return StarSphereCallOpen.open;
+      }
+      _onCall(c, surface: a.surface, sessionId: sid);
+      return StarSphereCallOpen.closed;
+    } on Object catch (e) {
+      return switch (gatewayErrorCode(e)) {
+        'tool_call_not_found' ||
+        'session_not_found' ||
+        'not_found' ||
+        'session_ended' ||
+        'session_expired' ||
+        'tool_call_closed' => StarSphereCallOpen.closed,
+        _ => StarSphereCallOpen.unknown,
+      };
+    }
+  }
+
+  void _endLocation(String toolCallId, String reason) {
+    final run = _locationRuns.remove(toolCallId);
+    run?.cancel(reason);
+    _watchLocationLifecycle();
+  }
+
+  /// Opens the system page the waiting location request [toolCallId] needs
+  /// (the location page, or the app's settings). The request keeps waiting
+  /// and resumes by itself when the user comes back.
+  Future<bool> openLocationSettings(String toolCallId) async {
+    final run = _locationRuns[toolCallId];
+    if (run == null) return false;
+    _diagnostics.record('tool.recover', {
+      'tool_call_id': toolCallId,
+      'recovery': run.state?.name,
+    });
+    return run.openSettings();
+  }
+
+  /// "Try again" on a location request whose fix did not arrive in time
+  /// (bounded: [StarSphereLocationRequest.maxFixRetries]).
+  Future<void> retryLocation(String toolCallId) async =>
+      _locationRuns[toolCallId]?.retry();
+
+  /// "Not now" on a waiting location request (also when its prompt is
+  /// dismissed): answered once as cancelled by the user. Does nothing for
+  /// a call that is not in its location flow.
+  void declineLocation(String toolCallId) =>
+      _locationRuns[toolCallId]?.decline();
+
+  /// The chat session or voice call [sessionId] ended: its waiting
+  /// location requests stop at once and answer nothing.
+  void sessionEnded(String sessionId) {
+    for (final id in _locationRuns.keys.toList()) {
+      if (_session(id) == sessionId) {
+        _locationRuns[id]?.cancel(StarSphereLocationWaitEnd.sessionEnded);
+      }
+    }
+  }
+
+  /// The voice call ended (hang-up, failure, the platform): the location
+  /// requests that call asked for stop at once and answer nothing. For the
+  /// owner of the call, who may not know its tools session id.
+  void voiceCallEnded() {
+    for (final id in _locationRuns.keys.toList()) {
+      if (_calls[id]?.surface == NexaItemSurface.voice) {
+        _locationRuns[id]?.cancel(StarSphereLocationWaitEnd.sessionEnded);
+      }
     }
   }
 
@@ -1524,6 +1769,7 @@ final class StarSphereToolCallController extends ChangeNotifier {
     }
     _armTimers.clear();
     _staleTaps.clear();
+    _cancelLocations();
     _generation++;
     _calls.clear();
     _documents.clear();
@@ -1537,9 +1783,19 @@ final class StarSphereToolCallController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _cancelLocations() {
+    final runs = _locationRuns.values.toList();
+    _locationRuns.clear();
+    for (final run in runs) {
+      run.cancel(StarSphereLocationWaitEnd.reset);
+    }
+    _watchLocationLifecycle();
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    _cancelLocations();
     unawaited(_completed.close());
     for (final t in _recovering.values) {
       t.cancel();
