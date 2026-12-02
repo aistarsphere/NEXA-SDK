@@ -50,8 +50,12 @@ final class NexaCallServiceBinding {
        _title = title,
        _endLabel = endLabel {
     _call.addListener(_onCall);
-    _events = _assistant.events.listen(_onEvent);
-    _failures = _assistant.callServiceFailures.listen((_) => _holding = false);
+    // A missing plugin (tests, an unsupported build) is not an error here.
+    _events = _assistant.events.listen(_onEvent, onError: (Object _) {});
+    _failures = _assistant.callServiceFailures.listen(
+      (_) => _holding = false,
+      onError: (Object _) {},
+    );
     _onCall();
   }
 

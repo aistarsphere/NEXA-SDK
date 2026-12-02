@@ -9,7 +9,10 @@
 //     --dart-define=STAR_SPHERE_GATEWAY=https://gateway.example.com/nexa/api \
 //     --dart-define=STAR_SPHERE_APP_ID=app_... \
 //     --dart-define=COMPANY_TOKEN_ENDPOINT=https://api.example.com/star-sphere/token
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:star_sphere_assistant/star_sphere_assistant.dart';
 import 'package:star_sphere_example/account.dart';
 import 'package:star_sphere_example/auth/company_backend_auth_provider.dart';
 import 'package:star_sphere_example/auth/demo_auth_provider.dart';
@@ -51,6 +54,14 @@ Future<void> main() async {
       },
     ),
     auth: auth,
+    // The voice session of a running call, per account (ids only): a call
+    // that died with the process is ended before the next one is created.
+    // Use your app-support directory; keep one store per signed-in account.
+    voiceSessionStore: JsonFileVoiceSessionStore.forAccount(
+      Directory.systemTemp,
+      applicationId: _appId,
+      accountKey: account.user ?? '',
+    ),
     overrides: NexaOverrides(
       permissionHandler: const AppPermissionHandler(),
       chatTransport: demo ? MockChatTransport() : null,
@@ -61,7 +72,7 @@ Future<void> main() async {
   runApp(ExampleApp(client: client, account: account, demo: demo));
 }
 
-class ExampleApp extends StatelessWidget {
+class ExampleApp extends StatefulWidget {
   const ExampleApp({
     required this.client,
     required this.account,
@@ -74,11 +85,62 @@ class ExampleApp extends StatelessWidget {
   final bool demo;
 
   @override
+  State<ExampleApp> createState() => _ExampleAppState();
+}
+
+class _ExampleAppState extends State<ExampleApp> {
+  /// The selected tab of the home page (the call view is the Voice tab).
+  final ValueNotifier<int> _tab = ValueNotifier(0);
+  NexaCallServiceBinding? _callService;
+
+  @override
+  void initState() {
+    super.initState();
+    // Android: a foreground service holds the call in the background; the
+    // notification's "End call" and swiping the app away end the call.
+    final voice = widget.client.voice;
+    final service = _callService = NexaCallServiceBinding(
+      assistant: NexaAssistant(),
+      call: voice.state,
+      isCallActive: () => voice.state.value.isActive,
+      endCall: (reason) async {
+        await voice.end(reason: reason);
+        await voice.whenIdle();
+      },
+      title: () => 'Call in progress',
+      endLabel: () => 'End call',
+    );
+    voice.keepAliveInBackground = () => service.holding;
+  }
+
+  @override
+  void dispose() {
+    _callService?.dispose();
+    _tab.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Star Sphere example',
     theme: ThemeData(colorSchemeSeed: Colors.indigo),
     localizationsDelegates: NexaLocale.delegates,
     supportedLocales: const [Locale('en'), Locale('ar')],
-    home: HomePage(client: client, account: account, demo: demo),
+    // Once, above the navigator: the call keeps a control (state, mute,
+    // hang-up) on every screen. Leaving the call view never ends the call.
+    builder: (context, child) => StarSphereCallOverlay(
+      client: widget.client,
+      // Open the call view (here a tab; in a routed app, push the route).
+      onOpenCall: () => _tab.value = HomePage.voiceTab,
+      // Clear of the home page's bottom navigation bar.
+      bottomOffset: 80,
+      child: child!,
+    ),
+    home: HomePage(
+      client: widget.client,
+      account: widget.account,
+      demo: widget.demo,
+      tab: _tab,
+    ),
   );
 }

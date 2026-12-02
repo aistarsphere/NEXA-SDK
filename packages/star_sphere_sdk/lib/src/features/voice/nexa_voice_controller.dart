@@ -495,7 +495,9 @@ final class NexaVoiceController {
     );
   }
 
-  Future<void> _memoryQueue = Future.value();
+  /// The last store operation (null before the first): the next one waits
+  /// for it.
+  Future<void>? _memoryTail;
 
   /// Reads the listed sessions (those past their time dropped), applies
   /// [change] and writes the result when it differs. One at a time; never
@@ -508,7 +510,9 @@ final class NexaVoiceController {
   ) {
     final store = sessionMemory;
     if (store == null) return Future.value(const []);
-    final result = _memoryQueue.then((_) async {
+    final previous = _memoryTail;
+    final result = () async {
+      if (previous != null) await previous;
       try {
         final stored = await store.read();
         final now = clock.now();
@@ -533,8 +537,8 @@ final class NexaVoiceController {
         });
         return const <StarSphereOpenVoiceSession>[];
       }
-    });
-    _memoryQueue = result.then((_) {});
+    }();
+    _memoryTail = result.then((_) {});
     return result;
   }
 

@@ -14,6 +14,7 @@ class HomePage extends StatefulWidget {
     required this.client,
     required this.account,
     required this.demo,
+    required this.tab,
     super.key,
   });
 
@@ -21,12 +22,19 @@ class HomePage extends StatefulWidget {
   final HostAccount account;
   final bool demo;
 
+  /// The selected tab (owned by the app: the call control opens
+  /// [voiceTab]).
+  final ValueNotifier<int> tab;
+
+  static const voiceTab = 2;
+
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
-  int _tab = 0;
+  int get _tab => widget.tab.value;
+  set _tab(int value) => widget.tab.value = value;
   StreamSubscription<NexaLifecycleEvent>? _lifecycle;
 
   StarSphereClient get _client => widget.client;
@@ -35,6 +43,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     // Errors and lifecycle: log or surface them; never shows tokens.
+    widget.tab.addListener(_onTab);
     _lifecycle = _client.lifecycle.listen((event) {
       if (event is NexaErrorOccurred && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -44,8 +53,11 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  void _onTab() => setState(() {});
+
   @override
   void dispose() {
+    widget.tab.removeListener(_onTab);
     unawaited(_lifecycle?.cancel());
     super.dispose();
   }
@@ -72,14 +84,17 @@ class _HomePageState extends State<HomePage> {
       // Managed UI: the SDK's chat widget inside the host's layout.
       KeyedSubtree(
         key: ValueKey('managed-$user'),
-        child: _client.chatView(onVoice: () => setState(() => _tab = 2)),
+        child: _client.chatView(
+          onVoice: () => _tab = HomePage.voiceTab,
+          onOpenCall: () => _tab = HomePage.voiceTab,
+        ),
       ),
       HeadlessChatScreen(key: ValueKey('headless-$user'), client: _client),
       VoiceScreen(client: _client),
       ConversationsScreen(
         key: ValueKey('list-$user'),
         client: _client,
-        onOpened: () => setState(() => _tab = 0),
+        onOpened: () => _tab = 0,
       ),
     ];
     return Scaffold(
@@ -112,7 +127,7 @@ class _HomePageState extends State<HomePage> {
           : IndexedStack(index: _tab, children: screens),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
+        onDestinationSelected: (i) => _tab = i,
         destinations: const [
           NavigationDestination(icon: Icon(Icons.chat), label: 'Chat'),
           NavigationDestination(icon: Icon(Icons.code), label: 'Headless'),

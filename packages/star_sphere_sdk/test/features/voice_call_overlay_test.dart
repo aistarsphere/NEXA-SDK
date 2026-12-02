@@ -660,6 +660,22 @@ void main() {
     await host.finish(tester);
   });
 
+  testWidgets('with a voice session store the call is listed while it '
+      'lasts and forgotten at the hang-up', (tester) async {
+    opened = 0;
+    await phone(tester);
+    final store = InMemoryVoiceSessionStore();
+    await host.init(tester, voiceSessionStore: store);
+    await tester.pumpWidget(app());
+    await start(tester);
+    expect(host.voice.state.value.phase, VoiceState.listening);
+    expect((await store.read()).single.voiceSessionId, 'vs_mock_1');
+    await tester.tap(find.byKey(_end));
+    await settle(tester);
+    expect(await store.read(), isEmpty);
+    await host.finish(tester);
+  });
+
   testWidgets('a call with no control anywhere is reported (ids only)', (
     tester,
   ) async {
