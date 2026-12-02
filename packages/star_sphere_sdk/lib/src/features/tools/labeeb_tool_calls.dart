@@ -627,6 +627,9 @@ final class StarSphereToolCallController extends ChangeNotifier {
           if (spec != null) unawaited(host.theme?.previewSpec(spec));
         }
       } else if (c.status == NexaToolCallStatus.awaitingClient &&
+          // A location request in progress (it may wait for the user) is
+          // never started twice by a repeated event.
+          !_locationRuns.containsKey(c.id) &&
           (a.phase == StarSphereLocalPhase.idle ||
               a.phase == StarSphereLocalPhase.awaitingUser ||
               a.phase == StarSphereLocalPhase.approving)) {
@@ -640,7 +643,12 @@ final class StarSphereToolCallController extends ChangeNotifier {
       // up): stop waiting at once, clear the prompt, answer nothing.
       _answered.add(c.id);
       _endLocation(c.id, StarSphereLocationWaitEnd.cancelled);
-      a = a.copyWith(clearLocation: true);
+      a = a.copyWith(
+        phase: a.phase == StarSphereLocalPhase.awaitingUser
+            ? StarSphereLocalPhase.idle
+            : null,
+        clearLocation: true,
+      );
     }
     if (c.status.terminal && c.tool == StarSphereTools.themeApply) {
       // Denied/expired/cancelled: drop a preview that was never applied.
@@ -995,6 +1003,12 @@ final class StarSphereToolCallController extends ChangeNotifier {
         _set(
           id,
           a.copyWith(
+            // Waiting for the user is said as such: the surfaces that only
+            // know the phase (the compact call panel's "open to continue",
+            // the chat's active interaction giving way) show it.
+            phase: state.waitsForUser
+                ? StarSphereLocalPhase.awaitingUser
+                : StarSphereLocalPhase.running,
             location: state,
             locationCanRetry: state == StarSphereLocationState.fixFailed,
           ),
@@ -1010,6 +1024,7 @@ final class StarSphereToolCallController extends ChangeNotifier {
         });
       },
       stillOpen: () => _locationStillOpen(id, sid),
+      inForeground: _appInForeground,
     );
     _locationRuns[id] = run;
     _watchLocationLifecycle();
@@ -1041,6 +1056,15 @@ final class StarSphereToolCallController extends ChangeNotifier {
       ),
     );
     unawaited(_loadReview(id));
+  }
+
+  static bool _appInForeground() {
+    try {
+      final state = WidgetsBinding.instance.lifecycleState;
+      return state == null || state == AppLifecycleState.resumed;
+    } on Object {
+      return true; // no widgets binding
+    }
   }
 
   /// Follows the app coming back to the front only while a location
@@ -1134,6 +1158,17 @@ final class StarSphereToolCallController extends ChangeNotifier {
   void sessionEnded(String sessionId) {
     for (final id in _locationRuns.keys.toList()) {
       if (_session(id) == sessionId) {
+        _locationRuns[id]?.cancel(StarSphereLocationWaitEnd.sessionEnded);
+      }
+    }
+  }
+
+  /// The voice call ended (hang-up, failure, the platform): the location
+  /// requests that call asked for stop at once and answer nothing. For the
+  /// owner of the call, who may not know its tools session id.
+  void voiceCallEnded() {
+    for (final id in _locationRuns.keys.toList()) {
+      if (_calls[id]?.surface == NexaItemSurface.voice) {
         _locationRuns[id]?.cancel(StarSphereLocationWaitEnd.sessionEnded);
       }
     }

@@ -246,6 +246,7 @@ final class StarSphereLocationTool
     void Function()? onResumed,
     void Function(String reason)? onWaitEnded,
     Future<StarSphereCallOpen> Function()? stillOpen,
+    bool Function()? inForeground,
   }) => StarSphereLocationRequest(
     tool: this,
     call: call,
@@ -254,6 +255,7 @@ final class StarSphereLocationTool
     onResumed: onResumed,
     onWaitEnded: onWaitEnded,
     stillOpen: stillOpen,
+    inForeground: inForeground,
   );
 
   /// Runs the request without waiting for the user: the first obstacle is

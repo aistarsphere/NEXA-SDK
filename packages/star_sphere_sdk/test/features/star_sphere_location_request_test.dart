@@ -178,6 +178,40 @@ void main() {
     });
   });
 
+  test('not in front: signals do not resume; the bound still applies', () {
+    fakeAsync((async) {
+      final phone = LocPhone(
+        state: LocationPermissionState.granted,
+        services: false,
+      );
+      var front = false;
+      final call = NexaToolCall.fromJson(
+        locCall(
+          'awaiting_client',
+          deadline: clock
+              .now()
+              .toUtc()
+              .add(const Duration(seconds: 30))
+              .toIso8601String(),
+        ),
+      )!;
+      NexaToolCallAnswer? got;
+      final r = StarSphereLocationTool(
+        phone,
+      ).request(call: () => call, inForeground: () => front)..start();
+      r.done.then((a) => got = a);
+      async.flushMicrotasks();
+      phone.services = true;
+      async.elapse(const Duration(seconds: 10));
+      expect(phone.fixes, 0);
+      front = true;
+      r.recheck();
+      async.flushMicrotasks();
+      expect(phone.fixes, 1);
+      expect(got!.ok, isTrue);
+    });
+  });
+
   test('resuming asks whether the call is still open: closed → nothing '
       'read or sent; unknown → keeps waiting', () {
     fakeAsync((async) {

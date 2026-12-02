@@ -29,10 +29,24 @@ String? starSphereWorkingLabel(
         },
       )
       .lastOrNull;
-  return active == null
-      ? null
-      : '${l10n.panelWorking} ${starSphereToolTitle(l10n, active.call.tool)}';
+  if (active == null) return null;
+  // A location request waiting for the user is not "working": say what it
+  // waits for.
+  if (active.location case final state? when state.waitsForUser) {
+    return starSphereLocationPromptTitle(l10n, state);
+  }
+  return '${l10n.panelWorking} ${starSphereToolTitle(l10n, active.call.tool)}';
 }
+
+/// What a waiting location request asks of the user, in one line.
+String starSphereLocationPromptTitle(
+  NexaLocalizations l10n,
+  StarSphereLocationState state,
+) => switch (state) {
+  StarSphereLocationState.servicesOff => l10n.tcLocServicesOffTitle,
+  StarSphereLocationState.permissionBlocked => l10n.tcLocBlockedTitle,
+  _ => l10n.locationFailed,
+};
 
 /// User-facing title of a contract tool (never the raw name).
 String starSphereToolTitle(NexaLocalizations l10n, String tool) =>
@@ -226,12 +240,7 @@ class StarSphereToolCallCard extends StatelessWidget {
           ),
           // A location request waiting for the user: a prompt, no spinner.
           NexaToolCallStatus.awaitingClient when waiting != null => (
-            switch (waiting) {
-              StarSphereLocationState.servicesOff => l10n.tcLocServicesOffTitle,
-              StarSphereLocationState.permissionBlocked =>
-                l10n.tcLocBlockedTitle,
-              _ => l10n.locationFailed,
-            },
+            starSphereLocationPromptTitle(l10n, waiting),
             colors.warning,
             null,
           ),

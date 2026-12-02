@@ -67,6 +67,11 @@ void main() {
     )..chatSession = (() => 'ses_1');
     routesFor('tc_1');
     addTearDown(c.dispose);
+    addTearDown(
+      () => TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      ),
+    );
   }
 
   Future<void> settle(WidgetTester tester) async {
@@ -690,38 +695,135 @@ void main() {
     expect(diag.of('tool.location_wait_ended').single['reason'], 'reset');
   });
 
-  testWidgets('the answer cannot be delivered (no network): shown as '
-      'failed, not re-run or re-sent (the existing rule for tool answers)', (
+  testWidgets('the network is lost while answering: shown as failed, the '
+      'answer is not queued or re-sent, the tool is not re-run (the '
+      'existing rule for tool answers)', (tester) async {
+    build(
+      LocPhone(state: LocationPermissionState.granted)..fixGate = Completer(),
+    );
+    await requestAndAllow(tester);
+    gw.offline = true;
+    phone.fixGate!.complete();
+    await settle(tester);
+    expect(results(), hasLength(1), reason: 'sent once, it did not arrive');
+    final a = c.activity('tc_1')!;
+    expect(a.phase, StarSphereLocalPhase.failed);
+    expect(a.localError, 'network_error');
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    gw.offline = false;
+    c.ingestVoice(
+      'tool_call_updated',
+      locCall('awaiting_client'),
+      toolsSessionId: 'ses_1',
+    );
+    await leaveAndReturn(tester);
+    await tester.pump(const Duration(seconds: 10));
+    expect(results(), hasLength(1), reason: 'never re-sent');
+    expect(phone.fixes, 1, reason: 'never re-run');
+  });
+
+  testWidgets('services turned on while the app is in the background (the '
+      'user is still in Settings): no fix until the app is in front', (
     tester,
   ) async {
     build(LocPhone(state: LocationPermissionState.granted, services: false));
     await requestAndAllow(tester);
+    for (final s in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    phone.services = true;
+    final before = gw.requests.length;
+    await tester.pump(StarSphereLocationRequest.pollInterval * 3);
+    await settle(tester);
+    expect(phone.fixes, 0, reason: 'never read from the background');
+    expect(gw.requests, hasLength(before));
+    for (final s in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await settle(tester);
+    expect(phone.fixes, 1);
+    expect(results(), hasLength(1));
+  });
+
+  testWidgets('the wait bound still ends the wait while the app is in the '
+      'background', (tester) async {
+    build(LocPhone(state: LocationPermissionState.granted, services: false));
+    final deadline = clock
+        .now()
+        .toUtc()
+        .add(const Duration(seconds: 30))
+        .toIso8601String();
+    routesFor('tc_1', deadline: deadline);
+    await requestAndAllow(tester, deadline: deadline);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 28));
+    await settle(tester);
+    expect(
+      (results().single['error']! as Map)['message'],
+      'location_services_off',
+    );
+  });
+
+  testWidgets('the voice call ends (hang-up) during the wait: its location '
+      'request stops at once; a chat request is not touched', (tester) async {
+    build(LocPhone(state: LocationPermissionState.granted, services: false));
+    routesFor('tc_2');
+    // tc_1 belongs to the chat, tc_2 to the call.
+    await requestAndAllow(tester, card: false);
+    c.ingestVoice(
+      'tool_call_requested',
+      locCall('awaiting_approval', id: 'tc_2'),
+      toolsSessionId: 'ses_1',
+    );
+    unawaited(c.decide('tc_2', allow: true));
+    await settle(tester);
+    expect(c.activity('tc_2')!.location, StarSphereLocationState.servicesOff);
+    c.voiceCallEnded();
+    await settle(tester);
+    expect(c.activity('tc_2')!.location, isNull);
+    expect(c.activity('tc_2')!.phase, StarSphereLocalPhase.failed);
+    expect(c.activity('tc_1')!.location, StarSphereLocationState.servicesOff);
+    expect(diag.of('tool.location_wait_ended').single, {
+      'tool_call_id': 'tc_2',
+      'reason': 'session_ended',
+    });
     phone.services = true;
     await leaveAndReturn(tester);
     await settle(tester);
-    expect(results(), hasLength(1));
-    // A second request whose answer is lost.
-    routesFor('tc_2');
-    await requestAndAllow(tester, id: 'tc_2', card: false);
-    expect(results('tc_2'), hasLength(1));
-    gw.requests.clear();
-    gw.routes['POST ${locPath('tc_3')}/approval'] = (r) =>
-        (200, locCall('awaiting_client', id: 'tc_3'));
-    c.ingest(
-      locEvent(
-        'tool_call_requested',
-        locCall('awaiting_approval', id: 'tc_3'),
-        9,
-      ),
-    );
-    unawaited(c.decide('tc_3', allow: true));
+    expect(results('tc_2'), isEmpty);
+    expect(results(), hasLength(1), reason: 'the chat one resumed');
+    expect(phone.fixes, 1);
+  });
+
+  testWidgets('while it waits the call says "waiting for the user" to '
+      'every surface: phase, working label, not a quiet line', (tester) async {
+    build(LocPhone(state: LocationPermissionState.granted, services: false));
+    await requestAndAllow(tester);
+    final a = c.activity('tc_1')!;
+    expect(a.phase, StarSphereLocalPhase.awaitingUser);
+    expect(a.call.status, NexaToolCallStatus.awaitingClient);
+    expect(StarSphereToolCallCard.isQuiet(a), isFalse);
+    final l10n = l10nOf(tester);
+    expect(starSphereWorkingLabel(l10n, c), l10n.tcLocServicesOffTitle);
+    // A decision is not possible any more: nothing is sent.
+    final before = gw.requests.length;
+    unawaited(c.decide('tc_1', allow: true));
     await settle(tester);
-    // No /result route for tc_3 answers 404: the answer fails.
-    expect(results('tc_3'), hasLength(1));
-    expect(c.activity('tc_3')!.phase, StarSphereLocalPhase.failed);
-    await tester.pump(const Duration(seconds: 10));
-    expect(results('tc_3'), hasLength(1), reason: 'never re-sent');
-    expect(phone.fixes, 3);
+    expect(gw.requests, hasLength(before));
+    phone.services = true;
+    await leaveAndReturn(tester);
+    await tester.pump(const Duration(milliseconds: 5));
+    await settle(tester);
+    expect(c.activity('tc_1')!.phase, StarSphereLocalPhase.answered);
+    expect(results(), hasLength(1));
   });
 
   testWidgets('diagnostics: states, resume and ids only; never '

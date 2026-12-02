@@ -98,6 +98,7 @@ final class StarSphereLocationRequest {
     this.onResumed,
     this.onWaitEnded,
     this.stillOpen,
+    this.inForeground,
   });
 
   final StarSphereLocationTool tool;
@@ -115,6 +116,12 @@ final class StarSphereLocationRequest {
 
   /// Reads the call again before a fix is read after a wait. Null: open.
   final Future<StarSphereCallOpen> Function()? stillOpen;
+
+  /// Whether the app is in front. A wait resumes only then: a fix is read
+  /// with the user looking at the app, never from the background (the poll
+  /// and the switch events also arrive while the user is in the system
+  /// settings during a call). Null: always.
+  final bool Function()? inForeground;
 
   /// How often a waiting request looks at the permission and the location
   /// switch while the app stays in front (the quick-settings tile sends no
@@ -166,6 +173,7 @@ final class StarSphereLocationRequest {
       return;
     }
     if (_checkBound()) return;
+    if (!(inForeground?.call() ?? true)) return;
     await _evaluate(mayPrompt: false);
   }
 
