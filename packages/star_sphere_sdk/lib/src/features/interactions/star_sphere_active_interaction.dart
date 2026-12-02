@@ -48,6 +48,33 @@ StarSphereSurfaceDetent starSphereDetentFor(InteractionView view) {
   return StarSphereSurfaceDetent.peek;
 }
 
+/// What the user did to a conversation's surface (never an answer): see
+/// [StarSphereActiveInteractionController.keepViewState].
+final class _ViewState {
+  /// The session these ids belong to.
+  String? session;
+  String? pinned;
+  final Set<String> minimised = {};
+  final Set<String> expanded = {};
+  final Set<String> acknowledged = {};
+  final Set<String> knownReviews = {};
+  final Set<String> knownSurfaces = {};
+  final Set<String> dismissed = {};
+
+  void clear() {
+    pinned = null;
+    minimised.clear();
+    expanded.clear();
+    acknowledged.clear();
+    knownReviews.clear();
+    knownSurfaces.clear();
+    dismissed.clear();
+  }
+}
+
+/// The view state kept with a conversation's interaction controller.
+final Expando<_ViewState> _keptViewState = Expando('star_sphere_view_state');
+
 /// One conversation surface's (the chat's, or one call's) single active
 /// interaction, derived from a [StarSphereInteractionController] without any
 /// network call of its own (design: `ActiveInteractionController`).
@@ -94,7 +121,11 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
     this.outcomeHold = const Duration(milliseconds: 1200),
     this.expiryHold = const Duration(milliseconds: 1200),
     ValueListenable<bool>? online,
-  }) : _online = online {
+    this.keepViewState = false,
+  }) : _online = online,
+       _view = keepViewState
+           ? (_keptViewState[interactions] ??= _ViewState())
+           : _ViewState() {
     interactions.addListener(_recompute);
     if (online != null) interactions.bindOnline(online);
     _recompute();
@@ -116,11 +147,28 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
 
   final ValueListenable<bool>? _online;
 
+  /// Keeps what the user did to this conversation's surface with
+  /// [interactions] (the conversation) instead of with this object: what
+  /// is minimised to its pill, the list they expanded, the chip they
+  /// opened, the details they closed, the unknown outcomes they
+  /// acknowledged. A view that is disposed and built again for the same
+  /// conversation (the user left the chat and came back) then creates a
+  /// new controller that shows the same thing, once. Nothing of it is an
+  /// answer and nothing is stored on the device: it lives as long as
+  /// [interactions] and starts empty for another session.
+  ///
+  /// False (the default) keeps it in this object, as before. One
+  /// controller at a time should keep the view state of an [interactions].
+  final bool keepViewState;
+
+  final _ViewState _view;
+
   String? _active;
-  String? _pinned;
-  final Set<String> _minimised = {};
-  final Set<String> _expanded = {};
-  final Set<String> _acknowledged = {};
+  String? get _pinned => _view.pinned;
+  set _pinned(String? id) => _view.pinned = id;
+  Set<String> get _minimised => _view.minimised;
+  Set<String> get _expanded => _view.expanded;
+  Set<String> get _acknowledged => _view.acknowledged;
   final Map<String, Timer> _holds = {};
   final Set<String> _held = {};
   final Map<String, ({InteractionState state, bool chosen, bool expired})>
@@ -128,14 +176,14 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
 
   /// Failed reviews the user is looking at: they stay until read.
   final Set<String> _failedShown = {};
-  final Set<String> _knownReviews = {};
+  Set<String> get _knownReviews => _view.knownReviews;
 
   /// Details and standalone forms already seen open (Draft 9).
-  final Set<String> _knownSurfaces = {};
+  Set<String> get _knownSurfaces => _view.knownSurfaces;
 
   /// Details the user closed ([closeDetail]): still open on the platform,
   /// no longer on the surface.
-  final Set<String> _dismissed = {};
+  Set<String> get _dismissed => _view.dismissed;
   bool _disposed = false;
 
   /// The active interaction's id, or null (the surface is hidden).
@@ -185,7 +233,8 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
   }
 
   /// Whether the user expanded the active interaction (Peek → Sheet, or
-  /// the voice panel 42 % → 70 %).
+  /// a list on the call screen from its partial height to the whole space
+  /// above the call controls).
   bool get expanded => _active != null && _expanded.contains(_active);
 
   /// Whether the user minimised the active interaction to its pill.
@@ -447,6 +496,12 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
 
   void _recompute() {
     if (_disposed) return;
+    // Kept view state belongs to one session: another one starts empty.
+    final session = interactions.sessionId;
+    if (session != null && _view.session != session) {
+      if (_view.session != null) _view.clear();
+      _view.session = session;
+    }
     _trackTransitions();
     final all = interactions.interactions;
     // A review that just arrived wins over a list the user pinned.

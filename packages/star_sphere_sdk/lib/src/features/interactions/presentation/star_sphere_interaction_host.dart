@@ -10,8 +10,10 @@ import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphe
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_surface_motion.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ui_document_surface.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_viewport_insets.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_ui_document.dart';
+import 'package:star_sphere_sdk/src/features/voice/presentation/star_sphere_call_overlay.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// Hosts the Active Interaction Surface for one conversation surface
@@ -33,8 +35,15 @@ import 'package:star_sphere_ui/star_sphere_ui.dart';
 ///   ([StarSphereActiveInteractionController.locked]) neither the scrim nor
 ///   back hides it (back stays in the chat and does nothing).
 ///
-/// Motion (design "Transitions & motion"): an overlay rises in 280 ms
-/// (emphasized-decelerate) and leaves in 240 ms (minimise); a list's Peek
+/// Size: a Sheet takes what its content needs, up to the whole
+/// conversation viewport ([overlayHeight], less the part of this host
+/// that lies under the status bar); Focus takes the screen. The floating
+/// call control (`StarSphereCallControlInsets`) is never covered: a Sheet
+/// and Focus end above it, so their buttons stay visible and tappable.
+///
+/// Motion (design "Transitions & motion"): an overlay rises and fades in
+/// in 280 ms (emphasized-decelerate) and leaves, fading, in 240 ms
+/// (minimise); a list's Peek
 /// and Sheet are resized by dragging the header, following the finger
 /// with the scrim tied to the drag, and released on a spring (a fling
 /// faster than 800 px/s snaps to the next detent). With reduced motion
@@ -87,7 +96,10 @@ class StarSphereInteractionHost extends StatefulWidget {
   /// composer).
   final double dockedHeight;
 
-  /// The height a Sheet may take (Focus takes the whole screen).
+  /// The height a Sheet may take: the conversation viewport, from the
+  /// top of this host down to [bottomInset] (Focus takes the whole
+  /// screen). The host itself keeps the status bar and the floating call
+  /// control free.
   final double overlayHeight;
 
   /// Keyboard inset the overlay stays above (when the host's content is not
@@ -154,6 +166,24 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
   int _dragGeneration = 0;
 
   StarSphereActiveInteractionController get _active => widget.active;
+
+  /// What this host keeps free of its own box (status bar, the floating
+  /// call control), as of the last build.
+  StarSphereViewportInsets _viewport = const StarSphereViewportInsets();
+
+  /// The inset every overlay ends above: the keyboard ([widget.bottomInset])
+  /// or the floating call control, whichever reaches higher.
+  double get _inset => math.max(widget.bottomInset, _viewport.bottom);
+
+  /// The height a Sheet may take: the conversation viewport.
+  double get _overlayHeight => math.max(
+    0,
+    widget.overlayHeight - (_inset - widget.bottomInset) - _viewport.top,
+  );
+
+  /// The height the docked surface sizes Peek from.
+  double get _dockedHeight =>
+      math.max(0, widget.dockedHeight - (_inset - widget.bottomInset));
 
   @override
   void initState() {
@@ -376,7 +406,7 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
 
   double get _sheetMax {
     final style = StarSphereInteractionTheme.of(context);
-    final h = widget.overlayHeight;
+    final h = _overlayHeight;
     return (h * style.sheetMaxHeight).clamp(160.0, math.max(160.0, h));
   }
 
@@ -391,15 +421,15 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
     _dragFromSheet = fromSheet;
     _sheetH = _sheetMax;
     if (fromSheet) {
-      _peekH = math.min(_lastPeekH ?? widget.overlayHeight * 0.4, h);
-      _gap = _lastGap ?? (widget.overlayHeight - widget.dockedHeight);
+      _peekH = math.min(_lastPeekH ?? _overlayHeight * 0.4, h);
+      _gap = _lastGap ?? (_overlayHeight - _dockedHeight);
     } else {
       _peekH = h;
-      _gap = _dockedGap() ?? (widget.overlayHeight - widget.dockedHeight);
+      _gap = _dockedGap() ?? (_overlayHeight - _dockedHeight);
       _lastPeekH = h;
       _lastGap = _gap;
     }
-    _gap = _gap.clamp(0.0, widget.overlayHeight);
+    _gap = _gap.clamp(0.0, _overlayHeight);
     setState(() => _dragH = h);
   }
 
@@ -413,7 +443,7 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
     }
     final sb = s.localToGlobal(Offset(0, s.size.height)).dy;
     final mb = me.localToGlobal(Offset(0, me.size.height)).dy;
-    return math.max(0, mb - sb - widget.bottomInset);
+    return math.max(0, mb - sb - _inset);
   }
 
   @override
@@ -427,7 +457,7 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
     final h = _dragH;
     if (h == null || _spring.isAnimating) return;
     setState(() {
-      _dragH = (h - dy).clamp(0.0, widget.overlayHeight);
+      _dragH = (h - dy).clamp(0.0, _overlayHeight);
     });
   }
 
@@ -502,7 +532,14 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
   // --------------------------------------------------------------- build
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => StarSphereViewportInsetsBuilder(
+    builder: (_, viewport) {
+      _viewport = viewport;
+      return _build(context);
+    },
+  );
+
+  Widget _build(BuildContext context) {
     final docs = widget.documents;
     final active = _active;
     final dragH = _dragH;
@@ -540,19 +577,26 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
         ? MediaQuery.of(context)
         : MediaQueryData.fromView(view);
     final focusTop = inRoot ? viewData.padding.top : 0.0;
+    // The floating call control stays above the keyboard and the safe
+    // area; Focus ends above the control (its inset is given from the
+    // lower edge of the screen, like the other two).
+    final control = StarSphereCallControlInsets.of(context);
     final focusBottom = inRoot
-        ? math.max(viewData.viewInsets.bottom, viewData.padding.bottom)
+        ? math.max(
+            math.max(viewData.viewInsets.bottom, viewData.padding.bottom),
+            control.visible ? control.bottom : 0.0,
+          )
         : 0.0;
     final focusHeight = inRoot
         ? math.max(0.0, viewData.size.height - focusTop - focusBottom)
-        : widget.overlayHeight;
+        : _overlayHeight;
 
     final ixSurface = StarSphereInteractionSurface(
       key: _surfaceKey,
       active: active,
       availableHeight: ixOverlay
-          ? (focus ? focusHeight : widget.overlayHeight)
-          : widget.dockedHeight,
+          ? (focus ? focusHeight : _overlayHeight)
+          : _dockedHeight,
       overlay: ixOverlay,
       onOpenUrl: widget.onOpenUrl,
       fromCall: widget.fromCall,
@@ -565,17 +609,25 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
             key: _documentKey,
             documents: docs,
             availableHeight: docOverlay
-                ? (focus ? focusHeight : widget.overlayHeight)
-                : widget.dockedHeight,
+                ? (focus ? focusHeight : _overlayHeight)
+                : _dockedHeight,
             hidden: interaction,
             openExternal: widget.openExternal,
           );
+    // The one that is shown takes the space that is there (it scrolls
+    // inside); the other one has no height.
     Widget stack(List<Widget> ws) => ws.length == 1
         ? ws.single
         : Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: ws,
+            children: [
+              for (final w in ws)
+                Flexible(
+                  flex: identical(w, ixSurface) == interaction ? 1 : 0,
+                  child: w,
+                ),
+            ],
           );
     // The interaction and the document each keep one element (GlobalKey)
     // whether docked, drawn over the conversation or over the whole app.
@@ -615,9 +667,14 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
         final c = reverse
             ? Curves.easeInCubic.transform(v)
             : Easing.emphasizedDecelerate.transform(v);
-        return FractionalTranslation(
-          translation: Offset(0, 1 - c),
-          child: child,
+        // Rises while it fades in; fades out while it leaves.
+        return Opacity(
+          opacity: starSphereSurfaceFade(v),
+          alwaysIncludeSemantics: !reverse,
+          child: FractionalTranslation(
+            translation: Offset(0, 1 - c),
+            child: child,
+          ),
         );
       },
     );
@@ -675,9 +732,7 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
                 child: IgnorePointer(
                   ignoring: blockTaps,
                   child: Padding(
-                    padding: EdgeInsets.only(
-                      bottom: widget.bottomInset + bottomGap,
-                    ),
+                    padding: EdgeInsets.only(bottom: _inset + bottomGap),
                     child: Align(
                       alignment: Alignment.bottomCenter,
                       child: moving(surface!),

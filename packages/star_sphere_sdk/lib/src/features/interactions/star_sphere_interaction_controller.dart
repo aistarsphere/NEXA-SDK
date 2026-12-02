@@ -1389,6 +1389,39 @@ final class StarSphereInteractionController extends ChangeNotifier {
     });
   }
 
+  // ------------------------------------------------- surface diagnostics
+
+  /// The SDK's surface put [interactionId] on screen (or changed its
+  /// detent): `interaction.surface_shown {interaction_id, kind, detent,
+  /// surface}`. With `chat.interaction_presented` a log tells "received
+  /// but not on screen" from "shown". [detent] is `peek`, `sheet` or
+  /// `focus`; [surface] is `chat` or `call`. Ids and names only.
+  void noteSurfaceShown(
+    String interactionId, {
+    required String detent,
+    required String surface,
+  }) {
+    _diagnostics.record('interaction.surface_shown', {
+      'interaction_id': interactionId,
+      'kind':
+          (_entries[interactionId]?.view.kind ?? InteractionKind.unknown).name,
+      'detent': detent,
+      'surface': surface,
+    });
+  }
+
+  /// The SDK's surface no longer shows [interactionId]:
+  /// `interaction.surface_hidden {interaction_id, reason}`. [reason] is
+  /// `minimised` (the user put it away; it is still open), `replaced`
+  /// (another interaction took the surface), `ended` (it is no longer
+  /// open) or `navigation` (the view went away). Never an answer.
+  void noteSurfaceHidden(String interactionId, {required String reason}) {
+    _diagnostics.record('interaction.surface_hidden', {
+      'interaction_id': interactionId,
+      'reason': reason,
+    });
+  }
+
   // ------------------------------------------------------------ restore
 
   /// `GET …/interactions?open=true` for the current session: renders each

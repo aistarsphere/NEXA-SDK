@@ -1,8 +1,9 @@
 // Voice presentation (design "04 · Voice": speaking + progress, read-only
 // results, review & tap, compact call over chat, dark expanded): forms are
 // never edited by voice, the tap-required lock line, ordinals in the host's
-// digits, the provider phrase under the caption, the orb and the 42 % /
-// 70 % panel, and the call's pill and interactions over the chat.
+// digits, the provider phrase under the caption, the orb and the panel
+// above the call controls, and the call's pill and interactions over the
+// chat.
 import 'dart:async';
 import 'dart:io';
 
@@ -673,8 +674,10 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('panel: 42 % by default, 70 % on demand, controls on screen '
-        'at 360 × 640', (tester) async {
+    testWidgets('panel: a list opens at 42 % and expands to the space above '
+        'the controls on demand; controls on screen at 360 × 640', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(360, 640);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -685,10 +688,13 @@ void main() {
       ix.ingest(_cards('itx_H1', items: 12));
       await _settle(tester);
       final panel = find.byKey(const Key('ix_surface'));
-      expect(tester.getSize(panel).height, lessThanOrEqualTo(640 * 0.42 + 1));
+      final partial = tester.getSize(panel).height;
+      expect(partial, lessThanOrEqualTo(640 * 0.42 + 1));
       await tester.tap(find.byKey(const Key('ix_surface_expand')));
       await _settle(tester);
-      expect(tester.getSize(panel).height, lessThanOrEqualTo(640 * 0.70 + 1));
+      // No fixed share any more: what the call screen has above its
+      // controls (checked below), and more than the partial height.
+      expect(tester.getSize(panel).height, greaterThan(partial));
       for (final k in ['nexa_voice_end', 'nexa_voice_mute']) {
         final r = tester.getRect(find.byKey(Key(k)));
         expect(r.bottom, lessThanOrEqualTo(640));

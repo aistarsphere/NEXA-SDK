@@ -46,6 +46,17 @@ const starSphereLazyListMinItems = 12;
 /// Lists with at most this many items show as horizontal tiles in Peek.
 const starSphereTilesInPeekMaxItems = 3;
 
+/// Height cap of the read-only snapshot sheet, as a fraction of the screen.
+const starSphereSnapshotMaxHeight = 0.85;
+
+/// Call screen: the share of the screen a list opens with (it expands to
+/// the whole space above the call controls on demand).
+const starSphereCallListShare = 0.42;
+
+/// Peek never takes more than this share of the space above the composer,
+/// however large the text is.
+const _peekShareMax = 0.85;
+
 IconData _kindIcon(InteractionView v) => switch (v.document) {
   final CardsDocument d => switch (d.layout) {
     InteractionCardsLayout.grid => Icons.grid_view_rounded,
@@ -285,7 +296,11 @@ Future<void> showStarSphereInteractionSnapshot(
           : _pill(context, e, active: false, minimised: false);
       return ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * style.sheetMaxHeight,
+          // A read-only modal of its own, not the active surface: it
+          // keeps a strip of the page above it.
+          maxHeight:
+              MediaQuery.sizeOf(context).height *
+              math.min(style.sheetMaxHeight, starSphereSnapshotMaxHeight),
         ),
         child: SingleChildScrollView(
           key: Key('ix_snapshot_$interactionId'),
@@ -836,8 +851,10 @@ class StarSphereInteractionSurface extends StatelessWidget {
 
   final StarSphereInteractionUrlOpener? onOpenUrl;
 
-  /// Voice call: capped at 42 % (70 % expanded), rows numbered, cards
-  /// read-only (the platform answers `select` with 409 in a call).
+  /// Voice call: the panel takes what its content needs, up to the space
+  /// the call screen has above its controls (a list opens at 42 % of the
+  /// screen and expands on demand); rows numbered, cards read-only (the
+  /// platform answers `select` with 409 in a call).
   final bool voice;
 
   static const _peekRows = 2;
@@ -873,8 +890,13 @@ class StarSphereInteractionSurface extends StatelessWidget {
         // Voice: the call screen bounds the panel above its controls (less
         // while the orb shrinks); the panel never asks for more than that
         // and scrolls inside instead.
-        if (!voice) return host(double.infinity);
-        return LayoutBuilder(builder: (context, c) => host(c.maxHeight));
+        return _SurfaceVisibility(
+          active: active,
+          surface: voice ? 'call' : 'chat',
+          child: voice
+              ? LayoutBuilder(builder: (context, c) => host(c.maxHeight))
+              : host(double.infinity),
+        );
       },
     );
   }
@@ -908,10 +930,13 @@ class StarSphereInteractionSurface extends StatelessWidget {
     // The live list under a detail: ✕ becomes "back to the list".
     final back = detail && active.beneathId != null;
     final focus = detent == StarSphereSurfaceDetent.focus && !voice;
-    // Voice: every kind starts at 42 %; only the user's tap expands it.
-    final expandedVoice = voice && active.expanded;
+    // Voice: a list opens partial (42 % of the screen) and expands on the
+    // user's tap; a review, a detail or a form opens as tall as its
+    // content. All of them at most the space above the call controls.
+    final expandedVoice = voice && cards != null && active.expanded;
+    final partialVoice = voice && cards != null && !expandedVoice;
     final fraction = voice
-        ? (expandedVoice ? 0.70 : 0.42)
+        ? (partialVoice ? starSphereCallListShare : 1.0)
         : switch (detent) {
             StarSphereSurfaceDetent.peek => style.peekMaxHeight,
             StarSphereSurfaceDetent.sheet => style.sheetMaxHeight,
@@ -1010,7 +1035,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
           icon: Icon(icon, size: 18),
         );
 
-    final canExpand = (cards != null && !loading) || voice;
+    final canExpand = cards != null && (!loading || voice);
     final g = voice ? null : gestures;
     // A detail over a live list goes back to it; anything else to its
     // pill ([StarSphereActiveInteractionController.dismiss]).
@@ -1126,7 +1151,7 @@ class StarSphereInteractionSurface extends StatelessWidget {
                   _Pill(pill, key: const Key('ix_surface_state')),
                   const SizedBox(width: 6),
                 ],
-                if (canExpand && (peek || (voice && !expandedVoice))) ...[
+                if (canExpand && (peek || partialVoice)) ...[
                   iconButton(
                     'ix_surface_expand',
                     Icons.open_in_full_rounded,
@@ -1246,7 +1271,10 @@ class StarSphereInteractionSurface extends StatelessWidget {
     // With the keyboard up the space above the composer is small: Peek
     // takes at most 60 % of it so the conversation stays readable.
     if (peek) {
-      final share = math.min(0.6 * textGrowth, style.sheetMaxHeight);
+      final share = math.min(
+        0.6 * textGrowth,
+        math.min(style.sheetMaxHeight, _peekShareMax),
+      );
       maxHeight = math.min(maxHeight, math.max(160, availableHeight * share));
     }
     // Voice: within the space the call screen gives (its 10 + 2 px inset
@@ -1513,17 +1541,104 @@ class StarSphereInteractionSurface extends StatelessWidget {
                 : (label: pill.label, fg: pill.fg, bg: pill.bg, icon: null),
             kindIcon: _kindIcon(v),
           ),
-        Offstage(
-          offstage: minimised || strip,
-          child: voice
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
-                  child: panel,
-                )
-              : panel,
+        // Never taller than the space it is given now (a surface that is
+        // leaving was built for the space of a moment ago): the panel
+        // shrinks and scrolls inside.
+        Flexible(
+          child: Offstage(
+            offstage: minimised || strip,
+            child: voice
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+                    child: panel,
+                  )
+                : panel,
+          ),
         ),
       ],
     );
+  }
+}
+
+/// Records what the surface has on screen (ids only), after the frame
+/// that shows it: `interaction.surface_shown` when an interaction comes on
+/// screen or changes its detent, `interaction.surface_hidden` with the
+/// reason when it leaves (see
+/// [StarSphereInteractionController.noteSurfaceShown]). A minimised
+/// interaction (its pill) counts as hidden. Nothing here answers anything.
+class _SurfaceVisibility extends StatefulWidget {
+  const _SurfaceVisibility({
+    required this.active,
+    required this.surface,
+    required this.child,
+  });
+
+  final StarSphereActiveInteractionController active;
+
+  /// `chat` or `call`.
+  final String surface;
+  final Widget child;
+
+  @override
+  State<_SurfaceVisibility> createState() => _SurfaceVisibilityState();
+}
+
+class _SurfaceVisibilityState extends State<_SurfaceVisibility> {
+  ({String id, String detent})? _reported;
+
+  /// The controller that was told [_reported] is on screen.
+  StarSphereInteractionController? _told;
+  bool _scheduled = false;
+
+  ({String id, String detent})? _now() {
+    final a = widget.active;
+    final e = a.active;
+    if (e == null || a.minimised) return null;
+    return (id: e.id, detent: (a.detent ?? StarSphereSurfaceDetent.peek).name);
+  }
+
+  void _report() {
+    _scheduled = false;
+    if (!mounted) return;
+    final now = _now();
+    final was = _reported;
+    final a = widget.active;
+    final ix = a.interactions;
+    if (identical(_told, ix) && now == was) return;
+    if (was != null && (was.id != now?.id || !identical(_told, ix))) {
+      (_told ?? ix).noteSurfaceHidden(
+        was.id,
+        reason: !identical(_told, ix)
+            ? 'navigation'
+            : now != null
+            ? 'replaced'
+            : a.isOpen(was.id)
+            ? 'minimised'
+            : 'ended',
+      );
+    }
+    if (now != null) {
+      ix.noteSurfaceShown(now.id, detent: now.detent, surface: widget.surface);
+    }
+    _reported = now;
+    _told = ix;
+  }
+
+  @override
+  void dispose() {
+    // The view went away while something was on screen.
+    final was = _reported;
+    if (was != null) _told?.noteSurfaceHidden(was.id, reason: 'navigation');
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_scheduled) {
+      _scheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _report());
+    }
+    return widget.child;
   }
 }
 

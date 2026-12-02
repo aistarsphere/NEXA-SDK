@@ -68,6 +68,12 @@ abstract final class StarSphereMotion {
       MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 }
 
+/// Opacity of a surface that is [t] (0 → 1) through appearing (read
+/// backwards: disappearing). It is opaque well before it stops moving, so
+/// the fade reads as arriving, not as a ghost.
+double starSphereSurfaceFade(double t) =>
+    Curves.easeOut.transform((t / 0.6).clamp(0.0, 1.0));
+
 /// What the surface's chrome asks of its host (drag-to-resize, animated
 /// minimise / collapse). Without a host the surface acts on its controller
 /// directly.
@@ -407,6 +413,9 @@ class _StarSphereSurfaceSwitcherState extends State<StarSphereSurfaceSwitcher>
                 heightFactor: f.height,
                 child: Opacity(
                   opacity: f.opacity,
+                  // What arrives is announced at once, not when its fade
+                  // ends.
+                  alwaysIncludeSemantics: !leaving,
                   child: FractionalTranslation(
                     translation: Offset(0, f.dy),
                     child: Transform(
@@ -434,7 +443,11 @@ class _StarSphereSurfaceSwitcherState extends State<StarSphereSurfaceSwitcher>
       return _Frame(opacity: t, dx: rtl ? -dx : dx);
     }
     if (_inOpen) {
-      return _Frame(dy: 1 - Easing.emphasizedDecelerate.transform(t));
+      // Rises from the composer edge while it fades in.
+      return _Frame(
+        opacity: starSphereSurfaceFade(t),
+        dy: 1 - Easing.emphasizedDecelerate.transform(t),
+      );
     }
     return const _Frame();
   }
@@ -465,8 +478,14 @@ class _StarSphereSurfaceSwitcherState extends State<StarSphereSurfaceSwitcher>
           scale: 1 - 0.06 * c,
         );
       case StarSphereSurfaceExit.close:
+        // Slides down while it fades out.
         final c = Curves.easeInCubic.transform(t);
-        return _Frame(clip: true, height: 1 - c, dy: c);
+        return _Frame(
+          clip: true,
+          height: 1 - c,
+          dy: c,
+          opacity: starSphereSurfaceFade(1 - t),
+        );
     }
   }
 }

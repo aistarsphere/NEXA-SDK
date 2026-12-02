@@ -32,7 +32,7 @@ final class StarSphereInteractionStyle {
     this.rowThumbSize = 56,
     this.tileImageHeight = 92,
     this.peekMaxHeight = 0.4,
-    this.sheetMaxHeight = 0.85,
+    this.sheetMaxHeight = 1.0,
     this.chipColor,
     this.surfaceColor,
   });
@@ -81,7 +81,12 @@ final class StarSphereInteractionStyle {
   /// Peek height cap, as a fraction of the available height.
   final double peekMaxHeight;
 
-  /// Sheet height cap, as a fraction of the available height.
+  /// Sheet height cap, as a fraction of the available height (the
+  /// conversation viewport: from under the host's header down to the
+  /// keyboard or the lower edge). 1.0 by default: a Sheet takes what its
+  /// content needs, up to the whole viewport, and scrolls inside beyond
+  /// that. A lower value (0.85 was the default before) always keeps a
+  /// strip of the conversation visible above it.
   final double sheetMaxHeight;
 
   /// Reference chip fill (default: `colorScheme.surfaceContainerHigh`).

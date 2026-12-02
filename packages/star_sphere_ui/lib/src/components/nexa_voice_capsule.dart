@@ -278,33 +278,47 @@ class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule> {
                       ),
                     ),
                   ),
+                  // The rest is the call's own content. A panel (a review,
+                  // a list, a detail, a form) takes what it needs, up to
+                  // all of it, and scrolls inside beyond that; the captions
+                  // get what is left above it. The controls below keep
+                  // their place whatever the panel's size.
                   Expanded(
-                    child: _captions
-                        ? _Captions(entries: widget.transcript)
-                        : Center(
-                            child: Text(
-                              l10n.voiceCaptionsHidden,
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(color: scheme.onSurfaceVariant),
+                    child: CustomMultiChildLayout(
+                      delegate: _CallBodyLayout(),
+                      children: [
+                        LayoutId(
+                          id: _CallBodySlot.captions,
+                          child: ClipRect(
+                            child: _captions
+                                ? _Captions(entries: widget.transcript)
+                                : Center(
+                                    child: Text(
+                                      l10n.voiceCaptionsHidden,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        if (widget.progress case final phrase?
+                            when _inCall && phrase.trim().isNotEmpty)
+                          LayoutId(
+                            id: _CallBodySlot.progress,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                              child: _ProgressPill(text: phrase),
                             ),
                           ),
+                        if (widget.interaction case final panel?)
+                          LayoutId(id: _CallBodySlot.panel, child: panel),
+                      ],
+                    ),
                   ),
-                  if (widget.progress case final phrase?
-                      when _inCall && phrase.trim().isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                      child: _ProgressPill(text: phrase),
-                    ),
-                  if (widget.interaction case final panel?)
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: (area.maxHeight - 88).clamp(
-                          0,
-                          area.maxHeight,
-                        ),
-                      ),
-                      child: panel,
-                    ),
                 ],
               ),
             ),
@@ -333,6 +347,50 @@ class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule> {
       ),
     );
   }
+}
+
+enum _CallBodySlot { captions, progress, panel }
+
+/// The call's content above the controls: the panel at the bottom with
+/// the height it asks for (at most what is there), the progress phrase
+/// above it, the captions in what is left.
+class _CallBodyLayout extends MultiChildLayoutDelegate {
+  @override
+  void performLayout(Size size) {
+    final width = BoxConstraints.tightFor(width: size.width);
+    var progress = Size.zero;
+    if (hasChild(_CallBodySlot.progress)) {
+      // Its own height, as in a column (it centres itself in the width).
+      progress = layoutChild(_CallBodySlot.progress, width);
+    }
+    var panel = Size.zero;
+    if (hasChild(_CallBodySlot.panel)) {
+      panel = layoutChild(
+        _CallBodySlot.panel,
+        width.copyWith(
+          maxHeight: (size.height - progress.height).clamp(0.0, size.height),
+        ),
+      );
+    }
+    final rest = (size.height - progress.height - panel.height).clamp(
+      0.0,
+      size.height,
+    );
+    layoutChild(
+      _CallBodySlot.captions,
+      BoxConstraints.tight(Size(size.width, rest)),
+    );
+    positionChild(_CallBodySlot.captions, Offset.zero);
+    if (hasChild(_CallBodySlot.progress)) {
+      positionChild(_CallBodySlot.progress, Offset(0, rest));
+    }
+    if (hasChild(_CallBodySlot.panel)) {
+      positionChild(_CallBodySlot.panel, Offset(0, size.height - panel.height));
+    }
+  }
+
+  @override
+  bool shouldRelayout(_CallBodyLayout oldDelegate) => false;
 }
 
 class _Captions extends StatelessWidget {

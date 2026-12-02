@@ -23,6 +23,7 @@ import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphe
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ui_document_surface.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_viewport_insets.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_ui_document.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
@@ -480,7 +481,14 @@ class _ChatBodyState extends State<_ChatBody> {
     _interactionCount = widget.interactions?.interactions.length ?? 0;
     if (widget.interactions case final ix?) {
       _noteConnection(context.read<ChatBloc>().state.connection);
-      _active = StarSphereActiveInteractionController(ix, online: _online);
+      // The user's view of the surface (minimised, expanded, the chip
+      // they opened) belongs to the conversation: a chat built again for
+      // it shows the same thing, once.
+      _active = StarSphereActiveInteractionController(
+        ix,
+        online: _online,
+        keepViewState: true,
+      );
       if (widget.toolCalls case final tc?) {
         _documents = StarSphereActiveUiDocumentController(tc);
       }
@@ -1322,52 +1330,60 @@ class _ChatBodyState extends State<_ChatBody> {
         final bloc = _bloc = context.read<ChatBloc>();
         final conv = state.conversation;
         final timeline = _timeline(conv.messages);
-        final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-        return LayoutBuilder(
-          builder: (context, box) {
-            // The surface sizes its detents (Peek ≈ 40 %, Sheet 85 %) from
-            // this view's height less the keyboard and the composer, so the
-            // composer always stays on screen.
-            final area =
-                (box.maxHeight.isFinite
-                    ? box.maxHeight
-                    : MediaQuery.sizeOf(context).height) -
-                bottomInset -
-                96 -
-                (_callLive ? StarSphereCallPill.height + 10 : 0);
-            final content = _content(
-              context,
-              state,
-              bloc,
-              conv,
-              timeline,
-              l10n,
-              bottomInset,
-              area,
-              area + 96,
-            );
-            final voice = widget.voice;
-            if (voice == null) return content;
-            // While a Sheet / Focus is up the pill floats at the top of the
-            // chat, above the scrim (the overlays are sized to leave it that
-            // room): mute and end stay one tap away. The conversation keeps
-            // its element (scroll, composer) when the pill moves or goes.
-            return Stack(
-              children: [
-                Positioned.fill(
-                  key: const ValueKey('nexa_chat_content'),
-                  child: content,
-                ),
-                if (_callLive && _pillFloats)
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: _callPill(voice),
+        final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+        return StarSphereViewportInsetsBuilder(
+          builder: (context, viewport) => LayoutBuilder(
+            builder: (context, box) {
+              // What the conversation ends above: the keyboard, or the
+              // host's floating call control when it is on this screen (a
+              // call that this chat shows no pill for). The composer and the
+              // surface stay above both.
+              final bottomInset = math.max(keyboard, viewport.bottom);
+              // The surface sizes its detents (Peek ≈ 40 %, Sheet up to the
+              // whole conversation viewport) from this view's height less the
+              // keyboard and the composer, so the composer always stays on
+              // screen.
+              final area =
+                  (box.maxHeight.isFinite
+                      ? box.maxHeight
+                      : MediaQuery.sizeOf(context).height) -
+                  bottomInset -
+                  96 -
+                  (_callLive ? StarSphereCallPill.height + 10 : 0);
+              final content = _content(
+                context,
+                state,
+                bloc,
+                conv,
+                timeline,
+                l10n,
+                bottomInset,
+                area,
+                area + 96,
+              );
+              final voice = widget.voice;
+              if (voice == null) return content;
+              // While a Sheet / Focus is up the pill floats at the top of the
+              // chat, above the scrim (the overlays are sized to leave it that
+              // room): mute and end stay one tap away. The conversation keeps
+              // its element (scroll, composer) when the pill moves or goes.
+              return Stack(
+                children: [
+                  Positioned.fill(
+                    key: const ValueKey('nexa_chat_content'),
+                    child: content,
                   ),
-              ],
-            );
-          },
+                  if (_callLive && _pillFloats)
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: _callPill(voice),
+                    ),
+                ],
+              );
+            },
+          ),
         );
       },
     );
@@ -1476,112 +1492,170 @@ class _ChatBodyState extends State<_ChatBody> {
           children: [
             NexaLiveAnnouncer(message: _announcement),
             _Banners(state: state, l10n: l10n),
+            // Everything above the composer. The docked surface is bounded
+            // by the space that is really there (the composer below has
+            // its own height: larger text, a recording), so it scrolls
+            // inside instead of pushing anything off the screen.
             Expanded(
-              child: Stack(
-                alignment: AlignmentDirectional.bottomCenter,
-                children: [
-                  if (conv.messages.isEmpty &&
-                      (widget.media?.items.isEmpty ?? true) &&
-                      timeline.isEmpty)
-                    _EmptyState(
-                      l10n: l10n,
-                      suggestions: widget.suggestions,
-                      onSuggestion: state.canSend
-                          ? (text) => bloc.add(ChatMessageSent(text))
-                          : null,
-                    )
-                  else
-                    ListView.separated(
-                      key: const Key('nexa_message_list'),
-                      controller: _scroll,
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                      itemCount: timeline.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
-                      itemBuilder: (context, i) => switch (timeline[i]) {
-                        final ChatMessage m
-                            when m.isVoice && m.role == MessageRole.user =>
-                          _voiceRow(context, bloc, state, m),
-                        final ChatMessage m => _MessageRow(
-                          message: m,
-                          state: state,
-                          onRetry: (id) => bloc.add(ChatMessageRetried(id)),
-                          onToolAction: (a) =>
-                              bloc.add(ChatToolActionSubmitted(a)),
-                        ),
-                        final NexaConversationItem it => _mediaRow(context, it),
-                        final _ToolTurn t => _toolTurn(context, t),
-                        _LooseInteractions(:final cards) => ListenableBuilder(
-                          key: const Key('nexa_loose_interactions'),
-                          listenable: widget.interactions!,
-                          builder: (context, _) => Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            mainAxisSize: MainAxisSize.min,
-                            children: _references([
-                              for (final e in widget.interactions!.interactions)
-                                if (!e.stored &&
-                                    !cards.contains(e.view.toolCallId))
-                                  e,
-                            ]),
-                          ),
-                        ),
-                        _StoredInteraction(:final id, call: true) =>
-                          ListenableBuilder(
-                            key: Key('nexa_call_interaction_$id'),
-                            listenable: widget.callInteractions!.interactions,
-                            builder: (context, _) => Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (widget.callInteractions!.interactions
-                                        .interaction(id)
-                                    case final e?)
-                                  ..._callReferences([e]),
-                              ],
+              child: LayoutBuilder(
+                builder: (context, above) => Column(
+                  children: [
+                    Expanded(
+                      child: Stack(
+                        alignment: AlignmentDirectional.bottomCenter,
+                        children: [
+                          if (conv.messages.isEmpty &&
+                              (widget.media?.items.isEmpty ?? true) &&
+                              timeline.isEmpty)
+                            _EmptyState(
+                              l10n: l10n,
+                              suggestions: widget.suggestions,
+                              onSuggestion: state.canSend
+                                  ? (text) => bloc.add(ChatMessageSent(text))
+                                  : null,
+                            )
+                          else
+                            ListView.separated(
+                              key: const Key('nexa_message_list'),
+                              controller: _scroll,
+                              keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.onDrag,
+                              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                              itemCount: timeline.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 12),
+                              itemBuilder: (context, i) => switch (timeline[i]) {
+                                final ChatMessage m
+                                    when m.isVoice &&
+                                        m.role == MessageRole.user =>
+                                  _voiceRow(context, bloc, state, m),
+                                final ChatMessage m => _MessageRow(
+                                  message: m,
+                                  state: state,
+                                  onRetry: (id) =>
+                                      bloc.add(ChatMessageRetried(id)),
+                                  onToolAction: (a) =>
+                                      bloc.add(ChatToolActionSubmitted(a)),
+                                ),
+                                final NexaConversationItem it => _mediaRow(
+                                  context,
+                                  it,
+                                ),
+                                final _ToolTurn t => _toolTurn(context, t),
+                                _LooseInteractions(:final cards) =>
+                                  ListenableBuilder(
+                                    key: const Key('nexa_loose_interactions'),
+                                    listenable: widget.interactions!,
+                                    builder: (context, _) => Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: _references([
+                                        for (final e
+                                            in widget
+                                                .interactions!
+                                                .interactions)
+                                          if (!e.stored &&
+                                              !cards.contains(
+                                                e.view.toolCallId,
+                                              ))
+                                            e,
+                                      ]),
+                                    ),
+                                  ),
+                                _StoredInteraction(:final id, call: true) =>
+                                  ListenableBuilder(
+                                    key: Key('nexa_call_interaction_$id'),
+                                    listenable:
+                                        widget.callInteractions!.interactions,
+                                    builder: (context, _) => Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (widget
+                                                .callInteractions!
+                                                .interactions
+                                                .interaction(id)
+                                            case final e?)
+                                          ..._callReferences([e]),
+                                      ],
+                                    ),
+                                  ),
+                                final _SessionEnd e =>
+                                  StarSphereSessionEndDivider(
+                                    key: Key(
+                                      'nexa_session_end_${e.anchor.microsecondsSinceEpoch}',
+                                    ),
+                                    endedAt: e.at,
+                                  ),
+                                _StoredInteraction(:final id) => Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (widget.interactions!.interaction(id)
+                                        case final e?)
+                                      ..._references([e]),
+                                  ],
+                                ),
+                                _ => const SizedBox.shrink(),
+                              },
+                            ),
+                          if (state.loadingOlder)
+                            const Align(
+                              alignment: AlignmentDirectional.topCenter,
+                              child: LinearProgressIndicator(
+                                key: Key('nexa_older_loading'),
+                                minHeight: 2,
+                              ),
+                            ),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: NexaJumpToLatestButton(
+                              visible: !_atBottom && _unseen,
+                              onPressed: () => _scrollToEnd(force: true),
                             ),
                           ),
-                        final _SessionEnd e => StarSphereSessionEndDivider(
-                          key: Key(
-                            'nexa_session_end_${e.anchor.microsecondsSinceEpoch}',
-                          ),
-                          endedAt: e.at,
-                        ),
-                        _StoredInteraction(:final id) => Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (widget.interactions!.interaction(id)
-                                case final e?)
-                              ..._references([e]),
-                          ],
-                        ),
-                        _ => const SizedBox.shrink(),
-                      },
-                    ),
-                  if (state.loadingOlder)
-                    const Align(
-                      alignment: AlignmentDirectional.topCenter,
-                      child: LinearProgressIndicator(
-                        key: Key('nexa_older_loading'),
-                        minHeight: 2,
+                        ],
                       ),
                     ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: NexaJumpToLatestButton(
-                      visible: !_atBottom && _unseen,
-                      onPressed: () => _scrollToEnd(force: true),
-                    ),
-                  ),
-                ],
+                    // Design "Compact call over chat": the call pill sits just above
+                    // the surface (or the composer); it moves to the top while an
+                    // overlay is up.
+                    if (_callLive && !_pillFloats && widget.voice != null)
+                      _callPill(widget.voice!),
+                    if (conv.phase != ConversationPhase.ended) ...[
+                      if (widget.media case final media?)
+                        ValueListenableBuilder(
+                          valueListenable: media.reference,
+                          builder: (context, ref, _) => ref == null
+                              ? const SizedBox.shrink()
+                              : NexaReferenceChip(
+                                  attachment: ref,
+                                  onClear: () => media.reference.value = null,
+                                ),
+                        ),
+                      if (docked != null)
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: math.max(
+                              0,
+                              above.maxHeight -
+                                  (_callLive &&
+                                          !_pillFloats &&
+                                          widget.voice != null
+                                      ? StarSphereCallPill.outerHeight
+                                      : 0),
+                            ),
+                          ),
+                          child: docked,
+                        ),
+                    ],
+                  ],
+                ),
               ),
             ),
-            // Design "Compact call over chat": the call pill sits just above
-            // the surface (or the composer); it moves to the top while an
-            // overlay is up.
-            if (_callLive && !_pillFloats && widget.voice != null)
-              _callPill(widget.voice!),
             if (conv.phase == ConversationPhase.ended)
               Padding(
                 padding: const EdgeInsets.all(16),
@@ -1597,17 +1671,6 @@ class _ChatBodyState extends State<_ChatBody> {
                 ),
               )
             else ...[
-              if (widget.media case final media?)
-                ValueListenableBuilder(
-                  valueListenable: media.reference,
-                  builder: (context, ref, _) => ref == null
-                      ? const SizedBox.shrink()
-                      : NexaReferenceChip(
-                          attachment: ref,
-                          onClear: () => media.reference.value = null,
-                        ),
-                ),
-              ?docked,
               NexaComposer(
                 controller: _composerText,
                 focusNode: _composerFocus,

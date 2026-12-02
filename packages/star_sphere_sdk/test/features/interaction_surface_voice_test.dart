@@ -1,6 +1,8 @@
-// Voice policy of the Active Interaction Surface: every kind starts at the
-// 42 % cap (70 % only after the user expands it), the call controls below
-// stay on screen, and nothing overflows at phone size.
+// Voice policy of the Active Interaction Surface: a review opens as tall as
+// its content, up to the space the call screen gives it (the earlier 42 %
+// / 70 % caps are superseded); the call controls below stay on screen, and
+// nothing overflows at phone size. A list still opens at 42 % and expands
+// (interaction_call_control_test.dart).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
@@ -21,8 +23,8 @@ final class _Api implements StarSphereInteractionApi {
 }
 
 void main() {
-  testWidgets('a long review in a call starts at 42 %, expands to 70 % on '
-      'tap, and the controls stay', (tester) async {
+  testWidgets('a long review in a call takes the space it is given, more '
+      'than the old 42 % cap, and the controls stay', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -78,10 +80,14 @@ void main() {
         home: Scaffold(
           body: Column(
             children: [
-              StarSphereInteractionSurface(
-                active: active,
-                availableHeight: 844,
-                voice: true,
+              // The call screen bounds the panel above its controls.
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 600),
+                child: StarSphereInteractionSurface(
+                  active: active,
+                  availableHeight: 844,
+                  voice: true,
+                ),
               ),
               const Expanded(child: Placeholder(key: Key('call_controls'))),
             ],
@@ -92,22 +98,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     final panel = tester.getSize(find.byKey(const Key('ix_surface')));
-    expect(panel.height, lessThanOrEqualTo(844 * 0.42 + 1));
+    expect(panel.height, greaterThan(844 * 0.42 + 1));
+    expect(panel.height, lessThanOrEqualTo(600));
     expect(
       tester.getSize(find.byKey(const Key('call_controls'))).height,
-      greaterThan(400),
+      greaterThanOrEqualTo(844 - 600),
     );
-    await tester.tap(find.byKey(const Key('ix_surface_expand')));
-    await tester.pumpAndSettle();
-    final expanded = tester.getSize(find.byKey(const Key('ix_surface')));
-    expect(expanded.height, greaterThan(panel.height));
-    expect(expanded.height, lessThanOrEqualTo(844 * 0.70 + 1));
-    expect(find.byKey(const Key('call_controls')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('ix_surface_collapse')));
-    await tester.pumpAndSettle();
+    // Nothing to expand: it already has the height its content needs.
+    expect(find.byKey(const Key('ix_surface_expand')), findsNothing);
+    expect(find.byKey(const Key('ix_surface_collapse')), findsNothing);
     expect(
-      tester.getSize(find.byKey(const Key('ix_surface'))).height,
-      lessThanOrEqualTo(844 * 0.42 + 1),
+      find.byKey(const Key('ix_confirm_itx_V1')).hitTestable(),
+      findsOneWidget,
     );
     expect(tester.takeException(), isNull);
   });

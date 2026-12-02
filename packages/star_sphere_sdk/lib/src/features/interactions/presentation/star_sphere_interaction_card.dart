@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
@@ -1174,7 +1175,10 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
         ),
       ],
     ];
-    if (!widget.stickyActions || footer.isEmpty) {
+    // In the surface the review scrolls inside its bound also when it has
+    // no actions left (ended, held for its outcome, leaving): a long one
+    // is clipped by its own scroll, never laid out past the surface.
+    if (!widget.stickyActions) {
       return _frame(
         context,
         view: view,
@@ -1182,39 +1186,54 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
         children: [...body, ...footer],
       );
     }
-    return _frame(
-      context,
-      view: view,
-      highRisk: high,
-      children: [
-        Flexible(
-          child: SingleChildScrollView(
-            key: Key('ix_review_scroll_${view.interactionId}'),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: body,
-            ),
-          ),
-        ),
-        DecoratedBox(
-          key: Key('ix_sticky_footer_${view.interactionId}'),
-          decoration: BoxDecoration(
-            border: Border(
-              top: BorderSide(
-                color: scheme.outlineVariant.withValues(alpha: 0.6),
+    // The footer keeps its own height below the scrolling content. Where
+    // even the footer does not fit (very large text in a short space, e.g.
+    // above the call controls), it scrolls too: its buttons are reached,
+    // never cut.
+    return LayoutBuilder(
+      builder: (context, box) => _frame(
+        context,
+        view: view,
+        highRisk: high,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              key: Key('ix_review_scroll_${view.interactionId}'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: body,
               ),
             ),
           ),
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: footer,
+          if (footer.isNotEmpty)
+            DecoratedBox(
+              key: Key('ix_sticky_footer_${view.interactionId}'),
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(
+                    color: scheme.outlineVariant.withValues(alpha: 0.6),
+                  ),
+                ),
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: box.maxHeight.isFinite
+                      // Less the high-risk bar above the content.
+                      ? math.max(0, box.maxHeight - (high ? 14 : 0))
+                      : double.infinity,
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: footer,
+                  ),
+                ),
+              ),
             ),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
