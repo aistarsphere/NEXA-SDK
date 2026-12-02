@@ -209,7 +209,7 @@ removed, sign-out), what it was still waiting for is closed on the device at onc
 
 | The ended call had | After the end |
 |---|---|
-| A tool approval nobody answered (`awaiting_approval`), a device tool not yet run (`awaiting_client`) | Stays in the conversation for display, marked closed (`StarSphereLocalPhase.failed`, `localError: call_ended`). It cannot be answered or run any more: `decide()` sends nothing. Diagnostics `tool.call_ended_closed {count}` |
+| A tool approval nobody answered (`awaiting_approval`), a device tool not yet run (`awaiting_client`) | Kept in the conversation's tool calls, marked closed (`StarSphereLocalPhase.failed`, `localError: call_ended`, `StarSphereToolActivity.closedWithCall`). It cannot be answered or run any more (`decide()` sends nothing), its card says "closed" with no buttons, and the call panel of a later call does not draw it. Diagnostics `tool.call_ended_closed {count}` |
 | A location request waiting for the user | Stops (`tool.location_wait_ended {reason: session_ended}`); nothing is answered |
 | A review, a form, a list | Closed on the device as `session_ended` (history chip) |
 | The mark "a request is waiting" | Gone; `voice.attention.waiting` is 0 |
@@ -220,7 +220,8 @@ The next call starts with no mark, no consent card that can be answered and no r
 ## 6. Navigation during a live call
 
 A live call belongs to **its conversation**: its spoken turns are saved there, its tool calls and waiting requests
-are recorded and answered there, and its tool session was created joined to that conversation's chat session. The
+are recorded and answered there, and its tool session was created for that conversation (joined to its chat
+session when one was open at the create). The
 call is never moved to another conversation and its waiting requests are never reset by navigation.
 
 | Action during a live call | | Why |
@@ -238,6 +239,10 @@ call is never moved to another conversation and its waiting requests are never r
 
 A refusal changes nothing: no session is ended, nothing is deleted on the device or the server, no request is
 answered, cancelled or dropped, and the voice controller is not touched.
+
+Not covered: the raw REST surface `client.api` (`deleteConversation`, `deleteAssistantData`, `deleteAsset`) sends
+what it is told; a host that calls it directly asks `conversationDeletionBlock` first. A network drop that recovers
+(`reconnecting`) is not the end of the call: nothing is closed.
 
 **One rule for the host, asked before navigating:**
 

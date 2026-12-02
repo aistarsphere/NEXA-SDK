@@ -453,7 +453,7 @@ happened".
 | `StarSphereClient.canSwitchConversation` (`ValueListenable<bool>`), `.callConversationId` | For a button; the live call's conversation |
 | `StarSphereConversationBlock` (`liveCall`), `StarSphereConversationAction`, `StarSphereConversationBlockedException` | The typed refusal |
 | `NexaHistoryController.deletionBlock(scope, {conversation})`, `.deletionGuard`; `NexaDeletionOutcome.blocked` | The same rule on the history controller |
-| `StarSphereCallAttention.locationAction`; `StarSphereToolCallController.callEndedCode` | |
+| `StarSphereCallAttention.locationAction`; `StarSphereToolCallController.callEndedCode`; `StarSphereToolActivity.closedWithCall` | |
 | Strings `callBlocksOpenConversation`, `callBlocksNewConversation`, `callBlocksDeleteConversation`, `callBlocksDelete` | en + ar |
 
 No value was added to an existing enum and no subtype to an existing sealed class

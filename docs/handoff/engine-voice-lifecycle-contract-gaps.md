@@ -125,7 +125,8 @@ event?
 
 ## Notes (not requests)
 
-- An idle app re-creates its chat session about once an hour (a chat session lives one hour; the SDK starts a new
-  one in the same conversation when it is needed again).
+- A chat session expires after one hour (`docs/sdk/FLUTTER_SDK_INTEGRATION_GUIDE.md`); a client left open creates a
+  new one in the same conversation when it next needs one, so an idle app is seen re-creating its chat session about
+  hourly (reported to this work, not measured in it).
 - The SDK answers `cancelled` when the user declines a location request **after** approving it ("Not now" on the
   "turn on location" prompt); `denied` stays the answer to the consent itself.

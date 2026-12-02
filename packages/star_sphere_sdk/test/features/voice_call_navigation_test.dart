@@ -657,6 +657,27 @@ void main() {
         expect(attention().waiting, 0);
         expect(host.diagnostics.of('voice.request_unseen'), hasLength(unseen));
         expect(client().callInteractions.active.activeId, isNull);
+        // The call panel of the new call draws no card of the earlier one.
+        await tester.pumpWidget(
+          MaterialApp(
+            supportedLocales: NexaLocale.supported,
+            localizationsDelegates: NexaLocale.delegates,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: StarSphereVoiceCompanion(
+                  media: client().media,
+                  controller: tools(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await live(tester, 4);
+        expect(find.byType(StarSphereToolCallCard), findsNothing);
+        expect(
+          find.byKey(const Key('labeeb_tc_allow_tc_consent')),
+          findsNothing,
+        );
         expect(
           tools().activities.where(
             (a) =>
@@ -674,13 +695,32 @@ void main() {
             (r) => (200, locCall('denied', id: 'tc_new'));
         consent('tc_new');
         await live(tester, 4);
-        expect(attention().waiting, 1);
+        expect(find.byKey(const Key('labeeb_tc_allow_tc_new')), findsOneWidget);
+        expect(find.byType(StarSphereToolCallCard), findsOneWidget);
         await run_(tester, () => tools().decide('tc_new', allow: false));
         expect(posts(), hasLength(sent + 1));
         expect(attention().waiting, 0);
         await host.finish(tester);
       });
     }
+  });
+
+  testWidgets('a network drop that recovers is not the end of the call: the '
+      'requests stay', (tester) async {
+    await init(tester, conversation: 'conv_a');
+    await startCall(tester);
+    await pendingRequests(tester);
+    final phases = <VoiceState>[];
+    void note() => phases.add(host.voice.state.value.phase);
+    host.voice.state.addListener(note);
+    await host.transport.simulateDrop();
+    await live(tester, 20);
+    host.voice.state.removeListener(note);
+    expect(phases, contains(VoiceState.reconnecting));
+    expect(host.voice.state.value.isActive, isTrue);
+    expectIntact();
+    expect(host.diagnostics.of('tool.call_ended_closed'), isEmpty);
+    await host.finish(tester);
   });
 
   group('5. a location request that waits for the user is a waiting '

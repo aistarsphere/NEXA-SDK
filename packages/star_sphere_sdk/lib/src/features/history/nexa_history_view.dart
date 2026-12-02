@@ -267,6 +267,7 @@ class _NexaHistoryDetailViewState extends State<NexaHistoryDetailView> {
     final l10n = NexaLocalizations.of(context);
     final theme = Theme.of(context);
     final server = widget.history.server;
+    final callControl = StarSphereCallControlInsets.of(context).bottom;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -335,9 +336,11 @@ class _NexaHistoryDetailViewState extends State<NexaHistoryDetailView> {
           );
         },
       ),
+      // Above the floating call control when one is on screen.
       bottomNavigationBar: SafeArea(
+        bottom: callControl == 0,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + callControl),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

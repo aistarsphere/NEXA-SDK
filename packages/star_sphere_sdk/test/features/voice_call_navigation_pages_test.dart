@@ -32,6 +32,11 @@ final class _Server implements NexaConversationsApi {
   bool get canList => true;
   @override
   bool supportsDeletion(NexaDeletionScope scope) => true;
+  @override
+  bool get canResume => true;
+  @override
+  Future<List<NexaHistoryMessage>> open(String conversationId) async =>
+      const [];
 
   @override
   Future<NexaHistoryPage> list({String? cursor, int limit = 20}) async =>
@@ -156,7 +161,7 @@ void main() {
       expectClear(tester, find.text(text));
 
   void clearSnackBars(WidgetTester tester) => ScaffoldMessenger.of(
-    tester.element(find.byType(Scaffold).first),
+    tester.element(find.byType(Scaffold).last),
   ).removeCurrentSnackBar();
 
   for (final lang in ['en', 'ar']) {
@@ -266,8 +271,21 @@ void main() {
         expect(find.byType(NexaHistoryView), findsOneWidget);
         expect(host.voice.state.value.isActive, isTrue);
 
+        // Another conversation: the explanation, nothing is resumed.
+        await tester.tap(find.text('Talk conv_b'));
+        await _live(tester, 20);
+        await tester.tap(find.byKey(const Key('nexa_history_resume')));
+        await _live(tester);
+        expect(find.text(t.open), findsOneWidget);
+        expectReadable(tester, t.open);
+        expect(host.client.conversationId, 'conv_a');
+        expect(host.voice.state.value.isActive, isTrue);
+        clearSnackBars(tester);
+        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        await _live(tester, 20);
+
         final history = host.client.history!;
-        final context = tester.element(find.byType(NexaHistoryView));
+        final context = tester.element(find.byType(NexaHistoryView).first);
         unawaited(
           showNexaDeletionFlow(
             context,
@@ -288,6 +306,16 @@ void main() {
         await _live(tester);
         expect(server.calls, isEmpty);
         expect(host.client.conversationId, 'conv_a');
+
+        // The call's own conversation opens from the history as always.
+        await tester.tap(find.text('Talk conv_a'));
+        await _live(tester, 20);
+        await tester.tap(find.byKey(const Key('nexa_history_resume')));
+        await _live(tester, 20);
+        expect(find.byType(NexaHistoryView), findsNothing);
+        expect(find.text(t.open), findsNothing);
+        expect(host.client.conversationId, 'conv_a');
+        expect(host.voice.state.value.isActive, isTrue);
         expect(host.provisioner.createAttempts, 1);
         await host.finish(tester);
       });

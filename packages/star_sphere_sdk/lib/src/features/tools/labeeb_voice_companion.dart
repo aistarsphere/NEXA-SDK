@@ -58,6 +58,9 @@ class _LabeebVoiceCompanionState extends State<StarSphereVoiceCompanion> {
           for (final i in items.whereType<NexaToolCallItem>())
             if (widget.controller.activity(i.toolCallId) case final a?
                 when (!a.call.status.terminal || a.recovery != null) &&
+                    // A request of an earlier call that ended unanswered
+                    // is history: the panel of this call never draws it.
+                    !a.closedWithCall &&
                     !_dismissed.contains(i.id))
               i,
         ];

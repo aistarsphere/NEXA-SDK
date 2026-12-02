@@ -136,6 +136,13 @@ final class StarSphereToolActivity {
   /// goes through [StarSphereToolCallController.decide] with the revision.
   bool get isReview => interaction != null && !call.isClient;
 
+  /// It was still waiting for the user when its voice call ended: closed
+  /// on the device for display, never answerable or run again
+  /// (`StarSphereToolCallController.voiceCallEnded`).
+  bool get closedWithCall =>
+      phase == StarSphereLocalPhase.failed &&
+      localError == StarSphereToolCallController.callEndedCode;
+
   /// A 409 `stale_revision` replaced the revision the user tapped with a
   /// newer one: show the "review was updated" notice.
   final bool reviewUpdated;
@@ -1049,7 +1056,9 @@ final class StarSphereToolCallController extends ChangeNotifier {
       id,
       a.copyWith(
         phase: StarSphereLocalPhase.failed,
-        localError: ended == StarSphereLocationWaitEnd.deadlinePassed
+        localError: a.closedWithCall
+            ? callEndedCode
+            : ended == StarSphereLocationWaitEnd.deadlinePassed
             ? 'deadline_exceeded'
             : 'tool_call_closed',
         clearLocation: true,

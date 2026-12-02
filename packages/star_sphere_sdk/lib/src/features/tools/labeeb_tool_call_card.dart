@@ -230,7 +230,14 @@ class StarSphereToolCallCard extends StatelessWidget {
             ? a.location
             : null;
 
+        // Closed with its voice call: no longer waiting for anybody.
+        final callEnded = a.closedWithCall;
         final (String status, Color color, Widget? lead) = switch (c.status) {
+          NexaToolCallStatus.awaitingApproval when callEnded => (
+            starSphereErrorText(l10n, a.localError!),
+            scheme.error,
+            null,
+          ),
           NexaToolCallStatus.awaitingApproval => (
             a.phase == StarSphereLocalPhase.approving
                 ? l10n.tcRunning
@@ -416,6 +423,7 @@ class StarSphereToolCallCard extends StatelessWidget {
             ),
           if (waiting != null) _LocationPrompt(a: a, controller: controller),
           if (a.localError != null &&
+              !callEnded &&
               c.status != NexaToolCallStatus.failed &&
               !(c.status == NexaToolCallStatus.awaitingClient &&
                   a.phase == StarSphereLocalPhase.failed))

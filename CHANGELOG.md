@@ -22,7 +22,8 @@ Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier chang
 - `NexaHistoryController.deletionBlock(scope, {conversation})`, `.deletionGuard`; `NexaDeletionOutcome.blocked`.
 - `StarSphereCallAttention.locationAction`: `voice.attention` also counts an approved location request that waits
   for the user (location services off, permission blocked, no fix). Diagnostics kind `location_action`.
-- `StarSphereToolCallController.callEndedCode`; diagnostics `tool.call_ended_closed {count}`.
+- `StarSphereToolCallController.callEndedCode`, `StarSphereToolActivity.closedWithCall`; diagnostics
+  `tool.call_ended_closed {count}`.
 
 ### Fixed (live voice)
 - A call that ended with a consent or a device tool still waiting left it answerable: the next call showed "a
@@ -30,8 +31,8 @@ Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier chang
   when the call ends, also when it ends by a failure (which emits no `NexaVoiceEnded`).
 - `interaction.surface_shown {surface: chat}` was recorded while the chat was mounted under the call page. It now
   means visible to the user.
-- During a call the deletion sheet's buttons and the conversation list's "New conversation" button were under the
-  floating call control; the sheet's actions overflowed at text scale 2.0.
+- During a call the deletion sheet's buttons, the history's "Continue" button and the conversation list's "New
+  conversation" button were under the floating call control; the sheet's actions overflowed at text scale 2.0.
 
 ### Changed (interaction surface: the whole conversation viewport)
 - A Sheet takes what its content needs, up to the whole conversation viewport (it was capped at 85 %):
