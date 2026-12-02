@@ -1070,6 +1070,30 @@ class NexaLocalizationsEn extends NexaLocalizations {
   String get tcNotNow => 'Not now';
 
   @override
+  String get tcLocServicesOffTitle => 'Turn on location services';
+
+  @override
+  String get tcLocServicesOffBody =>
+      'Location is turned off on this device. Turn it on to continue; your request will carry on by itself.';
+
+  @override
+  String get tcLocOpenLocationSettings => 'Open location settings';
+
+  @override
+  String get tcLocBlockedTitle => 'Location access is off for this app';
+
+  @override
+  String get tcLocBlockedBody =>
+      'Allow location for this app in Settings to continue; your request will carry on by itself.';
+
+  @override
+  String get tcLocOpenAppSettings => 'Open app settings';
+
+  @override
+  String get tcLocFixFailedBody =>
+      'Your location did not arrive in time. Try again, or continue without it.';
+
+  @override
   String get tcWaitingForYou => 'Waiting for your approval';
 
   @override

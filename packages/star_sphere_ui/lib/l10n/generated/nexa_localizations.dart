@@ -2054,6 +2054,48 @@ abstract class NexaLocalizations {
   /// **'Not now'**
   String get tcNotNow;
 
+  /// No description provided for @tcLocServicesOffTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on location services'**
+  String get tcLocServicesOffTitle;
+
+  /// No description provided for @tcLocServicesOffBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Location is turned off on this device. Turn it on to continue; your request will carry on by itself.'**
+  String get tcLocServicesOffBody;
+
+  /// No description provided for @tcLocOpenLocationSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open location settings'**
+  String get tcLocOpenLocationSettings;
+
+  /// No description provided for @tcLocBlockedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Location access is off for this app'**
+  String get tcLocBlockedTitle;
+
+  /// No description provided for @tcLocBlockedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow location for this app in Settings to continue; your request will carry on by itself.'**
+  String get tcLocBlockedBody;
+
+  /// No description provided for @tcLocOpenAppSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open app settings'**
+  String get tcLocOpenAppSettings;
+
+  /// No description provided for @tcLocFixFailedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your location did not arrive in time. Try again, or continue without it.'**
+  String get tcLocFixFailedBody;
+
   /// No description provided for @tcWaitingForYou.
   ///
   /// In en, this message translates to:

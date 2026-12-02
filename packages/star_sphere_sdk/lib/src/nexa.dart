@@ -432,6 +432,9 @@ final class StarSphereClient {
         );
       case NexaSessionEnded(:final sessionId):
         interactions.sessionEnded(sessionId.value);
+        // A location request of that session that waits for the user
+        // stops at once (nothing can be answered any more).
+        toolCalls.sessionEnded(sessionId.value);
       default:
         break;
     }
