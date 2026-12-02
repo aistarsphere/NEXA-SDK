@@ -610,6 +610,47 @@ void main() {
       await host.finish(tester);
     });
 
+    testWidgets('a call panel hides the floating control but does not '
+        'count as showing a review (it draws tool cards only)', (tester) async {
+      await init(tester);
+      await tester.pumpWidget(app());
+      await start(tester);
+      final panel = Object();
+      final cards = Object();
+      host.voice.callSurfaces
+        ..show(panel, StarSphereCallSurfaceKind.callPanel)
+        ..show(cards, StarSphereCallSurfaceKind.requestCards);
+      await settle(tester, 12); // the control's exit motion
+      expect(find.byKey(_pill), findsNothing);
+
+      await tester.runAsync(
+        () => host.client.callInteractions.controller.attachSession(
+          'ses_tools',
+          grantedTokens: const {'interactions', 'interactions.proposal/1'},
+        ),
+      );
+      host.client.callInteractions.controller.ingest(_review('itx_p'));
+      host.client.toolCalls.ingestVoice(
+        'tool_call_requested',
+        _approval('tc_p'),
+        toolsSessionId: 'ses_tools',
+      );
+      await settle(tester, 4);
+      expect(host.diagnostics.of('voice.request_unseen').toList(), [
+        {'kind': 'review', 'id': 'itx_p'},
+      ]);
+      expect(host.diagnostics.of('voice.request_shown').toList(), [
+        {'kind': 'tool_approval', 'id': 'tc_p', 'was_unseen': false},
+      ]);
+      expect(host.voice.attention!.waiting, 1);
+      host.voice.callSurfaces
+        ..hide(panel)
+        ..hide(cards);
+      await settle(tester, 12);
+      expect(find.byKey(_pill), findsOneWidget);
+      await host.finish(tester);
+    });
+
     testWidgets('each request is reported once, whatever is rebuilt', (
       tester,
     ) async {

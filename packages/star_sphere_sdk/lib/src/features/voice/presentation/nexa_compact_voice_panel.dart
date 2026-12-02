@@ -209,10 +209,12 @@ class _NexaCompactVoicePanelState extends State<NexaCompactVoicePanel> {
 
   @override
   Widget build(BuildContext context) {
-    // The panel is the call's control and draws its tool approvals: the
-    // host's floating control hides while it is on screen.
+    // The panel is the call's control and draws its tool approvals (not
+    // its reviews): the host's floating control hides while it is on
+    // screen.
     return StarSphereCallSurface(
       voice: _voice,
+      kind: StarSphereCallSurfaceKind.callPanel,
       child: StarSphereCallSurface(
         voice: _voice,
         kind: StarSphereCallSurfaceKind.requestCards,

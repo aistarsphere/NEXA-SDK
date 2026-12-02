@@ -330,7 +330,7 @@ MaterialApp.router(
   waits (the chat does not draw a call's tool cards).
 - **`star_sphere_assistant`, Android.** After `NexaCallEndRequested` the call service stays up until the host calls
   `callEnded()` (at most 5 s); it used to stop at once. A host that already calls `callEnded()` when its call ends
-  needs no change. A service still running when the Flutter engine detaches is stopped.
+  needs no change. The service is stopped when the Flutter engine that asked for it detaches.
 
 ### Additive public API
 

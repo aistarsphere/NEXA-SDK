@@ -33,6 +33,9 @@ class NexaAssistantPlugin :
     private val activity: Activity? get() = binding?.activity
     private var resumed = false
 
+    /** This engine's Dart side asked for the call service and it was accepted. */
+    private var startedService = false
+
     override fun onAttachedToEngine(b: FlutterPlugin.FlutterPluginBinding) {
         context = b.applicationContext
         // Updated installs: delete what the removed wake / assistant feature stored.
@@ -54,10 +57,14 @@ class NexaAssistantPlugin :
         events.setStreamHandler(null)
         CallForegroundService.onEndRequested = null
         CallForegroundService.onStartFailed = null
-        // The engine is gone and the call with it: a service left running
-        // would hold a microphone notification for a call that no longer
-        // exists.
-        CallForegroundService.stop(b.applicationContext)
+        // The engine that asked for the service is gone and its call with
+        // it: a service left running would hold a microphone notification
+        // for a call that no longer exists. Another engine of the app (a
+        // background isolate) detaching never touches the service.
+        if (startedService) {
+            startedService = false
+            CallForegroundService.stop(b.applicationContext)
+        }
     }
 
     // ---------------------------------------------------------------- events
@@ -110,6 +117,7 @@ class NexaAssistantPlugin :
         when (call.method) {
             "callStarted" -> callStarted(call.argument<String>("title"), call.argument<String>("endLabel"), result)
             "callEnded" -> {
+                startedService = false
                 CallForegroundService.stop(context)
                 result.success(null)
             }
@@ -136,6 +144,7 @@ class NexaAssistantPlugin :
                 title ?: context.getString(R.string.nexa_assistant_call_title),
                 endLabel ?: context.getString(R.string.nexa_assistant_call_end),
             )
+            startedService = true
             result.success(mapOf("ok" to true))
         } catch (e: Exception) {
             Log.w("NexaAssistant", "call service refused: ${e.javaClass.simpleName}")

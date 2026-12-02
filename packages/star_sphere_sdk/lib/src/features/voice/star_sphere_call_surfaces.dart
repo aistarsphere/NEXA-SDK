@@ -2,9 +2,13 @@ import 'package:flutter/foundation.dart';
 
 /// What a widget that shows a live call offers the user.
 enum StarSphereCallSurfaceKind {
-  /// The full call view (`StarSphereClient.voiceView`, the call page, the
-  /// compact panel): state, mute, hang-up and the call's reviews.
+  /// The full call view (`StarSphereClient.voiceView`, the call page):
+  /// state, mute, hang-up and the call's reviews.
   callView,
+
+  /// A call panel with its own controls that does not draw the call's
+  /// reviews (`NexaCompactVoicePanel`).
+  callPanel,
 
   /// A screen that draws the call's tool cards (approvals such as the
   /// location consent): the call page and the compact panel.
@@ -33,6 +37,14 @@ final class StarSphereCallSurfaces extends ChangeNotifier {
   /// A full call view is on screen.
   bool get callViewVisible => isVisible(StarSphereCallSurfaceKind.callView);
 
+  /// A call panel with its own controls is on screen.
+  bool get callPanelVisible => isVisible(StarSphereCallSurfaceKind.callPanel);
+
+  /// The call's own controls are on screen inside a screen (a call view,
+  /// a call panel or a compact control): no floating control is needed.
+  bool get controlsOnScreen =>
+      callViewVisible || callPanelVisible || controlVisible;
+
   /// The call's tool cards are on screen.
   bool get requestCardsVisible =>
       isVisible(StarSphereCallSurfaceKind.requestCards);
@@ -44,7 +56,7 @@ final class StarSphereCallSurfaces extends ChangeNotifier {
   bool get overlayMounted => _overlays > 0;
 
   /// The user can reach the call (state, hang-up) from the current screen.
-  bool get hasControl => callViewVisible || controlVisible || overlayMounted;
+  bool get hasControl => controlsOnScreen || overlayMounted;
 
   /// [owner] (any object, one per widget) is on screen as [kind].
   void show(Object owner, StarSphereCallSurfaceKind kind) {

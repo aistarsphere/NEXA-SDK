@@ -114,16 +114,20 @@ back button and a route replacement all keep the call. The hang-up button ends i
   and keep `android:launchMode="singleTop"` so a tap on the call notification returns to the running activity.
 - An activity that is **destroyed** (the system reclaims it, "Don't keep activities", Back on the root route of a
   host that lets the activity finish) takes its Flutter engine with it unless the host keeps the engine itself. The
-  call cannot outlive the engine. The SDK then ends it (`detached`) when nothing holds it; the plugin stops a call
-  service that is left without an engine. A host that wants a call to survive the root Back keeps the activity
+  call cannot outlive the engine. The SDK then ends it (`detached`, best effort) when nothing holds it; the plugin
+  stops the call service when the engine that asked for it detaches (another engine of the app never does). A host that wants a call to survive the root Back keeps the activity
   (`moveTaskToBack(true)` instead of finishing) or its engine.
 
 ### 4.2 The task is removed (Android, `star_sphere_assistant`)
 
 `CallForegroundService.onTaskRemoved` → the plugin sends `NexaCallEndRequested('task_removed')` → the host ends the
-call → the host calls `callEnded()`. The service **waits** for that `callEnded` (at most 5 s) before it stops, so the
-process is still alive while the `DELETE` is sent. With no Flutter engine to tell, it stops at once. It does not rely
-on `onDestroy`.
+call → the host calls `callEnded()`. The service **waits** for that `callEnded` (at most 5 s) before it stops, instead
+of stopping at once, so the process is not released before the host could end the call. With no Flutter engine to
+tell, it stops at once. It does not rely on `onDestroy`.
+
+This is **best effort**: Android may destroy the activity and its Flutter engine with the task before Dart has sent
+the `DELETE`. The stored voice session (4.3) and then the platform's expiry are the fallback. Not verified on a
+device.
 
 `NexaCallServiceBinding` is this wiring, once:
 
@@ -182,8 +186,8 @@ A call's tool calls live in the client's `toolCalls` controller and its reviews,
 - **Nothing is answered, approved, cancelled or dropped.** A tool approval (for example the location consent)
   stays `awaiting_approval`; a review stays open with its revision. The platform's own deadline applies as always.
 - **Where they are drawn.** Tool cards of a call: the call page (`assistantView().callPage()`) and the compact
-  panel. A call's reviews: the call view, and the chat (as "from the call"). The chat does **not** draw a call's
-  tool cards.
+  panel. A call's reviews: the call view (`voiceView()`, the call page) and the chat (as "from the call"). The chat
+  and a bare `voiceView()` do **not** draw a call's tool cards; the compact panel does not draw its reviews.
 - **The control signals it.** While a request waits and no surface on screen draws it, the pill shows a mark and
   "A request is waiting for you"; tapping it opens the call view. (`client.voice.attention`, a `ValueListenable<bool>`
   with `waiting`.)

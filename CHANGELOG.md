@@ -27,7 +27,8 @@ Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier chang
 
 ### Fixed (Android call service: the task swiped away during a call)
 - The service told Flutter and stopped at once, so the process could die before the call was ended on the platform.
-  It now waits for the host's `callEnded()` (at most 5 s). `NexaCallServiceBinding` is the host wiring.
+  It now waits for the host's `callEnded()` (at most 5 s; best effort, the stored voice session is the fallback).
+  `NexaCallServiceBinding` is the host wiring.
 - A call that nothing holds is ended when the Flutter engine is detached (`endReason: detached`).
 
 ### Fixed (chat session lifecycle: `429 rate_limited` on session create after restarts)

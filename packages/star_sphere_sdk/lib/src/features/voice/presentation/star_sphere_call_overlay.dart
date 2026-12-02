@@ -244,7 +244,7 @@ class _StarSphereCallOverlayState extends State<StarSphereCallOverlay> {
     final surfaces = _voice.callSurfaces;
     // A call view or the chat's pill is on screen: its controls are the
     // call's controls there.
-    if (surfaces.callViewVisible || surfaces.controlVisible) return false;
+    if (surfaces.controlsOnScreen) return false;
     if (s.isActive) return true;
     return _sawCall &&
         StarSphereCallPill.callFailed(s) &&

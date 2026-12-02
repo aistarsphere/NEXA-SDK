@@ -37,7 +37,7 @@ calls nothing.
 
 The service is not sticky: after a process kill nothing restarts, and the server ends the call by its own timeout
 (the SDK also ends the voice session it remembered at the next call, when the host gave it a `voiceSessionStore`).
-A service still running when the Flutter engine detaches is stopped.
+The service is stopped when the Flutter engine that asked for it detaches.
 
 ## Host integration
 
