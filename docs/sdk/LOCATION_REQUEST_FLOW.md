@@ -23,12 +23,12 @@ How a wait ends (exactly one):
 
 | End | What happens | Sent |
 |---|---|---|
-| resumed | The obstacle is gone (app `resumed`, a 2 s poll while the app stays in front, or the plugin's service-status stream). The call is read again (`GET …/tool-calls/{id}`); only a call still `awaiting_client` gets a fix. No new consent, no system dialog. | the result, once |
+| resumed | The obstacle is gone (app `resumed`, a 2 s poll while the app stays in front, or the plugin's service-status stream). Only while the app is in front: nothing is read from the background. The call is read again (`GET …/tool-calls/{id}`); only a call still `awaiting_client` gets a fix. No new consent, no system dialog. | the result, once |
 | "Not now", or the in-call panel's close button on the prompt | declined by the user | `cancelled`, `message` = the state's reason |
 | wait bound reached | answered with the state's own code shortly before the deadline | `servicesOff`: `unavailable` / `location_services_off` (retryable) · `permissionBlocked`: `permission_denied` / `permission_blocked` · `fixFailed`: `unavailable` / `timeout` (retryable) |
 | `deadline_at` already passed (the app was suspended) | no fix is read; the call is read again and its status shown | nothing |
 | the platform closes the call (cancelled, expired, failed, reply cut) | the prompt goes at once | nothing |
-| the chat session ends, the conversation changes, sign-out | the prompt goes at once | nothing |
+| the chat session ends, the voice call ends (`voiceCallEnded()`), the conversation changes, sign-out | the prompt goes at once | nothing |
 
 ## Wait bound
 
@@ -58,7 +58,10 @@ now carries `device_reason` next to `device_code` for the location tool.
   `StarSphereToolCallController`.
 - A custom `LocationPlatform` may also implement `LocationServiceEvents` so a switch change resumes at once;
   without it the poll and the app-resume check cover it.
-- `StarSphereToolCallController.sessionEnded(sessionId)` stops the waits of a session. The SDK calls it for the
-  chat session.
+- `StarSphereToolCallController.sessionEnded(sessionId)` stops the waits of a session; the SDK calls it for the
+  chat session. `voiceCallEnded()` stops the waits of the call's requests; whoever owns the call calls it when
+  the call ends.
+- While a request waits, `StarSphereToolActivity.phase` is `awaitingUser` (status `awaiting_client`): the compact
+  call panel shows "open to continue" and the chat's active interaction gives way to the prompt.
 - iOS: the same state machine; "Open settings" opens the Settings app (there is no page for the switch alone and
   no programmatic toggle).

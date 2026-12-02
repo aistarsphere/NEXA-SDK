@@ -298,9 +298,11 @@ Added, nothing removed or renamed:
 - `StarSphereLocationState`, `StarSphereLocationRequest`, `StarSphereLocationWaitEnd`, `StarSphereCallOpen`.
 - `StarSphereToolActivity.location`, `.locationCanRetry` (and `copyWith(location:, locationCanRetry:, clearLocation:)`).
 - `StarSphereToolCallController.openLocationSettings`, `retryLocation`, `declineLocation`,
-  `recheckLocationRequests`, `sessionEnded`.
+  `recheckLocationRequests`, `sessionEnded`, `voiceCallEnded`; `starSphereLocationPromptTitle`.
 - `StarSphereLocationTool.request(...)`; `StarSphereDeviceReasons.fixTimeout`.
 - `star_sphere_device`: `LocationServiceEvents` (optional, next to `LocationPlatform`);
   `GeolocatorLocationPlatform` implements it.
+- While a location request waits for the user, `StarSphereToolActivity.phase` is `awaitingUser` with status
+  `awaiting_client` (before: `running`, then terminal).
 - No value was added to an existing enum and no subtype to an existing sealed class.
 
