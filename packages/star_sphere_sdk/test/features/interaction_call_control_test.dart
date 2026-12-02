@@ -255,6 +255,16 @@ void main() {
           }
           await settle(tester);
           expect(find.byKey(_pill), findsOneWidget, reason: '$c');
+          // The composer is clear of the control too.
+          final composer = vpKey('nexa_composer_field');
+          expect(
+            tester
+                .getRect(composer)
+                .overlaps(tester.getRect(find.byKey(_pill))),
+            isFalse,
+            reason: '$c: the composer is under the call control',
+          );
+          expect(vpHittable(composer), isTrue, reason: '$c: composer');
           await chatKinds(tester, s, find.byKey(_pill), '$c');
         }
         await tester.pumpWidget(const SizedBox());
@@ -508,6 +518,58 @@ void main() {
         lessThanOrEqualTo(_height * 0.42 + 1),
       );
       expect(tester.takeException(), isNull);
+      await vpFinish(tester, s);
+      await host.finish(tester);
+    });
+  });
+
+  group('F: the call screen left and opened again', () {
+    testWidgets('the call\'s surface is there once, minimised stays '
+        'minimised, a pending review is answered once', (tester) async {
+      await host.init(tester);
+      vpView(tester, size: const Size(390, _height));
+      host.client.setLanguage('en');
+      // The call's controller lives with the client, not with the view.
+      final s = await vpStart(tester, fromCall: true);
+      await tester.pumpWidget(vpApp(callView(s)));
+      await settle(tester);
+      await startCall(tester);
+      final review = vpReviewView('itx_R', lines: 2);
+      vpPresent(s, review);
+      await settle(tester);
+      expect(find.byKey(_surface).hitTestable(), findsOneWidget);
+
+      await tester.pumpWidget(vpApp(const SizedBox()));
+      await settle(tester);
+      expect(host.voice.state.value.isActive, isTrue);
+      expect(s.api.answers, isEmpty);
+      await tester.pumpWidget(vpApp(callView(s)));
+      await settle(tester);
+      expect(find.byKey(_surface).hitTestable(), findsOneWidget);
+
+      await tester.tap(vpKey('ix_surface_close'));
+      await settle(tester);
+      expect(vpKey('ix_surface_pill'), findsOneWidget);
+      await tester.pumpWidget(vpApp(const SizedBox()));
+      await settle(tester);
+      await tester.pumpWidget(vpApp(callView(s)));
+      await settle(tester);
+      expect(vpKey('ix_surface_pill'), findsOneWidget);
+      expect(find.byKey(_surface).hitTestable(), findsNothing);
+      expect(s.api.answers, isEmpty);
+      expect(s.ix.interaction('itx_R')!.view.state, InteractionState.presented);
+
+      await tester.tap(vpKey('ix_surface_pill'));
+      await settle(tester);
+      s.api.onAnswer = (_, _) async => InteractionView.tryParse({
+        ...review,
+        'state': 'approved',
+        'answerable': <String>[],
+      })!;
+      await tester.tap(vpKey('ix_confirm_itx_R'));
+      await settle(tester);
+      expect(s.api.answers, hasLength(1));
+      expect(s.api.answers.single.$2.revision, 1);
       await vpFinish(tester, s);
       await host.finish(tester);
     });

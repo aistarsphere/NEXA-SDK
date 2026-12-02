@@ -87,8 +87,9 @@ Focus: 280 ms) and fades out while it leaves (minimise 240 ms, close 220 ms, a c
 chip). One interaction replaced by another cross-fades (200 ms, 8 px toward the reading direction); the leaving one
 takes no taps and is not announced, so one surface is live at every frame. The new one is a new element: no scroll
 position, picks or form draft of the previous one. A newer revision under the **same** id updates the same surface
-in place (changed values flash once; the form draft and the Confirm hold rules of the controller apply). When a
-Sheet / Focus is replaced by a docked Peek the old content is removed at once and the new one fades in. With
+in place (changed values flash once; the scroll position and the form draft stay; the Confirm hold rules of the
+controller apply). When a Sheet / Focus is replaced by a docked Peek the old content is removed at once, the scrim
+fades out (200 ms) and the new one fades in at the dock. With
 `MediaQuery.disableAnimations` everything is a 120 ms fade, nothing slides; the Confirm arming hold stays.
 
 **The call control is never covered and never covers.**

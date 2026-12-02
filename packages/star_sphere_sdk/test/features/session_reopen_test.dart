@@ -311,6 +311,64 @@ void main() {
     await chat.close();
   });
 
+  test('the view of the surface is the conversation\'s: what the user '
+      'minimised, expanded or closed is the same after leaving the chat '
+      'and opening the same conversation again; nothing is answered', () async {
+    final mock = fastMock()..grantedCapabilityTokens = _granted;
+    final client = await init(mock);
+    await client.resumeConversation('conv_a');
+    var chat = client.createChat();
+    await waitFor(() => chat.state.canSend);
+    final session = client.currentSession!.sessionId;
+    await waitFor(() => client.interactions.sessionId == session.value);
+    await settle(100);
+    mock.emitWire(
+      session,
+      'interaction_presented',
+      fxViewJson('itx_L0000001', kind: 'cards'),
+    );
+    await waitFor(() => client.interactions.interactions.length == 1);
+    // What the chat view creates for its surface.
+    StarSphereActiveInteractionController view() =>
+        StarSphereActiveInteractionController(
+          client.interactions,
+          keepViewState: true,
+        );
+    var active = view()..expand();
+    expect(active.detent, StarSphereSurfaceDetent.sheet);
+
+    Future<void> leaveAndReturn() async {
+      active.dispose();
+      await chat.close();
+      await client.resumeConversation('conv_a');
+      chat = client.createChat();
+      await waitFor(() => chat.state.canSend);
+      await settle(100);
+      active = view();
+    }
+
+    await leaveAndReturn();
+    expect(client.interactions.sessionId, session.value);
+    expect(client.interactions.interactions, hasLength(1));
+    expect(active.activeId, 'itx_L0000001');
+    expect(active.detent, StarSphereSurfaceDetent.sheet);
+    expect(active.minimised, isFalse);
+
+    mock.emitWire(session, 'interaction_presented', fxViewJson('itx_R0000001'));
+    await waitFor(() => active.activeId == 'itx_R0000001');
+    active.minimise();
+    await leaveAndReturn();
+    expect(client.interactions.interactions, hasLength(2));
+    expect(active.activeId, 'itx_R0000001');
+    expect(active.minimised, isTrue);
+    final review = client.interactions.interaction('itx_R0000001')!;
+    expect(review.view.state, InteractionState.presented);
+    expect(review.view.revision, 1);
+    expect(gateway.bodies('POST', '/answer'), isEmpty);
+    active.dispose();
+    await chat.close();
+  });
+
   test('another conversation: the session is ended and one is created, as '
       'before; so does newConversation()', () async {
     final mock = fastMock()..grantedCapabilityTokens = _granted;

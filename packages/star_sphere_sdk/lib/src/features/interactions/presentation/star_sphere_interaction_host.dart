@@ -130,6 +130,13 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
     duration: StarSphereMotion.open,
   );
 
+  /// The scrim of a Sheet / Focus whose interaction was replaced by a
+  /// docked one: it fades out (1 → 0) instead of being cut.
+  late final AnimationController _scrimOut = AnimationController(
+    vsync: this,
+    duration: StarSphereMotion.replace,
+  );
+
   /// The drag-to-resize spring (height in px).
   late final AnimationController _spring = AnimationController.unbounded(
     vsync: this,
@@ -216,6 +223,7 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
     _flight?.remove();
     _unlisten(widget.active, widget.documents);
     _presence.dispose();
+    _scrimOut.dispose();
     _spring.dispose();
     super.dispose();
   }
@@ -278,6 +286,17 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
     final now = _shown();
     final was = _was;
     _was = now;
+    // Another interaction took the surface while the previous one was
+    // still leaving its overlay, and it is docked: the exit is over (the
+    // new one fades in at the dock; the scrim fades out).
+    if (_exit != null && !now.overlay && starSphereInteractionShown(_active)) {
+      _exit = null;
+      _scrimOut.duration = _reduce
+          ? StarSphereMotion.reduced
+          : StarSphereMotion.replace;
+      _scrimOut.reverse(from: _presence.value);
+      _presence.value = 0;
+    }
     if (!was.overlay && now.overlay) {
       _exit = null;
       if (_skipEnter || _dragH != null) {
@@ -334,6 +353,20 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
         });
       } else if (!_dismissing) {
         _presence.value = 0;
+        // Replaced by an interaction that is docked: the new one fades
+        // in at the dock (the surface's own switcher); the scrim fades
+        // out with it.
+        final next = _active.activeId;
+        if (!was.document &&
+            was.id != null &&
+            next != null &&
+            next != was.id &&
+            !_active.minimised) {
+          _scrimOut.duration = _reduce
+              ? StarSphereMotion.reduced
+              : StarSphereMotion.replace;
+          _scrimOut.reverse(from: 1);
+        }
       }
     }
     _skipEnter = false;
@@ -724,6 +757,22 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
         child: Stack(
           children: [
             widget.builder(context, docked),
+            if (!inPlace)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: AnimatedBuilder(
+                    animation: _scrimOut,
+                    builder: (context, _) => _scrimOut.value == 0
+                        ? const SizedBox.shrink()
+                        : ColoredBox(
+                            key: const Key('ix_scrim_out'),
+                            color: black.withValues(
+                              alpha: black.a * _scrimOut.value,
+                            ),
+                          ),
+                  ),
+                ),
+              ),
             if (inPlace) ...[
               Positioned.fill(
                 child: scrim(color: black, tappable: !focus && !locked),

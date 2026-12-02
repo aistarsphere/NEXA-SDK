@@ -424,6 +424,87 @@ void main() {
       await vpFinish(tester, s);
     });
 
+    testWidgets('a Sheet replaced by a docked list: one surface at every '
+        'frame, the scrim fades out, nothing of the detail is left', (
+      tester,
+    ) async {
+      vpView(tester);
+      final s = await vpStart(tester);
+      await tester.pumpWidget(vpApp(VpPage(s.active)));
+      vpPresent(s, vpDetailView('itx_D'));
+      await vpSettle(tester);
+      expect(vpKey('ix_scrim'), findsOneWidget);
+
+      s.ix.ingest(fxUpdated('itx_D', 'superseded'));
+      vpPresent(s, vpListView('itx_L', 4, title: 'Fresh'));
+      var faded = false;
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final all = find.byKey(_surface);
+        expect(all.evaluate().length, lessThanOrEqualTo(2));
+        expect(all.hitTestable().evaluate().length, lessThanOrEqualTo(1));
+        expect(vpKey('ix_surface_pill'), findsNothing);
+        expect(_inSurface(find.text('Harbour Hotel')), findsNothing);
+        if (tester.any(vpKey('ix_scrim_out'))) {
+          final c = tester.widget<ColoredBox>(vpKey('ix_scrim_out')).color;
+          if (c.a > 0 && c.a < 0.36) faded = true;
+        }
+      }
+      expect(faded, isTrue, reason: 'the scrim fades, it is not cut');
+      await vpSettle(tester);
+      expect(vpKey('ix_scrim_out'), findsNothing);
+      expect(vpKey('ix_scrim'), findsNothing);
+      expect(find.byKey(_surface), findsOneWidget);
+      expect(_title(tester), 'Fresh');
+      expect(s.active.detent, StarSphereSurfaceDetent.peek);
+      expect(vpOpacity(tester, find.byKey(_surface)), 1);
+      // The history takes taps again.
+      expect(find.text('history message').hitTestable(), findsOneWidget);
+      await vpFinish(tester, s);
+    });
+
+    testWidgets('a newer revision under the same id updates the surface in '
+        'place: new content, the reader keeps their place, Confirm is the '
+        'new revision\'s', (tester) async {
+      vpView(tester);
+      final s = await vpStart(tester);
+      await tester.pumpWidget(vpApp(VpPage(s.active)));
+      vpPresent(s, vpReviewView('itx_R', lines: 30, risk: 'high'));
+      await vpSettle(tester);
+      ScrollPosition position() => tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: vpKey('ix_review_scroll_itx_R'),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      position().jumpTo(300);
+      await tester.pump();
+      final view = vpReviewView(
+        'itx_R',
+        revision: 2,
+        lines: 30,
+        risk: 'high',
+        title: 'Changed',
+      );
+      vpPresent(s, view);
+      await vpSettle(tester);
+      expect(find.byKey(_surface), findsOneWidget);
+      expect(_title(tester), 'Changed');
+      expect(_inSurface(find.textContaining('Request line')), findsNothing);
+      // The same document, updated: the scroll offset is kept on purpose.
+      expect(position().pixels, 300);
+      s.api.onAnswer = (_, _) async => _answered(view, 'approved');
+      await tester.tap(vpKey('ix_confirm_itx_R'));
+      await vpSettle(tester);
+      expect(s.api.answers.single.$2.revision, 2);
+      expect(s.api.answers.single.$2.payloadVersion, 'pv_2');
+      await vpFinish(tester, s);
+    });
+
     testWidgets('an ended interaction leaves: nothing of it stays on the '
         'surface', (tester) async {
       vpView(tester);
