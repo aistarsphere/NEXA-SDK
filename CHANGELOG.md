@@ -4,6 +4,35 @@
 
 Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier changed.
 
+### Changed (navigation during a live call)
+- While a voice call is live, `resumeConversation(anotherId)` and `newConversation()` are refused with a
+  `StarSphereConversationBlockedException`, and `history.delete` / `history.retryServer` of the call's own
+  conversation, of every scope that includes it, of assets and of the device cache return
+  `NexaDeletionOutcome.blocked` and delete nothing. Before, they ended the chat session the call's tools are joined
+  to and reset the call's waiting requests, or left the call without its conversation. See
+  [MIGRATION.md §13](MIGRATION.md) and docs/sdk/VOICE_LIFECYCLE.md, section 6.
+- `resumeConversation(sameId)` and `endSession()` during a live call keep the call's tool calls, media and waiting
+  requests.
+- The SDK's pages explain a refused action instead of doing it (four new strings, en + ar).
+
+### Added (navigation during a live call)
+- `StarSphereClient.conversationSwitchBlock({to})`, `.conversationDeletionBlock(scope, {conversationId})`,
+  `.canSwitchConversation`, `.callConversationId`; `StarSphereConversationBlock`,
+  `StarSphereConversationAction`, `StarSphereConversationBlockedException`.
+- `NexaHistoryController.deletionBlock(scope, {conversation})`, `.deletionGuard`; `NexaDeletionOutcome.blocked`.
+- `StarSphereCallAttention.locationAction`: `voice.attention` also counts an approved location request that waits
+  for the user (location services off, permission blocked, no fix). Diagnostics kind `location_action`.
+- `StarSphereToolCallController.callEndedCode`; diagnostics `tool.call_ended_closed {count}`.
+
+### Fixed (live voice)
+- A call that ended with a consent or a device tool still waiting left it answerable: the next call showed "a
+  request is waiting" for it and its card could still send an approval. Such requests are now closed for display
+  when the call ends, also when it ends by a failure (which emits no `NexaVoiceEnded`).
+- `interaction.surface_shown {surface: chat}` was recorded while the chat was mounted under the call page. It now
+  means visible to the user.
+- During a call the deletion sheet's buttons and the conversation list's "New conversation" button were under the
+  floating call control; the sheet's actions overflowed at text scale 2.0.
+
 ### Changed (interaction surface: the whole conversation viewport)
 - A Sheet takes what its content needs, up to the whole conversation viewport (it was capped at 85 %):
   `StarSphereInteractionStyle.sheetMaxHeight` defaults to `1.0`. On the call screen a review, detail or form opens as

@@ -191,8 +191,11 @@ A call's tool calls live in the client's `toolCalls` controller and its reviews,
   and a bare `voiceView()` do **not** draw a call's tool cards; the compact panel does not draw its reviews.
 - **The control signals it.** While a request waits and no surface on screen draws it, the pill shows a mark and
   "A request is waiting for you"; tapping it opens the call view. (`client.voice.attention`, a `ValueListenable<bool>`
-  with `waiting`.)
-- **Diagnostics, ids only** (`kind` is `tool_approval` or `review`), once per request:
+  with `waiting`.) Three kinds of request count: a tool approval that waits for the answer (`tool_approval`), a
+  review (`review`), and an **approved location request that waits for the user to act on the device**
+  (`location_action`: location services off, permission blocked, no fix; see
+  [LOCATION_REQUEST_FLOW.md](LOCATION_REQUEST_FLOW.md)). The mark goes when the request resumes, is declined or ends.
+- **Diagnostics, ids only** (`kind` is `tool_approval`, `location_action` or `review`), once per request and kind:
   `voice.request_unseen {kind, id}` when it waits with no surface drawing it;
   `voice.request_shown {kind, id, was_unseen}` when a surface that draws it is on screen.
 - A device tool that needs a screen (camera, picker) while no SDK screen is mounted waits (`awaitingUser`); the
@@ -200,22 +203,94 @@ A call's tool calls live in the client's `toolCalls` controller and its reviews,
 
 When a call ends, its open interactions are closed on the device as `cancelled` / `session_ended` and stay in the
 conversation as history chips; receipts stay as they are (see [DYNAMIC_INTERACTIONS.md](DYNAMIC_INTERACTIONS.md)).
-Unchanged by this work.
 
-## 6. Diagnostics added
+**A new call inherits nothing.** When a call ends, however it ends (hang-up, a failure, the platform, the task
+removed, sign-out), what it was still waiting for is closed on the device at once:
+
+| The ended call had | After the end |
+|---|---|
+| A tool approval nobody answered (`awaiting_approval`), a device tool not yet run (`awaiting_client`) | Stays in the conversation for display, marked closed (`StarSphereLocalPhase.failed`, `localError: call_ended`). It cannot be answered or run any more: `decide()` sends nothing. Diagnostics `tool.call_ended_closed {count}` |
+| A location request waiting for the user | Stops (`tool.location_wait_ended {reason: session_ended}`); nothing is answered |
+| A review, a form, a list | Closed on the device as `session_ended` (history chip) |
+| The mark "a request is waiting" | Gone; `voice.attention.waiting` is 0 |
+
+Nothing is approved, refused or cancelled on the user's behalf: the platform closes these calls with their session.
+The next call starts with no mark, no consent card that can be answered and no review of the earlier call.
+
+## 6. Navigation during a live call
+
+A live call belongs to **its conversation**: its spoken turns are saved there, its tool calls and waiting requests
+are recorded and answered there, and its tool session was created joined to that conversation's chat session. The
+call is never moved to another conversation and its waiting requests are never reset by navigation.
+
+| Action during a live call | | Why |
+|---|---|---|
+| Any host screen, Back, the conversation list, the history list, Settings | **allowed** | The call is owned by the client; the floating control stays on screen |
+| Open the call's own conversation again (`resumeConversation(sameId)`) | **allowed** | With a usable chat session nothing changes. Without one (a voice-only start, a chat session that expired or ended) the next chat starts a new chat session; the call's tool calls, waiting requests, media and interactions are kept |
+| `endSession()` | **allowed** | Ends the chat session only. The call goes on; the conversation's media and tool calls (the call's requests among them) are kept |
+| Open another conversation (`resumeConversation(otherId)`, a row of the list or the history) | **refused** | The client would have to end the chat session the call's tools are joined to, and the call's turns, pending store and snapshots follow the current conversation. Whether the platform keeps a call's tool calls when that chat session ends is not stated in the contract (Engine question 6 in `docs/handoff/engine-voice-lifecycle-contract-gaps.md`) |
+| "New conversation" (`newConversation()`) | **refused** | The same |
+| Delete the call's own conversation | **refused** | The call would go on without its conversation |
+| Delete all conversations / all chats / all voice / everything | **refused** | They include the call's conversation |
+| Delete assets, clear the device cache | **refused** | They clear the media and the request cards the call shows |
+| Delete another conversation | **allowed** | Touches neither the call's conversation nor a session |
+| Sign out, `client.dispose()` | **allowed**, ends the call first | Section 3 |
+
+A refusal changes nothing: no session is ended, nothing is deleted on the device or the server, no request is
+answered, cancelled or dropped, and the voice controller is not touched.
+
+**One rule for the host, asked before navigating:**
+
+```dart
+// Open a conversation (omit `to` for "new conversation").
+if (client.conversationSwitchBlock(to: entry.conversationId) != null) {
+  showMessage('End the call to open another conversation.');
+  return;
+}
+await client.resumeConversation(entry.conversationId);
+
+// Delete.
+if (client.conversationDeletionBlock(NexaDeletionScope.conversation,
+        conversationId: entry.conversationId) != null) {
+  showMessage('End the call to delete this conversation.');
+  return;
+}
+```
+
+- `client.conversationSwitchBlock({String? to})` → `StarSphereConversationBlock?` (null: allowed;
+  `liveCall` otherwise). The call's own conversation is always allowed.
+- `client.conversationDeletionBlock(scope, {conversationId})` → `StarSphereConversationBlock?`;
+  `client.history.deletionBlock(scope, conversation: entry)` is the same rule on the history controller.
+- `client.canSwitchConversation`: a `ValueListenable<bool>`, false while a call is live (to disable a button).
+- `client.callConversationId`: the conversation of the live call, null without one.
+- A call that is not asked first: `resumeConversation(otherId)` and `newConversation()` throw
+  `StarSphereConversationBlockedException` (`block`, `action`); `history.delete` and `history.retryServer` return a
+  `NexaDeletionOutcome` with `blocked` set and delete nothing.
+
+The SDK's own pages ask the rule themselves: the list page, the chat's "new conversation" and the history show
+"End the call to open another conversation." / "End the call to start a new conversation." and do nothing; the
+deletion sheet shows "End the call to delete this conversation." / "End the call to delete this data." with no
+Delete button (strings `callBlocksOpenConversation`, `callBlocksNewConversation`, `callBlocksDeleteConversation`,
+`callBlocksDelete`; en + ar). The sheet's buttons and the list's "New conversation" button stay above the floating
+call control.
+
+## 7. Diagnostics added
 
 | Event | Fields | When |
 |---|---|---|
 | `voice.call_without_control` | `phase`, `voice_session_id` | A live call and no call view, pill or overlay on screen |
-| `voice.request_unseen` | `kind`, `id` | Section 5 |
+| `voice.request_unseen` | `kind` (`tool_approval`, `location_action`, `review`), `id` | Section 5 |
 | `voice.request_shown` | `kind`, `id`, `was_unseen` | Section 5 |
+| `tool.call_ended_closed` | `count` | A call ended with requests still waiting for the user; they were closed for display |
 | `voice.remembered_sessions_ended` | `found`, `ended`, `ms` | Stored voice sessions were `DELETE`d before a create |
 | `voice.session_store_failed` | `error` (type name) | The host's store threw; the call goes on |
 | `voice.app_detached` | `phase`, `held` | The engine lost its view during a call |
 
-## 7. Not verified on a device
+## 8. Not verified on a device
 
 Everything above is covered by unit and widget tests with mock transports. On a device, check: Back on the call
 page keeps the call and the pill appears; the pill above the keyboard on a host screen; a force-stop during a call,
 then a call at once (no `429`); the task swiped away during a call (a voice session `DELETE` in the platform log); a
 location consent that arrives while the call page is closed.
+Added 2026-12-03 (unit and widget tests only): the refusals of section 6 and their messages on the SDK's pages; the
+mark for a location request that waits for the user; a new call after a call that ended with requests waiting.

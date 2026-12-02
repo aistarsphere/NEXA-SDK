@@ -404,3 +404,59 @@ Also different, with nothing to do in a host that uses `chatView()` / `voiceView
 | `StarSphereInteractionController.noteSurfaceShown(id, detent:, surface:)` / `noteSurfaceHidden(id, reason:)` | Record `interaction.surface_shown` / `interaction.surface_hidden` from a surface of your own |
 | `starSphereSurfaceFade(t)`, `starSphereSnapshotMaxHeight`, `starSphereCallListShare` | Motion / size constants of the surface |
 
+## 13. Navigation during a live call (2026-12-03)
+
+Full rules: [docs/sdk/VOICE_LIFECYCLE.md](docs/sdk/VOICE_LIFECYCLE.md), section 6. Nothing was removed or renamed.
+
+### Behaviour changes (only while a voice call is live)
+
+| Call | Before | Now |
+|---|---|---|
+| `client.newConversation()` | ended the chat session, reset every tool call and interaction (the call's waiting requests too) | throws `StarSphereConversationBlockedException`; nothing changes |
+| `client.resumeConversation(anotherId)` | the same, then opened the other conversation under the running call | throws `StarSphereConversationBlockedException`; nothing changes |
+| `client.resumeConversation(sameId)` with no usable chat session | reset the call's tool calls and media | keeps them; the next chat starts a new chat session as before |
+| `client.endSession()` | reset the conversation's tool calls and media | ends the chat session; keeps the tool calls and media |
+| `history.delete(...)` / `history.retryServer(...)` of the call's conversation, all conversations / chats / voice / everything, assets, the device cache | deleted; the call went on without its conversation or lost its request cards | returns `NexaDeletionOutcome(blocked: liveCall)`; nothing is deleted on the device or the server |
+| A request of a call that ended unanswered | stayed `awaiting_approval` and answerable; counted by the next call's `voice.attention` | closed for display: `phase: failed`, `localError: 'call_ended'` |
+| `voice.attention` | tool approvals and reviews | also an approved location request that waits for the user |
+| `interaction.surface_shown` | also for a chat mounted under another route | only for a surface the user can see |
+
+Without a live call every method behaves as before.
+
+### What a host does
+
+Ask before navigating, and remove any guard of your own:
+
+```dart
+void openConversation(NexaHistoryEntry entry) {
+  if (client.conversationSwitchBlock(to: entry.conversationId) != null) {
+    showMessage(l10n.endTheCallFirst); // "End the call to open another conversation."
+    return;
+  }
+  unawaited(client.resumeConversation(entry.conversationId).then((_) => router.push('/c/${entry.conversationId}')));
+}
+// New conversation: client.conversationSwitchBlock() (no `to`).
+// Delete: client.conversationDeletionBlock(scope, conversationId: id).
+// A button: ValueListenableBuilder(valueListenable: client.canSwitchConversation, …).
+```
+
+A host that uses `assistantView().listPage(...)`, the chat page or `NexaHistoryView` has nothing to do: they ask the
+rule and show the explanation. A host that checks `NexaDeletionOutcome` should treat `blocked != null` as "nothing
+happened".
+
+### Additive public API
+
+| Symbol | Purpose |
+|---|---|
+| `StarSphereClient.conversationSwitchBlock({String? to})` | May another conversation (or a new one) be opened now? |
+| `StarSphereClient.conversationDeletionBlock(NexaDeletionScope scope, {String? conversationId})` | May this be deleted now? |
+| `StarSphereClient.canSwitchConversation` (`ValueListenable<bool>`), `.callConversationId` | For a button; the live call's conversation |
+| `StarSphereConversationBlock` (`liveCall`), `StarSphereConversationAction`, `StarSphereConversationBlockedException` | The typed refusal |
+| `NexaHistoryController.deletionBlock(scope, {conversation})`, `.deletionGuard`; `NexaDeletionOutcome.blocked` | The same rule on the history controller |
+| `StarSphereCallAttention.locationAction`; `StarSphereToolCallController.callEndedCode` | |
+| Strings `callBlocksOpenConversation`, `callBlocksNewConversation`, `callBlocksDeleteConversation`, `callBlocksDelete` | en + ar |
+
+No value was added to an existing enum and no subtype to an existing sealed class
+(`StarSphereConversationBlockedException` implements `Exception`; it is not a `NexaException`). The diagnostics
+field `kind` of `voice.request_unseen` / `voice.request_shown` (a `String`) can now also be `location_action`, and
+`StarSphereToolActivity.localError` (a `String`) can be `call_ended`.

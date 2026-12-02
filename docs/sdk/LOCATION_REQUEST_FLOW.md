@@ -63,5 +63,8 @@ now carries `device_reason` next to `device_code` for the location tool.
   the call ends.
 - While a request waits, `StarSphereToolActivity.phase` is `awaitingUser` (status `awaiting_client`): the compact
   call panel shows "open to continue" and the chat's active interaction gives way to the prompt.
+- In a call, a request that waits for the user counts as a waiting request: `client.voice.attention` is true and the
+  floating call control shows "A request is waiting for you" while no surface on screen draws the prompt
+  (`voice.request_unseen {kind: location_action}`). The mark goes when the request resumes, is declined or ends.
 - iOS: the same state machine; "Open settings" opens the Settings app (there is no page for the switch alone and
   no programmatic toggle).

@@ -126,7 +126,7 @@ return). After a reconnect the open interactions are re-read (`GET …/interacti
 
 | Event | Fields |
 |---|---|
-| `interaction.surface_shown` | `interaction_id`, `kind`, `detent` (`peek` / `sheet` / `focus`), `surface` (`chat` / `call`). Recorded after the frame that shows it, and again when its detent changes |
+| `interaction.surface_shown` | `interaction_id`, `kind`, `detent` (`peek` / `sheet` / `focus`), `surface` (`chat` / `call`). Recorded after the frame that shows it, and again when its detent changes. "Shown" means visible: a surface mounted under another route (the chat under the call page) or in a hidden tab is not shown; it is `surface_hidden {reason: navigation}` when it gets covered and shown again when it is uncovered |
 | `interaction.surface_hidden` | `interaction_id`, `reason`: `minimised` (put away, still open), `replaced` (another one took the surface), `ended` (no longer open), `navigation` (the view went away) |
 
 `chat.interaction_presented` without a following `interaction.surface_shown` means "received, not on screen". On
