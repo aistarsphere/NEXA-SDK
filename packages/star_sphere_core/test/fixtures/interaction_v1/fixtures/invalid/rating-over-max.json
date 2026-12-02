@@ -1,0 +1,22 @@
+{
+  "schema": "interaction/v1",
+  "kind": "detail",
+  "title": {
+    "en": "A"
+  },
+  "facts": [
+    {
+      "label": {
+        "en": "R"
+      },
+      "value": {
+        "en": "7"
+      },
+      "typed": {
+        "type": "rating",
+        "value": "7",
+        "max": 5
+      }
+    }
+  ]
+}

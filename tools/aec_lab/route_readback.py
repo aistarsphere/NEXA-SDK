@@ -14,7 +14,7 @@ import os
 import re
 import sys
 
-PKG = "com.nexa.nexa_example"
+PKG = "com.starsphere.ameer"
 
 
 def flinger(txt):

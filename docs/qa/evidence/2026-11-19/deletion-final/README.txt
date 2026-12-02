@@ -78,7 +78,7 @@ lists it as kind `chat` with 1 message; a conversation of kind `voice` was not a
 
 6. Deletion during an active call
    Device: NOT TESTED (the local gateway has no LiveKit; no AWS call was placed).
-   Focused test apps/nexa_example/test/delete_during_call_test.dart (mock voice):
+   Focused test apps/ameer-assistance-app/test/delete_during_call_test.dart (mock voice):
    while the call page is open no delete action can be reached; a conversation
    reset arriving during the call does not drop the call.
 

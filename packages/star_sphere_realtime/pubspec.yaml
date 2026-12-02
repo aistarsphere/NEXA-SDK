@@ -1,0 +1,32 @@
+name: star_sphere_realtime
+description: Star Sphere SDK - realtime voice transport over the official LiveKit Flutter SDK (WebRTC). Separate from star_sphere_core so the core stays pure Dart. star_sphere_sdk depends on this package, so every SDK host links the native WebRTC dependencies, also a text-only host.
+version: 0.2.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_webrtc: ^1.6.2
+  livekit_client: ^2.13.1
+  star_sphere_core:
+    path: ../star_sphere_core
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+# Read-only audio session facts for calls (mode, route, phone call).
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.nexa.realtime
+        pluginClass: NexaRealtimePlugin
+      ios:
+        pluginClass: NexaRealtimePlugin

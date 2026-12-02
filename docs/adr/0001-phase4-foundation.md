@@ -14,7 +14,7 @@ available as an artefact in this environment.
 ## Decisions
 
 1. **Pub workspace monorepo, three packages + example** (`nexa_core`,
-   `nexa_ui`, `nexa_sdk`, `apps/nexa_example`). `nexa_tools` and
+   `nexa_ui`, `nexa_sdk`, `apps/ameer-assistance-app`). `nexa_tools` and
    `nexa_realtime` from the proposal are folded into `nexa_core` because they
    are small, pure-Dart contracts that version together; a separate realtime
    package is justified only when a concrete transport brings platform

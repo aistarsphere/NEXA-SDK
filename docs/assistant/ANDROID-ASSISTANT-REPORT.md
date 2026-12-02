@@ -1,3 +1,5 @@
+> **REMOVED 2026-12-01.** The feature this document describes (Android default-assistant role, wake phrase, owner voice, macOS wake helper) was removed from the product and the code. Kept as history only; see `MIGRATION.md` §8.
+
 # LABEEB as Android assistant — implementation report
 
 Branch `feature/phase5-3b-voice-contract-v1`, uncommitted, 2026-10-30.
@@ -31,7 +33,7 @@ Android only. No backend, AWS or GPU change. Nothing is pushed.
 * **SDK (`nexa_sdk`).** `assistantView(voiceRequests:)`: each event opens
   the existing live-voice screen, at most one at a time. The voice
   pipeline and tool interfaces are unchanged.
-* **App (`apps/nexa_example`).**
+* **App (`apps/ameer-assistance-app`).**
   * `DeviceAssistant`: turns activations into voice requests, gives the
     microphone to calls, and holds the lock-screen state.
   * `DeviceAssistantLockGate`: covers all content above the lock screen

@@ -1,6 +1,6 @@
 # Runtime permissions, Android RELEASE build — Nubia NX679J (Android 13), 2026-11-23
 
-Builds: `apps/nexa_example/tool/build_release_apk.sh` (internal test release, R8 on,
+Builds: `apps/ameer-assistance-app/tool/build_release_apk.sh` (internal test release, R8 on,
 debug-signed) on `feature/phase5-3b-voice-contract-v1`; final build includes
 `9029363`, `aadf263`, `e0b42a6`, `f1e5726` (and the macOS agent's uncommitted
 working-tree changes of the shared checkout). Installed only after the call gate

@@ -1,0 +1,275 @@
+{
+  "form": "fixtures/valid/form-standalone.json",
+  "cases": [
+    {
+      "name": "ok-minimal",
+      "values": {
+        "quantity": 1,
+        "address": "addr_1"
+      },
+      "issues": []
+    },
+    {
+      "name": "ok-full",
+      "values": {
+        "quantity": 3,
+        "size": "small",
+        "extras": [
+          "e1",
+          "e3"
+        ],
+        "address": "addr_2",
+        "new_address": {
+          "city": "Basra",
+          "street": "Corniche"
+        },
+        "tip": {
+          "amount": "1000",
+          "currency": "IQD"
+        },
+        "rating": "4.5",
+        "day": "2026-12-03",
+        "slot": "10:30",
+        "deliver_at": "2026-12-03T07:30:00Z",
+        "contactless": true,
+        "notes": "سطر\nثاني"
+      },
+      "issues": []
+    },
+    {
+      "name": "missing-required",
+      "values": {
+        "quantity": 1
+      },
+      "issues": [
+        {
+          "field": "address",
+          "code": "required"
+        }
+      ]
+    },
+    {
+      "name": "quantity-range",
+      "values": {
+        "quantity": 11,
+        "address": "addr_1"
+      },
+      "issues": [
+        {
+          "field": "quantity",
+          "code": "out_of_range"
+        }
+      ]
+    },
+    {
+      "name": "quantity-type",
+      "values": {
+        "quantity": "2",
+        "address": "addr_1"
+      },
+      "issues": [
+        {
+          "field": "quantity",
+          "code": "invalid_type"
+        }
+      ]
+    },
+    {
+      "name": "not-an-option",
+      "values": {
+        "address": "addr_9"
+      },
+      "issues": [
+        {
+          "field": "address",
+          "code": "not_an_option"
+        }
+      ]
+    },
+    {
+      "name": "disabled-option",
+      "values": {
+        "address": "addr_1",
+        "size": "xl"
+      },
+      "issues": [
+        {
+          "field": "size",
+          "code": "option_disabled"
+        }
+      ]
+    },
+    {
+      "name": "too-many",
+      "values": {
+        "address": "addr_1",
+        "extras": [
+          "e1",
+          "e2",
+          "e3"
+        ]
+      },
+      "issues": [
+        {
+          "field": "extras",
+          "code": "too_many"
+        }
+      ]
+    },
+    {
+      "name": "duplicate-choice",
+      "values": {
+        "address": "addr_1",
+        "extras": [
+          "e1",
+          "e1"
+        ]
+      },
+      "issues": [
+        {
+          "field": "extras",
+          "code": "duplicate"
+        }
+      ]
+    },
+    {
+      "name": "unknown-field",
+      "values": {
+        "address": "addr_1",
+        "coupon": "FREE"
+      },
+      "issues": [
+        {
+          "field": "coupon",
+          "code": "unknown_field"
+        }
+      ]
+    },
+    {
+      "name": "currency-mismatch",
+      "values": {
+        "address": "addr_1",
+        "tip": {
+          "amount": "1000",
+          "currency": "USD"
+        }
+      },
+      "issues": [
+        {
+          "field": "tip",
+          "code": "currency_mismatch"
+        }
+      ]
+    },
+    {
+      "name": "money-scale",
+      "values": {
+        "address": "addr_1",
+        "tip": {
+          "amount": "1000.5",
+          "currency": "IQD"
+        }
+      },
+      "issues": [
+        {
+          "field": "tip",
+          "code": "invalid_format"
+        }
+      ]
+    },
+    {
+      "name": "number-float",
+      "values": {
+        "address": "addr_1",
+        "rating": 4.5
+      },
+      "issues": [
+        {
+          "field": "rating",
+          "code": "invalid_format"
+        }
+      ]
+    },
+    {
+      "name": "date-range",
+      "values": {
+        "address": "addr_1",
+        "day": "2027-01-01"
+      },
+      "issues": [
+        {
+          "field": "day",
+          "code": "out_of_range"
+        }
+      ]
+    },
+    {
+      "name": "time-step",
+      "values": {
+        "address": "addr_1",
+        "slot": "10:20"
+      },
+      "issues": [
+        {
+          "field": "slot",
+          "code": "step"
+        }
+      ]
+    },
+    {
+      "name": "composite-required",
+      "values": {
+        "address": "addr_1",
+        "new_address": {
+          "street": "x"
+        }
+      },
+      "issues": [
+        {
+          "field": "new_address.city",
+          "code": "required"
+        }
+      ]
+    },
+    {
+      "name": "text-bidi",
+      "values": {
+        "address": "addr_1",
+        "notes": "a‮b"
+      },
+      "issues": [
+        {
+          "field": "notes",
+          "code": "invalid_format"
+        }
+      ]
+    },
+    {
+      "name": "single-line-newline",
+      "values": {
+        "address": "addr_1",
+        "new_address": {
+          "city": "a\nb"
+        }
+      },
+      "issues": [
+        {
+          "field": "new_address.city",
+          "code": "invalid_format"
+        }
+      ]
+    },
+    {
+      "name": "not-an-object",
+      "values": [
+        "quantity"
+      ],
+      "issues": [
+        {
+          "field": "",
+          "code": "invalid_type"
+        }
+      ]
+    }
+  ]
+}

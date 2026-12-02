@@ -1,0 +1,25 @@
+{
+  "schema": "interaction/v1",
+  "kind": "proposal",
+  "title": {
+    "en": "Book appointment",
+    "ar": "حجز موعد"
+  },
+  "summary": {
+    "en": "Book a 30-minute appointment on 3 December at 10:30 for 15.00 USD.",
+    "ar": "حجز موعد لمدة 30 دقيقة يوم 3 ديسمبر الساعة 10:30 بمبلغ 15.00 دولار."
+  },
+  "risk": "low",
+  "totals": [
+    {
+      "label": {
+        "en": "Fee",
+        "ar": "الرسوم"
+      },
+      "amount": {
+        "amount": "15.00",
+        "currency": "USD"
+      }
+    }
+  ]
+}

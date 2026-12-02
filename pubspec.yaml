@@ -1,14 +1,22 @@
 name: nexa_workspace
-description: NEXA Flutter SDK monorepo (pub workspace). Not published.
+description: Star Sphere SDK (formerly NEXA Flutter SDK) monorepo (pub workspace). Not published.
 publish_to: none
 environment:
   sdk: ^3.12.0
 workspace:
+  - packages/star_sphere_core
+  - packages/star_sphere_ui
+  - packages/star_sphere_realtime
+  - packages/star_sphere_device
+  - packages/star_sphere_assistant
+  - packages/star_sphere_sdk
+  # Deprecated compatibility shims (re-export star_sphere_*; MIGRATION.md).
   - packages/nexa_core
   - packages/nexa_ui
   - packages/nexa_realtime
   - packages/nexa_device
   - packages/nexa_assistant
   - packages/nexa_sdk
-  - apps/nexa_example
+  - apps/star_sphere_example
+  - tools/legacy_consumer
   - tools/nexa_reference_gateway

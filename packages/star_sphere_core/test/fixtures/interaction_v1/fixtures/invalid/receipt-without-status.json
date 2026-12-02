@@ -1,0 +1,7 @@
+{
+  "schema": "interaction/v1",
+  "kind": "receipt",
+  "title": {
+    "en": "Done"
+  }
+}

@@ -1,0 +1,1141 @@
+{
+  "@@locale": "en",
+  "chatTitle": "Assistant",
+  "composerHint": "Message",
+  "send": "Send",
+  "cancel": "Cancel",
+  "retry": "Retry",
+  "stopGenerating": "Stop",
+  "endSession": "End chat",
+  "connecting": "Connecting…",
+  "thinking": "Thinking…",
+  "assistantTyping": "Assistant is typing",
+  "messageFailed": "Couldn't send this message.",
+  "messageCancelled": "Stopped.",
+  "sessionEnded": "This chat has ended.",
+  "sessionEndedQuota": "You've reached the usage limit for this chat.",
+  "sessionError": "Something went wrong. Please try again.",
+  "offline": "You're offline. Messages will fail until you reconnect.",
+  "quotaWarning": "{remaining} messages left",
+  "@quotaWarning": {
+    "placeholders": {
+      "remaining": {
+        "type": "int"
+      }
+    }
+  },
+  "toolRunning": "Working on it…",
+  "toolFailed": "This step failed.",
+  "toolCancelled": "Cancelled. Nothing was shared.",
+  "invalidResult": "The assistant returned something we couldn't display.",
+  "confirm": "Confirm",
+  "decline": "Cancel",
+  "submit": "Submit",
+  "requiredField": "Required",
+  "selectOne": "Choose one",
+  "selectMany": "Choose one or more",
+  "openNow": "Open now",
+  "closed": "Closed",
+  "distanceKm": "{km} km",
+  "@distanceKm": {
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "distanceM": "{m} m",
+  "@distanceM": {
+    "placeholders": {
+      "m": {
+        "type": "int"
+      }
+    }
+  },
+  "routeSummary": "{distance} · {minutes} min",
+  "@routeSummary": {
+    "placeholders": {
+      "distance": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "weatherFeelsLike": "Feels like {temp}°",
+  "@weatherFeelsLike": {
+    "placeholders": {
+      "temp": {
+        "type": "int"
+      }
+    }
+  },
+  "weatherHumidity": "Humidity {percent}%",
+  "@weatherHumidity": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "weatherWind": "Wind {kph} km/h",
+  "@weatherWind": {
+    "placeholders": {
+      "kph": {
+        "type": "int"
+      }
+    }
+  },
+  "permissionMicrophoneTitle": "Microphone access",
+  "permissionMicrophoneBody": "Allow microphone access to talk with the assistant.",
+  "permissionAllow": "Allow",
+  "permissionDeny": "Not now",
+  "mediaPlay": "Play",
+  "semanticsUserMessage": "You said: {text}",
+  "@semanticsUserMessage": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "semanticsAssistantMessage": "Assistant said: {text}",
+  "@semanticsAssistantMessage": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "semanticsSendButton": "Send message",
+  "semanticsStopButton": "Stop generating",
+  "reconnecting": "Reconnecting…",
+  "connected": "Connected",
+  "authError": "We couldn't verify your access. Please try again.",
+  "sessionExpired": "Your session expired. Start again to continue.",
+  "rateLimited": "Too many requests. Please wait a moment.",
+  "jumpToLatest": "Jump to latest",
+  "semanticsAssistantResponding": "Assistant is responding",
+  "semanticsAssistantFinished": "Assistant finished responding",
+  "semanticsMessageFailed": "Message failed to send",
+  "voiceTitle": "Live voice",
+  "voiceStart": "Start voice",
+  "voiceEnd": "End call",
+  "voiceMute": "Mute",
+  "voiceUnmute": "Unmute",
+  "voiceRetry": "Try again",
+  "voiceOpenSettings": "Open settings",
+  "voiceStateIdle": "Ready",
+  "voiceStateConnecting": "Connecting…",
+  "voiceStateListening": "Listening",
+  "voiceStateUserSpeaking": "Go on, I'm listening",
+  "voiceStateTranscribing": "Got it…",
+  "voiceStateThinking": "Thinking…",
+  "voiceStateAiSpeaking": "Speaking",
+  "voiceStateBargeIn": "Listening to you…",
+  "voiceReconnected": "Reconnected",
+  "voiceAgentIssue": "Sorry, I couldn't answer that. Please say it again.",
+  "@voiceAgentIssue": {
+    "description": "A reply failed on the server (e.g. the AI provider was busy); the call is still connected and the user can speak again."
+  },
+  "voiceStateInterrupted": "Interrupted",
+  "voiceStateMuted": "Muted",
+  "voiceStateWeakNetwork": "Weak connection",
+  "voiceStateDisconnected": "Disconnected",
+  "voiceStateReconnecting": "Reconnecting…",
+  "voiceStateModelBusy": "The assistant is busy, hold on…",
+  "voiceStateMicrophoneDenied": "Microphone access is off",
+  "voiceStateQuotaExceeded": "Voice limit reached",
+  "voiceStateEnded": "Call ended",
+  "voiceTranscriptYou": "You",
+  "voiceTranscriptAssistant": "Assistant",
+  "voiceUnverifiedEvents": "Development mode: agent events are not signed.",
+  "voiceAgentWaiting": "Waiting for the assistant to join…",
+  "semanticsVoiceOrb": "Voice status: {state}",
+  "@semanticsVoiceOrb": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "semanticsMuteButton": "Mute microphone",
+  "semanticsUnmuteButton": "Unmute microphone",
+  "semanticsEndCallButton": "End voice call",
+  "voiceUnavailable": "Voice isn't available right now. Try again in a moment.",
+  "chatEmptyTitle": "How can I help you today?",
+  "chatEmptyBody": "Ask anything by text, or start a live voice conversation.",
+  "messageCopy": "Copy",
+  "messageCopied": "Copied",
+  "composerLiveVoice": "Start a live voice conversation",
+  "voiceHintIdle": "Voice and captions start when you tap Start",
+  "voiceHintConnecting": "Setting up a secure session",
+  "voiceHintListening": "Speak anytime",
+  "voiceHintUserSpeaking": "Pause briefly when you finish",
+  "voiceHintTranscribing": "Turning your speech into text",
+  "voiceHintThinking": "Preparing a reply",
+  "voiceHintAiSpeaking": "Talk anytime to interrupt",
+  "voiceHintBargeIn": "Go ahead, I'm listening",
+  "voiceHintMuted": "Unmute to talk",
+  "voiceHintWeakNetwork": "Audio may be delayed. Captions stay on.",
+  "voiceHintDisconnected": "Tap Retry to reconnect",
+  "voiceHintReconnecting": "Nothing is lost while we reconnect",
+  "voiceHintModelBusy": "It will continue automatically",
+  "voiceHintMicrophoneDenied": "You can still type",
+  "voiceHintQuotaExceeded": "Text chat still works",
+  "voiceHintEnded": "Tap Start for a new conversation",
+  "voiceCaptionsEmpty": "Captions of both sides appear here",
+  "voiceShowCaptions": "Show captions",
+  "voiceHideCaptions": "Hide captions",
+  "voiceCaptionsHidden": "Captions are hidden",
+  "voicePartial": "Partial",
+  "voiceFlagMuted": "Mic muted",
+  "voiceFlagWeakNetwork": "Weak network",
+  "assistantLiveVoice": "Live voice",
+  "assistantLiveConversation": "Live conversation",
+  "assistantNewConversation": "New conversation",
+  "assistantNewConversationStarted": "Started a new conversation",
+  "assistantSettings": "Settings",
+  "assistantClose": "Close",
+  "assistantStartChat": "Start a chat",
+  "assistantStartVoice": "Talk live",
+  "assistantHomeBody": "Type your question, or talk to me live.",
+  "attachTitle": "Add to conversation",
+  "attachButton": "Attach",
+  "attachTakePhoto": "Take a photo",
+  "attachChooseImage": "Choose from library",
+  "attachShareLocation": "Share my location",
+  "previewAdd": "Add",
+  "cameraExplain": "Point the camera at what you want to show. Nothing is shared until you tap Use photo.",
+  "cameraCapture": "Take photo",
+  "cameraRetake": "Retake",
+  "cameraUsePhoto": "Use photo",
+  "cameraDenied": "Camera access is off. Allow it in Settings to take a photo.",
+  "cameraUnavailable": "The camera isn't available on this device.",
+  "cameraError": "The camera couldn't start.",
+  "openSettings": "Open settings",
+  "toolAllow": "Allow",
+  "toolNotNow": "Not now",
+  "locationApproveTitle": "Share your current location?",
+  "locationApproveBody": "Your location is read once for this request and is not tracked.",
+  "cameraApproveTitle": "Open the camera?",
+  "cameraApproveBody": "Take one photo to show. You review it before it is shared.",
+  "locationResultTitle": "Your location",
+  "locationAccuracy": "Accurate to about {meters} m",
+  "@locationAccuracy": {
+    "placeholders": {
+      "meters": {
+        "type": "int"
+      }
+    }
+  },
+  "locationWorking": "Getting your location…",
+  "locationDenied": "Location access is off.",
+  "locationServiceOff": "Location services are turned off.",
+  "locationTimeout": "Couldn't get a location in time.",
+  "locationFailed": "Couldn't get your location.",
+  "toolDeclined": "Not shared.",
+  "toolNotDelivered": "Not sent to the assistant: the server can't receive device results yet.",
+  "attachmentNotSent": "On this device only: the server can't receive attachments yet.",
+  "attachmentUploading": "Uploading…",
+  "attachmentFailed": "Upload failed",
+  "attachmentCancelled": "Cancelled",
+  "imageShare": "Share",
+  "imageAskAbout": "Ask about this image",
+  "imageReference": "About this image",
+  "referenceNotSent": "Image reference not sent: the server can't receive images yet.",
+  "voiceShowSomething": "Show something",
+  "historyTitle": "History",
+  "historyEmpty": "No conversations saved on this device yet.",
+  "messageSpoken": "Spoken",
+  "listEmpty": "No conversations yet. Start one by typing or by talking.",
+  "historyChat": "Chat",
+  "historyVoice": "Voice call",
+  "historyUntitled": "Conversation",
+  "historyMessages": "Messages: {count}",
+  "@historyMessages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "historyRename": "Rename",
+  "historyResume": "Continue conversation",
+  "historyResumeUnavailable": "Continuing an earlier conversation needs server history, which isn't available yet.",
+  "deleteAction": "Delete",
+  "deletionWorking": "Deleting…",
+  "placesTitle": "Nearby places",
+  "placesLoading": "Searching nearby…",
+  "placesEmpty": "No places found nearby.",
+  "placesLocationDenied": "Searching nearby needs your location.",
+  "placesError": "Couldn't load places.",
+  "placesDirections": "Directions",
+  "placesDistanceM": "{meters} m away",
+  "@placesDistanceM": {
+    "placeholders": {
+      "meters": {
+        "type": "int"
+      }
+    }
+  },
+  "placesDistanceKm": "{km} km away",
+  "@placesDistanceKm": {
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "placesOpenNow": "Open now",
+  "placesClosed": "Closed",
+  "directionsFailed": "Couldn't open maps.",
+  "dataPrivacyTitle": "Data & privacy",
+  "retentionDefault": "How long the service keeps conversations is set by the app's operator.",
+  "scopeConversation": "Delete this conversation",
+  "scopeAllConversations": "Delete all conversations",
+  "scopeAllChats": "Clear chat history",
+  "scopeAllVoice": "Clear voice history",
+  "scopeAssets": "Delete uploaded and generated files",
+  "scopeLocalCache": "Clear local cache",
+  "scopeEverything": "Request deletion of all my assistant data",
+  "scopeNoteLocalCache": "Only data cached on this device. History on the server is not affected.",
+  "scopeNoteEverything": "The request is sent to the service. Billing and security audit records are kept as its retention policy requires.",
+  "scopeNoteAllConversations": "Every chat and call in your history is deleted from this device and from the service. This can't be undone.",
+  "deletionQuestion": "{title}?",
+  "@deletionQuestion": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "scopeNoteDefault": "Items already shared outside the app are not recalled.",
+  "scopeServerUnavailable": "On the server: not available yet",
+  "deletionLocalDone": "Removed from this device",
+  "deletionServerUnavailable": "Server deletion isn't available yet, so nothing was deleted on the server.",
+  "deletionRequested": "Requested · waiting for the service to confirm",
+  "deletionConfirmed": "Deleted on the server",
+  "deletionPartial": "Partly deleted: {count} items couldn't be removed.",
+  "@deletionPartial": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deletionServerFailed": "The service didn't confirm the deletion.",
+  "deletionRequestId": "Request {id}",
+  "@deletionRequestId": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "deletionRetry": "Retry",
+  "done": "Done",
+  "historySearch": "Search",
+  "historyLoadFailed": "Couldn't load history.",
+  "historyCacheNote": "Shown from this device's cache. The server doesn't offer conversation history yet.",
+  "historyRenameUnavailable": "Renaming needs server history, which isn't available yet.",
+  "toolOriginDevice": "DEVICE",
+  "toolOriginServer": "SERVER",
+  "toolOriginCompany": "COMPANY",
+  "toolStateApproval": "Needs approval",
+  "toolStateDenied": "Denied",
+  "toolStateRunning": "Running",
+  "toolStateSuccess": "Done",
+  "toolStateError": "Failed",
+  "toolStateCancelled": "Cancelled",
+  "toolStateUnavailable": "Unavailable",
+  "toolStateSetup": "Requires setup",
+  "toolAllowOnce": "Allow once",
+  "toolRunAgain": "Run again",
+  "toolDismiss": "Dismiss",
+  "toolLocationName": "Current location",
+  "toolCameraName": "Camera capture",
+  "toolDirectionsName": "Open navigation",
+  "toolWhereDevice": "Runs on this device",
+  "toolWhereOtherApp": "Opens another app",
+  "toolLocationApproval": "Share your location once? Nothing is shared until you allow it.",
+  "toolCameraApproval": "Take a photo to show? The camera opens only after you allow it.",
+  "toolCameraRunning": "Waiting for the camera…",
+  "toolCameraSuccess": "Photo captured and attached.",
+  "toolDirectionsSuccess": "Opened directions.",
+  "toolDenied": "Access was denied. You can continue without it or allow it in Settings.",
+  "toolUnavailable": "This isn't available on this device.",
+  "toolSetup": "The app hasn't enabled this.",
+  "toolError": "It didn't complete. Nothing was changed.",
+  "toolRowCoordinates": "Coordinates",
+  "toolRowAccuracy": "Accuracy",
+  "toolRowShared": "Shared",
+  "toolRowSharedOnce": "Once, this request only",
+  "toolRowPhoto": "Photo",
+  "toolRowSentAs": "Sent as",
+  "toolRowDestination": "Destination",
+  "toolRowOpenedIn": "Opens in",
+  "toolOpenedApp": "Maps app",
+  "toolOpenedBrowser": "Browser",
+  "toolAboutMeters": "About {meters} m",
+  "@toolAboutMeters": {
+    "placeholders": {
+      "meters": {
+        "type": "int"
+      }
+    }
+  },
+  "cameraOn": "Camera on",
+  "attachChooseFile": "Choose a file",
+  "fileTooLarge": "This file is larger than 10 MB.",
+  "fileUnsupported": "This file type isn't supported.",
+  "imageGenerated": "AI-generated",
+  "imageEdited": "Edited · AI",
+  "attachmentCancel": "Cancel upload",
+  "attachmentReady": "Ready",
+  "toolNetworkName": "Network status",
+  "toolWifiName": "Wi-Fi network",
+  "toolBrowserName": "Open website",
+  "toolAppName": "Open app",
+  "toolAppsName": "Supported apps",
+  "toolShareName": "Share",
+  "toolFilesName": "Pick a file",
+  "toolSettingsName": "Open settings",
+  "toolApprovalPersonal": "Allow the assistant to use “{name}”? Nothing is shared until you allow it.",
+  "toolApprovalExternal": "Allow the assistant to “{name}”? This opens outside the app.",
+  "toolWorking": "Working…",
+  "toolDoneGeneric": "Done.",
+  "toolWhereServer": "Runs on the server",
+  "toolRowNetwork": "Network",
+  "toolRowWebsite": "Website",
+  "toolRowApp": "App",
+  "toolRowStatus": "Status",
+  "toolRowFile": "File",
+  "toolRowSsidHidden": "Not available (the system doesn't allow it)",
+  "toolFileTooLarge": "The file is larger than 10 MB.",
+  "toolFileUnsupported": "This file type isn't supported.",
+  "@toolApprovalPersonal": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@toolApprovalExternal": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "duiDemo": "DEMO DATA",
+  "duiLoading": "Loading…",
+  "duiPartial": "Loading more…",
+  "duiEmpty": "Nothing to show here.",
+  "duiError": "Something went wrong. Nothing was changed.",
+  "duiProviderUnavailable": "The provider is unavailable, so no results are shown.",
+  "duiOffline": "Offline · showing the last result",
+  "duiDisabled": "Not available right now.",
+  "duiUnsupported": "This content can't be shown in this app version.",
+  "duiActionUnsupported": "Not available in this app version",
+  "duiHostUnavailable": "This app doesn't allow changing its theme.",
+  "duiConfirmTitle": "Confirm",
+  "duiConfirmBody": "Do you want to continue?",
+  "duiConfirm": "Confirm",
+  "duiSource": "Source: {name}",
+  "@duiSource": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "duiOpen": "Open",
+  "duiExpand": "Expand",
+  "duiMinimize": "Minimize",
+  "duiDismiss": "Dismiss",
+  "duiPosition": "{position} of {count}, {label}",
+  "@duiPosition": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      },
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "duiSelected": "selected",
+  "duiPreviewing": "Previewing",
+  "duiApplied": "Applied",
+  "duiThemeApplied": "Theme applied.",
+  "duiThemeReset": "Original theme restored.",
+  "duiSelectionsLocal": "Selections stay on this device until the assistant can receive them.",
+  "duiLive": "Live",
+  "duiUpcoming": "Upcoming",
+  "duiFinished": "Finished",
+  "duiStepDone": "Done",
+  "duiStepRunning": "Running",
+  "duiStepWaiting": "Waiting",
+  "duiStepFailed": "Failed",
+  "duiStepCancelled": "Cancelled",
+  "duiMapPreview": "Map preview",
+  "duiPages": "{count} pages",
+  "@duiPages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "duiCompare": "Compare",
+  "duiOpenLinkTitle": "Open this link in your browser?",
+  "duiStale": "This choice is no longer current. Ask again for fresh options.",
+  "duiNotDelivered": "Couldn't send that to the assistant. Try again.",
+  "duiSend": "Send",
+  "tcAllow": "Allow",
+  "tcNotNow": "Not now",
+  "tcLocServicesOffTitle": "Turn on location services",
+  "tcLocServicesOffBody": "Location is turned off on this device. Turn it on to continue; your request will carry on by itself.",
+  "tcLocOpenLocationSettings": "Open location settings",
+  "tcLocBlockedTitle": "Location access is off for this app",
+  "tcLocBlockedBody": "Allow location for this app in Settings to continue; your request will carry on by itself.",
+  "tcLocOpenAppSettings": "Open app settings",
+  "tcLocFixFailedBody": "Your location did not arrive in time. Try again, or continue without it.",
+  "tcWaitingForYou": "Waiting for your approval",
+  "tcRunning": "Working…",
+  "tcSending": "Sending the result…",
+  "tcDone": "Done",
+  "tcFailed": "Didn't complete",
+  "tcDenied": "You said no",
+  "tcExpired": "Expired: no answer in time",
+  "tcCancelled": "Cancelled",
+  "tcClosed": "This request is no longer open.",
+  "tcCancelJob": "Stop",
+  "tcJobStarted": "Started. You can keep chatting.",
+  "tcJobQueued": "Waiting for a free slot…",
+  "tcJobWaited": "Waiting {seconds}s",
+  "@tcJobWaited": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "tcUnavailable": "Not available: {reason}",
+  "@tcUnavailable": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "tcErrorCode": "Error: {code}",
+  "@tcErrorCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "tcThemePreview": "Previewing the new colors",
+  "tcApplyTheme": "Apply",
+  "tcToolLocation": "Use your current location",
+  "tcToolCamera": "Take a photo",
+  "tcToolPhoto": "Choose a photo",
+  "tcToolFile": "Choose a file",
+  "tcToolDirections": "Open directions in Maps",
+  "tcToolOpenUrl": "Open a link in your browser",
+  "tcToolNetwork": "Check your connection",
+  "tcToolShare": "Share",
+  "tcToolSettings": "Open app settings",
+  "tcToolTheme": "Change the app colors",
+  "tcToolThemeReset": "Restore the original colors",
+  "tcToolPlaces": "Searching places",
+  "tcToolVision": "Looking at the image",
+  "tcToolImageGenerate": "Creating an image",
+  "tcToolImageEdit": "Editing the image",
+  "tcToolOcr": "Reading text from the image",
+  "tcToolFileRead": "Reading the file",
+  "tcToolFileCreate": "Creating a file",
+  "tcToolWeb": "Searching the web",
+  "tcToolNews": "Searching the news",
+  "tcToolSports": "Checking match results",
+  "tcToolVideo": "Finding videos",
+  "tcToolPalettes": "Listing color themes",
+  "tcToolJobs": "Checking your tasks",
+  "tcToolOther": "Assistant tool",
+  "tcProviderBlocked": "This source isn't connected yet, so no results are shown.",
+  "tcRateLimited": "The source is busy. Try again later.",
+  "tcGpuBlocked": "The AI service can't run this right now.",
+  "tcEncyclopedia": "Reference articles (encyclopedia), not live web results",
+  "tcSeenAt": "First seen {time}",
+  "@tcSeenAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "tcOpenLink": "Open",
+  "tcGenerated": "Generated image",
+  "tcPurpose": "Why: {purpose}",
+  "@tcPurpose": {
+    "placeholders": {
+      "purpose": {
+        "type": "String"
+      }
+    }
+  },
+  "tcUploadUnavailable": "Attachments aren't enabled for this app yet.",
+  "tcGpuBusy": "The image service is busy right now (it's kept free for live voice). Try again in a moment.",
+  "tcNotEnabled": "This feature isn't enabled for this app yet.",
+  "tcTryAgain": "Something went wrong. Try again.",
+  "tcDomainNotAllowed": "That site isn't allowed for this app.",
+  "tcNotReadable": "This file can't be read as text.",
+  "tcJobNotFound": "This job no longer exists.",
+  "tcCouldNotRun": "The assistant couldn't run this.",
+  "tcAssetDeleted": "File deleted",
+  "tcDeleteAssetTitle": "Delete this file?",
+  "tcDeleteAssetBody": "It will be removed from the conversation for good.",
+  "tcShare": "Share",
+  "tcDeleteFailed": "The file couldn't be deleted.",
+  "recTitle": "Record your voice",
+  "recIntro": "Only what you record now is captured. It is used to create your private voice.",
+  "recHint": "Speak naturally for {min} to {max} seconds, then tap Finish.",
+  "@recHint": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "recStart": "Start recording",
+  "recFinish": "Finish",
+  "recRecording": "Recording",
+  "recMore": "Keep talking: {seconds} s more",
+  "@recMore": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "recElapsed": "{seconds} of {max} s",
+  "@recElapsed": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "recUploading": "Sending the recording…",
+  "recMicDenied": "Microphone access is off. Allow it in Settings to record.",
+  "audioPlay": "Play",
+  "audioPause": "Pause",
+  "audioFailed": "The audio couldn't be played.",
+  "voiceIdentityApplied": "Speaking in your voice",
+  "voiceIdentityNotApplied": "Your voice isn't used in this call",
+  "voiceSwitching": "Switching to the new voice…",
+  "panelExpand": "Open full screen",
+  "panelClose": "Close assistant",
+  "panelVoiceVerified": "Your voice",
+  "panelWorking": "Working on it…",
+  "panelNeedsApproval": "Needs your OK",
+  "panelOpenToContinue": "Open to continue",
+  "panelShowOptions": "Show options",
+  "tcJiraNotConnected": "Jira isn't connected for your organization yet.",
+  "tcJiraReconnect": "Your administrator needs to reconnect Jira.",
+  "tcJiraForbidden": "You don't have access to this in Jira.",
+  "tcJiraNotFound": "Not found in Jira.",
+  "tcUnsupportedMedia": "This file type can't be sent.",
+  "tcToolVoiceProfile": "Your voice",
+  "tcToolJira": "Jira",
+  "voiceOutputSpeaker": "Speaker",
+  "voiceOutputEarpiece": "Earpiece",
+  "voiceOutputHeadset": "Headset",
+  "voiceOutputSpeakerTooltip": "Speaker on. Tap to use the phone earpiece",
+  "voiceOutputEarpieceTooltip": "Phone earpiece. Tap to use the speaker",
+  "voiceOutputHeadsetTooltip": "Headset connected. Tap to change the phone output for when it is removed",
+  "voicePhoneCallHold": "Paused for a phone call",
+  "voiceOtherAppHold": "Paused: another app is using the audio",
+  "voiceResume": "Resume",
+  "voiceNoticeReplyFailed": "That reply could not be played. Keep talking, the call is still on.",
+  "@voiceNoticeReplyFailed": {
+    "description": "Passing notice during a voice call: the assistant had a recoverable problem (e.g. text-to-speech failed for one reply); the call continues."
+  },
+  "ixConfirm": "Confirm",
+  "ixReject": "Reject",
+  "ixUpdate": "Update",
+  "ixTapToConfirm": "Tap Confirm to continue",
+  "ixSayYes": "You can also say yes",
+  "ixHighRisk": "Please review this carefully before you confirm.",
+  "ixExpiresIn": "Expires in {time}",
+  "@ixExpiresIn": {
+    "description": "Countdown of a review that expires; time is mm:ss.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ixStateApproved": "Confirmed",
+  "ixStateApprovedVoice": "Confirmed by voice",
+  "ixStateInProgress": "In progress…",
+  "ixStateSucceeded": "Done",
+  "ixStateFailed": "This didn't go through",
+  "ixStateOutcomeUnknown": "We couldn't confirm whether this went through",
+  "ixStateRejected": "Declined",
+  "ixStateExpired": "Expired",
+  "ixStateCancelled": "Cancelled",
+  "ixStateSuperseded": "Replaced by a newer version",
+  "ixStale": "This changed. Check it and decide again.",
+  "ixReviewUpdated": "This review was updated. Please check it again before confirming.",
+  "ixNotAnswerable": "This can no longer be answered.",
+  "ixSendFailed": "Couldn't send. Try again.",
+  "ixBusyRetry": "Try again when the reply finishes.",
+  "ixRetry": "Try again",
+  "ixChosen": "Chosen",
+  "ixFixFields": "Some fields need attention.",
+  "ixChecking": "Checking…",
+  "ixChooseDate": "Choose a date",
+  "ixChooseTime": "Choose a time",
+  "ixChoose": "Choose",
+  "ixIncrease": "Increase",
+  "ixDecrease": "Decrease",
+  "ixIssueRequired": "Required",
+  "ixIssueTooShort": "Too short",
+  "ixIssueTooLong": "Too long",
+  "ixIssueOutOfRange": "Out of the allowed range",
+  "ixIssueStep": "Not an allowed value",
+  "ixIssueNotAnOption": "Choose one of the options",
+  "ixIssueOptionDisabled": "This option isn't available",
+  "ixIssueTooFew": "Choose more options",
+  "ixIssueTooMany": "Too many selected",
+  "ixIssueInvalid": "Check this value",
+  "ixRefCount": "{count, plural, =1{1 result} other{{count} results}}",
+  "@ixRefCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ixRefChosen": "Chose {item}",
+  "@ixRefChosen": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
+  },
+  "ixRefOpenBelow": "open below",
+  "ixRefOpen": "Open",
+  "ixRefReplaced": "Replaced",
+  "ixRefSessionEnded": "Session ended",
+  "ixRefRevision": "Review {n}",
+  "@ixRefRevision": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "ixSurfaceRegion": "Active interaction",
+  "ixSurfaceShowAll": "Show all ({count})",
+  "@ixSurfaceShowAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ixSurfaceRestored": "Restored",
+  "ixSnapshotReadOnly": "View only: this is no longer open",
+  "ixSnapshotSessionEnded": "Session ended — view only",
+  "ixRestoredNotice": "Back to your open review · check it before confirming",
+  "ixOpenReview": "Open review",
+  "ixRefEndedBeforeConfirm": "Session ended before confirming",
+  "ixUnknownAcknowledge": "Got it",
+  "ixActivityFailed": "Couldn't finish: {tool}",
+  "@ixActivityFailed": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      }
+    }
+  },
+  "ixVoiceViewOnly": "View only",
+  "ixVoiceSayHint": "Say the name or number: “the first”, “the second”…",
+  "@ixVoiceViewOnly": {
+    "description": "Meta of a cards list shown during a voice call (no actions)."
+  },
+  "@ixVoiceSayHint": {
+    "description": "Footer of a numbered list during a voice call."
+  },
+  "ixSendChangesFirst": "Send your changes first, then confirm.",
+  "@ixSendChangesFirst": {
+    "description": "Under a review whose form has unsent edits; Confirm is unavailable."
+  },
+  "ixExecuting": "Working on it…",
+  "@ixExecuting": {
+    "description": "A review was approved; the action runs. Replaces the buttons (provider-neutral)."
+  },
+  "ixFailedGeneric": "It didn't go through.",
+  "@ixFailedGeneric": {
+    "description": "Failed review without a provider reason."
+  },
+  "ixBackToChat": "Back to conversation",
+  "@ixBackToChat": {
+    "description": "Closes a failed review to its chip (client-only)."
+  },
+  "ixUnknownBody": "We couldn't confirm whether it went through. Don't try again until it's checked.",
+  "@ixUnknownBody": {
+    "description": "Body of a review whose outcome is unknown."
+  },
+  "ixValuesChanged": "Review updated · check the new values",
+  "@ixValuesChanged": {
+    "description": "Subtle notice: the revision on screen changed values (lines, totals, form, summary)."
+  },
+  "ixListReplaced": "Replaced the previous list with this one",
+  "@ixListReplaced": {
+    "description": "One-time notice (3 s) inside a list that replaced the previous list in the surface."
+  },
+  "ixConfirmArming": "Confirm getting ready",
+  "@ixConfirmArming": {
+    "description": "Screen-reader label of Confirm during its arming hold (the visible label does not change)."
+  },
+  "ixOffline": "Offline — actions come back when you're connected",
+  "@ixOffline": {
+    "description": "Banner in the interaction surface while the connection is down; nothing is answered."
+  },
+  "ixSurfaceLoading": "Loading…",
+  "@ixSurfaceLoading": {
+    "description": "Pending interaction: the skeleton's title/meta and its screen-reader label."
+  },
+  "ixEdited": "Edited",
+  "@ixEdited": {
+    "description": "Pill on a form field the user changed and has not sent yet."
+  },
+  "ixEditedWas": "Edited: was {value}",
+  "@ixEditedWas": {
+    "description": "Pill on a changed quantity/number field, with the presented value.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "ixFilterHint": "Search in results",
+  "ixFilterMatches": "Matches: {items}",
+  "@ixFilterMatches": {
+    "placeholders": {
+      "items": {
+        "type": "String"
+      }
+    }
+  },
+  "ixFilterEmpty": "Nothing here matches “{query}”",
+  "@ixFilterEmpty": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "ixFilterClear": "Clear search",
+  "ixActivityNoResults": "No results",
+  "ixActivityRetry": "Try again",
+  "ixUiDocument": "Panel",
+  "ixVoiceOffUpdate": "This update needs a tap — voice confirmation is off",
+  "ixVoiceOffTap": "This needs a tap — voice confirmation is off",
+  "ixSayYesInCall": "Say “confirm” or “no”, or tap",
+  "ixFormEditOnScreen": "Edit on the screen",
+  "ixFormOpenInChat": "Open in chat",
+  "ixFromCall": "From the call",
+  "ixFromCallViewOnly": "From the call · view only",
+  "ixViewOnlyAction": "View",
+  "callPillOpen": "Back to the call",
+  "callPillLabel": "Call · {time}",
+  "@callPillLabel": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "callControlLive": "Call in progress",
+  "callControlAttention": "A request is waiting for you",
+  "callControlFailed": "The call was disconnected",
+  "callControlRetry": "Call again",
+  "callControlDismiss": "Dismiss",
+  "callBlocksOpenConversation": "End the call to open another conversation.",
+  "callBlocksNewConversation": "End the call to start a new conversation.",
+  "callBlocksDeleteConversation": "End the call to delete this conversation.",
+  "callBlocksDelete": "End the call to delete this data.",
+  "assistantBackToChat": "Chat",
+  "ixMoreLines": "{count, plural, =1{+ 1 more item} other{+ {count} more items}}",
+  "@ixMoreLines": {
+    "description": "A review's collapsed lines (design \"Review block\").",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ixSessionEndedAt": "Session ended · {time}",
+  "@ixSessionEndedAt": {
+    "description": "Divider in the history where the session ended.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ixYesterdayAt": "Yesterday {time}",
+  "@ixYesterdayAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ixRemove": "Remove",
+  "ixMoreActions": "More actions",
+  "composerMicBusy": "Mic is in use by the call",
+  "@composerMicBusy": {
+    "description": "Composer hint and voice button label while a live call holds the microphone."
+  },
+  "vmRecord": "Record a voice message",
+  "vmSlideToCancel": "Slide to cancel",
+  "vmReleaseToCancel": "Release to cancel",
+  "vmLock": "Lock recording",
+  "vmStop": "Stop recording",
+  "vmSend": "Send voice message",
+  "vmDelete": "Delete recording",
+  "vmDeleted": "Recording deleted",
+  "vmUndo": "Undo",
+  "vmTooShort": "Too short — tap once to record",
+  "vmSecondsLeft": "{seconds} seconds left",
+  "@vmSecondsLeft": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "vmMicBlocked": "Microphone access is off",
+  "vmOpenSettings": "Settings",
+  "vmRecordFailed": "Couldn't start the microphone",
+  "vmRecordingStatus": "Recording, {time}",
+  "@vmRecordingStatus": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "vmPreviewLabel": "Recording ready to send, {duration}",
+  "@vmPreviewLabel": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "vmMessageLabel": "Voice message, {duration}",
+  "@vmMessageLabel": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "vmPlay": "Play",
+  "vmPause": "Pause",
+  "vmPausedAt": "Paused at {position}",
+  "@vmPausedAt": {
+    "placeholders": {
+      "position": {
+        "type": "String"
+      }
+    }
+  },
+  "vmPosition": "Position",
+  "vmSpeed": "Playback speed {speed}",
+  "@vmSpeed": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "vmShowText": "Show text",
+  "vmHideText": "Hide text",
+  "vmTranscriptLabel": "Text · automatic",
+  "vmShowAll": "Show all",
+  "vmShowLess": "Show less",
+  "vmTranscribing": "Transcribing…",
+  "vmUploading": "Uploading {percent}%",
+  "@vmUploading": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "vmCancelUpload": "Cancel upload",
+  "vmWaitingNetwork": "Waiting for connection",
+  "vmSending": "Sending…",
+  "vmSent": "Sent",
+  "vmNotSent": "Not sent",
+  "vmTapToRetry": "Tap to retry",
+  "vmRetry": "Retry",
+  "vmTranscriptFailed": "Couldn't transcribe",
+  "vmTranscriptEmpty": "No speech heard — record again",
+  "vmTranscriptUnavailable": "Speech to text isn't available",
+  "vmAudioUnavailable": "Audio unavailable",
+  "vmAudioFailed": "Couldn't play the audio",
+  "vmTooLong": "Recording is too long",
+  "vmTooLarge": "Recording is too large",
+  "vmFormatUnsupported": "Recording format isn't supported",
+  "vmUnavailable": "Voice messages aren't available now",
+  "vmCopied": "Text copied",
+  "vmCopy": "Copy text",
+  "audioBusyInCall": "Not available during a call",
+  "@audioBusyInCall": {
+    "description": "Why Play is disabled on a voice message or audio preview while a live call is active."
+  },
+  "ixDurationMinutes": "{n} min",
+  "@ixDurationMinutes": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "ixDurationHours": "{n} h",
+  "@ixDurationHours": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "ixDurationDays": "{n, plural, =1{1 day} other{{n} days}}",
+  "@ixDurationDays": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "ixDurationJoin": "{a} {b}",
+  "@ixDurationJoin": {
+    "description": "Two parts of a duration, e.g. \"2 h 30 min\".",
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
+  "ixRatingOf": "{value} of {max}",
+  "@ixRatingOf": {
+    "description": "A typed rating, read by screen readers.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "ixYes": "Yes",
+  "ixNo": "No",
+  "ixPriceWas": "{price}, was {original}",
+  "@ixPriceWas": {
+    "description": "A price with its struck-through original price (screen readers).",
+    "placeholders": {
+      "price": {
+        "type": "String"
+      },
+      "original": {
+        "type": "String"
+      }
+    }
+  },
+  "ixDiscountOff": "{percent}% off",
+  "@ixDiscountOff": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "ixSelectedCount": "{count} selected",
+  "@ixSelectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "ixSelectedCountOf": "{count} of {max} selected",
+  "@ixSelectedCountOf": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "ixSelectAtLeast": "Choose at least {min}",
+  "@ixSelectAtLeast": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      }
+    }
+  },
+  "ixSubmitSelection": "Send selection",
+  "ixShowMore": "Show more",
+  "ixShownOfTotal": "{shown} of {total}",
+  "@ixShownOfTotal": {
+    "placeholders": {
+      "shown": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "ixRateLimited": "Too many requests. Try again shortly.",
+  "ixInvokeNothing": "Nothing to show for this.",
+  "ixBackToList": "Back to the list",
+  "ixSent": "Sent",
+  "ixIssuedOn": "Issued {date}",
+  "@ixIssuedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  }
+}

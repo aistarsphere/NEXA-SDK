@@ -1,0 +1,82 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:star_sphere_assistant/src/nexa_assistant_models.dart';
+
+/// The Android in-call foreground service for a Star Sphere host app.
+///
+/// While a voice call runs, [callStarted] keeps the microphone alive when
+/// the app goes to the background (an ongoing notification with an "End
+/// call" action); [callEnded] releases it. The plugin never connects to a
+/// backend and never records: the call itself runs in the SDK.
+///
+/// On other platforms nothing is called and [callStarted] reports
+/// `unsupported`.
+class NexaAssistant {
+  NexaAssistant({MethodChannel? methods, EventChannel? events, bool? supported})
+    : _methods = methods ?? const MethodChannel('nexa_assistant/methods'),
+      _eventChannel = events ?? const EventChannel('nexa_assistant/events'),
+      supported =
+          supported ??
+          (!kIsWeb && defaultTargetPlatform == TargetPlatform.android);
+
+  final MethodChannel _methods;
+  final EventChannel _eventChannel;
+  final bool supported;
+
+  late final Stream<Map<Object?, Object?>> _raw = supported
+      ? _eventChannel
+            .receiveBroadcastStream()
+            .map((e) => e as Map<Object?, Object?>)
+            .asBroadcastStream()
+      : const Stream.empty();
+
+  /// Events from the device (today: [NexaCallEndRequested]).
+  late final Stream<NexaAssistantEvent> events = _raw
+      .map(NexaAssistantEvent.fromMap)
+      .where((e) => e != null)
+      .cast<NexaAssistantEvent>()
+      .asBroadcastStream();
+
+  /// The in-call foreground service was accepted and then failed to start
+  /// (see [NexaCallServiceStartFailed]). A stream of its own, not an
+  /// [NexaAssistantEvent], so hosts that switch over every event keep
+  /// compiling.
+  late final Stream<NexaCallServiceStartFailed> callServiceFailures = _raw
+      .map(NexaCallServiceStartFailed.tryParse)
+      .where((e) => e != null)
+      .cast<NexaCallServiceStartFailed>()
+      .asBroadcastStream();
+
+  Future<T?> _call<T>(String method, [Map<String, Object?>? args]) async {
+    if (!supported) return null;
+    return _methods.invokeMethod<T>(method, args);
+  }
+
+  /// Keeps the microphone alive while a call runs in the background (an
+  /// Android foreground service with an ongoing notification and an "End
+  /// call" action; its press arrives as [NexaCallEndRequested]). Android
+  /// 14+ only allows the start while the app is on screen and the
+  /// microphone permission is granted (`permission_denied`: ask again once
+  /// it is); otherwise the result says why and the call continues without
+  /// it. A service that was accepted and then failed to start reports on
+  /// [callServiceFailures].
+  Future<NexaCallServiceStart> callStarted({
+    required String title,
+    required String endLabel,
+    String? conversationId,
+  }) async {
+    final m = await _call<Map<Object?, Object?>>('callStarted', {
+      'title': title,
+      'endLabel': endLabel,
+      'conversationId': ?conversationId,
+    });
+    return m == null
+        ? const NexaCallServiceStart(ok: false, reason: 'unsupported')
+        : NexaCallServiceStart.fromMap(m);
+  }
+
+  /// Releases the call service (safe when none runs).
+  Future<void> callEnded() => _call<void>('callEnded');
+}

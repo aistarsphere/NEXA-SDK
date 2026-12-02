@@ -1,0 +1,136 @@
+{
+  "media_hosts": [
+    "media.example.com"
+  ],
+  "valid": [
+    "cards-multi-select-paged.json",
+    "cards-results.json",
+    "detail-stay.json",
+    "detail-story.json",
+    "form-standalone.json",
+    "proposal-booking.json",
+    "proposal-bulk.json",
+    "proposal-editable.json",
+    "proposal-order.json",
+    "proposal-permission.json",
+    "receipt-order.json"
+  ],
+  "invalid": {
+    "bad-currency.json": {
+      "code": "invalid_currency",
+      "path": "/totals/0/amount/currency"
+    },
+    "bad-date.json": {
+      "code": "invalid_date",
+      "path": "/form/fields/7/max"
+    },
+    "bad-locale-key.json": {
+      "code": "invalid_locale",
+      "path": "/title/Arabic"
+    },
+    "bidi-override.json": {
+      "code": "bidi_control",
+      "path": "/title/en"
+    },
+    "bulk-not-boolean.json": {
+      "code": "invalid_type",
+      "path": "/bulk"
+    },
+    "cards-open-url-undeclared.json": {
+      "code": "media_host_not_declared",
+      "path": "/items/0/actions/1/url"
+    },
+    "control-char-label.json": {
+      "code": "control_characters",
+      "path": "/lines/0/label/en"
+    },
+    "default-out-of-range.json": {
+      "code": "out_of_range",
+      "path": "/form/fields/0/default"
+    },
+    "duplicate-line-id.json": {
+      "code": "duplicate",
+      "path": "/lines"
+    },
+    "image-http.json": {
+      "code": "invalid_url",
+      "path": "/images/0/url"
+    },
+    "image-ip-literal.json": {
+      "code": "invalid_url",
+      "path": "/images/0/url"
+    },
+    "ltext-plain-string.json": {
+      "code": "invalid_type",
+      "path": "/title"
+    },
+    "media-host-undeclared.json": {
+      "code": "media_host_not_declared",
+      "path": "/images/0/url"
+    },
+    "missing-summary.json": {
+      "code": "required",
+      "path": "/summary"
+    },
+    "money-float.json": {
+      "code": "invalid_decimal",
+      "path": "/totals/0/amount/amount"
+    },
+    "multi-choice-bounds.json": {
+      "code": "out_of_range",
+      "path": "/form/fields/2"
+    },
+    "nested-composite.json": {
+      "code": "invalid_value",
+      "path": "/form/fields/4/fields/3/type"
+    },
+    "quantity-over-limit.json": {
+      "code": "out_of_range",
+      "path": "/lines/0/quantity"
+    },
+    "summary-too-long.json": {
+      "code": "too_long",
+      "path": "/summary/en"
+    },
+    "unknown-member.json": {
+      "code": "unknown_field",
+      "path": "/script"
+    },
+    "wrong-schema.json": {
+      "code": "schema_version_unsupported",
+      "path": "/schema"
+    },
+    "price-original-currency.json": {
+      "code": "currency_mismatch",
+      "path": "/items/0/original_price"
+    },
+    "invoke-without-arguments.json": {
+      "code": "required",
+      "path": "/items/0/actions/0/arguments"
+    },
+    "rating-over-max.json": {
+      "code": "out_of_range",
+      "path": "/facts/0/typed/value"
+    },
+    "selection-bounds.json": {
+      "code": "out_of_range",
+      "path": "/selection/min_selected"
+    },
+    "receipt-without-status.json": {
+      "code": "required",
+      "path": "/status"
+    },
+    "status-bad-tone.json": {
+      "code": "invalid_value",
+      "path": "/items/0/status/tone"
+    },
+    "receipt-invoke-action.json": {
+      "code": "invalid_value",
+      "path": "/actions/0/kind"
+    },
+    "typed-unknown-type.json": {
+      "code": "invalid_value",
+      "path": "/facts/0/typed/type"
+    }
+  }
+}

@@ -1,0 +1,142 @@
+{
+  "tag": "star-sphere.interaction-binding.v1",
+  "cases": [
+    {
+      "name": "simple",
+      "arguments": {
+        "item_id": "sku_1",
+        "quantity": 2
+      },
+      "canonical_arguments": "{\"item_id\":\"sku_1\",\"quantity\":2}",
+      "arguments_sha256": "f8c33056bcce270d948df099f00b16c4ae44209167f9dc136090893230d95a58",
+      "binding": {
+        "tenant_id": "ten_1",
+        "application_id": "app_1",
+        "subject": "user-123",
+        "tool": "shop.place_order",
+        "operation_id": "op_7f3a",
+        "payload_version": "q_9c1e2b",
+        "interaction_id": "itx_AbCdEf123456",
+        "proposal_invocation_id": "tc_0123456789abcdef",
+        "arguments_sha256": "f8c33056bcce270d948df099f00b16c4ae44209167f9dc136090893230d95a58"
+      },
+      "canonical": "star-sphere.interaction-binding.v1\nten_1\napp_1\nuser-123\nshop.place_order\nop_7f3a\nq_9c1e2b\nitx_AbCdEf123456\ntc_0123456789abcdef\nf8c33056bcce270d948df099f00b16c4ae44209167f9dc136090893230d95a58",
+      "binding_sha256": "06b5cc846a4c4dc520310c9680abd69a7c528046548dfd7dd3e38ba8dee4d178"
+    },
+    {
+      "name": "nested-unicode",
+      "arguments": {
+        "note": "بدون بصل\n\"حار\"",
+        "lines": [
+          {
+            "id": "l1",
+            "qty": 1
+          },
+          {
+            "id": "l2",
+            "qty": 3
+          }
+        ],
+        "address": {
+          "city": "بغداد",
+          "zip": null
+        },
+        "gift": false,
+        "amount": "25000.50"
+      },
+      "canonical_arguments": "{\"address\":{\"city\":\"بغداد\",\"zip\":null},\"amount\":\"25000.50\",\"gift\":false,\"lines\":[{\"id\":\"l1\",\"qty\":1},{\"id\":\"l2\",\"qty\":3}],\"note\":\"بدون بصل\\n\\\"حار\\\"\"}",
+      "arguments_sha256": "eb59bc17ab3db08847ee257555b68fee423916df895d54eca8dc45843ceeee70",
+      "binding": {
+        "tenant_id": "ten_1",
+        "application_id": "app_1",
+        "subject": "مستخدم:٤٢",
+        "tool": "shop.place_order",
+        "operation_id": "op_7f3a",
+        "payload_version": "q_9c1e2b",
+        "interaction_id": "itx_AbCdEf123456",
+        "proposal_invocation_id": "tc_0123456789abcdef",
+        "arguments_sha256": "eb59bc17ab3db08847ee257555b68fee423916df895d54eca8dc45843ceeee70"
+      },
+      "canonical": "star-sphere.interaction-binding.v1\nten_1\napp_1\nمستخدم:٤٢\nshop.place_order\nop_7f3a\nq_9c1e2b\nitx_AbCdEf123456\ntc_0123456789abcdef\neb59bc17ab3db08847ee257555b68fee423916df895d54eca8dc45843ceeee70",
+      "binding_sha256": "f03ce12d8f0a800c2e59eb0ed3b70d3d80b34980b14de851c013adff33306514"
+    },
+    {
+      "name": "key-order",
+      "arguments": {
+        "b": 1,
+        "a": {
+          "d": [],
+          "c": {}
+        },
+        "A": true,
+        "é": "x",
+        "\u0001ctl": "\t"
+      },
+      "canonical_arguments": "{\"\\u0001ctl\":\"\\t\",\"A\":true,\"a\":{\"c\":{},\"d\":[]},\"b\":1,\"é\":\"x\"}",
+      "arguments_sha256": "293f8f482afeed27de8cb210f10b9bef765b83b1930b3f4ab47a0bbd25de03cc",
+      "binding": {
+        "tenant_id": "ten_1",
+        "application_id": "app_1",
+        "subject": "s",
+        "tool": "shop.place_order",
+        "operation_id": "op_7f3a",
+        "payload_version": "q_9c1e2b",
+        "interaction_id": "itx_AbCdEf123456",
+        "proposal_invocation_id": "tc_0123456789abcdef",
+        "arguments_sha256": "293f8f482afeed27de8cb210f10b9bef765b83b1930b3f4ab47a0bbd25de03cc"
+      },
+      "canonical": "star-sphere.interaction-binding.v1\nten_1\napp_1\ns\nshop.place_order\nop_7f3a\nq_9c1e2b\nitx_AbCdEf123456\ntc_0123456789abcdef\n293f8f482afeed27de8cb210f10b9bef765b83b1930b3f4ab47a0bbd25de03cc",
+      "binding_sha256": "e994aa9b73a864f203a360d5f776f963df49f96ad705e57996b71503f95ca376"
+    },
+    {
+      "name": "empty",
+      "arguments": {},
+      "canonical_arguments": "{}",
+      "arguments_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "binding": {
+        "tenant_id": "ten_1",
+        "application_id": "app_1",
+        "subject": "s",
+        "tool": "shop.place_order",
+        "operation_id": "op_7f3a",
+        "payload_version": "q_9c1e2b",
+        "interaction_id": "itx_AbCdEf123456",
+        "proposal_invocation_id": "tc_0123456789abcdef",
+        "arguments_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      },
+      "canonical": "star-sphere.interaction-binding.v1\nten_1\napp_1\ns\nshop.place_order\nop_7f3a\nq_9c1e2b\nitx_AbCdEf123456\ntc_0123456789abcdef\n44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "binding_sha256": "3235c1216eb2bb09d04476666ad94636ebf60c6ec9590760f265f4c50ca5c91d"
+    }
+  ],
+  "not_bindable": [
+    {
+      "name": "float",
+      "arguments": {
+        "x": 1.5
+      }
+    },
+    {
+      "name": "big-int",
+      "arguments": {
+        "x": 9007199254740992
+      }
+    },
+    {
+      "name": "nested-float",
+      "arguments": {
+        "a": [
+          1,
+          {
+            "b": 0.1
+          }
+        ]
+      }
+    }
+  ],
+  "invocation_ids": {
+    "call_id": "tc_0123456789abcdef",
+    "resume_rev_1": "tc_0123456789abcdef:a1",
+    "revise_1": "tc_0123456789abcdef:r1",
+    "notify_rev_2": "tc_0123456789abcdef:n2"
+  }
+}

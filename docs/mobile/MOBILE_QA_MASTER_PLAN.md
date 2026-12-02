@@ -21,7 +21,7 @@ Evidence location: `docs/qa/evidence/<yyyy-mm-dd>/<test-id>/` (logs via `dart ru
 | Q1 static | `flutter analyze packages apps tools` | every task | yes |
 | Q2 format | `dart format --set-exit-if-changed …` (in `tool/check.sh`) | every task | yes |
 | Q3 unit/widget | `tool/check.sh` (all packages) | every task touching the package; otherwise only the touched package's `flutter test` | yes |
-| Q4 Kotlin | `cd apps/nexa_example/android && ./gradlew :nexa_assistant:testDebugUnitTest` | tasks touching `nexa_assistant/android` | yes |
+| Q4 Kotlin | `cd apps/ameer-assistance-app/android && ./gradlew :nexa_assistant:testDebugUnitTest` | tasks touching `nexa_assistant/android` | yes |
 | Q5 targeted integration | `tool/e2e.sh <device> integration_test/<file>` | tasks in Phases B–E | yes for the named file |
 | Q6 builds | `flutter build apk --debug`, `flutter build appbundle --release` (G-03) | Phase gates | yes |
 | Q7 manifest/permissions | `aapt dump permissions` diff against the allow-list in §6 | G-03 and any manifest change | yes |

@@ -71,7 +71,7 @@ Future<String> ensureConversation({required String reason}) {
 | Priority | P0 (M-02) |
 | User problem | Double voice pages; call from the splash returns to the splash; three navigation owners |
 | Root cause | `NexaAssistantView` pushes `MaterialPageRoute`s on the host navigator (`nexa_assistant_view.dart:76-87,448-475`); the header voice button has no guard |
-| Target files | `apps/nexa_example/lib/main.dart` (routes), new `apps/nexa_example/lib/assistant/labeeb_router.dart`, `packages/nexa_sdk/lib/src/features/assistant/nexa_assistant_view.dart` (expose `NexaAssistantPages`), `nexa_assistant_options.dart` |
+| Target files | `apps/ameer-assistance-app/lib/main.dart` (routes), new `apps/ameer-assistance-app/lib/assistant/labeeb_router.dart`, `packages/nexa_sdk/lib/src/features/assistant/nexa_assistant_view.dart` (expose `NexaAssistantPages`), `nexa_assistant_options.dart` |
 | Design | Routes: `/` (conversation list, B-01; until B-01 lands it is the current chat page), `/c/:conversationId` (chat), `/c/:conversationId/call` (call, `fullscreenDialog`), `/history` (optional alias), `/settings`, `/settings/assistant`, dev `/dev/*`. The SDK gains `NexaAssistantPages` with `Widget chatPage(...)`, `Widget callPage(...)`, `Widget historyPage(...)` and **callbacks** `onOpenChat(conversationId)`, `onOpenCall(conversationId)`, `onCallEnded(conversationId)` so the host router decides. Internal pushes remain only for sheets/dialogs. Re-entrancy: `GoRouter` guards `/call` by checking `state.uri` equality (`if (router.state.uri.path.endsWith('/call')) return;`). Call page `onClose` → `context.pop()`; `dispose` still ends the call. "Call from root" = `await coordinator.ensureConversation(reason: 'call_from_root')` then `go('/c/$id/call')`; on end → `pop` lands on `/c/$id`. |
 | Pseudocode | ```dart
 // labeeb_router.dart
@@ -100,7 +100,7 @@ void openCall(BuildContext c, String id) {
 | Priority | P0 (M-12.2, M-03.5) |
 | User problem | A call dies or goes silent when the user switches apps or locks the phone |
 | Root cause | no foreground service holds the microphone for calls; `flutter_webrtc`/`livekit_client` ship none |
-| Target files | `packages/nexa_assistant/android/src/main/kotlin/com/nexa/assistant/CallForegroundService.kt` (new), `AndroidManifest.xml` (plugin: `<service android:foregroundServiceType="microphone|mediaPlayback">`), `NexaAssistantPlugin.kt` (methods `callStarted(title, conversationId)`, `callEnded()`), Dart `packages/nexa_assistant/lib/src/nexa_assistant.dart`, app `apps/nexa_example/lib/assistant/device_assistant.dart` (bridge: listen to `client.voice.state`, start when `isActive`, stop when not) |
+| Target files | `packages/nexa_assistant/android/src/main/kotlin/com/nexa/assistant/CallForegroundService.kt` (new), `AndroidManifest.xml` (plugin: `<service android:foregroundServiceType="microphone|mediaPlayback">`), `NexaAssistantPlugin.kt` (methods `callStarted(title, conversationId)`, `callEnded()`), Dart `packages/nexa_assistant/lib/src/nexa_assistant.dart`, app `apps/ameer-assistance-app/lib/assistant/device_assistant.dart` (bridge: listen to `client.voice.state`, start when `isActive`, stop when not) |
 | Design | Start the service **only while the activity is resumed** (Android 14+ rule); if `start()` throws `ForegroundServiceStartNotAllowedException` record `call.fgs_blocked` and continue (call still works in foreground). Notification: channel `nexa_call`, title "LABEEB call", action "End call" (PendingIntent → plugin → Dart `voice.end()`), `setOngoing(true)`, category `CALL`. `START_NOT_STICKY`. Stop in `callEnded` and in `onTaskRemoved` (end the call: send a `voice_end_requested` event to Dart; if the engine is gone, nothing to do; the server ends it by `idle_timeout`). The wake listener stays paused during calls (existing `followMicrophoneUse`). |
 | Contracts | none |
 | Compatibility | plugin method additive; hosts without the plugin unaffected |
@@ -133,7 +133,7 @@ void openCall(BuildContext c, String id) {
 | Field | Content |
 |---|---|
 | Priority | P0 (M-01.1) |
-| Target files | new `packages/nexa_sdk/lib/src/features/history/nexa_conversation_list_page.dart` (reuses `NexaHistoryController`, `NexaHistoryView` list item), `nexa_assistant_options.dart` (`NexaLaunchMode.list` default for LABEEB), `apps/nexa_example/lib/main.dart` (`/` → list), ARB strings (`listTitle`, `listNew`, `listCall`, `listEmptyBody`) |
+| Target files | new `packages/nexa_sdk/lib/src/features/history/nexa_conversation_list_page.dart` (reuses `NexaHistoryController`, `NexaHistoryView` list item), `nexa_assistant_options.dart` (`NexaLaunchMode.list` default for LABEEB), `apps/ameer-assistance-app/lib/main.dart` (`/` → list), ARB strings (`listTitle`, `listNew`, `listCall`, `listEmptyBody`) |
 | Design | AppBar: brand + settings. Body: `refresh()` on mount; items from `history.entries` (server-backed) with cached entries shown greyed while loading; pull-to-refresh; infinite `loadMore`. Primary FAB "New conversation" → `coordinator.startNew()` → `go('/c/new')` where `new` resolves lazily: the chat page shows the composer and the id is created on first send (A-01 `ensureConversation(reason:'first_message')`). Secondary action "Call" → `ensureConversation(reason:'call_from_list')` → `/c/$id/call`. Tap item → `coordinator.open(id)` → `/c/$id`. Empty state: brand mark + two buttons (reuse `_HomePage` visuals). |
 | Pseudocode | ```dart
 onNew: () async { await coordinator.startNew(); context.go('/c/new'); }
@@ -153,7 +153,7 @@ onTap(entry): () async { await coordinator.open(entry.id); context.go('/c/${entr
 |---|---|
 | Priority | P0 (M-01.5, M-15.2) |
 | Root cause | audit F-01.4, F-15.3 |
-| Target files | `nexa_history.dart` (`_record`, `recordChat`, `recordVoice`, `NexaHistoryOptions.scope`), `nexa_assistant_view.dart:538-543` (stop `recordVoice` when server-backed), `apps/nexa_example/lib/main.dart` (cache file path includes an `accountKey`), `NexaHistoryEntry` (add `conversationId`; keep `sessionId` as deprecated alias) |
+| Target files | `nexa_history.dart` (`_record`, `recordChat`, `recordVoice`, `NexaHistoryOptions.scope`), `nexa_assistant_view.dart:538-543` (stop `recordVoice` when server-backed), `apps/ameer-assistance-app/lib/main.dart` (cache file path includes an `accountKey`), `NexaHistoryEntry` (add `conversationId`; keep `sessionId` as deprecated alias) |
 | Design | `recordChat` keys by `coordinator.conversationId` (not `ses_*`); `recordVoice` is only used when `!serverBacked` and then records under the conversation id with `kind: mixed`. `NexaHistoryOptions.accountKey` (String, default `'default'`) selects the cache file `history_<sha256(accountKey).first8>.json`; `NexaClient.dispose()` does **not** delete other accounts' files; a new `NexaClient.clearLocalData({required accountKey})` deletes this account's cache, media and theme file. Migration: on first load, a file with legacy `session_id` rows starting with `vs_`/`ses_` is dropped (cache only). |
 | Tests | unit: entries keyed by conv id; two account keys → two files; migration drops legacy rows; `history_identity_test.dart` updated |
 | DoD | no `vs_` key written in a server-backed run (assert in test); T-M15-02 |
@@ -413,7 +413,7 @@ Future<void> _applyMute() async { await _transport.setMicrophoneEnabled(enabled:
 | Field | Content |
 |---|---|
 | Priority | P0 for Beta distribution |
-| Files | `apps/nexa_example/android/app/build.gradle.kts` (release signing from `key.properties`, `isMinifyEnabled/isShrinkResources`, ABI splits or app bundle), `src/main/AndroidManifest.xml` (`usesCleartextTraffic` only in `debug` manifest), `proguard-rules.pro` (keep ORT, LiveKit), version name/code from CI, `NexaEnvironment.production` policies for the Beta build |
+| Files | `apps/ameer-assistance-app/android/app/build.gradle.kts` (release signing from `key.properties`, `isMinifyEnabled/isShrinkResources`, ABI splits or app bundle), `src/main/AndroidManifest.xml` (`usesCleartextTraffic` only in `debug` manifest), `proguard-rules.pro` (keep ORT, LiveKit), version name/code from CI, `NexaEnvironment.production` policies for the Beta build |
 | DoD | `flutter build appbundle --release --dart-define-from-file=…` installs and runs on both devices; no cleartext; size recorded |
 | Depends on | none (can run in parallel) |
 

@@ -1,0 +1,2151 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_device/star_sphere_device.dart'
+    show PluginUrlOpener;
+import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
+import 'package:star_sphere_sdk/src/features/chat/bloc/chat_bloc.dart';
+import 'package:star_sphere_sdk/src/features/chat/bloc/chat_event.dart';
+import 'package:star_sphere_sdk/src/features/chat/bloc/chat_state.dart';
+import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_controller.dart';
+import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_presentation.dart';
+import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
+import 'package:star_sphere_sdk/src/features/history/nexa_history.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_host.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ui_document_surface.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_viewport_insets.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_ui_document.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
+import 'package:star_sphere_sdk/src/features/media/nexa_conversation_media.dart';
+import 'package:star_sphere_sdk/src/features/media/nexa_device_actions.dart';
+import 'package:star_sphere_sdk/src/features/media/nexa_media_widgets.dart';
+import 'package:star_sphere_sdk/src/features/tools/labeeb_device_tools.dart';
+import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_call_card.dart';
+import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
+import 'package:star_sphere_sdk/src/features/voice/nexa_live_call_gate.dart';
+import 'package:star_sphere_sdk/src/features/voice/nexa_voice_controller.dart';
+import 'package:star_sphere_sdk/src/features/voice/presentation/star_sphere_call_pill.dart';
+import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_message_options.dart';
+import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_playback.dart';
+import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_recorder_port.dart';
+import 'package:star_sphere_sdk/src/nexa_ui_settings.dart' as sdk;
+import 'package:star_sphere_ui/star_sphere_ui.dart';
+
+/// Embeddable chat body. Self-contained: installs the NEXA theme,
+/// localisations and text direction so it renders correctly inside any host
+/// widget tree, with or without the host's own localisation setup.
+///
+/// Obtain it via `StarSphereClient.chatView()`; do not construct directly.
+class NexaChatView extends StatefulWidget {
+  const NexaChatView({
+    required this.createBloc,
+    required this.settings,
+    this.showEndAction = false,
+    this.onEnded,
+    this.suggestions,
+    this.onVoice,
+    this.media,
+    this.deviceActions,
+    this.history,
+    this.surfaces,
+    this.toolCalls,
+    this.interactions,
+    this.voice,
+    this.callInteractions,
+    this.onOpenCall,
+    this.voiceMessages,
+    this.voiceNotes,
+    super.key,
+  });
+
+  /// Voice messages (`chat.voice_messages`): the composer's microphone,
+  /// shown only while the session is granted `voiceMessages` (null: off).
+  /// Voice messages already in the conversation are drawn either way.
+  final StarSphereVoiceMessageOptions? voiceMessages;
+
+  /// Local details of voice messages sent from this device (peaks, files).
+  final StarSphereVoiceNotes? voiceNotes;
+
+  /// The client's live voice (null: no call UI here). While a call is
+  /// active the chat shows the call pill (state, time, mute, end; design
+  /// "Compact call over chat").
+  final NexaVoiceController? voice;
+
+  /// The call's single active interaction
+  /// (`StarSphereClient.callInteractions.active`; not owned here): shown in
+  /// this chat's surface area, marked "from the call" (lists view only),
+  /// and its interactions leave "from the call" chips in the history. The
+  /// chat's own interactions stay on [interactions]; the two are composed,
+  /// never merged.
+  final StarSphereActiveInteractionController? callInteractions;
+
+  /// The call pill was tapped: return to the full call screen (host
+  /// navigation).
+  final VoidCallback? onOpenCall;
+
+  /// interaction/v1 reviews, forms and cards, shown at their tool call's
+  /// place (null: off). Rendered only while the session has the
+  /// capability; otherwise the confirmation card path applies.
+  final StarSphereInteractionController? interactions;
+
+  /// Host-local Dynamic UI surfaces (e.g. the theme picker).
+  final NexaSurfaceController? surfaces;
+
+  /// labeeb.sdk/1 tool calls, jobs, assets and `nexa.ui/1` documents.
+  final StarSphereToolCallController? toolCalls;
+
+  /// Records the conversation in the local history (null: off).
+  final NexaHistoryController? history;
+
+  /// Attachments / tool runs shared with live voice (null: text only).
+  final NexaConversationMedia? media;
+
+  /// Device actions behind the composer's attach button (null: hidden).
+  final NexaDeviceActions? deviceActions;
+
+  /// Factory for the screen's bloc (injected from the SDK container).
+  final ChatBloc Function() createBloc;
+
+  /// Live presentation settings.
+  final ValueListenable<sdk.NexaUiSettings> settings;
+
+  /// Whether an "end chat" affordance is rendered inside the view.
+  final bool showEndAction;
+
+  /// Called after the user ends the chat.
+  final VoidCallback? onEnded;
+
+  /// Suggested first messages for the empty conversation, per language code
+  /// (`en`, `ar`). Tapping one sends it.
+  final List<String> Function(String languageCode)? suggestions;
+
+  /// When set, the composer shows a live-voice button that calls this.
+  final VoidCallback? onVoice;
+
+  @override
+  State<NexaChatView> createState() => _NexaChatViewState();
+}
+
+class _NexaChatViewState extends State<NexaChatView> {
+  late final ChatBloc _bloc = widget.createBloc()..add(const ChatStarted());
+
+  @override
+  void dispose() {
+    _bloc.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<sdk.NexaUiSettings>(
+      valueListenable: widget.settings,
+      builder: (context, settings, _) {
+        final locale = NexaLocale.fromTag(settings.languageTag);
+        _bloc.languageTag = locale.languageCode;
+        final theme = settings.resolveTheme(context, locale);
+        return Localizations(
+          locale: locale,
+          delegates: NexaLocale.delegatesOf(context),
+          child: Directionality(
+            textDirection: NexaLocale.directionOf(locale),
+            child: Theme(
+              data: theme,
+              child: BlocProvider.value(
+                value: _bloc,
+                child: _ChatBody(
+                  showEndAction: widget.showEndAction,
+                  onEnded: widget.onEnded,
+                  suggestions:
+                      widget.suggestions?.call(locale.languageCode) ?? const [],
+                  onVoice: widget.onVoice,
+                  media: widget.media,
+                  actions: widget.deviceActions,
+                  history: widget.history,
+                  surfaces: widget.surfaces,
+                  toolCalls: widget.toolCalls,
+                  interactions: widget.interactions,
+                  voice: widget.voice,
+                  callInteractions: widget.callInteractions,
+                  onOpenCall: widget.onOpenCall,
+                  voiceMessages: widget.voiceMessages,
+                  voiceNotes: widget.voiceNotes,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ChatBody extends StatefulWidget {
+  const _ChatBody({
+    required this.showEndAction,
+    required this.suggestions,
+    this.onEnded,
+    this.onVoice,
+    this.media,
+    this.actions,
+    this.history,
+    this.surfaces,
+    this.toolCalls,
+    this.interactions,
+    this.voice,
+    this.callInteractions,
+    this.onOpenCall,
+    this.voiceMessages,
+    this.voiceNotes,
+  });
+  final StarSphereVoiceMessageOptions? voiceMessages;
+  final StarSphereVoiceNotes? voiceNotes;
+  final NexaVoiceController? voice;
+  final StarSphereActiveInteractionController? callInteractions;
+  final VoidCallback? onOpenCall;
+  final StarSphereInteractionController? interactions;
+  final NexaSurfaceController? surfaces;
+  final StarSphereToolCallController? toolCalls;
+  final NexaHistoryController? history;
+  final NexaConversationMedia? media;
+  final NexaDeviceActions? actions;
+  final bool showEndAction;
+  final VoidCallback? onEnded;
+  final List<String> suggestions;
+  final VoidCallback? onVoice;
+
+  @override
+  State<_ChatBody> createState() => _ChatBodyState();
+}
+
+class _ChatBodyState extends State<_ChatBody> {
+  static const _nearBottomThreshold = 72.0;
+
+  final _scroll = ScrollController();
+  final Set<String> _promptedPermissions = {};
+
+  /// Whether the viewport is pinned to the newest message.
+  bool _atBottom = true;
+
+  /// New content arrived while scrolled up.
+  bool _unseen = false;
+
+  /// Last accessibility announcement (only changes are announced).
+  String? _announcement;
+  ChatConnection? _announcedConnection;
+  final Set<MessageId> _announcedCompleted = {};
+  final Set<ClientMessageId> _announcedFailed = {};
+
+  int _mediaCount = 0;
+  StreamSubscription<ConversationEvent>? _toolEvents;
+
+  /// The composer's field: typing in it collapses an expanded list.
+  final _composerText = TextEditingController();
+  final _composerFocus = FocusNode(debugLabel: 'nexa_composer');
+  bool _composerHadText = false;
+
+  /// The user started typing (focus gained, or the first character): an
+  /// expanded list goes back to Peek. Edge-triggered so a chip the user
+  /// opens while the keyboard is up still expands.
+  void _onComposerFocus() {
+    if (_composerFocus.hasFocus) _noteTyping();
+  }
+
+  void _onComposerText() {
+    final has = _composerText.text.trim().isNotEmpty;
+    if (has && !_composerHadText) _noteTyping();
+    _composerHadText = has;
+  }
+
+  void _noteTyping() {
+    _active?.noteUserTyping();
+    widget.callInteractions?.noteUserTyping();
+    _documents?.noteUserTyping();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bloc = context.read<ChatBloc>();
+    final tc = widget.toolCalls;
+    if (tc != null && _toolEvents == null) {
+      // Tool calls are answered in this chat's session; device UI
+      // (camera, pickers) is presented from this view.
+      tc
+        ..chatSession = (() => bloc.sessionId?.value)
+        ..conversation = (() => bloc.conversationId)
+        ..presenter = (() => mounted ? context : null)
+        // A tool that records asks the host's permission handler.
+        ..microphonePermission = (() =>
+            mounted ? widget.voice?.microphonePermissionRequest : null)
+        ..uiEventSink = bloc.sendUiEvent;
+      _toolEvents = bloc.toolEvents.listen(tc.ingest);
+    }
+    if (tc != null && bloc.voiceApi == null) {
+      bloc
+        ..voiceApi = tc.api
+        ..voiceLimits =
+            widget.voiceMessages?.limits ?? const VoiceRecordingLimits();
+    }
+  }
+
+  // ------------------------------------------------------ voice messages
+
+  NexaVoiceRecorderController? _recorder;
+  NexaVoicePlayback? _playback;
+  bool _ownsPlayback = false;
+
+  /// The chat's single voice player (created on first use).
+  NexaVoicePlayback? get _voicePlayback {
+    final existing = _playback;
+    if (existing != null) return existing;
+    final tc = widget.toolCalls;
+    final custom = widget.voiceMessages?.playback;
+    if (custom == null && tc == null) return null;
+    _ownsPlayback = custom == null;
+    return _playback =
+        custom?.call() ??
+        StarSphereVoicePlaybackController(content: tc!.api.voiceContent);
+  }
+
+  /// The composer's voice mode, or null (exactly the text composer) unless
+  /// the host asked for voice messages and the session was granted them.
+  NexaComposerVoice? _composerVoice(ChatBloc bloc) {
+    final options = widget.voiceMessages;
+    final cid = bloc.conversationId;
+    if (options == null ||
+        widget.toolCalls == null ||
+        cid == null ||
+        !bloc.voiceMessagesGranted) {
+      return null;
+    }
+    final recorder = _recorder ??= NexaVoiceRecorderController(
+      // The microphone is asked through the host's permission handler.
+      port:
+          options.recorder?.call() ??
+          StarSphereVoiceRecorderPort(
+            requestMicrophone: widget.voice?.microphonePermissionRequest,
+          ),
+      limits: options.limits,
+      warnBefore: (options.style ?? const NexaVoiceMessageStyle()).warnBefore,
+    );
+    recorder.onSend = (rec) {
+      // Taken only when the bloc will accept it; otherwise the take stays
+      // in the preview (a recording is never dropped).
+      if (!bloc.state.canSend ||
+          bloc.sessionId == null ||
+          bloc.voiceApi == null) {
+        return false;
+      }
+      _active?.noteUserMessage();
+      _documents?.noteUserTyping();
+      bloc.add(ChatVoiceMessageSent(rec));
+      return true;
+    };
+    unawaited(recorder.attach(cid));
+    return NexaComposerVoice(
+      controller: recorder,
+      playback: _voicePlayback,
+      style: options.style,
+      onOpenSettings:
+          options.onOpenSettings ?? widget.actions?.options.onOpenSettings,
+    );
+  }
+
+  /// ✕ on an uploading bubble: the upload stops, the bubble goes, and the
+  /// recording returns to the preview (nothing is lost).
+  void _cancelVoiceUpload(ChatBloc bloc, ChatMessage m) {
+    final v = m.voice;
+    final local = v?.localId;
+    if (v == null || local == null) return;
+    bloc.add(ChatVoiceMessageDiscarded(local));
+    final path = v.localPath;
+    if (path != null) {
+      unawaited(
+        _recorder?.restore(
+          VoiceRecording(
+            path: path,
+            duration: v.duration,
+            sizeBytes: v.sizeBytes ?? 0,
+            peaks: v.peaks,
+          ),
+        ),
+      );
+    }
+  }
+
+  /// Long press → delete on an unsent (failed) voice message.
+  void _deleteUnsentVoice(ChatBloc bloc, ChatMessage m) {
+    final v = m.voice;
+    final local = v?.localId;
+    if (v == null || local == null) return;
+    unawaited(_playback?.release(local));
+    bloc.add(ChatVoiceMessageDiscarded(local));
+    final path = v.localPath;
+    if (path != null) {
+      final f = File(path);
+      if (f.existsSync()) unawaited(f.delete().then((_) {}, onError: (_) {}));
+    }
+  }
+
+  /// Voice messages the server knows: their peaks and files are kept on
+  /// this device for history.
+  void _rememberVoice(ConversationState conversation) {
+    final notes = widget.voiceNotes;
+    if (notes == null) return;
+    for (final m in conversation.messages) {
+      if (m.isVoice && m.role == MessageRole.user) unawaited(notes.remember(m));
+    }
+  }
+
+  Future<bool> _openExternal(Uri url) {
+    final opener = widget.actions?.options.urlOpener ?? const PluginUrlOpener();
+    return opener.openInBrowser(url);
+  }
+
+  /// Sends [text]; an image the message refers to is uploaded to the
+  /// conversation first and sent as an attachment (labeeb.sdk/1).
+  Future<void> _send(ChatBloc bloc, String text) async {
+    // An expanded list goes back to Peek; nothing is cancelled.
+    _active?.noteUserMessage();
+    _documents?.noteUserTyping();
+    final media = widget.media;
+    final ref = media?.reference.value;
+    final tc = widget.toolCalls;
+    var attachments = const <String>[];
+    if (ref != null && ref.localPath != null && tc != null) {
+      final l10n = NexaLocalizations.of(context);
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      final cid = bloc.conversationId;
+      if (cid == null) {
+        messenger?.showSnackBar(
+          SnackBar(content: Text(l10n.tcUploadUnavailable)),
+        );
+        return;
+      }
+      try {
+        final name = ref.name ?? ref.localPath!.split('/').last;
+        final asset = await tc.api.uploadAsset(
+          cid,
+          await File(ref.localPath!).readAsBytes(),
+          mime: uploadMimeFor(name) ?? ref.mimeType,
+          filename: name,
+        );
+        attachments = [asset.id];
+        media!.reference.value = ref.copyWith(
+          remoteId: asset.id,
+          status: NexaAttachmentStatus.uploaded,
+        );
+      } on Object catch (e) {
+        final code = gatewayErrorCode(e);
+        messenger?.showSnackBar(
+          SnackBar(
+            content: Text(
+              code == 'forbidden' || code == null
+                  ? l10n.tcUploadUnavailable
+                  : starSphereErrorText(l10n, code),
+            ),
+          ),
+        );
+        return;
+      }
+    }
+    bloc.add(ChatMessageSent(text, attachments: attachments));
+    widget.actions?.onMessageSent(text);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+    // Opened already ended: the divider closes the history, without a
+    // time (when it ended is not known here).
+    final initial = context.read<ChatBloc>().state.conversation;
+    if (initial.phase == ConversationPhase.ended &&
+        initial.messages.isNotEmpty) {
+      _noteSessionEnd(initial, timed: false);
+    }
+    widget.media?.addListener(_onMedia);
+    _mediaCount = widget.media?.items.length ?? 0;
+    widget.interactions?.addListener(_onInteractions);
+    _interactionCount = widget.interactions?.interactions.length ?? 0;
+    if (widget.interactions case final ix?) {
+      _noteConnection(context.read<ChatBloc>().state.connection);
+      // The user's view of the surface (minimised, expanded, the chip
+      // they opened) belongs to the conversation: a chat built again for
+      // it shows the same thing, once.
+      _active = StarSphereActiveInteractionController(
+        ix,
+        online: _online,
+        keepViewState: true,
+      );
+      if (widget.toolCalls case final tc?) {
+        _documents = StarSphereActiveUiDocumentController(tc);
+      }
+    }
+    _seenDocuments.addAll(_documentIds());
+    widget.toolCalls?.addListener(_onToolCalls);
+    widget.voice?.state.addListener(_onCall);
+    _callLive = widget.voice?.state.value.isActive ?? false;
+    widget.callInteractions?.interactions.addListener(_onCallInteractions);
+    widget.callInteractions?.addListener(_onCallActive);
+    _composerFocus.addListener(_onComposerFocus);
+    _composerText.addListener(_onComposerText);
+    _chatOverlay.addListener(_onOverlay);
+    _callOverlay.addListener(_onOverlay);
+  }
+
+  /// Tool calls that already made an open list step aside.
+  final Set<String> _yieldedFor = {};
+
+  /// Another tool call asks the user something (an approval, a device
+  /// permission): the open list steps aside to its pill so the question is
+  /// what the user sees (client-only; the list stays open).
+  void _onToolCalls() {
+    final active = _active;
+    final tc = widget.toolCalls;
+    final current = active?.active;
+    if (active == null ||
+        tc == null ||
+        current == null ||
+        !active.activeYields) {
+      return;
+    }
+    for (final a in tc.activities) {
+      final asks =
+          a.call.status == NexaToolCallStatus.awaitingApproval ||
+          a.phase == StarSphereLocalPhase.awaitingUser;
+      if (asks &&
+          a.call.id != current.view.toolCallId &&
+          _yieldedFor.add(a.call.id)) {
+        active.yieldToPrompt();
+      }
+    }
+  }
+
+  /// The chat's single active interaction (design: one surface above the
+  /// composer; the history keeps chips).
+  StarSphereActiveInteractionController? _active;
+
+  /// The event stream is connected: interactions can be answered (offline,
+  /// every answer is disabled; on reconnect they are re-read first).
+  final ValueNotifier<bool> _online = ValueNotifier(true);
+
+  /// The stream reconnects routinely (idle closes): only a connection that
+  /// stays down this long counts as offline. Meanwhile an answer is still
+  /// a plain request; if it fails, the controller reports it as before.
+  static const _offlineAfter = Duration(seconds: 2);
+  Timer? _offlineTimer;
+
+  void _noteConnection(ChatConnection c) {
+    if (c == ChatConnection.connected) {
+      _offlineTimer?.cancel();
+      _offlineTimer = null;
+      _online.value = true;
+      return;
+    }
+    if (!_online.value || _offlineTimer != null) return;
+    _offlineTimer = Timer(_offlineAfter, () {
+      _offlineTimer = null;
+      if (mounted) _online.value = false;
+    });
+  }
+
+  int _interactionCount = 0;
+
+  /// A new interaction or progress line: rebuild (a new one scrolls into
+  /// view; a replacement keeps the position).
+  void _onInteractions() {
+    if (!mounted) return;
+    final n = widget.interactions!.interactions.length;
+    final added = n > _interactionCount;
+    _interactionCount = n;
+    setState(() {});
+    if (added) _scrollToEnd();
+  }
+
+  /// Tool calls that have a card in the timeline (their interactions are
+  /// shown under it).
+  Set<String> get _toolCardIds => {
+    for (final i in widget.media?.items ?? const <NexaConversationItem>[])
+      if (i is NexaToolCallItem) i.toolCallId,
+  };
+
+  /// One history chip per interaction (design "Reference chip").
+  List<Widget> _references(List<StarSphereInteraction> list) {
+    final active = _active;
+    if (active == null || widget.interactions!.capabilityFallback) {
+      return const [];
+    }
+    return [
+      for (final e in list)
+        // An empty list leaves no chip: its activity line says so.
+        if (!_emptyCards(e.view.document))
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _reference(active, e),
+          ),
+    ];
+  }
+
+  /// An interaction's trace in the history: its reference chip, or, for a
+  /// receipt (Draft 9: history that is never the active surface), the
+  /// receipt itself as a card at its place.
+  Widget _reference(
+    StarSphereActiveInteractionController owner,
+    StarSphereInteraction e, {
+    bool fromCall = false,
+  }) => e.view.kind == InteractionKind.receipt
+      ? StarSphereInteractionCard(
+          key: ValueKey('ix_receipt_card_${e.id}'),
+          controller: owner.interactions,
+          interactionId: e.id,
+          onOpenUrl: _openExternal,
+        )
+      : StarSphereInteractionReference(
+          active: owner,
+          interactionId: e.id,
+          onOpenUrl: _openExternal,
+          fromCall: fromCall,
+        );
+
+  static bool _emptyCards(InteractionDocument? d) =>
+      d is CardsDocument && d.items.isEmpty;
+
+  /// Whether live interactions without a tool card exist (shown last).
+  bool _hasLooseInteractions(Set<String> cards) {
+    final ix = widget.interactions;
+    if (ix == null || ix.capabilityFallback) return false;
+    return ix.interactions.any(
+          (i) => !i.stored && !cards.contains(i.view.toolCallId),
+        ) ||
+        ix.progressMessages.keys.any((id) => !cards.contains(id));
+  }
+
+  /// Stored snapshots of earlier sessions whose tool call is not on a
+  /// loaded page: placed by the time they were first shown.
+  List<_StoredInteraction> _storedLoose(Set<String> cards) {
+    final ix = widget.interactions;
+    if (ix == null || ix.capabilityFallback || _active == null) return const [];
+    return [
+      for (final e in ix.interactions)
+        if (e.stored && !cards.contains(e.view.toolCallId))
+          _StoredInteraction(
+            e.id,
+            e.firstSeenAt ?? DateTime.fromMillisecondsSinceEpoch(0),
+          ),
+    ];
+  }
+
+  /// A call is active: the pill shows (the call's surface follows its own
+  /// active interaction).
+  bool _callLive = false;
+
+  /// The pill keeps one element (its timer) wherever it is placed.
+  final GlobalKey _pillKey = GlobalKey(debugLabel: 'nexa_call_pill');
+
+  /// A Sheet / Focus of the chat's or the call's host is up.
+  final ValueNotifier<bool> _chatOverlay = ValueNotifier(false);
+  final ValueNotifier<bool> _callOverlay = ValueNotifier(false);
+
+  bool get _pillFloats => _chatOverlay.value || _callOverlay.value;
+
+  void _onOverlay() => _rebuildSoon();
+
+  Widget _callPill(NexaVoiceController voice) => KeyedSubtree(
+    key: _pillKey,
+    child: StarSphereCallPill(
+      key: const ValueKey('nexa_call_pill'),
+      voice: voice,
+      onOpen: widget.onOpenCall,
+    ),
+  );
+
+  void _onCall() {
+    final live = widget.voice?.state.value.isActive ?? false;
+    if (live == _callLive) return;
+    _callLive = live;
+    if (live) {
+      // The call owns the microphone and the audio: a recording stops into
+      // its preview (nothing sent or lost), playback pauses.
+      unawaited(_recorder?.interrupt());
+      unawaited(_playback?.pause());
+    }
+    _rebuildSoon();
+  }
+
+  /// Call interactions that already made the chat's open list step aside.
+  final Set<String> _callYielded = {};
+
+  /// One docked surface at a time: when the call's interaction comes on
+  /// screen, the chat's open list steps aside to its pill (client-only;
+  /// a chat review never yields).
+  void _onCallActive() {
+    final call = widget.callInteractions;
+    final chat = _active;
+    final id = call?.activeId;
+    if (call == null ||
+        chat == null ||
+        id == null ||
+        !starSphereInteractionShown(call) ||
+        !_callYielded.add(id)) {
+      return;
+    }
+    if (starSphereInteractionShown(chat) && chat.activeYields) {
+      chat.yieldToPrompt();
+    }
+  }
+
+  /// The call's interactions changed (a new chip, a state): rebuild the
+  /// history.
+  void _onCallInteractions() => _rebuildSoon();
+
+  /// Rebuilds now, or after the current frame when the change arrives
+  /// while the tree is locked (a call page ending the call as it unmounts).
+  void _rebuildSoon() {
+    if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+      return;
+    }
+    setState(() {});
+  }
+
+  /// The call's interactions of [toolCallIds] not already the chat's own
+  /// (one chip per interaction id).
+  List<StarSphereInteraction> _callFor(Iterable<String> toolCallIds) {
+    final call = widget.callInteractions?.interactions;
+    if (call == null) return const [];
+    final ids = toolCallIds.toSet();
+    return [
+      for (final e in call.interactions)
+        if (ids.contains(e.view.toolCallId) && !_chatHas(e.id)) e,
+    ];
+  }
+
+  bool _chatHas(String id) => widget.interactions?.interaction(id) != null;
+
+  /// "From the call" chips (tapping opens the call's interaction in this
+  /// chat's surface while it is open, a read-only snapshot after).
+  List<Widget> _callReferences(List<StarSphereInteraction> list) {
+    final call = widget.callInteractions;
+    if (call == null) return const [];
+    return [
+      for (final e in list)
+        if (!_emptyCards(e.view.document))
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _reference(call, e, fromCall: true),
+          ),
+    ];
+  }
+
+  /// The call's interactions whose tool call has no item in this timeline:
+  /// placed by the time they were first shown.
+  List<_StoredInteraction> _callLoose(Set<String> cards) {
+    final call = widget.callInteractions?.interactions;
+    if (call == null) return const [];
+    return [
+      for (final e in call.interactions)
+        if (!cards.contains(e.view.toolCallId) && !_chatHas(e.id))
+          _StoredInteraction(
+            e.id,
+            e.firstSeenAt ?? DateTime.fromMillisecondsSinceEpoch(0),
+            call: true,
+          ),
+    ];
+  }
+
+  @override
+  void dispose() {
+    _recorder?.dispose();
+    final playback = _playback;
+    if (_ownsPlayback && playback is StarSphereVoicePlaybackController) {
+      playback.dispose();
+    }
+    widget.voice?.state.removeListener(_onCall);
+    widget.callInteractions?.interactions.removeListener(_onCallInteractions);
+    widget.callInteractions?.removeListener(_onCallActive);
+    widget.media?.removeListener(_onMedia);
+    widget.interactions?.removeListener(_onInteractions);
+    widget.toolCalls?.removeListener(_onToolCalls);
+    _active?.dispose();
+    _chatOverlay.dispose();
+    _callOverlay.dispose();
+    _offlineTimer?.cancel();
+    _online.dispose();
+    _documents?.dispose();
+    _composerFocus
+      ..removeListener(_onComposerFocus)
+      ..dispose();
+    _composerText
+      ..removeListener(_onComposerText)
+      ..dispose();
+    // This view's sender goes away with it (the client's fallback takes
+    // over); never clear one a newer chat view installed.
+    final tc = widget.toolCalls;
+    if (tc != null && _bloc != null && tc.uiEventSink == _bloc!.sendUiEvent) {
+      tc.uiEventSink = null;
+    }
+    unawaited(_toolEvents?.cancel());
+    _scroll
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  /// `nexa.ui/1` documents through the Active Interaction Surface (null:
+  /// no surface here; they stay inline cards).
+  StarSphereActiveUiDocumentController? _documents;
+
+  /// Documents already on screen: only a fresh one opens the surface (a
+  /// restored history never does).
+  final Set<String> _seenDocuments = {};
+
+  Iterable<String> _documentIds() => [
+    for (final i in widget.media?.items ?? const <NexaConversationItem>[])
+      if (i is NexaUiDocumentItem) i.uiId,
+  ];
+
+  void _presentFreshDocuments() {
+    final docs = _documents;
+    final now = DateTime.now().toUtc();
+    for (final i in widget.media?.items ?? const <NexaConversationItem>[]) {
+      if (i is! NexaUiDocumentItem || !_seenDocuments.add(i.uiId)) continue;
+      final fresh =
+          i.surface == NexaItemSurface.chat &&
+          now.difference(i.createdAt).abs() < const Duration(minutes: 2);
+      if (docs != null && fresh) {
+        // A fresh document takes the surface from an open list (it steps
+        // aside to its pill); a review on screen keeps it, and the
+        // document waits behind it.
+        final active = _active;
+        if (starSphereInteractionShown(active) && active!.activeYields) {
+          active.yieldToPrompt();
+        }
+        docs.present(i.uiId);
+      }
+    }
+  }
+
+  void _onMedia() {
+    if (!mounted) return;
+    _presentFreshDocuments();
+    final n = widget.media!.items.length;
+    final added = n > _mediaCount;
+    _mediaCount = n;
+    setState(() {});
+    if (added) _scrollToEnd(force: true);
+  }
+
+  Future<void> _directions(
+    BuildContext context,
+    NexaDeviceActions actions,
+    NexaPlace place,
+  ) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final failed = NexaLocalizations.of(context).directionsFailed;
+    final r = await actions.openDirections(context, place);
+    if (!r.isSuccess) {
+      messenger?.showSnackBar(SnackBar(content: Text(failed)));
+    }
+  }
+
+  /// Messages and media items in time order; the tool calls of one turn
+  /// (adjacent, no message between them) are one entry.
+  List<Object> _timeline(List<ChatMessage> messages) {
+    final cards = _toolCardIds;
+    final base = _turns(
+      _ordered(messages, [
+        ..._storedLoose(cards),
+        ..._callLoose(cards),
+      ], _sessionEnds),
+    );
+    if (!_hasLooseInteractions(cards)) return base;
+    // The interactions without a tool card belong before a trailing
+    // session-end divider (they are that session's).
+    var at = base.length;
+    while (at > 0 && base[at - 1] is _SessionEnd) {
+      at--;
+    }
+    return [...base.take(at), _LooseInteractions(cards), ...base.skip(at)];
+  }
+
+  /// Where sessions of this conversation ended (design "Session recovery &
+  /// end": a divider marks the end). Recorded on the device when the view
+  /// sees it happen: the conversation state carries no end time.
+  final List<_SessionEnd> _sessionEnds = [];
+  final Set<String> _endedSessions = {};
+
+  /// The newest time in the timeline: a divider is anchored after it even
+  /// when the device clock is behind the server's message times.
+  DateTime _latestItemTime(ConversationState conv) {
+    var latest = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+    for (final m in conv.messages) {
+      if (m.createdAt.isAfter(latest)) latest = m.createdAt;
+    }
+    for (final i in widget.media?.items ?? const <NexaConversationItem>[]) {
+      if (i.createdAt.isAfter(latest)) latest = i.createdAt;
+    }
+    return latest;
+  }
+
+  /// The session ended ([timed]: seen now) or was replaced by a new one: a
+  /// divider goes where it ended. Once per session.
+  void _noteSessionEnd(
+    ConversationState conv, {
+    String? sessionId,
+    bool timed = true,
+  }) {
+    final id = sessionId ?? conv.sessionId?.value ?? '';
+    if (!_endedSessions.add(id)) return;
+    final now = clock.now();
+    // Right after the items present now (server times), whatever the
+    // device clock says: later replies sort below it.
+    final hasItems =
+        conv.messages.isNotEmpty || (widget.media?.items.isNotEmpty ?? false);
+    final anchor = hasItems
+        ? _latestItemTime(conv).add(const Duration(microseconds: 1))
+        : now;
+    _sessionEnds.add(_SessionEnd(anchor, timed ? now : null));
+  }
+
+  void _trackSessionEnd(ChatState prev, ChatState now) {
+    final a = prev.conversation;
+    final b = now.conversation;
+    // A cleared / new conversation starts without dividers.
+    if (a.messages.isNotEmpty && b.messages.isEmpty) {
+      _sessionEnds.clear();
+      _endedSessions.clear();
+    }
+    if (b.phase == ConversationPhase.ended &&
+        a.phase != ConversationPhase.ended) {
+      _noteSessionEnd(b);
+      return;
+    }
+    // A renewed session (expiry, stale state): the old one ended where the
+    // new one starts.
+    final was = a.sessionId?.value;
+    final is_ = b.sessionId?.value;
+    if (was != null && is_ != null && was != is_ && a.messages.isNotEmpty) {
+      _noteSessionEnd(a, sessionId: was);
+    }
+  }
+
+  /// Folds adjacent tool call items into [_ToolTurn]s. A turn after the
+  /// last user message may offer a retry of that message.
+  static List<Object> _turns(List<Object> ordered) {
+    final out = <Object>[];
+    String? lastUser;
+    var userAfter = <int>[];
+    for (final o in ordered) {
+      if (o is ChatMessage && o.role == MessageRole.user) {
+        lastUser = o.text;
+        userAfter = [
+          for (final (i, e) in out.indexed)
+            if (e is _ToolTurn) i,
+        ];
+      }
+      if (o is NexaToolCallItem) {
+        final prev = out.lastOrNull;
+        if (prev is _ToolTurn) {
+          out[out.length - 1] = prev.add(o.toolCallId);
+        } else {
+          out.add(_ToolTurn([o.toolCallId], userText: lastUser));
+        }
+        continue;
+      }
+      out.add(o);
+    }
+    // Turns followed by a newer user message are history: no retry there.
+    for (final i in userAfter) {
+      out[i] = (out[i] as _ToolTurn).withoutRetry();
+    }
+    return out;
+  }
+
+  List<Object> _ordered(
+    List<ChatMessage> messages, [
+    List<_StoredInteraction> stored = const [],
+    List<_SessionEnd> ends = const [],
+  ]) {
+    final items = widget.media?.items ?? const <NexaConversationItem>[];
+    if (items.isEmpty && stored.isEmpty && ends.isEmpty) return messages;
+    final n = messages.length + items.length;
+    final out =
+        <(DateTime, int, Object)>[
+          for (final (i, m) in messages.indexed) (m.createdAt, i, m),
+          for (final (i, it) in items.indexed)
+            (it.createdAt, messages.length + i, it),
+          for (final (i, s) in stored.indexed) (s.at, n + i, s),
+          for (final (i, e) in ends.indexed)
+            (e.anchor, n + stored.length + i, e),
+        ]..sort((a, b) {
+          final c = a.$1.compareTo(b.$1);
+          return c != 0 ? c : a.$2.compareTo(b.$2);
+        });
+    return [for (final e in out) e.$3];
+  }
+
+  Widget _mediaRow(BuildContext context, NexaConversationItem item) {
+    final actions = widget.actions;
+    return switch (item) {
+      NexaAttachmentItem() => NexaAttachmentBubble(
+        item: item,
+        onOpen: () => openNexaImage(context, item.attachment, actions),
+      ),
+      NexaToolRunItem() => NexaToolRunCard(item: item, actions: actions),
+      NexaPlacesItem() => NexaPlacesCard(
+        item: item,
+        selectedPlaceId: widget.media?.selectedPlaceId,
+        onSelect: widget.media?.selectPlace,
+        onDirections: actions == null || !actions.canOpenDirections
+            ? null
+            : (place) => _directions(context, actions, place),
+        onRetry: actions == null || !actions.canShareLocation
+            ? null
+            : () => actions.shareLocation(context),
+        onOpenSettings: actions?.options.onOpenSettings,
+      ),
+      NexaSurfaceItem(:final surfaceId) => _surfaceRow(context, surfaceId),
+      NexaTranscriptRefItem() => const SizedBox.shrink(),
+      NexaToolCallItem(:final toolCallId) => _toolTurn(
+        context,
+        _ToolTurn([toolCallId]),
+      ),
+      NexaUiDocumentItem(:final uiId) => switch (widget.toolCalls) {
+        // Through the surface: the history keeps a chip.
+        final _? when _documents != null => StarSphereUiDocumentReference(
+          documents: _documents!,
+          uiId: uiId,
+          interactions: _active,
+          openExternal: _openExternal,
+        ),
+        final tc? => NexaUiDocumentCard(
+          uiId: uiId,
+          controller: tc,
+          openExternal: _openExternal,
+        ),
+        null => const SizedBox.shrink(),
+      },
+      NexaAssetItem(:final asset, :final toolCallId) =>
+        // Shown inside its tool card when that card is on screen.
+        widget.toolCalls == null ||
+                (toolCallId != null &&
+                    widget.toolCalls!.activity(toolCallId) != null)
+            ? const SizedBox.shrink()
+            : StarSphereAssetView(
+                asset: asset,
+                bytes: widget.toolCalls!.assetBytes,
+                onDelete: widget.toolCalls!.deleteAsset,
+              ),
+    };
+  }
+
+  /// The tool calls of one turn: the calls that need nothing from the user
+  /// share one activity line (latest phrase, total count); a call that
+  /// waits for the user keeps its card (Allow, Confirm, settings recovery,
+  /// job cancel, files, result lists). Chips follow their call.
+  Widget _toolTurn(BuildContext context, _ToolTurn turn) {
+    final tc = widget.toolCalls;
+    if (tc == null) return const SizedBox.shrink();
+    final bloc = context.read<ChatBloc>();
+    return ListenableBuilder(
+      key: Key('labeeb_turn_${turn.ids.first}'),
+      listenable: Listenable.merge([
+        tc,
+        ?widget.interactions,
+        ?widget.callInteractions?.interactions,
+      ]),
+      builder: (context, _) {
+        final quiet = <String>[];
+        final calls = <String>[];
+        for (final id in turn.ids) {
+          final a = tc.activity(id);
+          if (a == null) continue;
+          calls.add(id);
+          final refs =
+              widget.interactions?.forToolCall(id) ??
+              const <StarSphereInteraction>[];
+          final callRefs = _callFor([id]);
+          // A call answered by its interaction (the review is in the
+          // surface) needs nothing more from its own card.
+          if (StarSphereToolCallCard.isQuiet(a) ||
+              (refs.isNotEmpty &&
+                  _active != null &&
+                  a.phase == StarSphereLocalPhase.idle &&
+                  a.recovery == null &&
+                  a.assets.isEmpty) ||
+              (callRefs.isNotEmpty &&
+                  a.phase == StarSphereLocalPhase.idle &&
+                  a.recovery == null &&
+                  a.assets.isEmpty)) {
+            quiet.add(id);
+          }
+        }
+        if (calls.isEmpty) return const SizedBox.shrink();
+        final text = turn.userText;
+        final retry = text == null || text.trim().isEmpty
+            ? null
+            : () {
+                if (!bloc.state.canSend) return;
+                _active?.noteUserMessage();
+                bloc.add(ChatMessageSent(text));
+              };
+        List<Widget> refsOf(Iterable<String> ids) => [
+          ..._references([
+            for (final id in ids) ...?widget.interactions?.forToolCall(id),
+          ]),
+          ..._callReferences(_callFor(ids)),
+        ];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final id in calls)
+              if (!quiet.contains(id)) ...[
+                StarSphereToolCallCard(
+                  toolCallId: id,
+                  controller: tc,
+                  openExternal: _openExternal,
+                ),
+                ...refsOf([id]),
+              ] else if (id == quiet.first) ...[
+                StarSphereActivityLine.merged(
+                  controller: tc,
+                  toolCallIds: quiet,
+                  interactions: widget.interactions,
+                  onRetry: bloc.state.canSend ? retry : null,
+                ),
+                ...refsOf(quiet),
+              ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _surfaceRow(BuildContext context, String surfaceId) {
+    final surfaces = widget.surfaces;
+    final s = surfaces?.surface(surfaceId);
+    if (surfaces == null || s == null) return const SizedBox.shrink();
+    if (s.presentation == NexaPresentation.expandable) {
+      return NexaSurfaceExpandable(surfaceId: surfaceId, controller: surfaces);
+    }
+    final overlay = const {
+      NexaPresentation.bottomSheet,
+      NexaPresentation.modal,
+      NexaPresentation.fullScreen,
+      NexaPresentation.floatingPanel,
+    }.contains(s.presentation);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        NexaSurfaceCard(surfaceId: surfaceId, controller: surfaces),
+        if (overlay)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton.icon(
+              key: Key('nexa_surface_open_$surfaceId'),
+              onPressed: () => showNexaSurface(context, surfaces, surfaceId),
+              icon: const Icon(Icons.open_in_full_rounded),
+              label: Text(NexaLocalizations.of(context).duiOpen),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Older messages were added in front (not a new message).
+  bool _prepended(ChatState prev, ChatState now) {
+    final a = prev.conversation.messages;
+    final b = now.conversation.messages;
+    return a.isNotEmpty &&
+        b.length > a.length &&
+        b.first.id != a.first.id &&
+        b.last.id == a.last.id;
+  }
+
+  /// A prepend grows the list above the viewport: move by the added height
+  /// so the message being read stays where it is.
+  void _keepPositionAfterPrepend() {
+    if (!_scroll.hasClients) return;
+    final oldMax = _scroll.position.maxScrollExtent;
+    final oldPixels = _scroll.position.pixels;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      _scroll.jumpTo(oldPixels + (_scroll.position.maxScrollExtent - oldMax));
+    });
+  }
+
+  ChatBloc? _bloc;
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    final bloc = _bloc;
+    if (bloc != null &&
+        bloc.state.olderBefore != null &&
+        !bloc.state.loadingOlder &&
+        _scroll.position.pixels <= _scroll.position.minScrollExtent + 200) {
+      bloc.add(const ChatOlderRequested());
+    }
+    final distance = _scroll.position.maxScrollExtent - _scroll.position.pixels;
+    final atBottom = distance <= _nearBottomThreshold;
+    if (atBottom != _atBottom || (atBottom && _unseen)) {
+      setState(() {
+        _atBottom = atBottom;
+        if (atBottom) _unseen = false;
+      });
+    }
+  }
+
+  void _scrollToEnd({bool force = false, int retries = 2}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      // The list may have attached this frame (first message after the
+      // empty state) without being laid out yet: try again next frame.
+      if (!_scroll.position.hasContentDimensions) {
+        if (retries > 0) _scrollToEnd(force: force, retries: retries - 1);
+        return;
+      }
+      if (!force && !_atBottom) {
+        if (!_unseen) setState(() => _unseen = true);
+        return;
+      }
+      final target = _scroll.position.maxScrollExtent;
+      final duration = NexaMotion.of(context, NexaMotion.medium);
+      if (duration == Duration.zero) {
+        _scroll.jumpTo(target);
+      } else {
+        _scroll.animateTo(
+          target,
+          duration: duration,
+          curve: NexaMotion.emphasizedDecelerate,
+        );
+      }
+      if (_unseen) setState(() => _unseen = false);
+    });
+  }
+
+  Future<void> _promptPermission(
+    BuildContext context,
+    PendingPermission p,
+  ) async {
+    if (!_promptedPermissions.add(p.requestId)) return;
+    final bloc = context.read<ChatBloc>();
+    final proceed = await showNexaPermissionRationale(
+      context,
+      permission: p.permission,
+      reason: p.reason,
+    );
+    bloc.add(ChatPermissionAnswered(requestId: p.requestId, proceed: proceed));
+  }
+
+  /// Derives the next live-region announcement from a state transition.
+  void _announce(ChatState prev, ChatState next, NexaLocalizations l10n) {
+    String? text;
+    if (next.connection != _announcedConnection) {
+      _announcedConnection = next.connection;
+      text = switch (next.connection) {
+        ChatConnection.reconnecting => l10n.reconnecting,
+        ChatConnection.connected =>
+          prev.connection == ChatConnection.reconnecting
+              ? l10n.connected
+              : null,
+        _ => null,
+      };
+    }
+    for (final m in next.conversation.messages) {
+      if (m.role == MessageRole.assistant &&
+          m.status == MessageStatus.completed &&
+          _announcedCompleted.add(m.id)) {
+        text = l10n.semanticsAssistantFinished;
+      }
+      final cid = m.clientMessageId;
+      if (cid != null &&
+          m.status == MessageStatus.failed &&
+          _announcedFailed.add(cid)) {
+        text = l10n.semanticsMessageFailed;
+      }
+    }
+    if (text != null && text != _announcement) {
+      setState(() => _announcement = text);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = NexaLocalizations.of(context);
+    return BlocConsumer<ChatBloc, ChatState>(
+      listener: (context, state) {
+        final prev = _lastState ?? state;
+        _lastState = state;
+        _noteConnection(state.connection);
+        _trackSessionEnd(prev, state);
+        if (_prepended(prev, state)) {
+          _keepPositionAfterPrepend();
+        } else if (prev.conversation.messages != state.conversation.messages) {
+          final last = state.conversation.messages.lastOrNull;
+          // A voice message enters from the composer; the list follows
+          // only when the user was at the bottom (design).
+          final ownNew =
+              last != null &&
+              last.role == MessageRole.user &&
+              last.status == MessageStatus.pending &&
+              !last.isVoice &&
+              prev.conversation.messages.length <
+                  state.conversation.messages.length;
+          _scrollToEnd(force: ownNew);
+        }
+        for (final p in state.conversation.pendingPermissions) {
+          _promptPermission(context, p);
+        }
+        _announce(prev, state, l10n);
+        if (prev.conversation.messages != state.conversation.messages) {
+          _rememberVoice(state.conversation);
+        }
+        final history = widget.history;
+        if (history != null &&
+            prev.conversation.messages != state.conversation.messages) {
+          history.recordChat(
+            state.conversation,
+            conversationId: context.read<ChatBloc>().conversationId,
+          );
+        }
+      },
+      builder: (context, state) {
+        final bloc = _bloc = context.read<ChatBloc>();
+        final conv = state.conversation;
+        final timeline = _timeline(conv.messages);
+        final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+        return StarSphereViewportInsetsBuilder(
+          builder: (context, viewport) => LayoutBuilder(
+            builder: (context, box) {
+              // What the conversation ends above: the keyboard, or the
+              // host's floating call control when it is on this screen (a
+              // call that this chat shows no pill for). The composer and the
+              // surface stay above both.
+              final bottomInset = math.max(keyboard, viewport.bottom);
+              // The surface sizes its detents (Peek ≈ 40 %, Sheet up to the
+              // whole conversation viewport) from this view's height less the
+              // keyboard and the composer, so the composer always stays on
+              // screen.
+              final area =
+                  (box.maxHeight.isFinite
+                      ? box.maxHeight
+                      : MediaQuery.sizeOf(context).height) -
+                  bottomInset -
+                  96 -
+                  (_callLive ? StarSphereCallPill.height + 10 : 0);
+              final content = _content(
+                context,
+                state,
+                bloc,
+                conv,
+                timeline,
+                l10n,
+                bottomInset,
+                area,
+                area + 96,
+              );
+              final voice = widget.voice;
+              if (voice == null) return content;
+              // While a Sheet / Focus is up the pill floats at the top of the
+              // chat, above the scrim (the overlays are sized to leave it that
+              // room): mute and end stay one tap away. The conversation keeps
+              // its element (scroll, composer) when the pill moves or goes.
+              return Stack(
+                children: [
+                  Positioned.fill(
+                    key: const ValueKey('nexa_chat_content'),
+                    child: content,
+                  ),
+                  if (_callLive && _pillFloats)
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: _callPill(voice),
+                    ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _content(
+    BuildContext context,
+    ChatState state,
+    ChatBloc bloc,
+    ConversationState conv,
+    List<Object> timeline,
+    NexaLocalizations l10n,
+    double bottomInset,
+    double area,
+    double full,
+  ) {
+    final active = _active;
+    Widget chat(BuildContext context, Widget? callDocked) {
+      if (active == null) {
+        return _layout(
+          context,
+          state,
+          bloc,
+          conv,
+          timeline,
+          l10n,
+          bottomInset,
+          docked: callDocked,
+        );
+      }
+      return StarSphereInteractionHost(
+        active: active,
+        // The call pill stays reachable: no Focus over the whole app while
+        // a call is live (Focus and Sheet leave the pill's row free).
+        focusOverApp: !_callLive,
+        overlayShown: _chatOverlay,
+        dockedHeight: area,
+        overlayHeight: full,
+        bottomInset: bottomInset,
+        onOpenUrl: _openExternal,
+        documents: _documents,
+        openExternal: _openExternal,
+        builder: (context, docked) => _layout(
+          context,
+          state,
+          bloc,
+          conv,
+          timeline,
+          l10n,
+          bottomInset,
+          // Both docked (the chat's list steps aside to its pill when the
+          // call's comes, see _onCallActive): together they never push the
+          // composer off screen; when space is short they scroll.
+          docked: callDocked == null || docked == null
+              ? callDocked ?? docked
+              : ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: math.max(0, area)),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [callDocked, docked],
+                    ),
+                  ),
+                ),
+        ),
+      );
+    }
+
+    final call = widget.callInteractions;
+    if (call == null) return chat(context, null);
+    // The call's interaction in this chat's surface area (composed with
+    // the chat's own host, never merged into it): docked above the chat's,
+    // its Sheet / Focus over the whole conversation. When the call ends
+    // its interactions close and the surface goes; the chips stay.
+    return StarSphereInteractionHost(
+      active: call,
+      fromCall: true,
+      focusOverApp: !_callLive,
+      overlayShown: _callOverlay,
+      dockedHeight: area,
+      overlayHeight: full,
+      bottomInset: bottomInset,
+      onOpenUrl: _openExternal,
+      builder: chat,
+    );
+  }
+
+  Widget _layout(
+    BuildContext context,
+    ChatState state,
+    ChatBloc bloc,
+    ConversationState conv,
+    List<Object> timeline,
+    NexaLocalizations l10n,
+    double bottomInset, {
+    Widget? docked,
+  }) {
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surface,
+      child: Padding(
+        // Keyboard: when the host did not wrap us in a Scaffold the inset
+        // is still here; a Scaffold body sees 0 (already consumed).
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: Column(
+          children: [
+            NexaLiveAnnouncer(message: _announcement),
+            _Banners(state: state, l10n: l10n),
+            // Everything above the composer. The docked surface is bounded
+            // by the space that is really there (the composer below has
+            // its own height: larger text, a recording), so it scrolls
+            // inside instead of pushing anything off the screen.
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, above) => Column(
+                  children: [
+                    Expanded(
+                      child: Stack(
+                        alignment: AlignmentDirectional.bottomCenter,
+                        children: [
+                          if (conv.messages.isEmpty &&
+                              (widget.media?.items.isEmpty ?? true) &&
+                              timeline.isEmpty)
+                            _EmptyState(
+                              l10n: l10n,
+                              suggestions: widget.suggestions,
+                              onSuggestion: state.canSend
+                                  ? (text) => bloc.add(ChatMessageSent(text))
+                                  : null,
+                            )
+                          else
+                            ListView.separated(
+                              key: const Key('nexa_message_list'),
+                              controller: _scroll,
+                              keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.onDrag,
+                              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                              itemCount: timeline.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 12),
+                              itemBuilder: (context, i) => switch (timeline[i]) {
+                                final ChatMessage m
+                                    when m.isVoice &&
+                                        m.role == MessageRole.user =>
+                                  _voiceRow(context, bloc, state, m),
+                                final ChatMessage m => _MessageRow(
+                                  message: m,
+                                  state: state,
+                                  onRetry: (id) =>
+                                      bloc.add(ChatMessageRetried(id)),
+                                  onToolAction: (a) =>
+                                      bloc.add(ChatToolActionSubmitted(a)),
+                                ),
+                                final NexaConversationItem it => _mediaRow(
+                                  context,
+                                  it,
+                                ),
+                                final _ToolTurn t => _toolTurn(context, t),
+                                _LooseInteractions(:final cards) =>
+                                  ListenableBuilder(
+                                    key: const Key('nexa_loose_interactions'),
+                                    listenable: widget.interactions!,
+                                    builder: (context, _) => Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: _references([
+                                        for (final e
+                                            in widget
+                                                .interactions!
+                                                .interactions)
+                                          if (!e.stored &&
+                                              !cards.contains(
+                                                e.view.toolCallId,
+                                              ))
+                                            e,
+                                      ]),
+                                    ),
+                                  ),
+                                _StoredInteraction(:final id, call: true) =>
+                                  ListenableBuilder(
+                                    key: Key('nexa_call_interaction_$id'),
+                                    listenable:
+                                        widget.callInteractions!.interactions,
+                                    builder: (context, _) => Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (widget
+                                                .callInteractions!
+                                                .interactions
+                                                .interaction(id)
+                                            case final e?)
+                                          ..._callReferences([e]),
+                                      ],
+                                    ),
+                                  ),
+                                final _SessionEnd e =>
+                                  StarSphereSessionEndDivider(
+                                    key: Key(
+                                      'nexa_session_end_${e.anchor.microsecondsSinceEpoch}',
+                                    ),
+                                    endedAt: e.at,
+                                  ),
+                                _StoredInteraction(:final id) => Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (widget.interactions!.interaction(id)
+                                        case final e?)
+                                      ..._references([e]),
+                                  ],
+                                ),
+                                _ => const SizedBox.shrink(),
+                              },
+                            ),
+                          if (state.loadingOlder)
+                            const Align(
+                              alignment: AlignmentDirectional.topCenter,
+                              child: LinearProgressIndicator(
+                                key: Key('nexa_older_loading'),
+                                minHeight: 2,
+                              ),
+                            ),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: NexaJumpToLatestButton(
+                              visible: !_atBottom && _unseen,
+                              onPressed: () => _scrollToEnd(force: true),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    // Design "Compact call over chat": the call pill sits just above
+                    // the surface (or the composer); it moves to the top while an
+                    // overlay is up.
+                    if (_callLive && !_pillFloats && widget.voice != null)
+                      _callPill(widget.voice!),
+                    if (conv.phase != ConversationPhase.ended) ...[
+                      if (widget.media case final media?)
+                        ValueListenableBuilder(
+                          valueListenable: media.reference,
+                          builder: (context, ref, _) => ref == null
+                              ? const SizedBox.shrink()
+                              : NexaReferenceChip(
+                                  attachment: ref,
+                                  onClear: () => media.reference.value = null,
+                                ),
+                        ),
+                      if (docked != null)
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: math.max(
+                              0,
+                              above.maxHeight -
+                                  (_callLive &&
+                                          !_pillFloats &&
+                                          widget.voice != null
+                                      ? StarSphereCallPill.outerHeight
+                                      : 0),
+                            ),
+                          ),
+                          child: docked,
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            if (conv.phase == ConversationPhase.ended)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  switch (conv.endReason) {
+                    SessionEndReason.quotaExceeded => l10n.sessionEndedQuota,
+                    SessionEndReason.expired => l10n.sessionExpired,
+                    _ => l10n.sessionEnded,
+                  },
+                  key: const Key('nexa_session_ended'),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              )
+            else ...[
+              NexaComposer(
+                controller: _composerText,
+                focusNode: _composerFocus,
+                enabled: state.canSend,
+                isGenerating: state.generating != null,
+                onSend: (text) => _send(bloc, text),
+                onStop: () => bloc.add(const ChatGenerationCancelled()),
+                onVoice: widget.onVoice,
+                // The call holds the microphone.
+                micBusy: _callLive,
+                voiceMessage: _composerVoice(bloc),
+                onAttach: widget.actions == null
+                    ? null
+                    : () => showNexaAttachSheet(context, widget.actions!),
+              ),
+            ],
+            if (widget.showEndAction && conv.phase != ConversationPhase.ended)
+              TextButton(
+                key: const Key('nexa_end_session'),
+                onPressed: () {
+                  bloc.add(const ChatEnded());
+                  widget.onEnded?.call();
+                },
+                child: Text(l10n.endSession),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  ChatState? _lastState;
+
+  /// A user's voice message (`VoiceMessageBubble`), with the same retry
+  /// gate as a typed message.
+  Widget _voiceRow(
+    BuildContext context,
+    ChatBloc bloc,
+    ChatState state,
+    ChatMessage m,
+  ) {
+    final v = m.voice!;
+    final local = v.localId;
+    final transcriptRetry =
+        v.status == VoiceTranscriptStatus.failed &&
+        v.transcriptRetryable &&
+        v.assetId != null;
+    final canRetry =
+        local != null &&
+        !state.hasPendingUserMessage &&
+        state.connection == ChatConnection.connected &&
+        ((m.status == MessageStatus.failed && m.retryable) || transcriptRetry);
+    return ValueListenableBuilder<bool>(
+      key: ValueKey('nexa_voice_row_${local ?? m.id.value}'),
+      valueListenable: StarSphereLiveCallGate.active,
+      builder: (context, inCall, _) => NexaVoiceMessageBubble(
+        message: m,
+        playback: _voicePlayback,
+        style: widget.voiceMessages?.style,
+        animateIn: m.id.value.startsWith('local:'),
+        // A second player would take the call's audio focus.
+        playDisabledReason: inCall
+            ? NexaLocalizations.of(context).audioBusyInCall
+            : null,
+        onRetry: canRetry
+            ? () => bloc.add(ChatVoiceMessageRetried(local))
+            : null,
+        onCancelUpload: local == null
+            ? null
+            : () => _cancelVoiceUpload(bloc, m),
+        onDelete: local == null ? null : () => _deleteUnsentVoice(bloc, m),
+      ),
+    );
+  }
+}
+
+/// Timeline entry: the tool calls of one assistant turn (adjacent in the
+/// timeline), with the user message a retry would send again.
+final class _ToolTurn {
+  const _ToolTurn(this.ids, {this.userText});
+  final List<String> ids;
+  final String? userText;
+
+  _ToolTurn add(String id) => _ToolTurn([...ids, id], userText: userText);
+  _ToolTurn withoutRetry() => _ToolTurn(ids);
+}
+
+/// Timeline entry: the interactions whose tool call has no card here, in
+/// presentation order, after everything else.
+final class _LooseInteractions {
+  const _LooseInteractions(this.cards);
+  final Set<String> cards;
+}
+
+/// Timeline entry: a stored snapshot of an earlier session whose tool call
+/// is not on a loaded page, at the time it was first shown.
+final class _StoredInteraction {
+  const _StoredInteraction(this.id, this.at, {this.call = false});
+  final String id;
+  final DateTime at;
+
+  /// One of the call's interactions (`NexaChatView.callInteractions`).
+  final bool call;
+}
+
+/// Timeline entry: a session of this conversation ended here.
+final class _SessionEnd {
+  const _SessionEnd(this.anchor, this.at);
+
+  /// Sort position (never above the items present when it ended).
+  final DateTime anchor;
+
+  /// When the view saw it end; null when unknown (opened already ended).
+  final DateTime? at;
+}
+
+/// "Session ended · 9:10 PM" across the history where a session ended
+/// (design "Session recovery & end"); chips above keep their state. A quiet
+/// rule, not a card; announced as one line.
+class StarSphereSessionEndDivider extends StatelessWidget {
+  const StarSphereSessionEndDivider({this.endedAt, super.key});
+
+  /// When it ended (local time shown; "Yesterday …" or a date when not
+  /// today). Null: no time.
+  final DateTime? endedAt;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = NexaLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final at = endedAt;
+    final text = at == null
+        ? l10n.ixRefSessionEnded
+        : l10n.ixSessionEndedAt(starSphereDigits(context, _when(context, at)));
+    final rule = Expanded(
+      child: Divider(
+        height: 1,
+        thickness: 1,
+        color: scheme.outlineVariant.withValues(alpha: 0.6),
+      ),
+    );
+    return Semantics(
+      container: true,
+      label: text,
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          children: [
+            rule,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text(
+                text,
+                key: const Key('nexa_session_end_text'),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            rule,
+          ],
+        ),
+      ),
+    );
+  }
+
+  static String _when(BuildContext context, DateTime at) {
+    final ml = MaterialLocalizations.of(context);
+    final local = at.toLocal();
+    final time = ml.formatTimeOfDay(
+      TimeOfDay.fromDateTime(local),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    final now = clock.now().toLocal();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(local.year, local.month, local.day);
+    final days = today.difference(day).inDays;
+    if (days == 0) return time;
+    if (days == 1) return NexaLocalizations.of(context).ixYesterdayAt(time);
+    return '${ml.formatShortDate(local)} $time';
+  }
+}
+
+class _Banners extends StatelessWidget {
+  const _Banners({required this.state, required this.l10n});
+  final ChatState state;
+  final NexaLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final error = state.error;
+    final quota = state.conversation.quota;
+    final ended = state.conversation.phase == ConversationPhase.ended;
+    final canRetry = state.connection == ChatConnection.disconnected && !ended;
+    return Column(
+      children: [
+        if (state.connection == ChatConnection.connecting)
+          NexaStatusBanner(
+            key: const Key('nexa_connecting_banner'),
+            message: l10n.connecting,
+          ),
+        if (state.connection == ChatConnection.reconnecting)
+          NexaStatusBanner(
+            key: const Key('nexa_reconnecting_banner'),
+            tone: NexaBannerTone.warning,
+            message: l10n.reconnecting,
+          ),
+        if (error != null)
+          NexaStatusBanner(
+            key: const Key('nexa_error_banner'),
+            tone: NexaBannerTone.error,
+            message: switch (error) {
+              NetworkException() => l10n.offline,
+              QuotaExceededException() => l10n.sessionEndedQuota,
+              AuthenticationException() => l10n.authError,
+              SessionExpiredException() => l10n.sessionExpired,
+              RateLimitedException() => l10n.rateLimited,
+              _ => l10n.sessionError,
+            },
+            actionLabel: canRetry ? l10n.retry : null,
+            onAction: canRetry
+                ? () => context.read<ChatBloc>().add(const ChatStarted())
+                : null,
+          ),
+        // The first page of a resumed conversation did not load: without
+        // this the chat opens empty with no way to ask again.
+        if (!state.loadingOlder &&
+            context.read<ChatBloc>().canRetryFirstHistoryPage)
+          NexaStatusBanner(
+            key: const Key('nexa_history_failed_banner'),
+            tone: NexaBannerTone.warning,
+            message: l10n.historyLoadFailed,
+            actionLabel: l10n.retry,
+            onAction: () =>
+                context.read<ChatBloc>().add(const ChatOlderRequested()),
+          ),
+        if (quota != null &&
+            !state.conversation.quotaExceeded &&
+            (quota.remaining ?? 99) <= 5)
+          NexaStatusBanner(
+            tone: NexaBannerTone.warning,
+            message: l10n.quotaWarning(quota.remaining ?? 0),
+          ),
+      ],
+    );
+  }
+}
+
+/// Design (NEXA Assistant Phone, empty conversation): a greeting anchored
+/// to the bottom, near the composer, with optional suggested prompts.
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({
+    required this.l10n,
+    required this.suggestions,
+    this.onSuggestion,
+  });
+  final NexaLocalizations l10n;
+  final List<String> suggestions;
+  final ValueChanged<String>? onSuggestion;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        key: const Key('nexa_chat_empty'),
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: math.max(0, constraints.maxHeight - 28),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  borderRadius: const BorderRadiusDirectional.only(
+                    topStart: Radius.circular(16),
+                    topEnd: Radius.circular(24),
+                    bottomStart: Radius.circular(24),
+                    bottomEnd: Radius.circular(24),
+                  ),
+                ),
+                child: Icon(
+                  Icons.auto_awesome_rounded,
+                  color: scheme.onPrimaryContainer,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                l10n.chatEmptyTitle,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                l10n.chatEmptyBody,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              if (suggestions.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                for (final (i, s) in suggestions.indexed) ...[
+                  if (i > 0) const SizedBox(height: 8),
+                  _Suggestion(
+                    key: Key('nexa_suggestion_$i'),
+                    text: s,
+                    onTap: onSuggestion == null ? null : () => onSuggestion!(s),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Suggestion extends StatelessWidget {
+  const _Suggestion({required this.text, this.onTap, super.key});
+  final String text;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Material(
+      color: scheme.surfaceContainer,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.chat_bubble_outline_rounded,
+                  size: 20,
+                  color: scheme.primary,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    text,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Spoken": the turn came from a live call (small microphone mark).
+class _SpokenMark extends StatelessWidget {
+  const _SpokenMark();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+    return Padding(
+      key: const Key('nexa_message_spoken'),
+      padding: const EdgeInsetsDirectional.only(top: 2, start: 4, end: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.mic_none_rounded, size: 12, color: color),
+          const SizedBox(width: 3),
+          Text(
+            NexaLocalizations.of(context).messageSpoken,
+            style: theme.textTheme.labelSmall?.copyWith(color: color),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MessageRow extends StatelessWidget {
+  const _MessageRow({
+    required this.message,
+    required this.state,
+    required this.onRetry,
+    required this.onToolAction,
+  });
+
+  final ChatMessage message;
+  final ChatState state;
+  final ValueChanged<ClientMessageId> onRetry;
+  final NexaToolActionCallback onToolAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final tools = [
+      for (final id in message.toolCallIds) ?state.conversation.toolCalls[id],
+    ];
+    final showBubble =
+        message.role == MessageRole.user ||
+        message.text.isNotEmpty ||
+        // A reply that failed before any text (e.g. after its tools ran)
+        // still shows its error row; otherwise the failure is silent.
+        message.status == MessageStatus.failed ||
+        (message.isInProgress && tools.isEmpty);
+    final canRetry =
+        message.clientMessageId != null &&
+        message.retryable &&
+        !state.hasPendingUserMessage;
+    return Column(
+      crossAxisAlignment: message.role == MessageRole.user
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      children: [
+        if (showBubble)
+          NexaMessageBubble(
+            message: message,
+            onRetry: canRetry ? () => onRetry(message.clientMessageId!) : null,
+          ),
+        if (showBubble && message.origin == MessageOrigin.voice)
+          const _SpokenMark(),
+        for (final t in tools) ...[
+          const SizedBox(height: 8),
+          if (t.result case final r?)
+            NexaToolResultCard(
+              toolCallId: t.request.id,
+              result: r,
+              resolved: state.resolvedToolCalls.contains(t.request.id),
+              onAction: onToolAction,
+            )
+          else if (t.pendingConfirmation case final c?)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: NexaConfirmationCard(
+                  confirmation: c,
+                  enabled: !state.resolvedToolCalls.contains(t.request.id),
+                  onConfirm: () => onToolAction(
+                    ToolAction.confirmed(
+                      toolCallId: t.request.id,
+                      confirmationId: c.id,
+                    ),
+                  ),
+                  onDecline: () => onToolAction(
+                    ToolAction.declined(
+                      toolCallId: t.request.id,
+                      confirmationId: c.id,
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else
+            NexaToolCallTile(toolCall: t),
+        ],
+      ],
+    );
+  }
+}
