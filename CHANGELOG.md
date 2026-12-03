@@ -4,6 +4,23 @@
 
 Package versions and `X-Nexa-Sdk-Version` stay `0.2.0`. No wire identifier changed.
 
+### Changed (interaction layer, 2026-12-03)
+- Interactions take the whole conversation viewport by default (`StarSphereSurfaceLayout.fullViewport`): a layer
+  that fades in place over the conversation, with the floating call control above it; no Peek, no drag-to-resize.
+  The call screen's panel takes the space above the call controls. `adaptive` keeps the earlier detents. See
+  [MIGRATION.md §14](MIGRATION.md).
+- A review's or form's buttons sit at the lower edge of the layer (Sheet and Focus).
+- Full list rows wrap their title with large system text.
+- The chat's event stream is tried again every 20 s after its reconnect budget ran out on a retryable failure
+  (found on device: an open review stayed disabled after the network came back); the lost-stream banner says so.
+
+### Added (conversation-bound entity cards)
+- `StarSphereReceiptEntities` (`client.receiptEntities`), `StarSphereEntityRef`, `StarSphereEntityResolver`: the
+  receipts of one entity (an order placed, then its status read, then cancelled) are one card in the conversation;
+  earlier receipts are its status history; a terminal entity is read-only history. The entity comes from the
+  receipts' tool results through the host's resolver and is kept with the receipt's snapshot.
+- `StarSphereEntityCard`, `StarSphereEntityHistoryLine`, `starSpherePlaceReceipts`; eight strings (en + ar).
+
 ### Changed (navigation during a live call)
 - While a voice call is live, `resumeConversation(anotherId)` and `newConversation()` are refused with a
   `StarSphereConversationBlockedException`, and `history.delete` / `history.retryServer` of the call's own

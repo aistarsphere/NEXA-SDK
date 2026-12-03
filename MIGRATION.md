@@ -460,3 +460,31 @@ No value was added to an existing enum and no subtype to an existing sealed clas
 (`StarSphereConversationBlockedException` implements `Exception`; it is not a `NexaException`). The diagnostics
 field `kind` of `voice.request_unseen` / `voice.request_shown` (a `String`) can now also be `location_action`, and
 `StarSphereToolActivity.localError` (a `String`) can be `call_ended`.
+
+## 14. Full-viewport interaction layer and entity cards (2026-12-03)
+
+One default changed; it can be set back.
+
+| Change | Before | Now | To keep the earlier look |
+|---|---|---|---|
+| `StarSphereActiveInteractionController.defaultLayout` (new) | lists opened in Peek above the composer; a Sheet as tall as its content; the call panel's list at 42 % | `StarSphereSurfaceLayout.fullViewport`: every interaction takes the whole conversation viewport (call screen: all the space above the controls), fades in place, no Peek / drag-to-resize / ⤢ | `StarSphereActiveInteractionController.defaultLayout = StarSphereSurfaceLayout.adaptive;` at startup, or `layout:` on a controller you create |
+
+Also different, with nothing to do in a host that uses `chatView()` / `voiceView()`:
+
+- `collapse()` (controller and host) dismisses to the pill in the full-viewport layout (there is no Peek).
+- A review's and a form's buttons sit at the lower edge of the layer, Focus included.
+- Full list rows wrap their title (up to 3 lines) above 1.3× system text; dense rows keep one line.
+- The chat's event stream keeps trying every 20 s after its reconnect budget ran out on a retryable failure (it
+  stopped before), and a lost stream's banner says so ("Lost the connection to the conversation. Trying again…").
+
+### Additive public API
+
+| Symbol | Purpose |
+|---|---|
+| `StarSphereSurfaceLayout`, `StarSphereActiveInteractionController(layout:)`, `.layout`, `.fullViewport`, `.defaultLayout` | The presentation of interactions |
+| `StarSphereReceiptEntities` (`client.receiptEntities`), `StarSphereEntityRef`, `StarSphereEntityResolver` | Which entity each receipt documents (host resolver over tool results) |
+| `StarSphereEntityCard`, `StarSphereEntityHistoryLine`, `StarSphereEntityPlace`, `starSpherePlaceReceipts` | The entity card and its status history, for custom layouts |
+| `InteractionSnapshot.entity`, `StarSphereInteractionController.entities`, `StarSphereToolCallController.entities` | Kept with the receipt's snapshot; wiring |
+| `ChatBloc.slowRetryInterval` | The slow reconnect interval (a seam for tests) |
+| l10n: `entityActive`, `entityFinal`, `entityUpdated`, `entityEarlier`, `entityShowDetails`, `entityHideDetails`, `entityNotLive`, `connectionLost` | en + ar |
+

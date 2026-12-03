@@ -57,6 +57,34 @@ The widgets lay out in the ambient `Directionality` (the chat view sets it from 
 
 ## The surface: size, transitions, the call control, dismissal
 
+### Since 2026-12-03: one full-viewport layer (the default)
+
+`StarSphereActiveInteractionController.defaultLayout` is `StarSphereSurfaceLayout.fullViewport`. Every interaction
+that is not a status strip takes **the whole conversation viewport**, whatever its length:
+
+| | Chat | Call screen |
+|---|---|---|
+| List, detail, light review | a layer from under the header to the keyboard or the lower edge | all the space above the call controls |
+| Heavy review, standalone form | Focus (the whole screen below the status bar) | all the space above the call controls |
+| Running review / restored review | the compact strip above the composer (unchanged) | unchanged |
+
+- **Motion:** the layer fades in place (280 ms, no rise) and fades out (240 ms) when it is completed, dismissed or
+  replaced; one interaction replacing another cross-fades inside the one layer (no second overlay, no stale scrim).
+  Reduced motion: 120 ms fades.
+- **Content:** it scrolls inside the layer; a review's or form's buttons sit at the layer's lower edge (sticky
+  footer), with the keyboard too. Long list titles wrap with large system text (full rows; up to 3 lines).
+- **No half-height state:** no Peek, no drag-to-resize, no ⤢ / ⤡. ✕, a swipe down on the header, system back and
+  a tap outside dismiss it to its pill; **dismissing never answers** (a pending review or form stays answerable and
+  survives navigation; a read-only list is not cancelled).
+- **The call control stays above the layer:** the chat moves its call pill (or the host's `StarSphereCallOverlay`)
+  above it; mute, hang-up and the timer stay visible, and the layer's last row and buttons end above the control.
+
+`StarSphereSurfaceLayout.adaptive` keeps the detents described below (Peek above the composer, Sheet sized by its
+content, the call panel's 42 % list share). Set `StarSphereActiveInteractionController.defaultLayout` once at
+startup, or pass `layout:` to a controller you create.
+
+### The adaptive layout (opt-in)
+
 The managed chat and the call screen show the one active interaction in the **Active Interaction Surface**
 (`StarSphereInteractionHost` / `StarSphereInteractionSurface`). It keeps its detents (Peek, Sheet, Focus); since
 2026-12-02 the largest one may use the **whole conversation viewport**. The earlier rule "voice panel 42 % by
@@ -407,6 +435,29 @@ The parser stays a tolerant reader: unknown members, action kinds, tones and typ
 - **Voice.** On a call's tool session lists, details and forms arrive with `answerable: []`: they are exposed for
   display and every answer is refused locally.
 - A redundant `interaction_updated presented` changes nothing.
+
+### Conversation-bound entity cards (an order and its statuses)
+
+A receipt documents a real operation (an order placed, a booking, a cancellation). When the user asks about it
+again, the platform sends a **new** receipt (a new interaction id) with the latest status. The managed chat shows the
+receipts of one entity as **one card**:
+
+- The host says which entity a receipt documents, from the receipt's **authoritative tool result** only:
+  `client.receiptEntities.resolver = (tool, result) => StarSphereEntityRef(key: 'order:<id>', terminal: …)`.
+  Never from a model's words, never from the receipt's display fields (`reference.value` is a localized label).
+  Without a resolver (or for a result it does not know) receipts are shown one by one, as before.
+- The **latest** receipt of an entity is its card: "Active · Last update 7:32 PM · Status as of the last check, not
+  live", then the receipt. A terminal entity is "Final": read-only history, a compact summary with "Show details".
+  It is never shown as active again, and a receipt has no answer to arm.
+- **Earlier** receipts of the entity become one status-history line each ("R-000288 · Earlier status: … · 7:32 PM"),
+  which opens the receipt as it was. Two entities stay two cards; another conversation's receipts are never
+  grouped with this one's.
+- The entity is stored with the receipt's local snapshot (`InteractionSnapshot.entity`, `entity` in the device
+  file), because the history of an **approved write** does not keep its result (see the Engine handoff
+  `docs/handoff/engine-order-card-contract-gaps.md`). A status read's history part keeps it, so it is grouped after
+  a restart on any device. `client.receiptEntities` is cleared on sign-out.
+- The status is what the platform returned when it was read; the SDK never invents or advances it. A live status
+  push (e.g. the host's own notifications) is not wired in.
 
 ### What survives a reconnect and a restart
 
