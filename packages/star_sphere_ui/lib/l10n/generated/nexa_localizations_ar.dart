@@ -2045,4 +2045,29 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String ixIssuedOn(String date) {
     return 'صدر في $date';
   }
+
+  @override
+  String get entityActive => 'نشط';
+
+  @override
+  String get entityFinal => 'منتهي';
+
+  @override
+  String entityUpdated(String time) {
+    return 'آخر تحديث $time';
+  }
+
+  @override
+  String entityEarlier(String status, String time) {
+    return 'حالة سابقة: $status · $time';
+  }
+
+  @override
+  String get entityShowDetails => 'اعرض التفاصيل';
+
+  @override
+  String get entityHideDetails => 'أخفِ التفاصيل';
+
+  @override
+  String get entityNotLive => 'الحالة حسب آخر تحقق، مو مباشرة';
 }

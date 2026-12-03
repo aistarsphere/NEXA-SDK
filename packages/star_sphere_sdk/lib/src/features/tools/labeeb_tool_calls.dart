@@ -8,6 +8,7 @@ import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/data/labeeb/labeeb_sdk_client.dart';
 import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_host_capabilities.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_receipt_entities.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_conversation_media.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_device_tools.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_pending_store.dart';
@@ -210,6 +211,16 @@ typedef StarSphereSessionResolver = String? Function();
 /// * Nothing runs that the gateway did not request, and only tools this
 ///   device declared in `client_tools`.
 final class StarSphereToolCallController extends ChangeNotifier {
+  /// Successful results are offered to it (live and restored), so receipts
+  /// can be grouped by the entity their result describes.
+  StarSphereReceiptEntities? entities;
+
+  void _noteEntity(NexaToolCall c) {
+    if (c.status == NexaToolCallStatus.succeeded) {
+      entities?.noteResult(c.id, c.tool, c.result);
+    }
+  }
+
   StarSphereToolCallController({
     required this.api,
     required List<StarSphereDeviceTool> tools,
@@ -544,6 +555,7 @@ final class StarSphereToolCallController extends ChangeNotifier {
     required NexaItemSurface surface,
     String? sessionId,
   }) {
+    _noteEntity(c);
     if (sessionId != null) _sessionOf[c.id] = sessionId;
     _schedulePersist();
     final existing = _calls[c.id];
@@ -1662,6 +1674,7 @@ final class StarSphereToolCallController extends ChangeNotifier {
     required String? sessionId,
   }) {
     if (sessionId != null) _sessionOf[c.id] = sessionId;
+    _noteEntity(c);
     _answered.add(c.id); // history is never executed or answered again
     final existing = _calls[c.id];
     _calls[c.id] =

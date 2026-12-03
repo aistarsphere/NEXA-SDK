@@ -18,6 +18,7 @@ import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_controller.
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_presentation.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
 import 'package:star_sphere_sdk/src/features/history/nexa_history.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_entity_card.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_host.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
@@ -606,18 +607,58 @@ class _ChatBodyState extends State<_ChatBody> {
     StarSphereInteraction e, {
     bool fromCall = false,
   }) => e.view.kind == InteractionKind.receipt
-      ? StarSphereInteractionCard(
-          key: ValueKey('ix_receipt_card_${e.id}'),
-          controller: owner.interactions,
-          interactionId: e.id,
-          onOpenUrl: _openExternal,
-        )
+      ? _receipt(owner, e)
       : StarSphereInteractionReference(
           active: owner,
           interactionId: e.id,
           onOpenUrl: _openExternal,
           fromCall: fromCall,
         );
+
+  /// A receipt at its place. Receipts of one entity (an order seen when it
+  /// was placed and again when its status was asked) are one card: the
+  /// latest is the entity's card, the earlier ones its status history
+  /// (StarSphereReceiptEntities). Without a known entity: the receipt as is.
+  Widget _receipt(
+    StarSphereActiveInteractionController owner,
+    StarSphereInteraction e,
+  ) {
+    final place = _receiptPlaces()[e.id];
+    if (place == null) {
+      return StarSphereInteractionCard(
+        key: ValueKey('ix_receipt_card_${e.id}'),
+        controller: owner.interactions,
+        interactionId: e.id,
+        onOpenUrl: _openExternal,
+      );
+    }
+    return place.latest
+        ? StarSphereEntityCard(
+            key: ValueKey('ix_entity_${e.id}'),
+            controller: owner.interactions,
+            interactionId: e.id,
+            place: place,
+            onOpenUrl: _openExternal,
+          )
+        : StarSphereEntityHistoryLine(
+            key: ValueKey('ix_entity_${e.id}'),
+            controller: owner.interactions,
+            interactionId: e.id,
+            place: place,
+            onOpenUrl: _openExternal,
+          );
+  }
+
+  /// Every receipt of this conversation (the chat's and the call's), placed
+  /// by entity.
+  Map<String, StarSphereEntityPlace> _receiptPlaces() {
+    final chat = widget.interactions;
+    final call = widget.callInteractions?.interactions;
+    return starSpherePlaceReceipts([
+      ...?chat?.interactions,
+      if (call != null && !identical(call, chat)) ...call.interactions,
+    ], chat?.entities ?? call?.entities);
+  }
 
   static bool _emptyCards(InteractionDocument? d) =>
       d is CardsDocument && d.items.isEmpty;

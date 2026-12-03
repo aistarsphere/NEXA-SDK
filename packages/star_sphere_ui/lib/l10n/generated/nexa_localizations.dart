@@ -3751,6 +3751,48 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Issued {date}'**
   String ixIssuedOn(String date);
+
+  /// No description provided for @entityActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get entityActive;
+
+  /// No description provided for @entityFinal.
+  ///
+  /// In en, this message translates to:
+  /// **'Final'**
+  String get entityFinal;
+
+  /// No description provided for @entityUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Last update {time}'**
+  String entityUpdated(String time);
+
+  /// No description provided for @entityEarlier.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier status: {status} · {time}'**
+  String entityEarlier(String status, String time);
+
+  /// No description provided for @entityShowDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Show details'**
+  String get entityShowDetails;
+
+  /// No description provided for @entityHideDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide details'**
+  String get entityHideDetails;
+
+  /// No description provided for @entityNotLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Status as of the last check, not live'**
+  String get entityNotLive;
 }
 
 class _NexaLocalizationsDelegate

@@ -2039,4 +2039,29 @@ class NexaLocalizationsEn extends NexaLocalizations {
   String ixIssuedOn(String date) {
     return 'Issued $date';
   }
+
+  @override
+  String get entityActive => 'Active';
+
+  @override
+  String get entityFinal => 'Final';
+
+  @override
+  String entityUpdated(String time) {
+    return 'Last update $time';
+  }
+
+  @override
+  String entityEarlier(String status, String time) {
+    return 'Earlier status: $status · $time';
+  }
+
+  @override
+  String get entityShowDetails => 'Show details';
+
+  @override
+  String get entityHideDetails => 'Hide details';
+
+  @override
+  String get entityNotLive => 'Status as of the last check, not live';
 }

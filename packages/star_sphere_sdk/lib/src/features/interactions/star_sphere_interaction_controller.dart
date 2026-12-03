@@ -6,6 +6,7 @@ import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_api.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_snapshots.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_receipt_entities.dart';
 
 /// One control of an interaction: the answer [action] and what it names
 /// (a card's [itemId] and [actionId], a multi-selection's [itemIds]). The
@@ -476,6 +477,26 @@ final class StarSphereInteractionController extends ChangeNotifier {
   /// [InteractionSnapshotStore]). Null keeps nothing on the device.
   InteractionSnapshotStore? snapshots;
 
+  /// Which entity each receipt documents (shared by the chat's and the
+  /// call's controllers; see [StarSphereReceiptEntities]). Written into the
+  /// receipts' snapshots and read back from them.
+  StarSphereReceiptEntities? get entities => _entities;
+  StarSphereReceiptEntities? _entities;
+  set entities(StarSphereReceiptEntities? value) {
+    if (identical(value, _entities)) return;
+    _entities?.removeListener(_onEntities);
+    _entities = value;
+    value?.addListener(_onEntities);
+  }
+
+  /// A receipt's entity became known (its result arrived after it): store
+  /// it with the receipt and redraw.
+  void _onEntities() {
+    if (_disposed) return;
+    _schedulePersist();
+    _notify();
+  }
+
   /// The conversation the current interactions belong to (snapshots are
   /// kept per conversation). Set by the client.
   String? Function()? conversation;
@@ -859,6 +880,9 @@ final class StarSphereInteractionController extends ChangeNotifier {
         stored: true,
         fromCall: s.fromCall,
       );
+      if (s.entity case final ref?) {
+        _entities?.remember(s.view.toolCallId, ref);
+      }
       _storedOrder.add(id);
     }
     _diagnostics.record('chat.interaction_snapshots_loaded', {
@@ -2092,13 +2116,18 @@ final class StarSphereInteractionController extends ChangeNotifier {
         continue;
       }
       final v = e.view;
+      final entity = v.kind == InteractionKind.receipt
+          ? _entities?.ofCall(v.toolCallId)
+          : null;
       items.add(
         InteractionSnapshot(
           view: v,
           seenAt: e.firstSeenAt ?? clock.now().toUtc(),
           fromCall: fromCall,
+          entity: entity,
         ),
       );
+      if (entity != null) sig.write('|e:${entity.key}:${entity.terminal}');
       sig.write(
         '|$id:${v.revision}:${v.state.wire}:${v.reason}:'
         '${v.outcome?.selected?.itemIds.join(',')}:'
@@ -2125,6 +2154,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
     _disposed = true;
     _onlineSource?.removeListener(_onOnlineSource);
     _onlineSource = null;
+    _entities?.removeListener(_onEntities);
     _resyncRetry?.cancel();
     _rateTimer?.cancel();
     for (final t in _timers.values) {

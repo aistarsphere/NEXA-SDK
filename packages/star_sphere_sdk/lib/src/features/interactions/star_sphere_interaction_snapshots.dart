@@ -7,6 +7,7 @@ import 'package:clock/clock.dart';
 import 'package:crypto/crypto.dart';
 import 'package:meta/meta.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_receipt_entities.dart';
 
 /// The last known view of one interaction, kept on the device so its
 /// history chip and a read-only snapshot can be drawn after the session
@@ -23,7 +24,14 @@ final class InteractionSnapshot {
     required this.view,
     required this.seenAt,
     this.fromCall = false,
+    this.entity,
   });
+
+  /// The entity a receipt documents, as its authoritative tool result said
+  /// when it was seen (local marker, `entity` in the device file; not a
+  /// contract field). Kept so receipts of one order are still grouped after
+  /// a restart when the history no longer carries that result.
+  final StarSphereEntityRef? entity;
 
   /// Shown during a voice call (local marker, `origin: "call"` in the
   /// device file; not a contract field).
@@ -52,6 +60,7 @@ final class InteractionSnapshot {
     if (view.outcome case final o?) 'outcome': o.raw,
     'seen_at': seenAt.toUtc().toIso8601String(),
     if (fromCall) 'origin': 'call',
+    if (entity case final e?) 'entity': e.toJson(),
   };
 
   /// Parses a stored snapshot; null when it is unusable.
@@ -64,6 +73,7 @@ final class InteractionSnapshot {
       view: view,
       seenAt: seen ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       fromCall: json['origin'] == 'call',
+      entity: StarSphereEntityRef.fromJson(json['entity']),
     );
   }
 }

@@ -608,5 +608,12 @@
   "ixInvokeNothing": "لا يوجد ما يمكن عرضه.",
   "ixBackToList": "العودة إلى القائمة",
   "ixSent": "تم الإرسال",
-  "ixIssuedOn": "صدر في {date}"
+  "ixIssuedOn": "صدر في {date}",
+  "entityActive": "نشط",
+  "entityFinal": "منتهي",
+  "entityUpdated": "آخر تحديث {time}",
+  "entityEarlier": "حالة سابقة: {status} · {time}",
+  "entityShowDetails": "اعرض التفاصيل",
+  "entityHideDetails": "أخفِ التفاصيل",
+  "entityNotLive": "الحالة حسب آخر تحقق، مو مباشرة"
 }

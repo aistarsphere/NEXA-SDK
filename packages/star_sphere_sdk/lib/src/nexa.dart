@@ -26,6 +26,7 @@ import 'package:star_sphere_sdk/src/features/history/nexa_history.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_call_interactions.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_snapshots.dart';
+import 'package:star_sphere_sdk/src/features/interactions/star_sphere_receipt_entities.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_conversation_media.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_device_actions.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_device_tools.dart';
@@ -200,6 +201,7 @@ abstract final class StarSphere {
     // Unfinished tool calls and half-filled forms survive a restart when
     // the host supplies a store (per account).
     client.toolCalls
+      ..entities = client.receiptEntities
       ..pendingStore = pendingStore
       ..pendingConversation = (() => client.conversations.conversationId)
       ..fallbackUiEventSink = client._sendUiEventOnChatSession;
@@ -431,7 +433,14 @@ final class StarSphereClient {
       StarSphereInteractionController(
         api: api,
         diagnostics: _injector<NexaDiagnostics>(),
-      );
+      )..entities = receiptEntities;
+
+  /// Which entity (an order, a booking…) each receipt documents, read from
+  /// the receipts' authoritative tool results through
+  /// [StarSphereReceiptEntities.resolver] (set by the host; none: receipts
+  /// are not grouped). The conversation shows one card per entity.
+  late final StarSphereReceiptEntities receiptEntities =
+      StarSphereReceiptEntities();
 
   /// interaction/v1 of the current voice call (contract §9.1): reviews,
   /// forms and display-only cards of the call's tool session, followed for
@@ -447,6 +456,7 @@ final class StarSphereClient {
                 diagnostics: _injector<NexaDiagnostics>(),
                 fromCall: true,
               )
+              ..entities = receiptEntities
               ..snapshots = interactions.snapshots
               ..conversation = interactions.conversation,
         diagnostics: _injector<NexaDiagnostics>(),
@@ -1007,6 +1017,7 @@ final class StarSphereClient {
     toolCalls.reset();
     interactions.reset();
     _resetCallInteractions();
+    receiptEntities.clear();
     surfaces.clear();
     voiceNotes.clear();
     Object? failure;

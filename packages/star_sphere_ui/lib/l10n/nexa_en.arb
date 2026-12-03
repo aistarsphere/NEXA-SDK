@@ -1137,5 +1137,29 @@
         "type": "String"
       }
     }
-  }
+  },
+  "entityActive": "Active",
+  "entityFinal": "Final",
+  "entityUpdated": "Last update {time}",
+  "@entityUpdated": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "entityEarlier": "Earlier status: {status} · {time}",
+  "@entityEarlier": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "entityShowDetails": "Show details",
+  "entityHideDetails": "Hide details",
+  "entityNotLive": "Status as of the last check, not live"
 }
