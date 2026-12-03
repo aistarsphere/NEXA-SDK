@@ -76,6 +76,9 @@ that is not a status strip takes **the whole conversation viewport**, whatever i
 - **No half-height state:** no Peek, no drag-to-resize, no ⤢ / ⤡. ✕, a swipe down on the header, system back and
   a tap outside dismiss it to its pill; **dismissing never answers** (a pending review or form stays answerable and
   survives navigation; a read-only list is not cancelled).
+- **A closed interaction's chip** opens its read-only snapshot as a page over the whole screen (fading in, ✕ or
+  back closes it), not a bottom sheet. The legacy `nexa.ui/1` document surface (used only when interaction/v1 is not
+  granted) keeps its earlier Peek and motion.
 - **The call control stays above the layer:** the chat moves its call pill (or the host's `StarSphereCallOverlay`)
   above it; mute, hang-up and the timer stay visible, and the layer's last row and buttons end above the control.
 
@@ -452,6 +455,8 @@ receipts of one entity as **one card**:
 - **Earlier** receipts of the entity become one status-history line each ("R-000288 · Earlier status: … · 7:32 PM"),
   which opens the receipt as it was. Two entities stay two cards; another conversation's receipts are never
   grouped with this one's.
+- A voice result too large for one packet (`{truncated: true}` from the worker) is read over HTTPS for its entity,
+  so an order placed during a call is grouped the same way. Snapshot stores evict receipts last.
 - The entity is stored with the receipt's local snapshot (`InteractionSnapshot.entity`, `entity` in the device
   file), because the history of an **approved write** does not keep its result (see the Engine handoff
   `docs/handoff/engine-order-card-contract-gaps.md`). A status read's history part keeps it, so it is grouped after
