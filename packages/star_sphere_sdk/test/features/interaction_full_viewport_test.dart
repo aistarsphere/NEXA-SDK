@@ -109,6 +109,27 @@ void main() {
     await vpFinish(tester, s);
   });
 
+  testWidgets('200 % text at 320 dp: list row titles wrap instead of being '
+      'cut to a few letters; the layer still fills the viewport', (
+    tester,
+  ) async {
+    vpView(tester, size: const Size(320, 844), textScale: 2);
+    final s = await vpStart(tester);
+    await tester.pumpWidget(vpApp(VpPage(s.active)));
+    vpPresent(s, vpListView('itx_L', 6));
+    await vpSettle(tester);
+    final title = tester.widget<StarSphereBidiText>(
+      find.widgetWithText(StarSphereBidiText, 'Results i1'),
+    );
+    expect(title.maxLines, 3);
+    expect(
+      tester.getRect(find.byKey(_surface).hitTestable()).bottom,
+      moreOrLessEquals(844, epsilon: 1),
+    );
+    expect(tester.takeException(), isNull);
+    await vpFinish(tester, s);
+  });
+
   group('motion: a fade in place', () {
     testWidgets('a list fades in without moving and fades out to its pill '
         'when dismissed; nothing is answered', (tester) async {
