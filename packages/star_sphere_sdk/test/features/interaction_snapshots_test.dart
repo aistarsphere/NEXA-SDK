@@ -275,8 +275,14 @@ void main() {
       );
       expect(client.interactions.snapshots, same(store));
       addTearDown(client.dispose);
+      // The receipts' entity links of this account go too.
+      client.receiptEntities.remember(
+        'tc_x',
+        const StarSphereEntityRef(key: 'order:o1'),
+      );
       await client.signOut();
       expect(await store.load('conv_1'), isEmpty);
+      expect(client.receiptEntities.ofCall('tc_x'), isNull);
     });
   });
 

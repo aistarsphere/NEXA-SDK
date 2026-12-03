@@ -477,6 +477,46 @@ void _suite(StarSphereSurfaceLayout layout) {
   });
 
   group(
+    'call screen, full viewport: the panel takes the space above the controls',
+    skip: layout != StarSphereSurfaceLayout.fullViewport,
+    () {
+      for (final (name, view) in [
+        ('a short list (2 items)', vpListView('itx_L', 2)),
+        ('a light review', vpReviewView('itx_R', lines: 1)),
+      ]) {
+        testWidgets('$name fills it (no ⤢, no overflow), ends above the '
+            'controls; mute and hang-up take taps', (tester) async {
+          await host.init(tester);
+          vpView(tester, size: const Size(390, _height));
+          final s = await vpStart(tester, fromCall: true);
+          await tester.pumpWidget(vpApp(callView(s)));
+          await settle(tester);
+          await startCall(tester);
+          vpPresent(s, view);
+          await settle(tester);
+          expect(tester.takeException(), isNull);
+          final panel = tester.getRect(find.byKey(_surface).hitTestable());
+          final mute = tester.getRect(vpKey('nexa_voice_mute'));
+          expect(panel.bottom, lessThanOrEqualTo(mute.top));
+          expect(
+            panel.height,
+            greaterThan(_height * 0.5),
+            reason: 'it fills the slot instead of taking its content',
+          );
+          expect(vpKey('ix_surface_expand'), findsNothing);
+          expect(vpHittable(vpKey('nexa_voice_mute')), isTrue);
+          expect(vpHittable(vpKey('nexa_voice_end')), isTrue);
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(const Duration(seconds: 5));
+          s.active.dispose();
+          s.ix.dispose();
+          await host.finish(tester);
+        });
+      }
+    },
+  );
+
+  group(
     'call screen: the space above the controls',
     skip: layout != StarSphereSurfaceLayout.adaptive,
     () {
@@ -603,93 +643,92 @@ void _suite(StarSphereSurfaceLayout layout) {
     });
   });
 
-  group(
-    'F: the chat built again for the same conversation',
-    skip: layout != StarSphereSurfaceLayout.adaptive,
-    () {
-      testWidgets('restores the surface once: the expanded list with its '
-          'picks, the minimised pill, one chip; a pending review is '
-          'answered once with the revision that was shown', (tester) async {
-        await host.init(tester);
-        vpView(tester, size: const Size(390, _height));
-        host.client.setLanguage('en');
-        final s = await vpStart(tester);
-        Future<void> open() async {
-          await tester.pumpWidget(vpApp(chat(s, ownPill: false)));
-          await settle(tester);
-        }
-
-        Future<void> leave() async {
-          await tester.pumpWidget(vpApp(const SizedBox()));
-          await settle(tester);
-        }
-
-        String picked() =>
-            tester.widget<Text>(vpKey('ix_selection_count_itx_L')).data!;
-
-        await open();
-        vpPresent(s, vpMultiView('itx_L', items: 14));
+  group('F: the chat built again for the same conversation', () {
+    testWidgets('restores the surface once: the expanded list with its '
+        'picks, the minimised pill, one chip; a pending review is '
+        'answered once with the revision that was shown', (tester) async {
+      await host.init(tester);
+      vpView(tester, size: const Size(390, _height));
+      host.client.setLanguage('en');
+      final s = await vpStart(tester);
+      Future<void> open() async {
+        await tester.pumpWidget(vpApp(chat(s, ownPill: false)));
         await settle(tester);
+      }
+
+      Future<void> leave() async {
+        await tester.pumpWidget(vpApp(const SizedBox()));
+        await settle(tester);
+      }
+
+      String picked() =>
+          tester.widget<Text>(vpKey('ix_selection_count_itx_L')).data!;
+
+      await open();
+      vpPresent(s, vpMultiView('itx_L', items: 14));
+      await settle(tester);
+      if (_adaptive) {
         await tester.tap(vpKey('ix_surface_expand'));
         await settle(tester);
-        await tester.tap(vpKey('ix_pick_p1'));
-        await tester.tap(vpKey('ix_pick_p2'));
-        await tester.pump();
-        expect(picked(), startsWith('2 '));
+      }
+      await tester.tap(vpKey('ix_pick_p1'));
+      await tester.tap(vpKey('ix_pick_p2'));
+      await tester.pump();
+      expect(picked(), startsWith('2 '));
 
-        await leave();
-        expect(s.api.answers, isEmpty);
-        await open();
-        expect(find.byKey(_surface), findsOneWidget);
+      await leave();
+      expect(s.api.answers, isEmpty);
+      await open();
+      expect(find.byKey(_surface), findsOneWidget);
+      if (_adaptive) {
         expect(vpKey('ix_surface_collapse'), findsOneWidget, reason: 'Sheet');
-        expect(picked(), startsWith('2 '));
-        expect(vpKey('ix_ref_itx_L'), findsOneWidget);
+      } else {
+        expect(s.active.detent, StarSphereSurfaceDetent.sheet);
+      }
+      expect(picked(), startsWith('2 '));
+      expect(vpKey('ix_ref_itx_L'), findsOneWidget);
 
-        // Minimised stays minimised.
+      // Minimised stays minimised.
+      await tester.tap(vpKey('ix_surface_close'));
+      await settle(tester);
+      if (!tester.any(vpKey('ix_surface_pill'))) {
+        // ✕ on a list Sheet goes to Peek first.
         await tester.tap(vpKey('ix_surface_close'));
         await settle(tester);
-        if (!tester.any(vpKey('ix_surface_pill'))) {
-          // ✕ on a list Sheet goes to Peek first.
-          await tester.tap(vpKey('ix_surface_close'));
-          await settle(tester);
-        }
-        expect(vpKey('ix_surface_pill'), findsOneWidget);
-        await leave();
-        await open();
-        expect(vpKey('ix_surface_pill'), findsOneWidget);
-        expect(find.byKey(_surface).hitTestable(), findsNothing);
-        expect(vpKey('ix_ref_itx_L'), findsOneWidget);
+      }
+      expect(vpKey('ix_surface_pill'), findsOneWidget);
+      await leave();
+      await open();
+      expect(vpKey('ix_surface_pill'), findsOneWidget);
+      expect(find.byKey(_surface).hitTestable(), findsNothing);
+      expect(vpKey('ix_ref_itx_L'), findsOneWidget);
 
-        // A pending review, left on screen.
-        final review = vpReviewView('itx_R', lines: 2, risk: 'high');
-        vpPresent(s, review);
-        await settle(tester);
-        expect(vpHittable(vpKey('ix_confirm_itx_R')), isTrue);
-        await leave();
-        expect(s.api.answers, isEmpty);
-        expect(
-          s.ix.interaction('itx_R')!.view.state,
-          InteractionState.presented,
-        );
-        await open();
-        expect(find.byKey(_surface).hitTestable(), findsOneWidget);
-        expect(vpKey('ix_ref_itx_R'), findsOneWidget);
-        expect(vpKey('ix_ref_itx_L'), findsOneWidget);
-        s.api.onAnswer = (_, _) async => InteractionView.tryParse({
-          ...review,
-          'state': 'approved',
-          'answerable': <String>[],
-        })!;
-        await tester.tap(vpKey('ix_confirm_itx_R'));
-        await settle(tester);
-        expect(s.api.answers, hasLength(1));
-        final answer = s.api.answers.single.$2;
-        expect(answer.action, InteractionAction.approve);
-        expect(answer.revision, 1);
-        expect(answer.payloadVersion, 'pv_1');
-        await vpFinish(tester, s);
-        await host.finish(tester);
-      });
-    },
-  );
+      // A pending review, left on screen.
+      final review = vpReviewView('itx_R', lines: 2, risk: 'high');
+      vpPresent(s, review);
+      await settle(tester);
+      expect(vpHittable(vpKey('ix_confirm_itx_R')), isTrue);
+      await leave();
+      expect(s.api.answers, isEmpty);
+      expect(s.ix.interaction('itx_R')!.view.state, InteractionState.presented);
+      await open();
+      expect(find.byKey(_surface).hitTestable(), findsOneWidget);
+      expect(vpKey('ix_ref_itx_R'), findsOneWidget);
+      expect(vpKey('ix_ref_itx_L'), findsOneWidget);
+      s.api.onAnswer = (_, _) async => InteractionView.tryParse({
+        ...review,
+        'state': 'approved',
+        'answerable': <String>[],
+      })!;
+      await tester.tap(vpKey('ix_confirm_itx_R'));
+      await settle(tester);
+      expect(s.api.answers, hasLength(1));
+      final answer = s.api.answers.single.$2;
+      expect(answer.action, InteractionAction.approve);
+      expect(answer.revision, 1);
+      expect(answer.payloadVersion, 'pv_1');
+      await vpFinish(tester, s);
+      await host.finish(tester);
+    });
+  });
 }

@@ -223,6 +223,46 @@ void main() {
     );
   });
 
+  test(
+    'a receipt seen during a call is stored by the call\'s controller '
+    'with its entity; after the call and a restart the chat groups it',
+    () async {
+      final store = InMemoryInteractionSnapshotStore();
+      final shared = StarSphereReceiptEntities(resolver: _orders);
+      final call =
+          StarSphereInteractionController(api: _NoApi(), fromCall: true)
+            ..entities = shared
+            ..snapshots = store
+            ..conversation = () => 'conv_1';
+      await call.attachSession(fxSession, grantedTokens: fxGranted9);
+      call.ingest(_receipt('itx_V1', 'placed'));
+      shared.noteResult('tc_itx_V1', 'food.place_order', {
+        'data': {
+          'order': {'order_id': 'o9'},
+        },
+      });
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      final saved = await store.load('conv_1');
+      expect(saved.single.fromCall, isTrue);
+      expect(saved.single.entity, const StarSphereEntityRef(key: 'order:o9'));
+      call.dispose(); // the call ended
+
+      final fresh = StarSphereReceiptEntities(resolver: _orders);
+      final chat = StarSphereInteractionController(api: _NoApi())
+        ..entities = fresh
+        ..snapshots = store
+        ..conversation = () => 'conv_1';
+      await chat.attachSession('ses_chat', grantedTokens: fxGranted9);
+      await chat.loadSnapshots();
+      expect(chat.interaction('itx_V1')?.stored, isTrue);
+      final places = starSpherePlaceReceipts(chat.interactions, fresh);
+      expect(places['itx_V1']?.latest, isTrue);
+      expect(places['itx_V1']?.ref.key, 'order:o9');
+      chat.dispose();
+    },
+  );
+
   group('in the conversation', () {
     late StarSphereClient client;
     late StarSphereInteractionController ix;

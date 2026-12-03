@@ -7,6 +7,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
+import 'support/interaction_fixture.dart';
+
 InteractionSnapshot _snap(
   String id, {
   String state = 'presented',
@@ -125,6 +127,39 @@ void main() {
     mine.copySync(theirs.path);
     expect(await store(account: 'user_2').load('conv_1'), isEmpty);
   });
+
+  test(
+    'bounded: receipts (records of real operations) are evicted last',
+    () async {
+      final base = DateTime.utc(2026);
+      final receipt = InteractionSnapshot(
+        view: InteractionView.tryParse(
+          fxView9(
+            'itx_order',
+            kind: 'receipt',
+            document: fxContractDoc('receipt-order'),
+          ),
+        )!,
+        seenAt: base,
+        entity: const StarSphereEntityRef(key: 'order:o1'),
+      );
+      for (final s in <InteractionSnapshotStore>[
+        store(),
+        InMemoryInteractionSnapshotStore(),
+      ]) {
+        await s.save('conv_1', [
+          receipt,
+          for (var i = 0; i < 210; i++)
+            _snap('itx_$i', at: base.add(Duration(minutes: i + 1))),
+        ]);
+        final kept = await s.load('conv_1');
+        expect(kept, hasLength(InteractionSnapshotLimits.maxInteractions));
+        final r = kept.where((e) => e.interactionId == 'itx_order');
+        expect(r, hasLength(1), reason: '${s.runtimeType}: the oldest, kept');
+        expect(r.single.entity, const StarSphereEntityRef(key: 'order:o1'));
+      }
+    },
+  );
 
   test('bounded: 200 interactions, 50 conversations, newest kept', () async {
     final s = store();

@@ -106,7 +106,8 @@ abstract final class InteractionSnapshotLimits {
   /// Conversations kept (most recently written first).
   static const maxConversations = 50;
 
-  /// Interactions kept over all conversations (newest first).
+  /// Interactions kept over all conversations: receipts first (they record
+  /// real operations), then the newest of the rest.
   static const maxInteractions = 200;
 }
 
@@ -149,10 +150,16 @@ final class InMemoryInteractionSnapshotStore
       _byConversation.remove(id);
       _touched.remove(id);
     }
-    final all = [
-      for (final MapEntry(:key, :value) in _byConversation.entries)
-        for (final s in value.values) (key, s),
-    ]..sort((a, b) => b.$2.seenAt.compareTo(a.$2.seenAt));
+    // Receipts (records of real operations) are evicted last.
+    final all =
+        [
+          for (final MapEntry(:key, :value) in _byConversation.entries)
+            for (final s in value.values) (key, s),
+        ]..sort((a, b) {
+          final ra = a.$2.view.kind == InteractionKind.receipt ? 0 : 1;
+          final rb = b.$2.view.kind == InteractionKind.receipt ? 0 : 1;
+          return ra != rb ? ra - rb : b.$2.seenAt.compareTo(a.$2.seenAt);
+        });
     for (final (cid, s) in all.skip(
       InteractionSnapshotLimits.maxInteractions,
     )) {
@@ -408,12 +415,20 @@ Map<String, Object?> _bounded(Map<String, Object?> all) {
   final kept = Map<String, Object?>.fromEntries(
     order.take(InteractionSnapshotLimits.maxConversations),
   );
-  final every = <(String, Map<Object?, Object?>)>[
-    for (final MapEntry(:key, :value) in kept.entries)
-      if (value is Map && value['items'] is List)
-        for (final i in value['items'] as List)
-          if (i is Map) (key, i),
-  ]..sort((a, b) => '${b.$2['seen_at']}'.compareTo('${a.$2['seen_at']}'));
+  final every =
+      <(String, Map<Object?, Object?>)>[
+        for (final MapEntry(:key, :value) in kept.entries)
+          if (value is Map && value['items'] is List)
+            for (final i in value['items'] as List)
+              if (i is Map) (key, i),
+      ]..sort((a, b) {
+        // Receipts (records of real operations) are evicted last.
+        final ra = a.$2['kind'] == 'receipt' ? 0 : 1;
+        final rb = b.$2['kind'] == 'receipt' ? 0 : 1;
+        return ra != rb
+            ? ra - rb
+            : '${b.$2['seen_at']}'.compareTo('${a.$2['seen_at']}');
+      });
   if (every.length <= InteractionSnapshotLimits.maxInteractions) return kept;
   final survivors = <String, List<Object?>>{};
   for (final (cid, i) in every.take(

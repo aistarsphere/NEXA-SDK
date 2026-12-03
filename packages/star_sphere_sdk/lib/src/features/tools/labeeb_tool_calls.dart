@@ -216,8 +216,35 @@ final class StarSphereToolCallController extends ChangeNotifier {
   StarSphereReceiptEntities? entities;
 
   void _noteEntity(NexaToolCall c) {
-    if (c.status == NexaToolCallStatus.succeeded) {
-      entities?.noteResult(c.id, c.tool, c.result);
+    final e = entities;
+    if (e == null || c.status != NexaToolCallStatus.succeeded) return;
+    if (c.result?['truncated'] == true) {
+      // Too large for one voice packet (the worker sends `{truncated:
+      // true}`): the full result is read over HTTPS, for the entity only.
+      if (e.resolver != null) unawaited(_loadEntity(c.id));
+      return;
+    }
+    e.noteResult(c.id, c.tool, c.result);
+  }
+
+  final Set<String> _entityLoads = {};
+
+  Future<void> _loadEntity(String toolCallId) async {
+    // After the event that brought it has recorded the call's session.
+    await Future<void>.value();
+    final sid = _session(toolCallId);
+    if (sid == null || !_entityLoads.add(toolCallId)) return;
+    try {
+      final full = await api.toolCall(sid, toolCallId);
+      if (_disposed || full.status != NexaToolCallStatus.succeeded) return;
+      entities?.noteResult(full.id, full.tool, full.result);
+    } on Object catch (e) {
+      _diagnostics.record('tool.result_load_failed', {
+        'tool_call_id': toolCallId,
+        'gateway_code': gatewayErrorCode(e),
+      });
+    } finally {
+      _entityLoads.remove(toolCallId);
     }
   }
 

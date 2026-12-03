@@ -14,6 +14,7 @@ import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_int
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_call_card.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
+import 'package:star_sphere_sdk/src/features/voice/presentation/star_sphere_call_overlay.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 // Design "Star Sphere SDK — Chat & Dynamic Interactions", Phase 1: the
@@ -272,6 +273,153 @@ Future<void> showStarSphereInteractionSnapshot(
   // Resolved here: the sheet's route sits above the host's interaction
   // theme.
   final surface = starSphereSurfaceColor(context);
+  // [full]: the full-viewport layout's read-only page (no strip of the
+  // page above it); otherwise the sheet's 85 % bound.
+  Widget content(BuildContext context, {bool full = false}) {
+    final e = controller.interaction(interactionId);
+    final loc = starSphereInteractionLocale(context);
+    final theme = Theme.of(context);
+    final l10n = NexaLocalizations.of(context);
+    // A stored snapshot, or one closed by the end of its session.
+    final ended = e != null && (e.stored || e.closedLocally);
+    final pill = e == null
+        ? null
+        : _pill(context, e, active: false, minimised: false);
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        // A read-only modal of its own, not the active surface: it
+        // keeps a strip of the page above it.
+        maxHeight: full
+            ? double.infinity
+            : MediaQuery.sizeOf(context).height *
+                  math.min(style.sheetMaxHeight, starSphereSnapshotMaxHeight),
+      ),
+      child: SingleChildScrollView(
+        key: Key('ix_snapshot_$interactionId'),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // The surface's header row: kind badge, title, meta, state.
+            Padding(
+              key: const Key('ix_snapshot_header'),
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                children: [
+                  if (e != null) ...[
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: starSphereAccentSoft(context),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        _kindIcon(e.view),
+                        size: 17,
+                        color: starSphereAccentInk(context),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (e != null)
+                          StarSphereBidiText(
+                            _title(e.view, loc),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontSize: 15,
+                              height: 21 / 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        Text(
+                          ended
+                              ? l10n.ixSnapshotSessionEnded
+                              : l10n.ixSnapshotReadOnly,
+                          key: const Key('ix_snapshot_label'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 12.5,
+                            height: 17 / 12.5,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (pill != null) ...[
+                    const SizedBox(width: 8),
+                    _Pill(pill, key: const Key('ix_snapshot_state')),
+                  ],
+                ],
+              ),
+            ),
+            StarSphereInteractionCard(
+              controller: controller,
+              interactionId: interactionId,
+              onOpenUrl: onOpenUrl,
+              frameless: true,
+              showCardsTitle: false,
+              // A snapshot shows what was there; it has no actions.
+              cardsHideActions: true,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  if (StarSphereActiveInteractionController.defaultLayout ==
+      StarSphereSurfaceLayout.fullViewport) {
+    // The full-viewport layer's read-only twin: the whole screen below the
+    // status bar, fading in and out; ✕ or back closes it. The floating call
+    // control (above every route) keeps its row free.
+    return showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: NexaLocalizations.of(context).duiMinimize,
+      transitionDuration: StarSphereMotion.reduce(context)
+          ? StarSphereMotion.reduced
+          : StarSphereMotion.open,
+      transitionBuilder: (context, a, _, child) =>
+          FadeTransition(opacity: a, child: child),
+      pageBuilder: (context, _, _) {
+        final control = StarSphereCallControlInsets.of(context);
+        return Material(
+          key: Key('ix_snapshot_page_$interactionId'),
+          color: surface,
+          child: SafeArea(
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: control.visible ? control.bottom : 0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: IconButton(
+                      key: const Key('ix_snapshot_close'),
+                      tooltip: NexaLocalizations.of(context).duiMinimize,
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ),
+                  Expanded(child: content(context, full: true)),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -284,104 +432,7 @@ Future<void> showStarSphereInteractionSnapshot(
         top: Radius.circular(style.surfaceRadius),
       ),
     ),
-    builder: (context) {
-      final e = controller.interaction(interactionId);
-      final loc = starSphereInteractionLocale(context);
-      final theme = Theme.of(context);
-      final l10n = NexaLocalizations.of(context);
-      // A stored snapshot, or one closed by the end of its session.
-      final ended = e != null && (e.stored || e.closedLocally);
-      final pill = e == null
-          ? null
-          : _pill(context, e, active: false, minimised: false);
-      return ConstrainedBox(
-        constraints: BoxConstraints(
-          // A read-only modal of its own, not the active surface: it
-          // keeps a strip of the page above it.
-          maxHeight:
-              MediaQuery.sizeOf(context).height *
-              math.min(style.sheetMaxHeight, starSphereSnapshotMaxHeight),
-        ),
-        child: SingleChildScrollView(
-          key: Key('ix_snapshot_$interactionId'),
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // The surface's header row: kind badge, title, meta, state.
-              Padding(
-                key: const Key('ix_snapshot_header'),
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Row(
-                  children: [
-                    if (e != null) ...[
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: starSphereAccentSoft(context),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          _kindIcon(e.view),
-                          size: 17,
-                          color: starSphereAccentInk(context),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (e != null)
-                            StarSphereBidiText(
-                              _title(e.view, loc),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontSize: 15,
-                                height: 21 / 15,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          Text(
-                            ended
-                                ? l10n.ixSnapshotSessionEnded
-                                : l10n.ixSnapshotReadOnly,
-                            key: const Key('ix_snapshot_label'),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontSize: 12.5,
-                              height: 17 / 12.5,
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (pill != null) ...[
-                      const SizedBox(width: 8),
-                      _Pill(pill, key: const Key('ix_snapshot_state')),
-                    ],
-                  ],
-                ),
-              ),
-              StarSphereInteractionCard(
-                controller: controller,
-                interactionId: interactionId,
-                onOpenUrl: onOpenUrl,
-                frameless: true,
-                showCardsTitle: false,
-                // A snapshot shows what was there; it has no actions.
-                cardsHideActions: true,
-              ),
-            ],
-          ),
-        ),
-      );
-    },
+    builder: content,
   );
 }
 

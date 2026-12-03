@@ -1664,6 +1664,92 @@ void main() {
     });
   });
 
+  group('receipt entities from voice results', () {
+    const base = '/v1/sdk/sessions/ses_tools/tool-calls';
+    StarSphereEntityRef? orders(String tool, Map<String, Object?> r) {
+      final o = (r['data'] as Map?)?['order'];
+      return o is Map && o['order_id'] is String
+          ? StarSphereEntityRef(key: 'order:${o['order_id']}')
+          : null;
+    }
+
+    testWidgets('a voice result too large for one packet is read over HTTPS '
+        'for its entity; a small one is used as it is', (tester) async {
+      final entities = StarSphereReceiptEntities(resolver: orders);
+      c.entities = entities;
+      // Small: in the event itself.
+      c.ingestVoice(
+        'tool_call_completed',
+        _call(
+          'tc_small',
+          'food.orders',
+          'succeeded',
+          side: 'server',
+          result: {
+            'data': {
+              'order': {'order_id': 'o1'},
+            },
+          },
+        ),
+        toolsSessionId: 'ses_tools',
+      );
+      expect(
+        entities.ofCall('tc_small'),
+        const StarSphereEntityRef(key: 'order:o1'),
+      );
+      // Truncated by the worker: read in full.
+      gw.routes['GET $base/tc_big'] = (r) => (
+        200,
+        _call(
+          'tc_big',
+          'food.place_order',
+          'succeeded',
+          side: 'server',
+          result: {
+            'data': {
+              'order': {'order_id': 'o2'},
+            },
+          },
+        ),
+      );
+      c.ingestVoice(
+        'tool_call_completed',
+        _call(
+          'tc_big',
+          'food.place_order',
+          'succeeded',
+          side: 'server',
+          result: {'truncated': true},
+        ),
+        toolsSessionId: 'ses_tools',
+      );
+      await settle(tester);
+      expect(gw.requests.map((r) => '${r.method} ${r.path}'), [
+        'GET $base/tc_big',
+      ]);
+      expect(
+        entities.ofCall('tc_big'),
+        const StarSphereEntityRef(key: 'order:o2'),
+      );
+      // Without a resolver nothing is read.
+      gw.requests.clear();
+      c.entities = StarSphereReceiptEntities();
+      c.ingestVoice(
+        'tool_call_completed',
+        _call(
+          'tc_big2',
+          'food.place_order',
+          'succeeded',
+          side: 'server',
+          result: {'truncated': true},
+        ),
+        toolsSessionId: 'ses_tools',
+      );
+      await settle(tester);
+      expect(gw.requests, isEmpty);
+    });
+  });
+
   group('a cancelled voice reply (response_id handoff §4 rule 5)', () {
     const base = '/v1/sdk/sessions/ses_tools/tool-calls';
 

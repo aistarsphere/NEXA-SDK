@@ -2066,6 +2066,5 @@ class NexaLocalizationsEn extends NexaLocalizations {
   String get entityNotLive => 'Status as of the last check, not live';
 
   @override
-  String get connectionLost =>
-      'Lost the connection to the conversation. Trying again…';
+  String get connectionLost => 'Lost the connection to the conversation.';
 }

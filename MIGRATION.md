@@ -475,7 +475,7 @@ Also different, with nothing to do in a host that uses `chatView()` / `voiceView
 - A review's and a form's buttons sit at the lower edge of the layer, Focus included.
 - Full list rows wrap their title (up to 3 lines) above 1.3× system text; dense rows keep one line.
 - The chat's event stream keeps trying every 20 s after its reconnect budget ran out on a retryable failure (it
-  stopped before), and a lost stream's banner says so ("Lost the connection to the conversation. Trying again…").
+  stopped before), and a lost stream's banner says so ("Lost the connection to the conversation.", with Retry).
 
 ### Additive public API
 

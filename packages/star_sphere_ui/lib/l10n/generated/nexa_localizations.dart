@@ -3797,7 +3797,7 @@ abstract class NexaLocalizations {
   /// No description provided for @connectionLost.
   ///
   /// In en, this message translates to:
-  /// **'Lost the connection to the conversation. Trying again…'**
+  /// **'Lost the connection to the conversation.'**
   String get connectionLost;
 }
 

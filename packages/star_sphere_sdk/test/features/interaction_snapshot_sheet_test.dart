@@ -48,6 +48,34 @@ void main() {
       )
       .color;
 
+  testWidgets('full-viewport layout: a page over the whole screen (no sheet), '
+      'fading in; ✕ closes it; nothing is answered', (tester) async {
+    expect(
+      StarSphereActiveInteractionController.defaultLayout,
+      StarSphereSurfaceLayout.fullViewport,
+    );
+    await openSnapshot(tester);
+    expect(fxKey('ix_snapshot_page_itx_P1'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    final page = tester.getRect(fxKey('ix_snapshot_page_itx_P1'));
+    final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+    expect(page.height, moreOrLessEquals(screen.height, epsilon: 1));
+    await tester.tap(fxKey('ix_snapshot_close'));
+    await tester.pumpAndSettle();
+    expect(fxKey('ix_snapshot_itx_P1'), findsNothing);
+  });
+
+  testWidgets('adaptive layout: the earlier 85 % sheet', (tester) async {
+    StarSphereActiveInteractionController.defaultLayout =
+        StarSphereSurfaceLayout.adaptive;
+    addTearDown(
+      () => StarSphereActiveInteractionController.defaultLayout =
+          StarSphereSurfaceLayout.fullViewport,
+    );
+    await openSnapshot(tester);
+    expect(find.byType(BottomSheet), findsOneWidget);
+  });
+
   testWidgets('the sheet takes StarSphereInteractionStyle.surfaceColor', (
     tester,
   ) async {

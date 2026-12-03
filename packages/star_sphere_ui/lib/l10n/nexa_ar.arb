@@ -615,6 +615,6 @@
   "entityEarlier": "حالة سابقة: {status} · {time}",
   "entityShowDetails": "اعرض التفاصيل",
   "entityHideDetails": "أخفِ التفاصيل",
-  "entityNotLive": "الحالة حسب آخر تحقق، مو مباشرة",
-  "connectionLost": "انقطع الاتصال بالمحادثة. دنحاول نرجّعه…"
+  "entityNotLive": "الحالة حسب آخر تحقق، وليست مباشرة",
+  "connectionLost": "انقطع الاتصال بالمحادثة."
 }

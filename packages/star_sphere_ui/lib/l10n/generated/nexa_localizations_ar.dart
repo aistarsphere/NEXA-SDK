@@ -2069,8 +2069,8 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get entityHideDetails => 'أخفِ التفاصيل';
 
   @override
-  String get entityNotLive => 'الحالة حسب آخر تحقق، مو مباشرة';
+  String get entityNotLive => 'الحالة حسب آخر تحقق، وليست مباشرة';
 
   @override
-  String get connectionLost => 'انقطع الاتصال بالمحادثة. دنحاول نرجّعه…';
+  String get connectionLost => 'انقطع الاتصال بالمحادثة.';
 }
