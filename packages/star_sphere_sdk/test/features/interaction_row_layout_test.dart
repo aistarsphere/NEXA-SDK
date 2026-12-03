@@ -8,6 +8,16 @@ import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 import 'support/interaction_fixture.dart';
 
 void main() {
+  // These tests describe the adaptive detents (Peek, drag-to-resize, the
+  // call's 42 % list share); the full-viewport default has its own tests.
+  setUp(
+    () => StarSphereActiveInteractionController.defaultLayout =
+        StarSphereSurfaceLayout.adaptive,
+  );
+  tearDown(
+    () => StarSphereActiveInteractionController.defaultLayout =
+        StarSphereSurfaceLayout.fullViewport,
+  );
   Future<void> pumpRow(
     WidgetTester tester,
     Map<String, Object?> item, {

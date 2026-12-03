@@ -32,6 +32,16 @@ bool _has(WidgetTester tester, String label) =>
     _nodes(tester).any((n) => n.label.contains(label));
 
 void main() {
+  // These tests describe the adaptive detents (Peek, drag-to-resize, the
+  // call's 42 % list share); the full-viewport default has its own tests.
+  setUp(
+    () => StarSphereActiveInteractionController.defaultLayout =
+        StarSphereSurfaceLayout.adaptive,
+  );
+  tearDown(
+    () => StarSphereActiveInteractionController.defaultLayout =
+        StarSphereSurfaceLayout.fullViewport,
+  );
   Future<StarSphereActiveInteractionController> pump(
     WidgetTester tester,
     Map<String, Object?> view,

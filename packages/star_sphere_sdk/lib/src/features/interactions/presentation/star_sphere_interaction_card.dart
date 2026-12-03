@@ -709,6 +709,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
     required List<Widget> children,
     bool highRisk = false,
     bool greyed = false,
+    bool fill = false,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final style = StarSphereInteractionTheme.of(context);
@@ -716,7 +717,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
       final body = Column(
         key: Key('ix_card_${view.interactionId}'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
         children: [
           if (highRisk)
             Container(
@@ -1190,13 +1191,19 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
     // even the footer does not fit (very large text in a short space, e.g.
     // above the call controls), it scrolls too: its buttons are reached,
     // never cut.
+    // Given a fixed height (the full-viewport layer), the content takes all
+    // of it above the footer: the footer sits at the lower edge.
     return LayoutBuilder(
       builder: (context, box) => _frame(
         context,
         view: view,
         highRisk: high,
+        fill: box.maxHeight.isFinite && box.minHeight >= box.maxHeight,
         children: [
           Flexible(
+            fit: box.maxHeight.isFinite && box.minHeight >= box.maxHeight
+                ? FlexFit.tight
+                : FlexFit.loose,
             child: SingleChildScrollView(
               key: Key('ix_review_scroll_${view.interactionId}'),
               child: Column(

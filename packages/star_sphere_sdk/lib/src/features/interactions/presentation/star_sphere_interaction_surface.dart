@@ -933,8 +933,19 @@ class StarSphereInteractionSurface extends StatelessWidget {
     // Voice: a list opens partial (42 % of the screen) and expands on the
     // user's tap; a review, a detail or a form opens as tall as its
     // content. All of them at most the space above the call controls.
-    final expandedVoice = voice && cards != null && active.expanded;
-    final partialVoice = voice && cards != null && !expandedVoice;
+    final expandedVoice =
+        voice && cards != null && active.expanded && !active.fullViewport;
+    final partialVoice =
+        voice && cards != null && !expandedVoice && !active.fullViewport;
+    // Full-viewport layout: an open layer fills the space it is given (the
+    // conversation viewport, or the call screen above its controls) instead
+    // of taking what its content needs; status strips stay compact.
+    final fill =
+        active.fullViewport &&
+        !minimised &&
+        (voice ||
+            detent == StarSphereSurfaceDetent.sheet ||
+            detent == StarSphereSurfaceDetent.focus);
     final fraction = voice
         ? (partialVoice ? starSphereCallListShare : 1.0)
         : switch (detent) {
@@ -1035,7 +1046,10 @@ class StarSphereInteractionSurface extends StatelessWidget {
           icon: Icon(icon, size: 18),
         );
 
-    final canExpand = cards != null && (!loading || voice);
+    // Full-viewport layout: a list is already the whole viewport (no
+    // Peek ↔ Sheet, no 42 % call share).
+    final canExpand =
+        !active.fullViewport && cards != null && (!loading || voice);
     final g = voice ? null : gestures;
     // A detail over a live list goes back to it; anything else to its
     // pill ([StarSphereActiveInteractionController.dismiss]).
@@ -1044,7 +1058,12 @@ class StarSphereInteractionSurface extends StatelessWidget {
     // Chat lists: the header resizes Peek ↔ Sheet under the finger (design
     // "Expand / collapse"); the host springs it to a detent on release.
     final resizable =
-        g != null && cards != null && !loading && !locked && !focus;
+        g != null &&
+        cards != null &&
+        !loading &&
+        !locked &&
+        !focus &&
+        !active.fullViewport;
     final header = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onVerticalDragStart: resizable ? (_) => g.dragStart() : null,
@@ -1312,7 +1331,9 @@ class StarSphereInteractionSurface extends StatelessWidget {
               ? BoxConstraints.tightFor(height: fixed)
               : BoxConstraints(
                   maxHeight: maxHeight,
-                  minHeight: detent == StarSphereSurfaceDetent.focus && !voice
+                  minHeight:
+                      (detent == StarSphereSurfaceDetent.focus && !voice) ||
+                          fill
                       ? maxHeight
                       : 0,
                 ),
@@ -1336,7 +1357,9 @@ class StarSphereInteractionSurface extends StatelessWidget {
                       : cards.items.where(matches).toList();
                   final body = bodyFor(filtered == null ? null : matches);
                   return Column(
-                    mainAxisSize: MainAxisSize.min,
+                    // A full-viewport layer: the body takes the rest of the
+                    // layer (a review's footer at its lower edge).
+                    mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       header,
@@ -1373,8 +1396,15 @@ class StarSphereInteractionSurface extends StatelessWidget {
                           ),
                         ),
                       Flexible(
+                        fit: fill ? FlexFit.tight : FlexFit.loose,
                         child: AnimatedSwitcher(
                           duration: const Duration(milliseconds: 200),
+                          layoutBuilder: fill
+                              ? (current, previous) => Stack(
+                                  fit: StackFit.expand,
+                                  children: [...previous, ?current],
+                                )
+                              : AnimatedSwitcher.defaultLayoutBuilder,
                           child: lazy
                               // Scrolls itself (rows built lazily).
                               ? Padding(

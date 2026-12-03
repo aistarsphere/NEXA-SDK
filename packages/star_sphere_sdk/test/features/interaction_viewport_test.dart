@@ -43,6 +43,16 @@ InteractionView _answered(Map<String, Object?> view, String state) =>
     })!;
 
 void main() {
+  // These tests describe the adaptive detents (Peek, drag-to-resize, the
+  // call's 42 % list share); the full-viewport default has its own tests.
+  setUp(
+    () => StarSphereActiveInteractionController.defaultLayout =
+        StarSphereSurfaceLayout.adaptive,
+  );
+  tearDown(
+    () => StarSphereActiveInteractionController.defaultLayout =
+        StarSphereSurfaceLayout.fullViewport,
+  );
   group('height: the conversation viewport', () {
     testWidgets('a long list opens partial (Peek) and expands to the whole '
         'viewport under the header; it scrolls inside', (tester) async {

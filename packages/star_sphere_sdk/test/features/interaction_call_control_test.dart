@@ -37,7 +37,27 @@ const _configs = <_Config>[
 
 const _height = 844.0;
 
+/// The layout the current run of the suite uses.
+StarSphereSurfaceLayout _layout = StarSphereSurfaceLayout.fullViewport;
+bool get _adaptive => _layout == StarSphereSurfaceLayout.adaptive;
+
 void main() {
+  for (final layout in StarSphereSurfaceLayout.values) {
+    group(layout.name, () {
+      setUp(() {
+        _layout = layout;
+        StarSphereActiveInteractionController.defaultLayout = layout;
+      });
+      tearDown(
+        () => StarSphereActiveInteractionController.defaultLayout =
+            StarSphereSurfaceLayout.fullViewport,
+      );
+      _suite(layout);
+    });
+  }
+}
+
+void _suite(StarSphereSurfaceLayout layout) {
   final host = CallHost();
 
   Future<void> startCall(WidgetTester tester) async {
@@ -177,12 +197,14 @@ void main() {
     // A multi-selection list with a pager: Peek, then Sheet.
     vpPresent(s, vpMultiView('itx_M', items: 14));
     await settle(tester);
-    clear(tester, control, controls, [
-      vpKey('ix_surface_expand'),
-      vpKey('ix_surface_show_all'),
-    ], '$where · list in Peek');
-    await tester.tap(vpKey('ix_surface_expand'));
-    await settle(tester);
+    if (_adaptive) {
+      clear(tester, control, controls, [
+        vpKey('ix_surface_expand'),
+        vpKey('ix_surface_show_all'),
+      ], '$where · list in Peek');
+      await tester.tap(vpKey('ix_surface_expand'));
+      await settle(tester);
+    }
     clear(tester, control, controls, [
       vpKey('ix_selection_submit_itx_M'),
     ], '$where · list in Sheet');
@@ -323,11 +345,13 @@ void main() {
         if (tester.takeException() case final e?) {
           fail('$c · call list: $e\n${(e as FlutterError).toStringDeep()}');
         }
-        clear(tester, row, controls, [
-          vpKey('ix_surface_expand'),
-        ], '$c · call list');
-        await tester.tap(vpKey('ix_surface_expand'));
-        await settle(tester);
+        if (_adaptive) {
+          clear(tester, row, controls, [
+            vpKey('ix_surface_expand'),
+          ], '$c · call list');
+          await tester.tap(vpKey('ix_surface_expand'));
+          await settle(tester);
+        }
         await reveal(tester, vpKey('ix_item_i14'));
         clear(tester, row, controls, [
           vpKey('ix_item_i14'),
@@ -452,76 +476,80 @@ void main() {
     });
   });
 
-  group('call screen: the space above the controls', () {
-    testWidgets('a long review is taller than the old 42 % / 70 % caps and '
-        'scrolls inside; a short one keeps its own height; a list opens '
-        'partial and expands', (tester) async {
-      await host.init(tester);
-      vpView(tester, size: const Size(390, _height));
-      final s = await vpStart(tester, fromCall: true);
-      await tester.pumpWidget(vpApp(callView(s)));
-      await settle(tester);
-      await startCall(tester);
-      final mute = vpKey('nexa_voice_mute');
-
-      vpPresent(s, vpReviewView('itx_H', lines: 30, risk: 'high'));
-      await settle(tester);
-      final long = tester.getRect(find.byKey(_surface));
-      final above = tester.getRect(mute).top;
-      expect(long.height, greaterThan(_height * 0.42 + 40));
-      expect(long.bottom, lessThanOrEqualTo(above));
-      // All the space the call screen has above its controls.
-      expect(long.top, lessThan(60));
-      expect(vpHittable(vpKey('ix_confirm_itx_H')), isTrue);
-      // Every line shown: the review scrolls inside, Confirm stays.
-      if (tester.any(vpKey('ix_lines_more'))) {
-        await tester.ensureVisible(vpKey('ix_lines_more'));
-        await tester.tap(vpKey('ix_lines_more'));
+  group(
+    'call screen: the space above the controls',
+    skip: layout != StarSphereSurfaceLayout.adaptive,
+    () {
+      testWidgets('a long review is taller than the old 42 % / 70 % caps and '
+          'scrolls inside; a short one keeps its own height; a list opens '
+          'partial and expands', (tester) async {
+        await host.init(tester);
+        vpView(tester, size: const Size(390, _height));
+        final s = await vpStart(tester, fromCall: true);
+        await tester.pumpWidget(vpApp(callView(s)));
         await settle(tester);
-      }
-      expect(vpHittable(vpKey('ix_confirm_itx_H')), isTrue);
-      final scroll = tester.state<ScrollableState>(
-        find
-            .descendant(
-              of: vpKey('ix_review_scroll_itx_H'),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      expect(scroll.position.maxScrollExtent, greaterThan(0));
-      s.ix.ingest(fxUpdated('itx_H', 'cancelled'));
-      await settle(tester);
+        await startCall(tester);
+        final mute = vpKey('nexa_voice_mute');
 
-      vpPresent(s, vpReviewView('itx_S', lines: 1));
-      await settle(tester);
-      final short = tester.getRect(find.byKey(_surface));
-      expect(short.height, lessThan(long.height - 100), reason: 'no stretch');
-      expect(vpHittable(vpKey('ix_confirm_itx_S')), isTrue);
-      expect(find.text('Total').hitTestable(), findsOneWidget);
-      s.ix.ingest(fxUpdated('itx_S', 'cancelled'));
-      await settle(tester);
+        vpPresent(s, vpReviewView('itx_H', lines: 30, risk: 'high'));
+        await settle(tester);
+        final long = tester.getRect(find.byKey(_surface));
+        final above = tester.getRect(mute).top;
+        expect(long.height, greaterThan(_height * 0.42 + 40));
+        expect(long.bottom, lessThanOrEqualTo(above));
+        // All the space the call screen has above its controls.
+        expect(long.top, lessThan(60));
+        expect(vpHittable(vpKey('ix_confirm_itx_H')), isTrue);
+        // Every line shown: the review scrolls inside, Confirm stays.
+        if (tester.any(vpKey('ix_lines_more'))) {
+          await tester.ensureVisible(vpKey('ix_lines_more'));
+          await tester.tap(vpKey('ix_lines_more'));
+          await settle(tester);
+        }
+        expect(vpHittable(vpKey('ix_confirm_itx_H')), isTrue);
+        final scroll = tester.state<ScrollableState>(
+          find
+              .descendant(
+                of: vpKey('ix_review_scroll_itx_H'),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        expect(scroll.position.maxScrollExtent, greaterThan(0));
+        s.ix.ingest(fxUpdated('itx_H', 'cancelled'));
+        await settle(tester);
 
-      vpPresent(s, vpListView('itx_L', 30));
-      await settle(tester);
-      final partial = tester.getRect(find.byKey(_surface));
-      expect(partial.height, lessThanOrEqualTo(_height * 0.42 + 1));
-      await tester.tap(vpKey('ix_surface_expand'));
-      await settle(tester);
-      final full = tester.getRect(find.byKey(_surface));
-      expect(full.height, greaterThan(_height * 0.42 + 40));
-      expect(full.top, lessThan(60));
-      expect(full.bottom, lessThanOrEqualTo(tester.getRect(mute).top));
-      await tester.tap(vpKey('ix_surface_collapse'));
-      await settle(tester);
-      expect(
-        tester.getRect(find.byKey(_surface)).height,
-        lessThanOrEqualTo(_height * 0.42 + 1),
-      );
-      expect(tester.takeException(), isNull);
-      await vpFinish(tester, s);
-      await host.finish(tester);
-    });
-  });
+        vpPresent(s, vpReviewView('itx_S', lines: 1));
+        await settle(tester);
+        final short = tester.getRect(find.byKey(_surface));
+        expect(short.height, lessThan(long.height - 100), reason: 'no stretch');
+        expect(vpHittable(vpKey('ix_confirm_itx_S')), isTrue);
+        expect(find.text('Total').hitTestable(), findsOneWidget);
+        s.ix.ingest(fxUpdated('itx_S', 'cancelled'));
+        await settle(tester);
+
+        vpPresent(s, vpListView('itx_L', 30));
+        await settle(tester);
+        final partial = tester.getRect(find.byKey(_surface));
+        expect(partial.height, lessThanOrEqualTo(_height * 0.42 + 1));
+        await tester.tap(vpKey('ix_surface_expand'));
+        await settle(tester);
+        final full = tester.getRect(find.byKey(_surface));
+        expect(full.height, greaterThan(_height * 0.42 + 40));
+        expect(full.top, lessThan(60));
+        expect(full.bottom, lessThanOrEqualTo(tester.getRect(mute).top));
+        await tester.tap(vpKey('ix_surface_collapse'));
+        await settle(tester);
+        expect(
+          tester.getRect(find.byKey(_surface)).height,
+          lessThanOrEqualTo(_height * 0.42 + 1),
+        );
+        expect(tester.takeException(), isNull);
+        await vpFinish(tester, s);
+        await host.finish(tester);
+      });
+    },
+  );
 
   group('F: the call screen left and opened again', () {
     testWidgets('the call\'s surface is there once, minimised stays '
@@ -575,86 +603,93 @@ void main() {
     });
   });
 
-  group('F: the chat built again for the same conversation', () {
-    testWidgets('restores the surface once: the expanded list with its '
-        'picks, the minimised pill, one chip; a pending review is '
-        'answered once with the revision that was shown', (tester) async {
-      await host.init(tester);
-      vpView(tester, size: const Size(390, _height));
-      host.client.setLanguage('en');
-      final s = await vpStart(tester);
-      Future<void> open() async {
-        await tester.pumpWidget(vpApp(chat(s, ownPill: false)));
+  group(
+    'F: the chat built again for the same conversation',
+    skip: layout != StarSphereSurfaceLayout.adaptive,
+    () {
+      testWidgets('restores the surface once: the expanded list with its '
+          'picks, the minimised pill, one chip; a pending review is '
+          'answered once with the revision that was shown', (tester) async {
+        await host.init(tester);
+        vpView(tester, size: const Size(390, _height));
+        host.client.setLanguage('en');
+        final s = await vpStart(tester);
+        Future<void> open() async {
+          await tester.pumpWidget(vpApp(chat(s, ownPill: false)));
+          await settle(tester);
+        }
+
+        Future<void> leave() async {
+          await tester.pumpWidget(vpApp(const SizedBox()));
+          await settle(tester);
+        }
+
+        String picked() =>
+            tester.widget<Text>(vpKey('ix_selection_count_itx_L')).data!;
+
+        await open();
+        vpPresent(s, vpMultiView('itx_L', items: 14));
         await settle(tester);
-      }
-
-      Future<void> leave() async {
-        await tester.pumpWidget(vpApp(const SizedBox()));
+        await tester.tap(vpKey('ix_surface_expand'));
         await settle(tester);
-      }
+        await tester.tap(vpKey('ix_pick_p1'));
+        await tester.tap(vpKey('ix_pick_p2'));
+        await tester.pump();
+        expect(picked(), startsWith('2 '));
 
-      String picked() =>
-          tester.widget<Text>(vpKey('ix_selection_count_itx_L')).data!;
+        await leave();
+        expect(s.api.answers, isEmpty);
+        await open();
+        expect(find.byKey(_surface), findsOneWidget);
+        expect(vpKey('ix_surface_collapse'), findsOneWidget, reason: 'Sheet');
+        expect(picked(), startsWith('2 '));
+        expect(vpKey('ix_ref_itx_L'), findsOneWidget);
 
-      await open();
-      vpPresent(s, vpMultiView('itx_L', items: 14));
-      await settle(tester);
-      await tester.tap(vpKey('ix_surface_expand'));
-      await settle(tester);
-      await tester.tap(vpKey('ix_pick_p1'));
-      await tester.tap(vpKey('ix_pick_p2'));
-      await tester.pump();
-      expect(picked(), startsWith('2 '));
-
-      await leave();
-      expect(s.api.answers, isEmpty);
-      await open();
-      expect(find.byKey(_surface), findsOneWidget);
-      expect(vpKey('ix_surface_collapse'), findsOneWidget, reason: 'Sheet');
-      expect(picked(), startsWith('2 '));
-      expect(vpKey('ix_ref_itx_L'), findsOneWidget);
-
-      // Minimised stays minimised.
-      await tester.tap(vpKey('ix_surface_close'));
-      await settle(tester);
-      if (!tester.any(vpKey('ix_surface_pill'))) {
-        // ✕ on a list Sheet goes to Peek first.
+        // Minimised stays minimised.
         await tester.tap(vpKey('ix_surface_close'));
         await settle(tester);
-      }
-      expect(vpKey('ix_surface_pill'), findsOneWidget);
-      await leave();
-      await open();
-      expect(vpKey('ix_surface_pill'), findsOneWidget);
-      expect(find.byKey(_surface).hitTestable(), findsNothing);
-      expect(vpKey('ix_ref_itx_L'), findsOneWidget);
+        if (!tester.any(vpKey('ix_surface_pill'))) {
+          // ✕ on a list Sheet goes to Peek first.
+          await tester.tap(vpKey('ix_surface_close'));
+          await settle(tester);
+        }
+        expect(vpKey('ix_surface_pill'), findsOneWidget);
+        await leave();
+        await open();
+        expect(vpKey('ix_surface_pill'), findsOneWidget);
+        expect(find.byKey(_surface).hitTestable(), findsNothing);
+        expect(vpKey('ix_ref_itx_L'), findsOneWidget);
 
-      // A pending review, left on screen.
-      final review = vpReviewView('itx_R', lines: 2, risk: 'high');
-      vpPresent(s, review);
-      await settle(tester);
-      expect(vpHittable(vpKey('ix_confirm_itx_R')), isTrue);
-      await leave();
-      expect(s.api.answers, isEmpty);
-      expect(s.ix.interaction('itx_R')!.view.state, InteractionState.presented);
-      await open();
-      expect(find.byKey(_surface).hitTestable(), findsOneWidget);
-      expect(vpKey('ix_ref_itx_R'), findsOneWidget);
-      expect(vpKey('ix_ref_itx_L'), findsOneWidget);
-      s.api.onAnswer = (_, _) async => InteractionView.tryParse({
-        ...review,
-        'state': 'approved',
-        'answerable': <String>[],
-      })!;
-      await tester.tap(vpKey('ix_confirm_itx_R'));
-      await settle(tester);
-      expect(s.api.answers, hasLength(1));
-      final answer = s.api.answers.single.$2;
-      expect(answer.action, InteractionAction.approve);
-      expect(answer.revision, 1);
-      expect(answer.payloadVersion, 'pv_1');
-      await vpFinish(tester, s);
-      await host.finish(tester);
-    });
-  });
+        // A pending review, left on screen.
+        final review = vpReviewView('itx_R', lines: 2, risk: 'high');
+        vpPresent(s, review);
+        await settle(tester);
+        expect(vpHittable(vpKey('ix_confirm_itx_R')), isTrue);
+        await leave();
+        expect(s.api.answers, isEmpty);
+        expect(
+          s.ix.interaction('itx_R')!.view.state,
+          InteractionState.presented,
+        );
+        await open();
+        expect(find.byKey(_surface).hitTestable(), findsOneWidget);
+        expect(vpKey('ix_ref_itx_R'), findsOneWidget);
+        expect(vpKey('ix_ref_itx_L'), findsOneWidget);
+        s.api.onAnswer = (_, _) async => InteractionView.tryParse({
+          ...review,
+          'state': 'approved',
+          'answerable': <String>[],
+        })!;
+        await tester.tap(vpKey('ix_confirm_itx_R'));
+        await settle(tester);
+        expect(s.api.answers, hasLength(1));
+        final answer = s.api.answers.single.$2;
+        expect(answer.action, InteractionAction.approve);
+        expect(answer.revision, 1);
+        expect(answer.payloadVersion, 'pv_1');
+        await vpFinish(tester, s);
+        await host.finish(tester);
+      });
+    },
+  );
 }

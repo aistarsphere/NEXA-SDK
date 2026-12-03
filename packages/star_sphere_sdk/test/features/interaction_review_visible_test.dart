@@ -7,6 +7,16 @@ import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 import 'support/interaction_fixture.dart';
 
 void main() {
+  // These tests describe the adaptive detents (Peek, drag-to-resize, the
+  // call's 42 % list share); the full-viewport default has its own tests.
+  setUp(
+    () => StarSphereActiveInteractionController.defaultLayout =
+        StarSphereSurfaceLayout.adaptive,
+  );
+  tearDown(
+    () => StarSphereActiveInteractionController.defaultLayout =
+        StarSphereSurfaceLayout.fullViewport,
+  );
   Map<String, Object?> list() => fxViewJson('itx_L1', kind: 'cards');
 
   testWidgets('executing: a list chip tapped meanwhile does not hide the '

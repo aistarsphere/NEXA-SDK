@@ -215,6 +215,16 @@ Widget _host(
 );
 
 void main() {
+  // These tests describe the adaptive detents (Peek, drag-to-resize, the
+  // call's 42 % list share); the full-viewport default has its own tests.
+  setUp(
+    () => StarSphereActiveInteractionController.defaultLayout =
+        StarSphereSurfaceLayout.adaptive,
+  );
+  tearDown(
+    () => StarSphereActiveInteractionController.defaultLayout =
+        StarSphereSurfaceLayout.fullViewport,
+  );
   late _Api api;
   late StarSphereInteractionController ix;
   late StarSphereActiveInteractionController active;

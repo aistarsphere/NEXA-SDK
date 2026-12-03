@@ -20,6 +20,22 @@ enum StarSphereSurfaceDetent {
   focus,
 }
 
+/// How the conversation presents an interaction (design "Full-screen
+/// interaction layer").
+enum StarSphereSurfaceLayout {
+  /// Every interaction that is not a status strip takes the whole
+  /// conversation viewport: lists, details, reviews and forms fade in over
+  /// the conversation (the floating call control stays above them) and
+  /// fade out when they are completed, dismissed or replaced. No half-height
+  /// Peek, no drag-to-resize. The default.
+  fullViewport,
+
+  /// The earlier adaptive detents: a list opens in Peek above the composer
+  /// and is expanded to a Sheet on demand; a Sheet takes what its content
+  /// needs ([starSphereDetentFor]).
+  adaptive,
+}
+
 /// The detent an interaction opens in.
 ///
 /// * cards → [StarSphereSurfaceDetent.peek] (expand to sheet on demand);
@@ -122,7 +138,9 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
     this.expiryHold = const Duration(milliseconds: 1200),
     ValueListenable<bool>? online,
     this.keepViewState = false,
-  }) : _online = online,
+    StarSphereSurfaceLayout? layout,
+  }) : layout = layout ?? defaultLayout,
+       _online = online,
        _view = keepViewState
            ? (_keptViewState[interactions] ??= _ViewState())
            : _ViewState() {
@@ -133,6 +151,19 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
 
   /// The source of truth (events, restore, answers).
   final StarSphereInteractionController interactions;
+
+  /// How interactions are presented ([StarSphereSurfaceLayout]); null in
+  /// the constructor takes [defaultLayout].
+  final StarSphereSurfaceLayout layout;
+
+  /// The layout of every controller created without one: the chat's and
+  /// the call's surfaces. Set it once at startup to keep the earlier
+  /// adaptive detents ([StarSphereSurfaceLayout.adaptive]).
+  static StarSphereSurfaceLayout defaultLayout =
+      StarSphereSurfaceLayout.fullViewport;
+
+  /// Interactions take the whole conversation viewport (no Peek).
+  bool get fullViewport => layout == StarSphereSurfaceLayout.fullViewport;
 
   /// How long a chosen card stays before the surface closes.
   final Duration selectHold;
@@ -283,7 +314,8 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
     if (executingStrip) return StarSphereSurfaceDetent.peek;
     if (restoredPeek) return StarSphereSurfaceDetent.peek;
     final base = starSphereDetentFor(a.view);
-    if (base == StarSphereSurfaceDetent.peek && _expanded.contains(a.id)) {
+    if (base == StarSphereSurfaceDetent.peek &&
+        (fullViewport || _expanded.contains(a.id))) {
       return StarSphereSurfaceDetent.sheet;
     }
     return base;
@@ -318,11 +350,18 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
     interactions.acknowledgeRestored(id);
   });
 
-  /// Sheet → Peek.
-  void collapse() => _edit(() {
-    final id = _active;
-    if (id != null) _expanded.remove(id);
-  });
+  /// Sheet → Peek. In [StarSphereSurfaceLayout.fullViewport] there is no
+  /// Peek: the layer is dismissed to its pill instead ([dismiss]).
+  void collapse() {
+    if (fullViewport) {
+      dismiss();
+      return;
+    }
+    _edit(() {
+      final id = _active;
+      if (id != null) _expanded.remove(id);
+    });
+  }
 
   /// ✕ / swipe down: shrink to the pill. Client-only: never an answer.
   /// Does nothing while [locked]. A failed review or an unknown outcome

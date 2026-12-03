@@ -15,6 +15,16 @@ import 'support/interaction_fixture.dart';
 enum _Where { chat, fromCall, voice }
 
 void main() {
+  // These tests describe the adaptive detents (Peek, drag-to-resize, the
+  // call's 42 % list share); the full-viewport default has its own tests.
+  setUp(
+    () => StarSphereActiveInteractionController.defaultLayout =
+        StarSphereSurfaceLayout.adaptive,
+  );
+  tearDown(
+    () => StarSphereActiveInteractionController.defaultLayout =
+        StarSphereSurfaceLayout.fullViewport,
+  );
   Future<StarSphereActiveInteractionController> pumpList(
     WidgetTester tester, {
     required double scale,

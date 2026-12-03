@@ -410,7 +410,9 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
     }
     if (_active.locked) return;
     final isCards = _active.active?.view.kind == InteractionKind.cards;
-    if (isCards && _active.detent == StarSphereSurfaceDetent.sheet) {
+    if (isCards &&
+        !_active.fullViewport &&
+        _active.detent == StarSphereSurfaceDetent.sheet) {
       collapse();
     } else {
       _dismissAnimated(_active.dismiss);
@@ -424,6 +426,12 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
 
   @override
   void collapse() {
+    // Full-viewport layer: there is no Peek to collapse to; it is dismissed
+    // to its pill with the fade.
+    if (_active.fullViewport) {
+      minimise();
+      return;
+    }
     if (_reduce || _surfaceHeight() == null) {
       _active.collapse();
       return;
@@ -697,6 +705,17 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
           );
         }
         final reverse = _presence.status == AnimationStatus.reverse;
+        // Full-viewport layer: it fades in place over the conversation
+        // (no rise), and fades out the same way.
+        if (_active.fullViewport && !document) {
+          return Opacity(
+            opacity:
+                (reverse ? Curves.easeInCubic : Easing.emphasizedDecelerate)
+                    .transform(v),
+            alwaysIncludeSemantics: !reverse,
+            child: child,
+          );
+        }
         final c = reverse
             ? Curves.easeInCubic.transform(v)
             : Easing.emphasizedDecelerate.transform(v);
