@@ -188,6 +188,52 @@ void main() {
       await bloc.close();
     });
 
+    test(
+      'budget exhausted on a retryable failure: tried again slowly with '
+      'a fresh budget; recovers by itself when the network is back',
+      () async {
+        transport.scripted.addAll([
+          null,
+          const TransportException('1'),
+          const TransportException('2'),
+        ]);
+        final bloc = await start(maxReconnectAttempts: 2);
+        bloc.slowRetryInterval = const Duration(milliseconds: 60);
+        bloc.add(const ChatTransportFailed(TransportException('0')));
+        await waitFor(
+          () => bloc.state.connection == ChatConnection.disconnected,
+        );
+        expect(bloc.state.error, isA<TransportException>());
+        final before = transport.subscriptions;
+        // The network is back: the next slow attempt subscribes and stays.
+        await waitFor(
+          () =>
+              transport.subscriptions > before &&
+              bloc.state.connection == ChatConnection.connected,
+          reason: 'reconnected without a tap',
+        );
+        expect(bloc.state.error, isNull, reason: 'the old banner goes');
+        bloc.add(const ChatMessageSent('hi'));
+        await waitFor(
+          () =>
+              bloc.state.conversation.messages.length == 2 &&
+              bloc.state.conversation.messages.last.status ==
+                  MessageStatus.completed,
+        );
+        await bloc.close();
+      },
+    );
+
+    test('a non-retryable failure is not retried slowly either', () async {
+      final bloc = await start();
+      bloc.slowRetryInterval = const Duration(milliseconds: 30);
+      bloc.add(const ChatTransportFailed(AuthenticationException('bad token')));
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(bloc.state.connection, ChatConnection.disconnected);
+      expect(transport.subscriptions, 1);
+      await bloc.close();
+    });
+
     test('auth and session errors are not retried automatically', () async {
       final bloc = await start();
       bloc.add(const ChatTransportFailed(AuthenticationException('bad token')));

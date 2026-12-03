@@ -1932,6 +1932,9 @@ class _Banners extends StatelessWidget {
               AuthenticationException() => l10n.authError,
               SessionExpiredException() => l10n.sessionExpired,
               RateLimitedException() => l10n.rateLimited,
+              // The event stream was lost (not a failed request): say so;
+              // it is tried again by itself, Retry does it now.
+              TransportException(retryable: true) => l10n.connectionLost,
               _ => l10n.sessionError,
             },
             actionLabel: canRetry ? l10n.retry : null,

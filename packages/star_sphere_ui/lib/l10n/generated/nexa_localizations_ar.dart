@@ -2070,4 +2070,7 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get entityNotLive => 'الحالة حسب آخر تحقق، مو مباشرة';
+
+  @override
+  String get connectionLost => 'انقطع الاتصال بالمحادثة. دنحاول نرجّعه…';
 }

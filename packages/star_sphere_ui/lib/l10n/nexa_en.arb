@@ -1161,5 +1161,6 @@
   },
   "entityShowDetails": "Show details",
   "entityHideDetails": "Hide details",
-  "entityNotLive": "Status as of the last check, not live"
+  "entityNotLive": "Status as of the last check, not live",
+  "connectionLost": "Lost the connection to the conversation. Trying again…"
 }

@@ -3793,6 +3793,12 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Status as of the last check, not live'**
   String get entityNotLive;
+
+  /// No description provided for @connectionLost.
+  ///
+  /// In en, this message translates to:
+  /// **'Lost the connection to the conversation. Trying again…'**
+  String get connectionLost;
 }
 
 class _NexaLocalizationsDelegate

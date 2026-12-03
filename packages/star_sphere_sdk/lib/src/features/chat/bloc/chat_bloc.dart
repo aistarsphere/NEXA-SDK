@@ -129,6 +129,17 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
   SessionId? _sessionId;
   Timer? _reconnectTimer;
   int _reconnectAttempts = 0;
+
+  /// Armed when the reconnect budget ran out on a retryable failure (the
+  /// network was gone longer than the back-off): the stream is tried again
+  /// every [slowRetryInterval] with a fresh budget while the chat is open,
+  /// so it comes back by itself when the network does (open reviews are
+  /// re-read and can be answered again). The banner's Retry stays.
+  bool _slowRetry = false;
+
+  /// How often a stream whose reconnect budget ran out is tried again (a
+  /// seam for tests).
+  Duration slowRetryInterval = const Duration(seconds: 20);
   DateTime? _expiryRestartAt;
 
   /// The conversation the current session joined (for stale recovery).
@@ -981,6 +992,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
         error: error,
       ),
     );
+    if (automatic) _armSlowRetry();
   }
 
   void _onTransportClosed(ChatTransportClosed event, Emitter<ChatState> emit) {
@@ -1001,6 +1013,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
           ),
         ),
       );
+      _armSlowRetry();
     }
   }
 
@@ -1053,10 +1066,17 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     Emitter<ChatState> emit,
   ) {
     final id = _sessionId;
+    final slow = _slowRetry && state.connection == ChatConnection.disconnected;
     if (id == null ||
-        state.connection != ChatConnection.reconnecting ||
+        (state.connection != ChatConnection.reconnecting && !slow) ||
         state.conversation.phase == ConversationPhase.ended) {
       return;
+    }
+    if (slow) {
+      // A fresh budget for this round; the error stays until an event
+      // arrives (ChatState.error is cleared by a working stream).
+      _slowRetry = false;
+      _reconnectAttempts = 0;
     }
     try {
       _subscribe(id, _sequencer.lastApplied);
@@ -1068,8 +1088,11 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     // Optimistically connected; a failure comes straight back as
     // ChatTransportFailed and the attempt counter keeps climbing until an
-    // event is actually received.
-    emit(state.copyWith(connection: ChatConnection.connected));
+    // event is actually received. A slow retry also drops the banner of the
+    // connection it replaces (a new failure brings its own).
+    emit(
+      state.copyWith(connection: ChatConnection.connected, clearError: slow),
+    );
   }
 
   /// Source of the reconnect jitter (a seam for tests: seed it).
@@ -1098,6 +1121,21 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     _reconnectAttempts = 0;
+    _slowRetry = false;
+  }
+
+  /// The reconnect budget ran out on a retryable failure: try again later
+  /// (see [_slowRetry]).
+  void _armSlowRetry() {
+    if (_sessionId == null || isClosed) return;
+    _slowRetry = true;
+    _diagnostics.record('chat.reconnect_slow', {
+      'delay_ms': slowRetryInterval.inMilliseconds,
+    });
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(slowRetryInterval, () {
+      if (!isClosed) add(const ChatReconnectRequested());
+    });
   }
 
   // ------------------------------------------------------ voice messages
