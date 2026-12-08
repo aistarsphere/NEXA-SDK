@@ -156,7 +156,7 @@ the invitation's conversation, and an outgoing call afterwards still works (audi
 | Phase | Status |
 |---|---|
 | 0 Probes | done 2026-12-09 (validate-only send 200; wake from a killed process) |
-| 1 Android ringing | done: 9 of 11 device checks PASS, 2 PARTIAL (need the owner's unlock); AMEER `docs/qa/2026-12-09-incoming-calls` |
+| 1 Android ringing | mostly done: 11 of 14 device checks PASS, 2 PARTIAL (need the owner's unlock), ringtone not verified (ringer on Silent); AMEER `docs/qa/2026-12-09-incoming-calls` |
 | 2 Contract | done: `docs/contracts/incoming-call-v1.proposed.md` (Engine review pending) |
 | 3 Answer → call | interim path PASS (open, background); outgoing regression and unlock paths pending the owner's unlock |
-| 4 iOS | code done, compile check only; VoIP key, entitlement and iPhone needed |
+| 4 iOS | first version, compile check only. Gaps beyond the device check: no pickup guard; CallKit's audio session is not handed to WebRTC (`didActivate` is empty); an answer on the lock screen does not open the app (voice starts only when the Flutter page builds). Also needs a VoIP key, the push entitlement and an iPhone. |
