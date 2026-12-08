@@ -70,5 +70,9 @@ kotlin {
 }
 
 dependencies {
+    // Incoming calls: call-style notification and the system's call management.
+    implementation("androidx.core:core:1.13.1")
+    implementation("androidx.core:core-telecom:1.1.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     testImplementation("org.jetbrains.kotlin:kotlin-test")
 }

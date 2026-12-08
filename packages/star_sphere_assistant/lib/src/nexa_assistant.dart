@@ -49,6 +49,30 @@ class NexaAssistant {
       .cast<NexaCallServiceStartFailed>()
       .asBroadcastStream();
 
+  /// Native incoming calls (Android): the host's push receiver hands each
+  /// push to the SDK (`StarSphereIncomingCalls.handlePush` in Kotlin), which
+  /// rings with the system's call UI. Changes of those calls arrive here; on
+  /// [NexaIncomingCallState.answered] the host starts the voice call in
+  /// [NexaIncomingCall.conversationId]. An answer given before the app ran
+  /// (cold start) is read once with [takeAnsweredIncomingCall].
+  late final Stream<NexaIncomingCall> incomingCalls = _raw
+      .map(NexaIncomingCall.tryParse)
+      .where((e) => e != null)
+      .cast<NexaIncomingCall>()
+      .asBroadcastStream();
+
+  /// The call answered while no Dart listener was attached (the app was not
+  /// running), once; null when there is none.
+  Future<NexaIncomingCall?> takeAnsweredIncomingCall() async =>
+      NexaIncomingCall.tryParse(
+        await _call<Map<Object?, Object?>>('incomingCalls.takeAnswered'),
+      );
+
+  /// The voice call of an answered incoming call is over: the SDK ends the
+  /// call it registered with the system.
+  Future<void> incomingCallEnded(String callId) =>
+      _call<void>('incomingCalls.ended', {'callId': callId});
+
   Future<T?> _call<T>(String method, [Map<String, Object?>? args]) async {
     if (!supported) return null;
     return _methods.invokeMethod<T>(method, args);

@@ -122,4 +122,71 @@ void main() {
       );
     });
   });
+
+  group('incoming calls', () {
+    test('changes arrive typed; other events are not calls', () async {
+      late void Function(Object?) push;
+      messenger.setMockStreamHandler(
+        events,
+        MockStreamHandler.inline(onListen: (_, sink) => push = sink.success),
+      );
+      final a = android();
+      final got = <NexaIncomingCall>[];
+      final ended = <NexaAssistantEvent>[];
+      final s1 = a.incomingCalls.listen(got.add);
+      final s2 = a.events.listen(ended.add);
+      await Future<void>.delayed(Duration.zero);
+      push({
+        'type': 'incoming_call',
+        'event': 'answered',
+        'call_id': 'c1',
+        'conversation_id': 'conv',
+      });
+      push({'type': 'incoming_call', 'event': 'missed', 'call_id': 'c2'});
+      push({'type': 'incoming_call', 'event': 'bogus', 'call_id': 'c3'});
+      push({'type': 'call', 'event': 'end_requested', 'reason': 'x'});
+      await Future<void>.delayed(Duration.zero);
+      expect(got, const [
+        NexaIncomingCall(
+          callId: 'c1',
+          state: NexaIncomingCallState.answered,
+          conversationId: 'conv',
+        ),
+        NexaIncomingCall(callId: 'c2', state: NexaIncomingCallState.missed),
+      ]);
+      expect(ended, hasLength(1), reason: 'calls are not assistant events');
+      await s1.cancel();
+      await s2.cancel();
+    });
+
+    test('a cold-start answer is taken once; the end is reported', () async {
+      final a = android();
+      replies['incomingCalls.takeAnswered'] = {
+        'type': 'incoming_call',
+        'event': 'answered',
+        'call_id': 'c1',
+        'conversation_id': null,
+      };
+      expect(
+        await a.takeAnsweredIncomingCall(),
+        const NexaIncomingCall(
+          callId: 'c1',
+          state: NexaIncomingCallState.answered,
+        ),
+      );
+      replies.remove('incomingCalls.takeAnswered');
+      expect(await a.takeAnsweredIncomingCall(), isNull);
+      await a.incomingCallEnded('c1');
+      expect(calls.last.method, 'incomingCalls.ended');
+      expect(calls.last.arguments, {'callId': 'c1'});
+    });
+
+    test('other platforms call nothing', () async {
+      final a = NexaAssistant(supported: false);
+      expect(await a.takeAnsweredIncomingCall(), isNull);
+      await a.incomingCallEnded('c1');
+      expect(await a.incomingCalls.toList(), isEmpty);
+      expect(calls, isEmpty);
+    });
+  });
 }

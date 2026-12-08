@@ -50,6 +50,16 @@ class NexaAssistantPlugin :
         CallForegroundService.onStartFailed = { reason ->
             emit(mapOf("type" to "call", "event" to "start_failed", "reason" to reason))
         }
+        StarSphereIncomingCalls.listeners.add(incomingListener)
+    }
+
+    private val incomingListener: (StarSphereIncomingCalls.Event) -> Boolean = { incomingCall(it) }
+
+    /** Delivered when Dart listens; otherwise an answer waits for `takeAnswered`. */
+    private fun incomingCall(e: StarSphereIncomingCalls.Event): Boolean {
+        if (sink == null) return false
+        emit(e.toMap())
+        return true
     }
 
     override fun onDetachedFromEngine(b: FlutterPlugin.FlutterPluginBinding) {
@@ -57,6 +67,7 @@ class NexaAssistantPlugin :
         events.setStreamHandler(null)
         CallForegroundService.onEndRequested = null
         CallForegroundService.onStartFailed = null
+        StarSphereIncomingCalls.listeners.remove(incomingListener)
         // The engine that asked for the service is gone and its call with
         // it: a service left running would hold a microphone notification
         // for a call that no longer exists. Another engine of the app (a
@@ -119,6 +130,11 @@ class NexaAssistantPlugin :
             "callEnded" -> {
                 startedService = false
                 CallForegroundService.stop(context)
+                result.success(null)
+            }
+            "incomingCalls.takeAnswered" -> result.success(StarSphereIncomingCalls.takePendingAnswer())
+            "incomingCalls.ended" -> {
+                call.argument<String>("callId")?.let { StarSphereIncomingCalls.ended(context, it) }
                 result.success(null)
             }
             else -> result.notImplemented()

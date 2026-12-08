@@ -54,3 +54,50 @@ final class NexaCallServiceStart {
   /// permission is not granted yet) or `fgs_blocked`.
   final String? reason;
 }
+
+/// Where an incoming call is (native incoming calls, see
+/// `NexaAssistant.incomingCalls`).
+enum NexaIncomingCallState { ringing, answered, declined, missed, cancelled }
+
+/// A change of an incoming call: it rings, the user answered or declined
+/// it, it expired unanswered (`missed`) or the caller withdrew it
+/// (`cancelled`). Delivered on `NexaAssistant.incomingCalls`; like
+/// [NexaCallServiceStartFailed] not an [NexaAssistantEvent].
+final class NexaIncomingCall {
+  const NexaIncomingCall({
+    required this.callId,
+    required this.state,
+    this.conversationId,
+  });
+
+  static NexaIncomingCall? tryParse(Map<Object?, Object?>? m) {
+    if (m == null || m['type'] != 'incoming_call') return null;
+    final id = m['call_id'];
+    final state = NexaIncomingCallState.values
+        .where((s) => s.name == m['event'])
+        .firstOrNull;
+    if (id is! String || id.isEmpty || state == null) return null;
+    return NexaIncomingCall(
+      callId: id,
+      state: state,
+      conversationId: m['conversation_id'] as String?,
+    );
+  }
+
+  /// The invitation id the push carried.
+  final String callId;
+  final NexaIncomingCallState state;
+
+  /// The conversation the call belongs to, when the push named one.
+  final String? conversationId;
+
+  @override
+  bool operator ==(Object other) =>
+      other is NexaIncomingCall &&
+      other.callId == callId &&
+      other.state == state &&
+      other.conversationId == conversationId;
+
+  @override
+  int get hashCode => Object.hash(callId, state, conversationId);
+}
