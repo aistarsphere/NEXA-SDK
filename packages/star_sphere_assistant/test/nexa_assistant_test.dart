@@ -181,8 +181,35 @@ void main() {
       expect(calls.last.arguments, {'callId': 'c1'});
     });
 
+    test('iOS: incoming calls without the call service; token and pushes '
+        'go to the platform', () async {
+      final a = NexaAssistant(supported: false, incomingCallsSupported: true);
+      replies['incomingCalls.voipToken'] = 'abc';
+      replies['incomingCalls.handlePush'] = true;
+      expect(await a.incomingCallsVoipToken(), 'abc');
+      expect(
+        await a.handleIncomingCallPush({'ss_kind': 'call.cancel'}),
+        isTrue,
+      );
+      expect(calls.last.arguments, {
+        'data': {'ss_kind': 'call.cancel'},
+      });
+      await a.callEnded();
+      expect(calls.map((c) => c.method), isNot(contains('callEnded')));
+      expect(
+        NexaIncomingCall.tryParse(const {
+          'type': 'incoming_call',
+          'event': 'ended',
+          'call_id': 'c1',
+        })?.state,
+        NexaIncomingCallState.ended,
+      );
+    });
+
     test('other platforms call nothing', () async {
       final a = NexaAssistant(supported: false);
+      expect(await a.incomingCallsVoipToken(), isNull);
+      expect(await a.handleIncomingCallPush(const {}), isFalse);
       expect(await a.takeAnsweredIncomingCall(), isNull);
       await a.incomingCallEnded('c1');
       expect(await a.incomingCalls.toList(), isEmpty);

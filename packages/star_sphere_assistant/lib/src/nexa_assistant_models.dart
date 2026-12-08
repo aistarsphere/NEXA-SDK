@@ -57,7 +57,17 @@ final class NexaCallServiceStart {
 
 /// Where an incoming call is (native incoming calls, see
 /// `NexaAssistant.incomingCalls`).
-enum NexaIncomingCallState { ringing, answered, declined, missed, cancelled }
+enum NexaIncomingCallState {
+  ringing,
+  answered,
+  declined,
+  missed,
+  cancelled,
+
+  /// An answered call was hung up from the system's call screen (iOS
+  /// CallKit, a headset, a car): the host ends its voice call.
+  ended,
+}
 
 /// A change of an incoming call: it rings, the user answered or declined
 /// it, it expired unanswered (`missed`) or the caller withdrew it

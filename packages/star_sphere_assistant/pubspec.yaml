@@ -1,5 +1,5 @@
 name: star_sphere_assistant
-description: Android in-call foreground service for Star Sphere SDK hosts - keeps a live voice call (microphone) alive while the app is in the background, with an ongoing notification and an End call action.
+description: Star Sphere SDK device call integration - the Android in-call foreground service (a live voice call survives the background) and native incoming calls (Android Telecom, iOS PushKit + CallKit).
 version: 0.2.0
 publish_to: none
 resolution: workspace
@@ -22,4 +22,6 @@ flutter:
     platforms:
       android:
         package: com.nexa.assistant
+        pluginClass: NexaAssistantPlugin
+      ios:
         pluginClass: NexaAssistantPlugin

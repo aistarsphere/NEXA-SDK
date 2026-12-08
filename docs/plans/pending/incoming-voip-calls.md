@@ -45,7 +45,7 @@ Push payload (proposed contract, all FCM `data` strings, documented in `docs/con
 | `call_id` | opaque invitation id (Engine) |
 | `conversation_id` | conversation the call belongs to |
 | `caller_name` | display name shown on the ringing screen (never logged) |
-| `expires_at` | RFC 3339 UTC; the device stops ringing then (local cap 60 s) |
+| `expires_at` | Unix time in milliseconds; the device stops ringing then (local cap 60 s) |
 
 Milestone 2 interim (no Engine change): Answer starts the existing `voice.start()` in `conversation_id`.
 Proposed Engine follow-up (contract doc only): `POST /v1/sdk/voice/invitations/{call_id}/accept` returning the
@@ -132,6 +132,11 @@ the invitation's conversation, and an outgoing call afterwards still works (audi
 | Ringing UI | CallStyle notification + full-screen activity; Telecom via Core-Telecom 1.1.0 | Official API; Android has no system incoming UI for self-managed calls |
 | Answer before an Engine accept call exists | Start the existing `voice.start()` in the invitation's conversation | Works with today's gateway, no fake endpoint |
 | Outgoing calls | Unchanged (not moved to Telecom) | "Preserve existing outgoing calls"; regression checked in phase 3 |
+| `expires_at` format | Unix ms string (was RFC 3339) | `java.time` needs API 26, the plugin's minSdk is 24 |
+| FCM sender for tests | The Mac's Firebase CLI login, FCM v1 (owner's choice, gate G3) | No service account needed |
+| Several engines (push isolate) | Events go to every attached engine that listens | Found on the device: the push library's background engine took over the listener |
+| Answer never picked up | Native 60 s guard + Dart 45 s guard end the Telecom call | A Telecom ACTIVE call holds MODE_IN_COMMUNICATION |
+| iOS launch | Host calls `StarSphereIncomingCalls.shared.start()` in `didFinishLaunching` | The implicit Flutter engine registers plugins only when a scene connects; a VoIP launch has none |
 
 ## Not yet specified
 - Phase 3: whether the Engine will create the voice session before ringing (accept returns a grant) or after
@@ -150,8 +155,8 @@ the invitation's conversation, and an outgoing call afterwards still works (audi
 ## Progress
 | Phase | Status |
 |---|---|
-| 0 Probes | waiting for gate |
-| 1 Android ringing | not started |
-| 2 Contract | not started |
-| 3 Answer → call | not started |
-| 4 iOS | not started |
+| 0 Probes | done 2026-12-09 (validate-only send 200; wake from a killed process) |
+| 1 Android ringing | done: 9 of 11 device checks PASS, 2 PARTIAL (need the owner's unlock); AMEER `docs/qa/2026-12-09-incoming-calls` |
+| 2 Contract | done: `docs/contracts/incoming-call-v1.proposed.md` (Engine review pending) |
+| 3 Answer → call | interim path PASS (open, background); outgoing regression and unlock paths pending the owner's unlock |
+| 4 iOS | code done, compile check only; VoIP key, entitlement and iPhone needed |

@@ -204,7 +204,18 @@ object StarSphereIncomingCalls {
             onSystemAnswer = { id -> main.post { if (answer(context, id)) openHost(context) } },
             onSystemDisconnect = { id ->
                 main.post {
-                    if (book.state(id) == IncomingCallState.RINGING) decline(context, id)
+                    when (book.state(id)) {
+                        IncomingCallState.RINGING -> decline(context, id)
+                        // Hung up outside the app (headset, car, watch): the
+                        // host ends its voice call.
+                        IncomingCallState.ANSWERED -> if (book.move(id, IncomingCallState.ENDED)) {
+                            Log.i(TAG, "ended by the system $id")
+                            if (pendingAnswer?.callId == id) pendingAnswer = null
+                            telecom(context).end(id, DisconnectCause.REMOTE)
+                            deliver(Event("ended", id, invites.remove(id)?.conversationId))
+                        }
+                        else -> Unit
+                    }
                 }
             },
         ).also { telecom = it }

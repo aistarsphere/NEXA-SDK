@@ -133,6 +133,12 @@ class NexaAssistantPlugin :
                 result.success(null)
             }
             "incomingCalls.takeAnswered" -> result.success(StarSphereIncomingCalls.takePendingAnswer())
+            "incomingCalls.voipToken" -> result.success(null) // Android uses the FCM token
+            "incomingCalls.handlePush" -> {
+                val data = (call.argument<Map<String, Any?>>("data") ?: emptyMap())
+                    .mapValues { it.value?.toString() }
+                result.success(StarSphereIncomingCalls.handlePush(context, data))
+            }
             "incomingCalls.ended" -> {
                 call.argument<String>("callId")?.let { StarSphereIncomingCalls.ended(context, it) }
                 result.success(null)

@@ -14,18 +14,33 @@ import 'package:star_sphere_assistant/src/nexa_assistant_models.dart';
 /// On other platforms nothing is called and [callStarted] reports
 /// `unsupported`.
 class NexaAssistant {
-  NexaAssistant({MethodChannel? methods, EventChannel? events, bool? supported})
-    : _methods = methods ?? const MethodChannel('nexa_assistant/methods'),
-      _eventChannel = events ?? const EventChannel('nexa_assistant/events'),
-      supported =
-          supported ??
-          (!kIsWeb && defaultTargetPlatform == TargetPlatform.android);
+  NexaAssistant({
+    MethodChannel? methods,
+    EventChannel? events,
+    bool? supported,
+    bool? incomingCallsSupported,
+  }) : _methods = methods ?? const MethodChannel('nexa_assistant/methods'),
+       _eventChannel = events ?? const EventChannel('nexa_assistant/events'),
+       supported =
+           supported ??
+           (!kIsWeb && defaultTargetPlatform == TargetPlatform.android),
+       incomingCallsSupported =
+           incomingCallsSupported ??
+           supported ??
+           (!kIsWeb &&
+               (defaultTargetPlatform == TargetPlatform.android ||
+                   defaultTargetPlatform == TargetPlatform.iOS));
 
   final MethodChannel _methods;
   final EventChannel _eventChannel;
+
+  /// The in-call foreground service exists (Android).
   final bool supported;
 
-  late final Stream<Map<Object?, Object?>> _raw = supported
+  /// Native incoming calls exist (Android Telecom, iOS CallKit).
+  final bool incomingCallsSupported;
+
+  late final Stream<Map<Object?, Object?>> _raw = incomingCallsSupported
       ? _eventChannel
             .receiveBroadcastStream()
             .map((e) => e as Map<Object?, Object?>)
@@ -65,13 +80,32 @@ class NexaAssistant {
   /// running), once; null when there is none.
   Future<NexaIncomingCall?> takeAnsweredIncomingCall() async =>
       NexaIncomingCall.tryParse(
-        await _call<Map<Object?, Object?>>('incomingCalls.takeAnswered'),
+        await _incoming<Map<Object?, Object?>>('incomingCalls.takeAnswered'),
       );
 
   /// The voice call of an answered incoming call is over: the SDK ends the
   /// call it registered with the system.
   Future<void> incomingCallEnded(String callId) =>
-      _call<void>('incomingCalls.ended', {'callId': callId});
+      _incoming<void>('incomingCalls.ended', {'callId': callId});
+
+  /// iOS: the PushKit VoIP token (hex) the host registers with its backend
+  /// for call invitations; null before iOS issued it and on Android (which
+  /// uses the app's FCM token).
+  Future<String?> incomingCallsVoipToken() =>
+      _incoming<String>('incomingCalls.voipToken');
+
+  /// A push received by the host's Dart push handler. iOS hosts pass every
+  /// push here: a call cancel arrives as an ordinary push there (invites come
+  /// over PushKit natively). True when it was a call message. Android hands
+  /// pushes to the SDK natively, so this is rarely needed there.
+  Future<bool> handleIncomingCallPush(Map<String, Object?> data) async =>
+      await _incoming<bool>('incomingCalls.handlePush', {'data': data}) ??
+      false;
+
+  Future<T?> _incoming<T>(String method, [Map<String, Object?>? args]) async {
+    if (!incomingCallsSupported) return null;
+    return _methods.invokeMethod<T>(method, args);
+  }
 
   Future<T?> _call<T>(String method, [Map<String, Object?>? args]) async {
     if (!supported) return null;
