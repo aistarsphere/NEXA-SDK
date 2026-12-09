@@ -14,10 +14,12 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 
 /**
- * Registers each incoming call with the platform's call management
- * (Core-Telecom, self-managed), so the system knows a call is ringing or
- * active: other calls, Bluetooth headsets, watches and car kits see it, and
- * the system's Answer / Reject (for example on a headset) reach the SDK.
+ * Registers each ringing call with the platform's call management
+ * (Core-Telecom, self-managed), so the system knows a call is ringing:
+ * other calls, Bluetooth headsets, watches and car kits see it, and the
+ * system's Answer / Reject (for example on a headset) reach the SDK. The
+ * Telecom call ends when the ringing ends, also on Answer (see
+ * [StarSphereIncomingCalls.answer]).
  *
  * Best effort: when Telecom refuses (an old device, a policy), the call
  * still rings through its notification.
@@ -30,7 +32,6 @@ internal class IncomingCallTelecom(
     private val onSystemDisconnect: (String) -> Unit,
 ) {
     private sealed interface Command {
-        data object Answer : Command
         data class End(val cause: Int) : Command
     }
 
@@ -76,7 +77,6 @@ internal class IncomingCallTelecom(
                     launch {
                         for (c in commands) {
                             when (c) {
-                                Command.Answer -> answer(CallAttributesCompat.CALL_TYPE_AUDIO_CALL)
                                 is Command.End -> {
                                     disconnect(DisconnectCause(c.cause))
                                     break
@@ -90,10 +90,6 @@ internal class IncomingCallTelecom(
                 calls.remove(callId)
             }
         }
-    }
-
-    fun answer(callId: String) {
-        calls[callId]?.trySend(Command.Answer)
     }
 
     /** [cause]: a `DisconnectCause` code (LOCAL, REJECTED, MISSED, REMOTE, CANCELED). */

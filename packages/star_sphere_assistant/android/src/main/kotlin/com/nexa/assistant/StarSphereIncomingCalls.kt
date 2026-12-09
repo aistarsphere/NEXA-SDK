@@ -128,7 +128,11 @@ object StarSphereIncomingCalls {
         if (!book.move(callId, IncomingCallState.ANSWERED)) return false
         Log.i(TAG, "answered $callId")
         stopRinging(context, callId)
-        telecom(context).answer(callId)
+        // Telecom is for the ringing (system answer, headsets, other calls).
+        // Once answered, the voice call runs like an outgoing one: an active
+        // self-managed Telecom call owns the audio route (on the Nubia it
+        // stayed on the earpiece and the app's speaker button did nothing).
+        telecom(context).end(callId, DisconnectCause.LOCAL)
         val event = Event("answered", callId, invite?.conversationId)
         if (!deliver(event)) {
             // No app screen yet (not running, or the lock screen is still
