@@ -136,6 +136,7 @@ the invitation's conversation, and an outgoing call afterwards still works (audi
 | FCM sender for tests | The Mac's Firebase CLI login, FCM v1 (owner's choice, gate G3) | No service account needed |
 | Several engines (push isolate) | Events go to every attached engine that listens | Found on the device: the push library's background engine took over the listener |
 | Answer never picked up | Native 60 s guard + Dart 45 s guard end the Telecom call | A Telecom ACTIVE call holds MODE_IN_COMMUNICATION |
+| Telecom after Answer | Ended at Answer (Telecom only while ringing) | An active self-managed call owned the audio route; the answered call now routes like an outgoing one |
 | iOS launch | Host calls `StarSphereIncomingCalls.shared.start()` in `didFinishLaunching` | The implicit Flutter engine registers plugins only when a scene connects; a VoIP launch has none |
 
 ## Not yet specified
@@ -156,7 +157,7 @@ the invitation's conversation, and an outgoing call afterwards still works (audi
 | Phase | Status |
 |---|---|
 | 0 Probes | done 2026-12-09 (validate-only send 200; wake from a killed process) |
-| 1 Android ringing | mostly done: 11 of 14 device checks PASS, 2 PARTIAL (need the owner's unlock), ringtone not verified (ringer on Silent); AMEER `docs/qa/2026-12-09-incoming-calls` |
+| 1 Android ringing | done: all 21 device checks PASS after fixes A, B, C, D, E, F, G; ringtone not verified (ringer on Silent); AMEER `docs/qa/2026-12-09-incoming-calls` |
 | 2 Contract | done: `docs/contracts/incoming-call-v1.proposed.md` (Engine review pending) |
-| 3 Answer → call | interim path PASS (open, background); outgoing regression and unlock paths pending the owner's unlock |
+| 3 Answer → call | interim path PASS in every state (open, background, not running, locked + unlock); outgoing regression PASS |
 | 4 iOS | first version, compile check only. Gaps beyond the device check: no pickup guard; CallKit's audio session is not handed to WebRTC (`didActivate` is empty); an answer on the lock screen does not open the app (voice starts only when the Flutter page builds). Also needs a VoIP key, the push entitlement and an iPhone. |
