@@ -35,7 +35,10 @@ class IncomingCallActivity : Activity() {
     }
 
     private var callId: String? = null
-    private val stopped: (String) -> Unit = { id -> if (id == callId) finish() }
+
+    /** This screen answered: it stays until it handed over to the app. */
+    private var answering = false
+    private val stopped: (String) -> Unit = { id -> if (id == callId && !answering) finish() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,6 +84,10 @@ class IncomingCallActivity : Activity() {
     }
 
     private fun answer(id: String) {
+        // Answering stops the ringing, which closes ringing screens; this
+        // one must stay to wait for the unlock (closing it would cancel the
+        // unlock request, and the app would never open).
+        answering = true
         if (!StarSphereIncomingCalls.answer(this, id)) {
             finish()
             return
