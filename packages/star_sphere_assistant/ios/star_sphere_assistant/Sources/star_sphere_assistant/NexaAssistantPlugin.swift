@@ -35,6 +35,8 @@ public class NexaAssistantPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
       result(nil)
     case "incomingCalls.voipToken":
       result(calls.voipToken)
+    case "device.locked":
+      result(nil) // not reported on iOS yet: the Engine treats it as locked
     case "incomingCalls.handlePush":
       result(calls.handlePush(args?["data"] as? [String: Any] ?? [:]))
     default:

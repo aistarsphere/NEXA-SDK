@@ -134,6 +134,10 @@ class NexaAssistantPlugin :
             }
             "incomingCalls.takeAnswered" -> result.success(StarSphereIncomingCalls.takePendingAnswer())
             "incomingCalls.voipToken" -> result.success(null) // Android uses the FCM token
+            "device.locked" -> result.success(
+                (context.getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager)
+                    .isKeyguardLocked,
+            )
             "incomingCalls.handlePush" -> {
                 val data = (call.argument<Map<String, Any?>>("data") ?: emptyMap())
                     .mapValues { it.value?.toString() }

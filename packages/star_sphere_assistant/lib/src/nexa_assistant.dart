@@ -94,6 +94,12 @@ class NexaAssistant {
   Future<String?> incomingCallsVoipToken() =>
       _incoming<String>('incomingCalls.voipToken');
 
+  /// Whether the phone is locked now (Android: the keyguard is showing).
+  /// Null when unknown (iOS, tests); the Engine then treats an answered
+  /// invitation's call as locked. The host passes it to
+  /// `NexaVoiceController.deviceLocked`.
+  Future<bool?> deviceLocked() => _incoming<bool>('device.locked');
+
   /// A push received by the host's Dart push handler. iOS hosts pass every
   /// push here: a call cancel arrives as an ordinary push there (invites come
   /// over PushKit natively). True when it was a call message. Android hands

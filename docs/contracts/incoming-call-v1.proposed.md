@@ -141,5 +141,6 @@ The Engine's draft.2 replaces §3 and §5 where they differ. The SDK follows it.
    `user_busy`, sends `call.cancel` to the user's other phones, and tells the client backend `call.cancelled`
    (`user_busy`). The SDK shows the error and stops.
 4. A missing `device_locked` counts as locked on invitation calls (fail closed).
-5. `PUT /push-tokens` without the `push:register` scope answers `403`. The SDK ignores it.
+5. `PUT /push-tokens` without the `push:register` scope answers `403` with code `forbidden` (the SDK API's existing
+   code; Engine correction, 2026-12-15). The SDK ignores any failure there.
 6. Only iOS reads the invitation while it rings; Android does not.
