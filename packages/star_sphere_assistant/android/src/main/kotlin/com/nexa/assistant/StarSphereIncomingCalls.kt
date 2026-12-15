@@ -186,7 +186,10 @@ object StarSphereIncomingCalls {
             when (to) {
                 IncomingCallState.DECLINED -> DisconnectCause.REJECTED
                 IncomingCallState.MISSED -> DisconnectCause.MISSED
-                IncomingCallState.CANCELLED -> DisconnectCause.CANCELED
+                // The caller withdrew. Android 14+ VoIP calls accept only
+                // LOCAL, REMOTE, MISSED and REJECTED (CANCELED threw and left
+                // the Telecom call ringing on a Xiaomi, Android 17).
+                IncomingCallState.CANCELLED -> DisconnectCause.REMOTE
                 else -> DisconnectCause.LOCAL
             },
         )
