@@ -351,10 +351,25 @@ final class NexaVoiceController {
 
   /// Incoming calls: the invitation the user answered (its `call_id`). The
   /// next [start] answers it (`POST …/invitations/{id}/accept`) instead of
-  /// creating an ordinary call, once; a gateway without the route gets an
-  /// ordinary call. Set by the host just before it opens the call screen;
-  /// null clears it.
-  String? incomingInvitation;
+  /// creating an ordinary call; a gateway without the route gets an
+  /// ordinary call. Set by the host just before it opens the call screen.
+  /// Every [start] clears it, used or not (already in a call), and it is
+  /// ignored once older than [invitationLifetime], so a later call from the
+  /// app is never sent as an answer.
+  String? get incomingInvitation => _invitation;
+  set incomingInvitation(String? id) {
+    _invitation = id;
+    _invitationAt = DateTime.now();
+  }
+
+  String? _invitation;
+  DateTime? _invitationAt;
+
+  /// The invitation the current start answers (taken by its create).
+  String? _startInvitation;
+
+  /// An answer older than this is not used (the ring lasts at most 60 s).
+  static const invitationLifetime = Duration(seconds: 60);
 
   /// Starts a call: permission → `create` → room join → handshake. Returns
   /// once the request is accepted; progress is observable on [state]. Safe
@@ -362,6 +377,13 @@ final class NexaVoiceController {
   /// `503 voice_unavailable` it waits out `Retry-After` before creating.
   Future<void> start() async {
     _check();
+    final answeredAt = _invitationAt;
+    _startInvitation =
+        answeredAt != null &&
+            DateTime.now().difference(answeredAt) < invitationLifetime
+        ? _invitation
+        : null;
+    _invitation = null;
     final phase = _state.value.phase;
     if (phase.isTerminal || phase == VoiceState.ended) {
       _dispatch(const VoiceReset());
@@ -395,7 +417,7 @@ final class NexaVoiceController {
       'language': _languageTag,
       'muted': _options.startMuted,
       'chat_session_id': _sessions.current?.sessionId.value,
-      'invitation': incomingInvitation != null,
+      'invitation': _startInvitation != null,
     });
     _startGeneration++;
     _dispatch(const VoiceStartRequested());
@@ -1116,8 +1138,8 @@ final class NexaVoiceController {
     }
     VoiceGrant grant;
     final watch = Stopwatch()..start();
-    var invitation = incomingInvitation;
-    incomingInvitation = null;
+    var invitation = _startInvitation;
+    _startInvitation = null;
     Future<VoiceGrant> create() async {
       final answered = invitation;
       invitation = null; // a retry after a stale conversation is ordinary
@@ -1133,6 +1155,7 @@ final class NexaVoiceController {
         invitationId: answered,
       );
     }
+
     try {
       try {
         grant = await create();

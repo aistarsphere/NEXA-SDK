@@ -81,10 +81,7 @@ void main() {
     test('the id is one path segment', () async {
       final adapter = FixtureAdapter((_) => (201, grant(), const {}));
       await make(adapter).create(languageTag: 'ar', invitationId: 'a/../b');
-      expect(
-        adapter.requests.single.uri.path,
-        isNot(contains('/../')),
-      );
+      expect(adapter.requests.single.uri.path, isNot(contains('/../')));
     });
   });
 
@@ -141,6 +138,15 @@ void main() {
         isFalse,
       );
       expect(adapter.requests, hasLength(1));
+    });
+
+    test('unregister deletes this installation\'s tokens', () async {
+      expect(await api.unregisterPushTokens(), isTrue);
+      final req = adapter.requests.single;
+      expect(req.method, 'DELETE');
+      expect(req.path, '/v1/sdk/push-tokens');
+      status = 500;
+      expect(await api.unregisterPushTokens(), isFalse);
     });
   });
 }

@@ -493,6 +493,18 @@ final class StarSphereSdkClient
     }
   }
 
+  /// Proposed `incoming-call-v1` §5: this installation stops ringing for
+  /// the signed-in user. Call it before signing out. Best effort, never
+  /// throws.
+  Future<bool> unregisterPushTokens() async {
+    try {
+      await _dio.delete<Object?>('/v1/sdk/push-tokens');
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
   /// Everything this subject owns in this app.
   Future<Map<String, int>> deleteAssistantData() => _call(() async {
     final r = await _dio.delete<Object?>('/v1/sdk/me/assistant-data');
