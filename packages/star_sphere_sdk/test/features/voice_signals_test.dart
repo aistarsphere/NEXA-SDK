@@ -134,6 +134,42 @@ void main() {
     },
   );
 
+  test('client_info carries app_foreground, and device_locked once the host '
+      'knows it (voice-calls/v1 draft.2)', () async {
+    final v = await inCall();
+    transport.emit(
+      const RealtimeAgentReady(
+        capabilities: {
+          'client_signals': {'client_info': 'srv.info'},
+        },
+      ),
+    );
+    await waitFor(() => sent('srv.info').isNotEmpty, reason: 'first info');
+    expect(sent('srv.info').last['app_foreground'], isTrue);
+    expect(sent('srv.info').last.containsKey('device_locked'), isFalse);
+
+    v
+      ..deviceLocked = true
+      ..notePaused();
+    await waitFor(
+      () => sent('srv.info').last['app_foreground'] == false,
+      reason: 'background info',
+      timeout: const Duration(seconds: 3),
+    );
+    expect(sent('srv.info').last['device_locked'], isTrue);
+
+    v
+      ..deviceLocked = false
+      ..noteResumed();
+    await waitFor(
+      () =>
+          sent('srv.info').last['device_locked'] == false &&
+          sent('srv.info').last['app_foreground'] == true,
+      reason: 'unlocked, in front',
+      timeout: const Duration(seconds: 3),
+    );
+  });
+
   group('NexaVoiceSignals', () {
     test('update keeps a running signal; a new method replaces it', () async {
       final calls = <String>[];

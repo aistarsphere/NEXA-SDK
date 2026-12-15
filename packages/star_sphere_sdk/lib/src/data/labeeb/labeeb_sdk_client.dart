@@ -454,10 +454,10 @@ final class StarSphereSdkClient
 
   // -------------------------------------------------------- incoming calls
 
-  /// Proposed `incoming-call-v1` §3: the user declined invitation
-  /// [callId]. Best effort, never throws: `true` when the gateway took it,
-  /// `false` on any failure (including a gateway without the route; the
-  /// invitation then simply expires as missed).
+  /// voice-calls/v1 (draft.2): the user declined invitation [callId].
+  /// Best effort, never throws: `true` when the gateway took it or the
+  /// invitation had already ended (`410`); `false` on any other failure,
+  /// including a gateway without the route (the invitation then expires).
   Future<bool> declineIncomingCall(String callId) async {
     try {
       await _dio.post<Object?>(
@@ -465,27 +465,39 @@ final class StarSphereSdkClient
         data: const <String, Object?>{},
       );
       return true;
+    } on DioException catch (e) {
+      return e.response?.statusCode == 410;
     } on Object {
       return false;
     }
   }
 
-  /// Proposed `incoming-call-v1` §5: registers this installation's push
-  /// token, so the platform can ring it. [platform] is `android` or `ios`;
-  /// [kind] is `fcm` (Android) or `voip` (iOS PushKit). Call it after sign-in
-  /// and whenever the token changes. Best effort, never throws: `false` on
-  /// any failure (including a gateway without the route). The token is
-  /// never logged.
-  Future<bool> registerPushToken({
+  /// voice-calls/v1 (draft.2): registers this installation's push tokens so
+  /// the platform can ring it. [platform] is `android` or `ios`; [tokens]
+  /// maps a kind to its token: `fcm` (Android); `apns_voip` and `apns`
+  /// (iOS: the regular token receives the background `call.cancel`). Call
+  /// it after sign-in and whenever a token changes; the SDK token needs
+  /// scope `push:register`. Best effort, never throws: `false` on any
+  /// failure (including a gateway without the route). Tokens are never
+  /// logged.
+  Future<bool> registerPushTokens({
+    required String installationId,
     required String platform,
-    required String kind,
-    required String token,
+    required Map<String, String> tokens,
   }) async {
-    if (token.isEmpty) return false;
+    final list = [
+      for (final e in tokens.entries)
+        if (e.value.isNotEmpty) {'kind': e.key, 'token': e.value},
+    ];
+    if (list.isEmpty) return false;
     try {
       await _dio.put<Object?>(
         '/v1/sdk/push-tokens',
-        data: {'platform': platform, 'kind': kind, 'token': token},
+        data: {
+          'installation_id': installationId,
+          'platform': platform,
+          'tokens': list,
+        },
       );
       return true;
     } on Object {
@@ -493,12 +505,11 @@ final class StarSphereSdkClient
     }
   }
 
-  /// Proposed `incoming-call-v1` §5: this installation stops ringing for
-  /// the signed-in user. Call it before signing out. Best effort, never
-  /// throws.
-  Future<bool> unregisterPushTokens() async {
+  /// voice-calls/v1 (draft.2): this installation stops ringing for the
+  /// signed-in user. Call it before signing out. Best effort, never throws.
+  Future<bool> unregisterPushTokens(String installationId) async {
     try {
-      await _dio.delete<Object?>('/v1/sdk/push-tokens');
+      await _dio.delete<Object?>('/v1/sdk/push-tokens/${_s(installationId)}');
       return true;
     } on Object {
       return false;

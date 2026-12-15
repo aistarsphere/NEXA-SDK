@@ -108,3 +108,25 @@ phones and runs the call. Not agreed with the Engine yet.
 - Several invitations ringing at once. The device rings each one, but Telecom on Android 13 refused a second
   concurrent self-managed call, so the second one rings without Telecom.
 - Call waiting while a voice call is live.
+
+## 8. Engine answer: voice-calls/v1 draft.2 (2026-12-15)
+
+The Engine's draft.2 replaces §3 and §5 where they differ. The SDK follows it.
+
+- **Push tokens:** `PUT /v1/sdk/push-tokens {installation_id, platform, tokens: [{kind, token}]}`.
+  - Kinds: `fcm`; `apns_voip` and `apns` on iOS.
+  - Needs scope `push:register`.
+  - Remove with `DELETE /v1/sdk/push-tokens/{installation_id}`.
+- **Accept:** body `{language_tag, locale?, client_tools?, requested_capabilities?}`. The conversation comes from
+  the invitation. Errors: `410 invitation_ended`, `409 voice_session_active`, `402`/`503`.
+- **Decline:** `204`, repeatable; `410` means the call had already ended.
+- **Push:** keys unchanged, plus an optional `cancel_reason`.
+  - iOS `call.cancel` arrives as a background push on the regular APNs token.
+  - While an iPhone rings, it also reads `GET /v1/sdk/voice/invitations/{call_id}`.
+- **Lock state:** `client_info` carries `device_locked` and `app_foreground`. Until the phone reports it is unlocked,
+  spoken approvals on an answered invitation are refused.
+
+**SDK status:**
+- Implemented: tokens, accept, decline and `client_info`.
+- Not yet: the iOS regular-token cancel and the `GET` while ringing (iOS is compile-only); `device_locked` comes
+  from the host, and AMEER does not set it yet.

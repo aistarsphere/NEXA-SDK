@@ -291,6 +291,7 @@ final class NexaVoiceController {
   /// The app left the foreground. With a call running and nothing holding
   /// it, the call ends after the grace period (`endReason: background`).
   void notePaused() {
+    _setForeground(false);
     if (_disposed || !_state.value.isActive) return;
     final held = keepAliveInBackground?.call() ?? false;
     _diagnostics.record('voice.app_paused', {
@@ -328,6 +329,7 @@ final class NexaVoiceController {
   /// The app is back. A stalled reconnect is retried at once (the OS may
   /// have frozen the sockets while backgrounded).
   void noteResumed() {
+    _setForeground(true);
     _backgroundTimer?.cancel();
     if (_disposed || !_state.value.isActive) return;
     _diagnostics.record('voice.app_resumed', {
@@ -851,6 +853,27 @@ final class NexaVoiceController {
     }
   }
 
+  bool _foreground = true;
+  void _setForeground(bool value) {
+    if (_foreground == value) return;
+    _foreground = value;
+    if (_state.value.isActive) _sendClientInfo();
+  }
+
+  /// Whether the phone is locked, as the host knows it (Android: the
+  /// incoming-call plugin). Sent in `client_info` as `device_locked`; null
+  /// (unknown) is not sent, and the Engine then treats the phone as locked
+  /// for an answered invitation: spoken approvals wait for the app
+  /// (voice-calls/v1 draft.2).
+  bool? get deviceLocked => _deviceLocked;
+  set deviceLocked(bool? value) {
+    if (_deviceLocked == value) return;
+    _deviceLocked = value;
+    if (_state.value.isActive) _sendClientInfo();
+  }
+
+  bool? _deviceLocked;
+
   /// Client info for the server's call trace (no content): which app and
   /// device, the route, mute and phone-call state. Sent on agent_ready and
   /// on every change, coalesced by [NexaVoiceSignals].
@@ -870,6 +893,9 @@ final class NexaVoiceController {
       'microphone_on': _transport.isMicrophoneEnabled,
       // Agreed fields only; another app's call counts as a phone call.
       'phone_call': _holdReason != null,
+      // voice-calls/v1 draft.2: lock state for approvals on answered calls.
+      'device_locked': ?_deviceLocked,
+      'app_foreground': _foreground,
     });
   }
 

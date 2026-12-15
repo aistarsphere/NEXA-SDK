@@ -74,9 +74,16 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
       Response<Map<String, Object?>>? res;
       if (invitationId != null) {
         try {
+          // voice-calls/v1 draft.2: the conversation and tools come from the
+          // invitation; only the language and the device's tools are sent.
           res = await _dio.post<Map<String, Object?>>(
             '$invitationsPath/${GatewayScope.segment(invitationId)}/accept',
-            data: data,
+            data: {
+              'language_tag': languageTag,
+              if (clientTools.isNotEmpty) 'client_tools': clientTools,
+              if (requestedCapabilities.isNotEmpty)
+                'requested_capabilities': requestedCapabilities,
+            },
           );
         } on DioException catch (e) {
           if (e.response?.statusCode == 410) {

@@ -17,19 +17,22 @@ Map<String, Object?> error(String code) => {
 
 void main() {
   group('accept (POST /v1/sdk/voice/invitations/{id}/accept)', () {
-    test('an answered invitation is accepted with the create body', () async {
+    test('an answered invitation sends only the draft.2 fields', () async {
       final adapter = FixtureAdapter((_) => (201, grant(), const {}));
       final g = await make(adapter).create(
         languageTag: 'ar',
+        chatSessionId: const SessionId('chat_1'),
         conversationId: 'conv_1',
+        clientTools: const ['device.flashlight'],
+        requestedCapabilities: const ['interactions'],
         invitationId: 'inv_1',
       );
       final req = adapter.requests.single;
       expect(req.path, '/v1/sdk/voice/invitations/inv_1/accept');
       expect(req.data, {
         'language_tag': 'ar',
-        'conversation_id': 'conv_1',
-        'tools': true,
+        'client_tools': ['device.flashlight'],
+        'requested_capabilities': ['interactions'],
       });
       expect(g.voiceSessionId, 'vs_FIXTURE01');
     });
@@ -107,46 +110,63 @@ void main() {
       expect(req.data, <String, Object?>{});
     });
 
-    test('decline never throws', () async {
+    test('decline never throws; 410 means already ended', () async {
       status = 404;
       expect(await api.declineIncomingCall('inv_1'), isFalse);
+      status = 410;
+      expect(await api.declineIncomingCall('inv_1'), isTrue);
     });
 
-    test('the push token is registered with its platform and kind', () async {
+    test('push tokens are registered per installation', () async {
       expect(
-        await api.registerPushToken(
-          platform: 'android',
-          kind: 'fcm',
-          token: 'tok',
+        await api.registerPushTokens(
+          installationId: 'ins_A',
+          platform: 'ios',
+          tokens: {'apns_voip': 'v', 'apns': 'a'},
         ),
         isTrue,
       );
       final req = adapter.requests.single;
       expect(req.method, 'PUT');
       expect(req.path, '/v1/sdk/push-tokens');
-      expect(req.data, {'platform': 'android', 'kind': 'fcm', 'token': 'tok'});
+      expect(req.data, {
+        'installation_id': 'ins_A',
+        'platform': 'ios',
+        'tokens': [
+          {'kind': 'apns_voip', 'token': 'v'},
+          {'kind': 'apns', 'token': 'a'},
+        ],
+      });
     });
 
-    test('registration never throws and skips an empty token', () async {
+    test('registration never throws and skips empty tokens', () async {
       status = 404;
       expect(
-        await api.registerPushToken(platform: 'ios', kind: 'voip', token: 't'),
+        await api.registerPushTokens(
+          installationId: 'ins_A',
+          platform: 'android',
+          tokens: {'fcm': 't'},
+        ),
         isFalse,
       );
       expect(
-        await api.registerPushToken(platform: 'ios', kind: 'voip', token: ''),
+        await api.registerPushTokens(
+          installationId: 'ins_A',
+          platform: 'android',
+          tokens: {'fcm': ''},
+        ),
         isFalse,
       );
       expect(adapter.requests, hasLength(1));
     });
 
-    test('unregister deletes this installation\'s tokens', () async {
-      expect(await api.unregisterPushTokens(), isTrue);
+    test('unregister deletes this installation', () async {
+      expect(await api.unregisterPushTokens('ins_A'), isTrue);
       final req = adapter.requests.single;
       expect(req.method, 'DELETE');
-      expect(req.path, '/v1/sdk/push-tokens');
+      expect(req.path, '/v1/sdk/push-tokens/ins_A');
       status = 500;
-      expect(await api.unregisterPushTokens(), isFalse);
+      expect(await api.unregisterPushTokens('ins_A'), isFalse);
     });
   });
 }
