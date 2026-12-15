@@ -177,14 +177,16 @@ above the Navigator, not a separate activity.
 
 ## 7. Questions for the owner
 
-1. **One call intent:** one Dart entry for everything, with the Android intent only for entries from outside the
-   app (recommended), or the in-app button also going through Android?
+1. **One call intent:** answered 2026-12-15: the same call screen for both ways in; incoming calls are the AI calling about an earlier request (see `server-initiated-calls.md`).
 2. **Locked call screen:** controls only (recommended), or also live transcript lines?
 3. **A call that is already running when the phone locks:** stays hidden as today (recommended), or every live call
    shows over the lock screen?
 4. **Android 17 refuses the microphone service over the lock screen:** stop and decide (recommended), or accept that
    the call ends when the screen turns off?
 5. **Actions by voice alone while locked:** no; anything needing approval waits for the unlock (recommended)?
+
+Answers 2026-12-15: Q2 controls only, Q3 stays hidden, Q4 stop and decide. Q5 is an assumption in
+`server-initiated-calls.md` §6.
 
 ## Progress
 

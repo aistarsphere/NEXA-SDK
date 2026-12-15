@@ -23,6 +23,7 @@ All values are strings.
 | `call_id` | yes | opaque invitation id, at most 128 characters, unique per invitation |
 | `conversation_id` | no | the conversation the call belongs to; the app opens it on Answer |
 | `caller_name` | no | name shown on the ringing screen, at most 64 characters (the app's default otherwise) |
+| `reason_kind` | no | why it rings, for display only, for example `order.delivered`. The details stay on the server; the AI tells them after Answer |
 | `expires_at` | yes for invite | when ringing stops: Unix time in **milliseconds** |
 
 Example:
@@ -77,7 +78,13 @@ Open questions for the Engine and Backend owners:
 - **iOS:** the PushKit VoIP token is a different token from the APNs alert token and needs its own registration
   field. The SDK exposes it to the host.
 
-## 6. Not covered yet
+## 6. Who sends the invitation (open)
+
+The AI calls the user about an earlier request (for example an order that arrived), then speaks first with its
+status. See `docs/plans/pending/server-initiated-calls.md`. Proposed: AMEER Backend decides and sends the push;
+the Engine creates the invitation (with the reason) and runs the call. Not agreed with the Engine yet.
+
+## 7. Not covered yet
 
 - Video calls.
 - Several invitations ringing at once. The device rings each one, but Telecom on Android 13 refused a second
