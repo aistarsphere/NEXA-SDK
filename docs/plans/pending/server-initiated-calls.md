@@ -1,6 +1,6 @@
 # The AI calls the user about a request (server side and deployment)
 
-Drafted 2026-12-15. **Status: waiting for the owner's answers (section 6) and approval.** No server code is written
+Drafted 2026-12-15. **Status: owner's answers in (section 6); waiting for plan approval, then the Engine enquiry.** No server code is written
 or changed by this plan without a separate yes for each server step.
 
 ## 1. What the owner wants (confirmed 2026-12-15)
@@ -36,145 +36,148 @@ published contracts; the Engine owner must confirm it (question E1).
 
 Everything else exists.
 
-## 3. Proposed design
+## 3. Design (owner's choice, 2026-12-15)
 
 ```
-MAIDA ──webhook──▶ AMEER Backend (event mapped, user known, origin conversation known)
-                     │ 1. policy: does this event ring? (section 6, Q2)
-                     │ 2. POST Star Sphere Client API: create invitation
-                     │      {subject, conversation_id, reason, expires_in}  → {call_id}        [Engine, new]
-                     │ 3. push call.invite (FCM data-only HIGH, TTL = ring time; APNs VoIP for iOS) [AMEER, new]
+MAIDA ──webhook──▶ AMEER Backend (client)
+                     │ its own rules: does this event call? quiet hours? user setting?
+                     │ POST Star Sphere Client API "call this user"                       [Engine, new]
+                     │   {subject, conversation_id, reason{kind, facts}, content, expires_in}
                      ▼
-phone rings ── Answer ──▶ SDK POST /v1/sdk/voice/invitations/{call_id}/accept  → voice grant  [Engine, new]
-                          the AI joins knowing the reason and speaks first: "Your order … has arrived."
-            ── Decline / missed ──▶ AMEER Backend sends the normal notification instead (nothing is lost)
+               Star Sphere Engine
+                     │ busy (user already in a call)? → answers "busy", AMEER sends a notification
+                     │ creates the invitation, pushes call.invite to the user's phones   [Engine, new]
+                     │   (FCM data-only for Android, APNs VoIP for iOS, with the client app's credentials)
+                     ▼
+phone rings (SDK) ── Answer ──▶ POST /v1/sdk/voice/invitations/{call_id}/accept → voice grant
+                                 the AI joins knowing the reason and speaks first
+                 ── Decline / missed / answered elsewhere ──▶ Engine cancels the other phones and
+                                 tells AMEER the outcome (signed callback) → AMEER sends the normal notification
 ```
 
-- **Who owns what:**
-  - AMEER Backend owns the decision to call, the push, and the fallback to a notification. It already owns
-    events, users, tokens and the sender, and the notification design says Star Sphere holds no business mapping.
-  - The Engine owns the invitation, the AI's opening, and the call itself. It stays provider-agnostic: it never sees
-    push tokens or Firebase.
-  - The SDK rings and joins (done on Android).
-- **What the reason is:** a short structured fact the AMEER Backend already has (`order.delivered`, order number,
-  restaurant name), passed to the Engine. The AI reads the live status with its tools before it speaks. The
-  device never makes up the status.
-- **Cancel and "answered elsewhere":** when one phone answers, the other phones must stop ringing. The Engine knows
-  first. It needs to tell AMEER Backend, by a signed callback or by AMEER asking. Open question E4.
-- **The push payload stays as in `incoming-call-v1.proposed.md`,** plus one optional display field, `reason_kind`.
-  The ringing screen can say "About your order". The order details stay on the server.
+- **AMEER Backend (client)** listens to its services (MAIDA today), decides which events call, applies its own rules
+  (quiet hours, the user's setting), and asks Star Sphere through a general contract. It sends no call pushes.
+- **Star Sphere Engine** owns the call:
+  - the invitation;
+  - the push to the phones, with the client app's push credentials and the tokens the SDK registers;
+  - the busy check, ringing on several phones and cancel;
+  - the AI's opening;
+  - the outcome callback to the client.
+- **SDK** registers the phone's push token with Star Sphere, rings, and joins with `accept`. It stays free of Firebase
+  code: the host passes the token.
+- **The reason:** structured facts from the client (`order.delivered`, order number, restaurant). The AI reads live
+  status with the client's tools before it speaks. The push carries only `reason_kind`, for display.
 
-**Interim (no Engine change, QA only):** AMEER Backend sends `call.invite` with its own `call_id`. Answer starts an
-ordinary call in the origin conversation, which works today. The AI greets with the fixed greeting and does not know
-why it rang; the user has to ask. Useful to prove the ringing pipeline end to end, not good enough to release.
+**Interim (QA accounts only, owner's choice):** ring QA phones with the Mac test sender, as in all device tests so
+far. Answer starts an ordinary call in the order's conversation; the AI greets normally. No AMEER Backend sender is
+built, because the Engine replaces it.
 
 ## 4. Phases (risk first; every server step needs its own yes)
 
 ### Phase 0: agree the contract (no code)
 #### Step 0.1: send the Engine enquiry (Size XS)
-- Acceptance: the Engine owner answers E1 to E5 (section 5).
-- Verification: written answers recorded in this file.
+- Acceptance: the Engine owner answers E1 to E6 (section 5), or agrees the proposed contract.
+- Verification: answers recorded here; `incoming-call-v1.proposed.md` updated to the agreed shape.
 - Blocked by: owner approval of this plan.
 
-### Phase 1: ringing from the AMEER Backend (interim, QA accounts only)
-#### Step 1.1: call sender and policy in AMEER Backend (Size M, **needs authorization: AMEER Backend change**)
+### Phase 1: Engine (Engine team; we do not change the Engine)
+- "Call this user" (Client API), push credentials per client app, push-token registration (SDK API), invitations,
+  accept and decline, the AI's opening with the reason, and the outcome callback.
+
+### Phase 2: SDK (Size M)
+#### Step 2.1: register the push token, and accept or decline
+- Acceptance: the token is registered after sign-in and on rotation; Answer calls `accept` (`410` stops cleanly);
+  Decline calls `decline`; the interim path stays as the fallback.
+- Verification: SDK unit tests against Engine fixtures, then a QA call on the Xiaomi and the Nubia.
+- Blocked by: phase 1 contract (fixtures).
+
+### Phase 3: AMEER Backend (Size S, **needs authorization: AMEER Backend change and deploy**)
+#### Step 3.1: ask Star Sphere to call
 - Acceptance:
-  - for an event that rings, a data-only `call.invite` goes to the user's Android devices;
-  - TTL equals the ring time, with no retry after `expires_at`;
-  - missed or declined leads to the normal notification;
-  - limited to an allow-list of QA users behind a flag that is off by default.
-- Verification: backend tests plus a MAIDA sandbox order on the QA account ringing the Xiaomi and the Nubia.
-- Files: AMEER `backend/src/ameer_backend/notifications/` (new call sender beside `fcm.py`, policy in `maida.py`).
-- Blocked by: 0.1 for the field names, Q1 and Q2.
+  - the five important events call (Q2);
+  - the client's rules apply (quiet hours, the user's setting);
+  - "busy", "missed" or "declined" leads to the normal notification;
+  - behind a flag, QA users first.
+- Verification: backend tests; a MAIDA sandbox order on the QA account makes the AI call and tell the status, then
+  a cancel by voice works with approval.
+- Files: AMEER `backend/src/ameer_backend/notifications/` (policy beside `maida.py`), `starsphere.py` (the new
+  Client API call), a user setting.
+- Blocked by: phase 1.
 
-#### Step 1.2: deploy to the AMEER host behind the flag (Size S, **needs authorization: production deploy**)
-- Acceptance: flag off means behaviour unchanged (notifications as today); flag on for QA users rings.
-- Verification: the same checks as the 2026-11-30 deploy (§8 of `notifications.md`), plus one QA ring.
-
-### Phase 2: the AI speaks first (Engine)
-#### Step 2.1: Engine invitation API (Engine team; we do not change the Engine)
-- Acceptance: create invitation (Client API), accept and decline (SDK API); the AI opens with the reason.
-- Verification: the Engine's own tests, then step 2.3.
-
-#### Step 2.2: SDK uses accept and decline (Size S)
-- Acceptance: Answer calls `accept` when the push came from an invitation; `410` stops the call screen
-  cleanly; the interim path stays as a fallback.
-- Verification: SDK unit tests against fixtures from the Engine.
-
-#### Step 2.3: AMEER Backend creates the invitation before ringing (Size S, **needs authorization**)
-- Verification: on a QA ring, Answer leads to the AI telling the order status first, then a cancel by voice works
-  with approval.
-
-### Phase 3: app release (Android)
-- Includes incoming calls plus the call screen over the lock screen (`call-screen-over-lock.md`).
-- **Play Console:** declare the full-screen-intent use (calling feature) before release. Google may refuse it for an
-  app that is not a calling app (risk R1).
-- An in-app setting "Calls about my requests" (Q4).
+### Phase 4: app release (Android)
+- Includes incoming calls plus the call screen over the lock screen (`call-screen-over-lock.md`) and the setting
+  "Calls about my requests".
+- **Play Console:** declare the full-screen-intent use before release. Google may refuse it (R1).
 - **Needs authorization:** push, merge, release.
 
-### Phase 4: iOS
-- APNs VoIP key and push entitlement, a direct APNs sender in AMEER Backend, and VoIP token registration.
-- Then the three CallKit gaps listed in `call-screen-over-lock.md` §4.
+### Phase 5: iOS
+- The APNs VoIP key is uploaded to Star Sphere for the AMEER app, plus the push entitlement.
+- Then the three CallKit gaps in `call-screen-over-lock.md` §4.
 - Fog until there is a key and an iPhone.
 
 ## 5. Questions for the Engine owner (enquiry, step 0.1)
 
 - **E1.** Confirm that no route today lets a server start a voice call or seed the AI's opening line.
-- **E2.** Will you add an invitation API?
-  - **Create** (Client API, AMEER Backend's key): `{subject, conversation_id, reason{kind, facts}, expires_in}` →
-    `{call_id, expires_at}`.
-  - **Accept and decline** (SDK token) as in `incoming-call-v1.proposed.md` §3.
-- **E3.** Does the AI speak first with the reason? And does it first read live status with the client's tools?
-- **E4.** How does AMEER Backend learn that a call was answered, declined or expired, so it can cancel other phones
-  and fall back to a notification? A signed callback, or a status read?
-- **E5.** Is the call in the original conversation (history visible), billed like a normal call, and refused with
-  `409 voice_session_active` if the user is already in a call?
+- **E2.** "Call this user" on the Client API (client's key):
+  `{subject, conversation_id, reason{kind, facts}, content, expires_in, idempotency key}` →
+  `{call_id, expires_at}` or `409 busy`.
+  - **Accept and decline** on the SDK API as in `incoming-call-v1.proposed.md` §3.
+- **E3.** Push from Star Sphere:
+  - where a client app's Firebase and APNs VoIP credentials are stored;
+  - how the SDK registers a phone's token (a proposed `PUT /v1/sdk/push-tokens` with `{platform, kind: fcm|voip, token}`);
+  - how dead tokens are dropped.
+- **E4.** Does the AI speak first with the reason, after reading live status with the client's tools?
+- **E5.** The outcome callback to the client (answered, declined, missed, busy, ended): a signed webhook like the
+  tool-invocation callback?
+- **E6.** Is the call in the original conversation (history visible) and billed like a normal call? Are voice-only
+  actions refused while the phone is locked?
 
-## 6. Questions for the owner (one gate)
+## 6. Owner's answers (2026-12-15)
 
-1. **Who rings the phone:** AMEER Backend (recommended), or the Engine?
-2. **Which events ring:** only the ones the user must hear about now (recommended):
+1. **Who rings:** the client backend asks Star Sphere through a general contract; Star Sphere rings the SDK.
+2. **Events:** the important ones only:
    - `order.delivered`;
    - `order.ready` for pickup;
    - `order.rejected`;
    - `order.delivery_failed`;
    - a restaurant-side `order.cancelled`.
 
-   A call replaces the push, and the normal notification follows if the call is missed or declined.
-3. **Before the Engine is ready:** run the interim ring on QA accounts only and release nothing until the AI speaks
-   first (recommended), or release the interim too?
-4. **User already in a call, or late at night:** don't ring; send the normal notification instead (recommended).
-   Calls only between 09:00 and 22:00 Baghdad time, and users can turn calls off in Settings (default on).
+   A call replaces the push. A missed or declined call is followed by the normal notification.
+3. **Before the Engine is ready:** QA accounts only; nothing released until the AI speaks first.
+4. **When not to call:** set by the client backend (AMEER decides quiet hours and the user setting). Star Sphere
+   refuses only when the user is already in a call.
 
-**Assumptions (correct me or I proceed):**
-1. Voice-only actions on a locked phone are refused; anything needing approval waits for the unlock (Q5 of the lock
-   plan).
-2. One call per request event; a repeat of the same event never rings twice.
+**Assumptions (not yet confirmed):**
+1. Voice-only actions on a locked phone are refused; anything needing approval waits for the unlock.
+2. One call per request event; a repeat never rings twice.
 3. Ring time 30 s.
-4. Android first; iOS after phase 4's key exists.
+4. Android first.
+5. The interim uses the Mac test sender, not new AMEER Backend code.
 
 **Out of scope:** any Engine code; any MAIDA change; video; calls not tied to a request (marketing).
 
 ## 7. Risks
 
-- **R1. Google Play may refuse full-screen intents for AMEER,** because it is not mainly a calling app. Without them a
-  locked phone shows a heads-up notification instead of the full ringing screen.
-- **R2. Anyone holding a locked, ringing phone can talk to the owner's assistant.** Covered by assumption 1, but the
-  Engine must enforce it for voice-only actions.
-- **R3. Being called about an order may annoy some users.** Covered by the setting, the quiet hours and the small event
-  list.
+- **R1. Google Play may refuse full-screen intents for AMEER.** A locked phone then shows a heads-up notification
+  instead of the full ringing screen.
+- **R2. Anyone holding a locked, ringing phone can talk to the assistant.** The Engine must refuse voice-only actions
+  while the phone is locked (E6).
+- **R3. Star Sphere holds client push credentials and phone tokens:** new secrets for the Engine to protect and
+  rotate.
 
 ## Decision log
 | Decision | Chosen | Why |
 |---|---|---|
-| Who decides to call | proposed: AMEER Backend | Already has events, users, origin conversation, tokens and the FCM sender; the Engine stays provider-agnostic |
+| Who decides to call | The client backend (AMEER), by its own rules | It owns the business events and the users' preferences |
+| Who rings the phone | Star Sphere Engine, on the client's request (general contract) | Reusable for every client; the Engine knows busy, answered elsewhere and the outcome; matches "Engine owns call initiation" |
 | Where the reason lives | Server only; the push carries `reason_kind` for display | The device must not invent the status; less data through Google |
 
 ## Progress
 | Phase | Status |
 |---|---|
 | 0 Contract | waiting for approval |
-| 1 Interim ring | not started |
-| 2 AI speaks first | not started (Engine) |
-| 3 Android release | not started |
-| 4 iOS | fog |
+| 1 Engine | not started (Engine team) |
+| 2 SDK | not started |
+| 3 AMEER Backend | not started (needs authorization) |
+| 4 Android release | not started |
+| 5 iOS | fog |

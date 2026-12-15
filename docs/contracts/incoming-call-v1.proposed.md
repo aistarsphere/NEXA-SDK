@@ -81,8 +81,9 @@ Open questions for the Engine and Backend owners:
 ## 6. Who sends the invitation (open)
 
 The AI calls the user about an earlier request (for example an order that arrived), then speaks first with its
-status. See `docs/plans/pending/server-initiated-calls.md`. Proposed: AMEER Backend decides and sends the push;
-the Engine creates the invitation (with the reason) and runs the call. Not agreed with the Engine yet.
+status. See `docs/plans/pending/server-initiated-calls.md`. Owner's choice: the client backend (AMEER) asks Star Sphere
+"call this user about this" through a general Client API contract; the Engine creates the invitation, pushes to the
+phones and runs the call. Not agreed with the Engine yet.
 
 ## 7. Not covered yet
 
