@@ -25,6 +25,7 @@ final class _SlowEnd implements VoiceProvisioner {
     String? conversationId,
     List<String> clientTools = const [],
     List<String> requestedCapabilities = const [],
+    String? invitationId,
   }) => inner.create(
     languageTag: languageTag,
     chatSessionId: chatSessionId,

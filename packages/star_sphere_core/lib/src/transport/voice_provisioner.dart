@@ -23,6 +23,14 @@ abstract interface class VoiceProvisioner {
     /// (`interactions`, `interactions.proposal/1`, …), sent only with tools.
     /// Empty: nothing is requested (the call keeps the fallback card).
     List<String> requestedCapabilities = const [],
+
+    /// Incoming calls (proposed `incoming-call-v1` §3): the invitation the
+    /// user answered. The call is then created by
+    /// `POST /v1/sdk/voice/invitations/{id}/accept` (same body, same grant),
+    /// so the agent knows why it called. A gateway without that route
+    /// (`404`/`405`) gets an ordinary create instead. `410
+    /// invitation_ended` (cancelled, expired, answered elsewhere) is thrown.
+    String? invitationId,
   });
 
   /// `POST /v1/sdk/voice/sessions/{id}/token`: fresh join token for the

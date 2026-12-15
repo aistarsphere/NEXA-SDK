@@ -35,6 +35,19 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
 
   static const _base = '/v1/sdk/voice/sessions';
 
+  /// Proposed `incoming-call-v1` §3.
+  static const invitationsPath = '/v1/sdk/voice/invitations';
+
+  /// The gateway has no such route yet: `404` without the invitation's own
+  /// error code, `405` or `501`. A `404 invitation_not_found` is real.
+  static bool routeMissing(DioException e) {
+    final status = e.response?.statusCode;
+    if (status == 405 || status == 501) return true;
+    if (status != 404) return false;
+    final code = _errorCode(e);
+    return code == null || code == 'not_found' || code == 'route_not_found';
+  }
+
   @override
   Future<VoiceGrant> create({
     required String languageTag,
@@ -42,24 +55,46 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
     String? conversationId,
     List<String> clientTools = const [],
     List<String> requestedCapabilities = const [],
+    String? invitationId,
   }) async {
     try {
       // Tools need a conversation (labeeb.sdk/1 voice.tools); device tools
       // are optional, so server tools work even with none declared.
       final tools = conversationId != null;
-      final res = await _dio.post<Map<String, Object?>>(
-        _base,
-        data: {
-          'language_tag': languageTag,
-          'chat_session_id': ?chatSessionId?.value,
-          'conversation_id': ?conversationId,
-          if (tools) 'tools': true,
-          if (tools && clientTools.isNotEmpty) 'client_tools': clientTools,
-          // interaction/v1 §9.1: renderers for the call's tool session.
-          if (tools && requestedCapabilities.isNotEmpty)
-            'requested_capabilities': requestedCapabilities,
-        },
-      );
+      final data = {
+        'language_tag': languageTag,
+        'chat_session_id': ?chatSessionId?.value,
+        'conversation_id': ?conversationId,
+        if (tools) 'tools': true,
+        if (tools && clientTools.isNotEmpty) 'client_tools': clientTools,
+        // interaction/v1 §9.1: renderers for the call's tool session.
+        if (tools && requestedCapabilities.isNotEmpty)
+          'requested_capabilities': requestedCapabilities,
+      };
+      Response<Map<String, Object?>>? res;
+      if (invitationId != null) {
+        try {
+          res = await _dio.post<Map<String, Object?>>(
+            '$invitationsPath/${GatewayScope.segment(invitationId)}/accept',
+            data: data,
+          );
+        } on DioException catch (e) {
+          if (e.response?.statusCode == 410) {
+            // Not a session expiry: the invitation is over (cancelled,
+            // expired or answered on another phone). No call starts.
+            throw ServerException(
+              statusCode: 410,
+              message: 'The incoming call is over.',
+              serverCode: _errorCode(e) ?? 'invitation_ended',
+            );
+          }
+          if (!routeMissing(e)) rethrow;
+          // Gateway before invitations: an ordinary call in the same
+          // conversation (the interim path; the agent does not know why).
+          _logger.log(NexaLogLevel.info, 'voice: no invitation route, create');
+        }
+      }
+      res ??= await _dio.post<Map<String, Object?>>(_base, data: data);
       final body = res.data;
       if (body == null) {
         throw const ContractViolationException('Empty voice grant.');

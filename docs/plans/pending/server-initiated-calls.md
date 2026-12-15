@@ -177,7 +177,7 @@ built, because the Engine replaces it.
 |---|---|
 | 0 Contract | waiting for approval |
 | 1 Engine | not started (Engine team) |
-| 2 SDK | not started |
+| 2 SDK | step 2.1 code done 2026-12-15 against the proposed shapes (accept with fallback, decline, push-token registration; tests pass). Host wiring in AMEER and device checks wait for the Engine routes |
 | 3 AMEER Backend | not started (needs authorization) |
 | 4 Android release | not started |
 | 5 iOS | fog |

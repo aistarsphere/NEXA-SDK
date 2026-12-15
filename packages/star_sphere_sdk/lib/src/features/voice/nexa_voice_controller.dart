@@ -349,6 +349,13 @@ final class NexaVoiceController {
 
   // ------------------------------------------------------------ public API
 
+  /// Incoming calls: the invitation the user answered (its `call_id`). The
+  /// next [start] answers it (`POST …/invitations/{id}/accept`) instead of
+  /// creating an ordinary call, once; a gateway without the route gets an
+  /// ordinary call. Set by the host just before it opens the call screen;
+  /// null clears it.
+  String? incomingInvitation;
+
   /// Starts a call: permission → `create` → room join → handshake. Returns
   /// once the request is accepted; progress is observable on [state]. Safe
   /// to call again after `ended` / `disconnected`. After a
@@ -388,6 +395,7 @@ final class NexaVoiceController {
       'language': _languageTag,
       'muted': _options.startMuted,
       'chat_session_id': _sessions.current?.sessionId.value,
+      'invitation': incomingInvitation != null,
     });
     _startGeneration++;
     _dispatch(const VoiceStartRequested());
@@ -1108,15 +1116,23 @@ final class NexaVoiceController {
     }
     VoiceGrant grant;
     final watch = Stopwatch()..start();
-    Future<VoiceGrant> create() async => _provisioner.create(
-      languageTag: _languageTag,
-      chatSessionId: _sessions.current?.sessionId,
-      conversationId: _sessions.conversationId,
-      clientTools: clientToolsProvider == null
-          ? const []
-          : await clientToolsProvider!(),
-      requestedCapabilities: requestedCapabilitiesProvider?.call() ?? const [],
-    );
+    var invitation = incomingInvitation;
+    incomingInvitation = null;
+    Future<VoiceGrant> create() async {
+      final answered = invitation;
+      invitation = null; // a retry after a stale conversation is ordinary
+      return _provisioner.create(
+        languageTag: _languageTag,
+        chatSessionId: _sessions.current?.sessionId,
+        conversationId: _sessions.conversationId,
+        clientTools: clientToolsProvider == null
+            ? const []
+            : await clientToolsProvider!(),
+        requestedCapabilities:
+            requestedCapabilitiesProvider?.call() ?? const [],
+        invitationId: answered,
+      );
+    }
     try {
       try {
         grant = await create();

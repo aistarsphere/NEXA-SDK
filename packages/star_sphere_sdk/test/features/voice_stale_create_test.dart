@@ -25,6 +25,7 @@ final class _GatedCreate implements VoiceProvisioner {
     String? conversationId,
     List<String> clientTools = const [],
     List<String> requestedCapabilities = const [],
+    String? invitationId,
   }) async {
     final n = gates.length;
     final gate = Completer<void>();

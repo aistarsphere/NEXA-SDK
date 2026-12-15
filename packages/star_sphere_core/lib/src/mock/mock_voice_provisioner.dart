@@ -88,6 +88,9 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
   /// The `requested_capabilities` of the last [create].
   List<String> lastRequestedCapabilities = const [];
 
+  /// The invitation each [create] answered (null: an ordinary call).
+  final List<String?> invitationIds = [];
+
   @override
   Future<VoiceGrant> create({
     required String languageTag,
@@ -95,8 +98,10 @@ final class MockVoiceProvisioner implements VoiceProvisioner {
     String? conversationId,
     List<String> clientTools = const [],
     List<String> requestedCapabilities = const [],
+    String? invitationId,
   }) async {
     createAttempts++;
+    invitationIds.add(invitationId);
     lastRequestedCapabilities = requestedCapabilities;
     if (createDelay != Duration.zero) await Future<void>.delayed(createDelay);
     final failure = failCreateWith;

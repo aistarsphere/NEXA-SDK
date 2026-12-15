@@ -58,10 +58,16 @@ Example:
 
 | call | body | answer |
 |---|---|---|
-| `POST /v1/sdk/voice/invitations/{call_id}/accept` | `{"language_tag": "ar"}` | `201`, the same grant as `POST /voice/sessions` (`voice_session_id`, LiveKit URL and token). `410 invitation_ended` when it was cancelled or expired, or answered on another device. |
+| `POST /v1/sdk/voice/invitations/{call_id}/accept` | the same body as `POST /voice/sessions` (`language_tag`, `conversation_id`, `tools`, `client_tools`, `requested_capabilities`), so the call has the same tools | `201`, the same grant as `POST /voice/sessions` (`voice_session_id`, LiveKit URL and token). `410 invitation_ended` when it was cancelled or expired, or answered on another device. |
 | `POST /v1/sdk/voice/invitations/{call_id}/decline` | `{}` | `204`, idempotent |
 
-Both are authenticated as the signed-in user. The invitation must belong to that user, and anything else answers
+Both are authenticated as the signed-in user. **Implemented in the SDK (2026-12-15):**
+- `accept` is used when the host passes the answered `call_id`.
+- A gateway without the route (`404` with no code or `not_found`, `405`, `501`) gets the ordinary create.
+- `410` stops the call (`ServerException`, `serverCode` `invitation_ended`).
+- `decline` is best effort.
+
+ The invitation must belong to that user, and anything else answers
 `404`.
 
 ## 4. Cancelling
@@ -70,6 +76,14 @@ When the caller withdraws, or another of the user's devices answered, the Engine
 `call_id`. On iOS, see §1 (not a VoIP push).
 
 ## 5. Push tokens
+
+**Proposed and implemented in the SDK (2026-12-15):** `PUT /v1/sdk/push-tokens`
+`{"platform": "android"|"ios", "kind": "fcm"|"voip", "token": "…"}`, using the signed-in user's SDK token, so that
+Star Sphere can ring this installation (`X-Nexa-Installation-Id` is already sent).
+- Best effort: a gateway without the route is ignored.
+- The token is never logged.
+
+The questions below remain for the Engine owner.
 
 The device's FCM token is already registered with the AMEER Backend for notifications (`ameer.notification/1`).
 Open questions for the Engine and Backend owners:

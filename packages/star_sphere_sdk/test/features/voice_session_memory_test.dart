@@ -37,6 +37,7 @@ final class _Provisioner implements VoiceProvisioner {
     String? conversationId,
     List<String> clientTools = const [],
     List<String> requestedCapabilities = const [],
+    String? invitationId,
   }) {
     log.add('create');
     return inner.create(

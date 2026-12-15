@@ -452,6 +452,47 @@ final class StarSphereSdkClient
     return StarSphereAssistantProfile.fromJson(_map(r.data));
   });
 
+  // -------------------------------------------------------- incoming calls
+
+  /// Proposed `incoming-call-v1` §3: the user declined invitation
+  /// [callId]. Best effort, never throws: `true` when the gateway took it,
+  /// `false` on any failure (including a gateway without the route; the
+  /// invitation then simply expires as missed).
+  Future<bool> declineIncomingCall(String callId) async {
+    try {
+      await _dio.post<Object?>(
+        '/v1/sdk/voice/invitations/${_s(callId)}/decline',
+        data: const <String, Object?>{},
+      );
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Proposed `incoming-call-v1` §5: registers this installation's push
+  /// token, so the platform can ring it. [platform] is `android` or `ios`;
+  /// [kind] is `fcm` (Android) or `voip` (iOS PushKit). Call it after sign-in
+  /// and whenever the token changes. Best effort, never throws: `false` on
+  /// any failure (including a gateway without the route). The token is
+  /// never logged.
+  Future<bool> registerPushToken({
+    required String platform,
+    required String kind,
+    required String token,
+  }) async {
+    if (token.isEmpty) return false;
+    try {
+      await _dio.put<Object?>(
+        '/v1/sdk/push-tokens',
+        data: {'platform': platform, 'kind': kind, 'token': token},
+      );
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
   /// Everything this subject owns in this app.
   Future<Map<String, int>> deleteAssistantData() => _call(() async {
     final r = await _dio.delete<Object?>('/v1/sdk/me/assistant-data');
