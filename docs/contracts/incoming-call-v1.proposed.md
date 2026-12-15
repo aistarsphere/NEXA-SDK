@@ -130,3 +130,16 @@ The Engine's draft.2 replaces §3 and §5 where they differ. The SDK follows it.
 - Implemented: tokens, accept, decline and `client_info`.
 - Not yet: the iOS regular-token cancel and the `GET` while ringing (iOS is compile-only); `device_locked` comes
   from the host, and AMEER does not set it yet.
+
+## 9. Engine: voice-calls/v1 draft.3 (2026-12-15), all six SDK requests accepted
+
+1. An unknown invitation, or someone else's, answers `404 invitation_not_found` on GET, accept and decline. The SDK
+   already throws it (no fallback).
+2. The accept `201` includes `conversation_id`. The SDK does not read it yet: the host opens the push's
+   conversation. It's needed when a push has no `conversation_id` (open item).
+3. If accept answers `409 voice_session_active`, the Engine ends the invitation as `cancelled` with reason
+   `user_busy`, sends `call.cancel` to the user's other phones, and tells the client backend `call.cancelled`
+   (`user_busy`). The SDK shows the error and stops.
+4. A missing `device_locked` counts as locked on invitation calls (fail closed).
+5. `PUT /push-tokens` without the `push:register` scope answers `403`. The SDK ignores it.
+6. Only iOS reads the invitation while it rings; Android does not.
