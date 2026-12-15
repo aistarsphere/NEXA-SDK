@@ -61,14 +61,15 @@ Example:
 | `POST /v1/sdk/voice/invitations/{call_id}/accept` | the same body as `POST /voice/sessions` (`language_tag`, `conversation_id`, `tools`, `client_tools`, `requested_capabilities`), so the call has the same tools | `201`, the same grant as `POST /voice/sessions` (`voice_session_id`, LiveKit URL and token). `410 invitation_ended` when it was cancelled or expired, or answered on another device. |
 | `POST /v1/sdk/voice/invitations/{call_id}/decline` | `{}` | `204`, idempotent |
 
-Both are authenticated as the signed-in user. **Implemented in the SDK (2026-12-15):**
+Both are authenticated as the signed-in user. The invitation must belong to that user; anything else answers `404`
+**with the code `invitation_not_found`**. A plain `404 not_found` means "no such route" to the SDK.
+
+**Implemented in the SDK (2026-12-15):**
 - `accept` is used when the host passes the answered `call_id`.
 - A gateway without the route (`404` with no code or `not_found`, `405`, `501`) gets the ordinary create.
-- `410` stops the call (`ServerException`, `serverCode` `invitation_ended`).
-- `decline` is best effort.
-
- The invitation must belong to that user, and anything else answers
-`404`.
+- `410` stops the call (`ServerException`, `serverCode` `invitation_ended`); nothing retries automatically.
+- `decline` is best effort. A Decline made while the app's Flutter side is not running (decided natively) may never
+  reach the Engine, so the Engine treats expiry as the fallback: the call is then missed, not declined.
 
 ## 4. Cancelling
 
@@ -80,6 +81,8 @@ When the caller withdraws, or another of the user's devices answered, the Engine
 **Proposed and implemented in the SDK (2026-12-15):** `PUT /v1/sdk/push-tokens`
 `{"platform": "android"|"ios", "kind": "fcm"|"voip", "token": "…"}`, using the signed-in user's SDK token, so that
 Star Sphere can ring this installation (`X-Nexa-Installation-Id` is already sent).
+- `DELETE /v1/sdk/push-tokens` removes this installation's tokens. The app calls it before sign-out, so a phone
+  never rings for an account that left it.
 - Best effort: a gateway without the route is ignored.
 - The token is never logged.
 
