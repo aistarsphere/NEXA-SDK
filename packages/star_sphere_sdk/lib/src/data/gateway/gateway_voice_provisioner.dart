@@ -286,6 +286,9 @@ final class GatewayVoiceProvisioner implements VoiceProvisioner {
       tools: VoiceToolsGrant.fromJson(json['tools']),
       voiceIdentity: VoiceIdentity.fromJson(json['voice_identity']),
       effectiveConfig: _effectiveConfigOf(json, id),
+      conversationId: json['conversation_id'] is String
+          ? json['conversation_id']! as String
+          : null,
     );
   }
 

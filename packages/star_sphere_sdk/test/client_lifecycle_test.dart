@@ -1,6 +1,7 @@
 // ARCH-10 / AUTH-09: the static client reference stays consistent when
 // `initialize` calls overlap and when a dispose step throws.
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_core/testing.dart';
@@ -164,5 +165,34 @@ void main() {
       final next = await _init();
       expect(identical(StarSphere.instance, next), isTrue);
     });
+  });
+
+  test('sign-out tasks run first, while signed in; a failing one stops '
+      'nothing; a removed one does not run', () async {
+    final dir = Directory.systemTemp.createTempSync('signout_tasks');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final client = await StarSphere.initialize(
+      config: testConfig(),
+      auth: MockAuthProvider(),
+      overrides: NexaOverrides(chatTransport: fastMock()),
+      clientTools: NexaClientToolOptions(
+        mediaStore: NexaMediaStore(root: Directory('${dir.path}/m')),
+      ),
+    );
+    addTearDown(client.dispose);
+    final seen = <String>[];
+    client
+      ..addSignOutTask(() async {
+        seen.add(
+          'first, signed out: '
+          '${client.authState.value == StarSphereAuthState.signedOut}',
+        );
+      })
+      ..addSignOutTask(() async => throw StateError('offline'));
+    final remove = client.addSignOutTask(() async => seen.add('removed'));
+    remove();
+    await client.signOut();
+    expect(seen, ['first, signed out: false']);
+    expect(client.authState.value, StarSphereAuthState.signedOut);
   });
 }

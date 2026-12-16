@@ -1,6 +1,9 @@
 // Proposed incoming-call-v1 (§3, §5): answering an invitation, declining it
 // and registering the push token. FIXTURE-BASED: the grant is the voice
 // handoff's create fixture; no live backend is involved.
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
@@ -10,6 +13,13 @@ import 'gateway_voice_provisioner_test.dart'
     show FixtureAdapter, concretize, fixture, make;
 
 Object? grant() => concretize(fixture('rest/create_session.201.json')['body']);
+
+/// The Engine's voice-calls/v1 fixtures (draft.4, release 869e43f).
+const engine = '../../docs/contracts/voice-calls-v1/draft4-869e43f/fixtures';
+
+Map<String, Object?> engineFixture(String path) =>
+    jsonDecode(File('$engine/$path').readAsStringSync())
+        as Map<String, Object?>;
 
 Map<String, Object?> error(String code) => {
   'error': {'code': code, 'message': 'x'},
@@ -35,6 +45,28 @@ void main() {
         'requested_capabilities': ['interactions'],
       });
       expect(g.voiceSessionId, 'vs_FIXTURE01');
+    });
+
+    test('the accept 201 (Engine fixture: the create grant plus call_id and '
+        'conversation_id) carries the call\'s conversation', () async {
+      final accept = engineFixture('valid/accept-response.json');
+      final body = {
+        ...(grant()! as Map<String, Object?>),
+        'call_id': accept['call_id'],
+        'conversation_id': accept['conversation_id'],
+      };
+      final adapter = FixtureAdapter((_) => (201, body, const {}));
+      final g = await make(
+        adapter,
+      ).create(languageTag: 'ar', invitationId: accept['call_id']! as String);
+      expect(g.conversationId, 'cv_Q2m9xK4pLr7sT1vW');
+      expect(g.toString(), isNot(contains('header.payload.signature')));
+    });
+
+    test('an ordinary create has no call conversation', () async {
+      final adapter = FixtureAdapter((_) => (201, grant(), const {}));
+      final g = await make(adapter).create(languageTag: 'ar');
+      expect(g.conversationId, isNull);
     });
 
     test('a gateway without the route gets an ordinary create', () async {
@@ -137,6 +169,18 @@ void main() {
           {'kind': 'apns', 'token': 'a'},
         ],
       });
+    });
+
+    test('the Android body has the Engine fixture\'s shape', () async {
+      final fixture = engineFixture('valid/push-token.android.json');
+      await api.registerPushTokens(
+        installationId: fixture['installation_id']! as String,
+        platform: 'android',
+        tokens: {'fcm': 'TEST-FCM-TOKEN-NOT-REAL'},
+      );
+      final sent = adapter.requests.single.data as Map<String, Object?>;
+      // app_version is optional and not sent.
+      expect(sent, {...fixture}..remove('app_version'));
     });
 
     test('registration never throws and skips empty tokens', () async {

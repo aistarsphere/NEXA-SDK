@@ -300,6 +300,12 @@ class NexaLocalizationsEn extends NexaLocalizations {
       'Voice isn\'t available right now. Try again in a moment.';
 
   @override
+  String get voiceCallEnded => 'This call has ended.';
+
+  @override
+  String get voiceAlreadyInCall => 'You\'re already in a call.';
+
+  @override
   String get chatEmptyTitle => 'How can I help you today?';
 
   @override

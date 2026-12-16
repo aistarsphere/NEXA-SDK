@@ -1234,6 +1234,16 @@ final class NexaVoiceController {
       }
       rethrow;
     }
+    // An answered invitation runs in its own conversation (voice-calls/v1):
+    // the chat follows it, so the call's transcript and cards land there.
+    final callConversation = grant.conversationId;
+    if (callConversation != null &&
+        callConversation != _sessions.conversationId) {
+      _diagnostics.record('voice.invitation_conversation', {
+        'conversation_id': callConversation,
+      });
+      _sessions.coordinator?.adopt(callConversation);
+    }
     // QA evidence (names only): can this call run tools, and which device
     // tools did the server accept?
     _logger.log(

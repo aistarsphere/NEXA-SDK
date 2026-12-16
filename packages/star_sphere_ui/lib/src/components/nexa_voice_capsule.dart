@@ -161,6 +161,14 @@ class NexaVoiceCapsule extends StatefulWidget {
         RateLimitedException() => l10n.rateLimited,
         PermissionDeniedException() => l10n.voiceStateMicrophoneDenied,
         AuthenticationException() => l10n.authError,
+        // An incoming AI call answered too late (cancelled, expired,
+        // answered elsewhere) or not the user's (voice-calls/v1).
+        ServerException(
+          serverCode: 'invitation_ended' || 'invitation_not_found',
+        ) =>
+          l10n.voiceCallEnded,
+        ServerException(serverCode: 'voice_session_active') =>
+          l10n.voiceAlreadyInCall,
         SessionExpiredException() => l10n.sessionExpired,
         CapabilityNotGrantedException() => l10n.sessionError,
         // 503 at creation (no voice capacity / voice_unavailable), or the

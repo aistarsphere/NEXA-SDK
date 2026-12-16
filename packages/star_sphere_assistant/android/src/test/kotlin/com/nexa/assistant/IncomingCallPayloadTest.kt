@@ -52,4 +52,27 @@ class IncomingCallPayloadTest {
         assertEquals(IncomingCallParse.Invalid("expires_at"), parse("ss_kind" to "call.invite", "call_id" to "c1", "expires_at" to "2026-12-09T10:00:00Z"))
         assertEquals(IncomingCallParse.Invalid("unknown_kind"), parse("ss_kind" to "call.transfer", "call_id" to "c1"))
     }
+
+    /** The Engine's voice-calls/v1 fixtures (draft.4, 869e43f): push-data.fcm-invite / fcm-cancel. */
+    @Test
+    fun `the Engine's FCM invite and cancel fixtures parse`() {
+        val expires = now + 30_000
+        assertEquals(
+            IncomingCallParse.Ok(
+                IncomingCallPush.Invite("call_7Qm2xK9pLr4sT1vW8yZ0aB", "cv_Q2m9xK4pLr7sT1vW", "AMEER", expires),
+            ),
+            parse(
+                "ss_kind" to "call.invite", "call_id" to "call_7Qm2xK9pLr4sT1vW8yZ0aB",
+                "conversation_id" to "cv_Q2m9xK4pLr7sT1vW", "caller_name" to "AMEER",
+                "expires_at" to "$expires", "reason_kind" to "order.delivered",
+            ),
+        )
+        assertEquals(
+            IncomingCallParse.Ok(IncomingCallPush.Cancel("call_7Qm2xK9pLr4sT1vW8yZ0aB")),
+            parse(
+                "ss_kind" to "call.cancel", "call_id" to "call_7Qm2xK9pLr4sT1vW8yZ0aB",
+                "cancel_reason" to "answered_elsewhere",
+            ),
+        )
+    }
 }

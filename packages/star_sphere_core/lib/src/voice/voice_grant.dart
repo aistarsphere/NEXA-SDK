@@ -61,7 +61,12 @@ final class VoiceGrant {
     this.tools = const VoiceToolsGrant(),
     this.voiceIdentity,
     this.effectiveConfig,
+    this.conversationId,
   });
+
+  /// `conversation_id` of an answered invitation's grant (voice-calls/v1
+  /// accept): the conversation the call runs in. Null for an ordinary call.
+  final String? conversationId;
 
   /// `effective_config`: the configuration the session runs with, when the
   /// gateway includes it in the create response (older gateways do not).
@@ -171,6 +176,7 @@ final class VoiceGrant {
     tools: tools,
     voiceIdentity: voiceIdentity,
     effectiveConfig: effectiveConfig,
+    conversationId: conversationId,
   );
 
   /// Decodes base64url without padding (as used for `events.public_key`).

@@ -1008,7 +1008,30 @@ final class StarSphereClient {
     return _signingOut ??= _signOut().whenComplete(() => _signingOut = null);
   }
 
+  /// Work a feature must do while this client's SDK token still works, at
+  /// the start of every [signOut] (for example: this phone stops ringing for
+  /// the account). Each task is bounded by [signOutTaskTimeout]; a failure
+  /// is recorded and never stops the sign-out. Returns the remover.
+  VoidCallback addSignOutTask(Future<void> Function() task) {
+    _signOutTasks.add(task);
+    return () => _signOutTasks.remove(task);
+  }
+
+  final List<Future<void> Function()> _signOutTasks = [];
+
+  /// The bound of each [addSignOutTask] task.
+  static const signOutTaskTimeout = Duration(seconds: 5);
+
   Future<void> _signOut() async {
+    for (final task in List.of(_signOutTasks)) {
+      try {
+        await task().timeout(signOutTaskTimeout);
+      } on Object catch (e) {
+        _injector<NexaDiagnostics>().record('auth.sign_out_task_failed', {
+          'error': e.runtimeType.toString(),
+        });
+      }
+    }
     await _closeSessions();
     _credentials.signOut();
     _authState.value = StarSphereAuthState.signedOut;

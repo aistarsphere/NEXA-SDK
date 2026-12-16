@@ -1,0 +1,14 @@
+{
+  "installation_id": "inst_9d2f0a1b3c",
+  "platform": "ios",
+  "tokens": [
+    {
+      "kind": "apns_voip",
+      "token": "00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff"
+    },
+    {
+      "kind": "apns",
+      "token": "11ee11ee11ee11ee11ee11ee11ee11ee11ee11ee11ee11ee11ee11ee11ee11ee"
+    }
+  ]
+}

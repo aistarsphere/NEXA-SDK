@@ -626,6 +626,18 @@ abstract class NexaLocalizations {
   /// **'Voice isn\'t available right now. Try again in a moment.'**
   String get voiceUnavailable;
 
+  /// No description provided for @voiceCallEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'This call has ended.'**
+  String get voiceCallEnded;
+
+  /// No description provided for @voiceAlreadyInCall.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re already in a call.'**
+  String get voiceAlreadyInCall;
+
   /// No description provided for @chatEmptyTitle.
   ///
   /// In en, this message translates to:

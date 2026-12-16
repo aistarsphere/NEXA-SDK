@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://star-sphere.dev/contracts/voice-calls/v1/push-data.schema.json",
+  "title": "voice-calls/v1 push data (the NEXA SDK incoming-call contract)",
+  "description": "The key/value data the phone receives. FCM: the message's `data` map (data-only: no `notification` block; android.priority HIGH; android.ttl ≤ the remaining ring time). APNs: the same keys at the top level of the JSON payload next to `aps`. All values are strings. No reason facts, names of people, addresses or other personal data, ever.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ss_kind", "call_id"],
+  "properties": {
+    "ss_kind": { "enum": ["call.invite", "call.cancel"] },
+    "call_id": { "type": "string", "pattern": "^call_[A-Za-z0-9_-]{22}$", "maxLength": 128 },
+    "conversation_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "caller_name": { "type": "string", "minLength": 1, "maxLength": 64, "description": "The published agent definition's identity.display_name, cut to 64 characters." },
+    "expires_at": { "type": "string", "pattern": "^[1-9][0-9]{12}$", "description": "End of ringing, Unix milliseconds." },
+    "reason_kind": { "type": "string", "maxLength": 64, "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,3}$", "description": "Optional, display only." },
+    "cancel_reason": { "enum": ["answered_elsewhere", "declined", "client_cancelled", "expired", "user_busy"], "description": "call.cancel only; optional, display only." },
+    "aps": {
+      "type": "object",
+      "description": "APNs only. call.invite (apns-push-type voip): may be empty. call.cancel (apns-push-type background, regular apns token): {\"content-available\": 1}.",
+      "properties": { "content-available": { "const": 1 } }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "ss_kind": { "const": "call.invite" } } },
+      "then": {
+        "required": ["conversation_id", "caller_name", "expires_at"],
+        "not": { "required": ["cancel_reason"] }
+      }
+    }
+  ]
+}

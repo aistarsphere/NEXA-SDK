@@ -296,6 +296,12 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get voiceUnavailable => 'الصوت غير متاح الآن. حاول بعد قليل.';
 
   @override
+  String get voiceCallEnded => 'انتهت هذه المكالمة.';
+
+  @override
+  String get voiceAlreadyInCall => 'أنت في مكالمة بالفعل.';
+
+  @override
   String get chatEmptyTitle => 'كيف يمكنني مساعدتك اليوم؟';
 
   @override

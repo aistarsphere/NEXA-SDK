@@ -164,6 +164,8 @@
   "semanticsUnmuteButton": "Unmute microphone",
   "semanticsEndCallButton": "End voice call",
   "voiceUnavailable": "Voice isn't available right now. Try again in a moment.",
+  "voiceCallEnded": "This call has ended.",
+  "voiceAlreadyInCall": "You're already in a call.",
   "chatEmptyTitle": "How can I help you today?",
   "chatEmptyBody": "Ask anything by text, or start a live voice conversation.",
   "messageCopy": "Copy",

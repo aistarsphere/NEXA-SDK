@@ -546,12 +546,34 @@ void main() {
           state: VoiceState.disconnected,
           error: const ServerException(
             statusCode: 409,
-            serverCode: 'voice_session_active',
+            serverCode: 'conflict',
             message: 'x',
           ),
         ),
       );
       expect(find.textContaining('Something went wrong'), findsOneWidget);
     });
+
+    // voice-calls/v1: an incoming AI call answered too late, or while the
+    // user is already in a call.
+    for (final (code, text) in [
+      ('invitation_ended', 'This call has ended.'),
+      ('invitation_not_found', 'This call has ended.'),
+      ('voice_session_active', "You're already in a call."),
+    ]) {
+      testWidgets('$code: "$text"', (tester) async {
+        await tester.pumpWidget(
+          capsule(
+            state: VoiceState.disconnected,
+            error: ServerException(
+              statusCode: 410,
+              serverCode: code,
+              message: 'x',
+            ),
+          ),
+        );
+        expect(find.text(text), findsOneWidget);
+      });
+    }
   });
 }
