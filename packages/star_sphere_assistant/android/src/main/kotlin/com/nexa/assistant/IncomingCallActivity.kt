@@ -93,7 +93,10 @@ class IncomingCallActivity : Activity() {
             return
         }
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
-        if (Build.VERSION.SDK_INT >= 26 && keyguard.isKeyguardLocked) {
+        if (CallScreenOverLock.armed) {
+            // Shown over the lock screen: the call opens without an unlock.
+            openAndFinish()
+        } else if (Build.VERSION.SDK_INT >= 26 && keyguard.isKeyguardLocked) {
             // The app is not shown over the lock screen: ask to unlock, then
             // open it (it also opens after a later unlock if this is cancelled).
             keyguard.requestDismissKeyguard(

@@ -166,6 +166,7 @@
   "voiceUnavailable": "Voice isn't available right now. Try again in a moment.",
   "voiceCallEnded": "This call has ended.",
   "voiceAlreadyInCall": "You're already in a call.",
+  "callUnlockToOpenApp": "Unlock to open the app",
   "chatEmptyTitle": "How can I help you today?",
   "chatEmptyBody": "Ask anything by text, or start a live voice conversation.",
   "messageCopy": "Copy",

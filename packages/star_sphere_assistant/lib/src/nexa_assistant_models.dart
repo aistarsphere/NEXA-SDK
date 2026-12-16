@@ -78,6 +78,7 @@ final class NexaIncomingCall {
     required this.callId,
     required this.state,
     this.conversationId,
+    this.overLock = false,
   });
 
   static NexaIncomingCall? tryParse(Map<Object?, Object?>? m) {
@@ -91,8 +92,13 @@ final class NexaIncomingCall {
       callId: id,
       state: state,
       conversationId: m['conversation_id'] as String?,
+      overLock: m['over_lock'] == true,
     );
   }
+
+  /// Answered on a locked phone: the app is shown over the lock screen for
+  /// this call (Android).
+  final bool overLock;
 
   /// The invitation id the push carried.
   final String callId;
@@ -110,4 +116,22 @@ final class NexaIncomingCall {
 
   @override
   int get hashCode => Object.hash(callId, state, conversationId);
+}
+
+/// Whether the phone is locked, and whether an answered call is shown over
+/// the lock screen (Android). Delivered on `NexaAssistant.deviceLock`.
+final class NexaDeviceLock {
+  const NexaDeviceLock({required this.locked, required this.overLock});
+
+  static NexaDeviceLock? tryParse(Map<Object?, Object?>? m) {
+    if (m == null || m['type'] != 'device' || m['event'] != 'lock') {
+      return null;
+    }
+    final locked = m['locked'];
+    if (locked is! bool) return null;
+    return NexaDeviceLock(locked: locked, overLock: m['over_lock'] == true);
+  }
+
+  final bool locked;
+  final bool overLock;
 }

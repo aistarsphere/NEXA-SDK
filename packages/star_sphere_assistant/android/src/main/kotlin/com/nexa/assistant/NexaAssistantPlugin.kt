@@ -108,12 +108,62 @@ class NexaAssistantPlugin :
         override fun onActivityDestroyed(a: Activity) {}
     }
 
+    /** Applies "show over the lock screen" to this engine's activity. */
+    private val overLockListener: (Boolean) -> Unit = { on ->
+        main.post {
+            activity?.let { CallScreenOverLock.apply(it, on) }
+            emitLock()
+        }
+    }
+
+    /** Lock changes (screen off or on, unlock) for the Dart side's call gate. */
+    private val lockReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: android.content.Intent) {
+            emitLock()
+        }
+    }
+    private var lockReceiverOn = false
+
+    private fun lockState(): Map<String, Any?> = mapOf(
+        "type" to "device",
+        "event" to "lock",
+        "locked" to CallScreenOverLock.locked(context),
+        "over_lock" to CallScreenOverLock.armed,
+    )
+
+    private fun emitLock() {
+        emit(lockState())
+    }
+
     override fun onAttachedToActivity(b: ActivityPluginBinding) {
         binding = b
         b.activity.application.registerActivityLifecycleCallbacks(lifecycle)
+        // Only an engine with an activity (never a push library's
+        // background engine) shows the call over the lock screen.
+        CallScreenOverLock.listeners.add(overLockListener)
+        if (CallScreenOverLock.armed) CallScreenOverLock.apply(b.activity, true)
+        if (!lockReceiverOn) {
+            val filter = android.content.IntentFilter().apply {
+                addAction(android.content.Intent.ACTION_SCREEN_OFF)
+                addAction(android.content.Intent.ACTION_SCREEN_ON)
+                addAction(android.content.Intent.ACTION_USER_PRESENT)
+            }
+            androidx.core.content.ContextCompat.registerReceiver(
+                context, lockReceiver, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            lockReceiverOn = true
+        }
     }
 
     override fun onDetachedFromActivity() {
+        CallScreenOverLock.listeners.remove(overLockListener)
+        if (lockReceiverOn) {
+            try {
+                context.unregisterReceiver(lockReceiver)
+            } catch (_: IllegalArgumentException) {
+            }
+            lockReceiverOn = false
+        }
         binding?.activity?.application?.unregisterActivityLifecycleCallbacks(lifecycle)
         binding = null
         resumed = false
@@ -133,6 +183,15 @@ class NexaAssistantPlugin :
                 result.success(null)
             }
             "incomingCalls.takeAnswered" -> result.success(StarSphereIncomingCalls.takePendingAnswer())
+            "callScreen.state" -> result.success(lockState())
+            "callScreen.requestUnlock" -> {
+                val a = activity
+                if (a != null && android.os.Build.VERSION.SDK_INT >= 26) {
+                    (context.getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager)
+                        .requestDismissKeyguard(a, null)
+                }
+                result.success(null)
+            }
             "incomingCalls.voipToken" -> result.success(null) // Android uses the FCM token
             "device.locked" -> result.success(
                 (context.getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager)

@@ -306,6 +306,9 @@ class NexaLocalizationsEn extends NexaLocalizations {
   String get voiceAlreadyInCall => 'You\'re already in a call.';
 
   @override
+  String get callUnlockToOpenApp => 'Unlock to open the app';
+
+  @override
   String get chatEmptyTitle => 'How can I help you today?';
 
   @override

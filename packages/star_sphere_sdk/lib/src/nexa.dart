@@ -1215,19 +1215,24 @@ final class StarSphereClient {
     VoidCallback? onEnded,
     VoidCallback? onOpenSettings,
     VoidCallback? onOpenChat,
+
+    /// The call shown over the lock screen: the call's controls only (state,
+    /// mute, speaker, hang-up). No transcript, tool cards, results or
+    /// reviews: those wait for the unlock.
+    bool forLockScreen = false,
   }) {
     _checkAlive();
     return NexaVoiceView(
       key: key,
       controller: voice,
       settings: _settings,
-      showTranscript: showTranscript,
+      showTranscript: showTranscript && !forLockScreen,
       autoStart: autoStart,
       onEnded: onEnded,
-      onOpenSettings: onOpenSettings,
-      tools: toolCalls,
-      interactions: callInteractions.active,
-      onOpenChat: onOpenChat,
+      onOpenSettings: forLockScreen ? null : onOpenSettings,
+      tools: forLockScreen ? null : toolCalls,
+      interactions: forLockScreen ? null : callInteractions.active,
+      onOpenChat: forLockScreen ? null : onOpenChat,
     );
   }
 

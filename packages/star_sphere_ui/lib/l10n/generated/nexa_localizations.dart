@@ -638,6 +638,12 @@ abstract class NexaLocalizations {
   /// **'You\'re already in a call.'**
   String get voiceAlreadyInCall;
 
+  /// No description provided for @callUnlockToOpenApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock to open the app'**
+  String get callUnlockToOpenApp;
+
   /// No description provided for @chatEmptyTitle.
   ///
   /// In en, this message translates to:

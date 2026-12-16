@@ -90,6 +90,7 @@
   "voiceUnavailable": "الصوت غير متاح الآن. حاول بعد قليل.",
   "voiceCallEnded": "انتهت هذه المكالمة.",
   "voiceAlreadyInCall": "أنت في مكالمة بالفعل.",
+  "callUnlockToOpenApp": "افتح القفل لفتح التطبيق",
   "chatEmptyTitle": "كيف يمكنني مساعدتك اليوم؟",
   "chatEmptyBody": "اسأل أي شيء كتابةً، أو ابدأ محادثة صوتية مباشرة.",
   "messageCopy": "نسخ",

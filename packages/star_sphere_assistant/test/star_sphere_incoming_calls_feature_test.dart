@@ -3,8 +3,8 @@
 // answer whose call never starts is ended. Channels mocked, no device.
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_assistant/star_sphere_assistant.dart';
 import 'package:star_sphere_core/testing.dart';
@@ -53,7 +53,11 @@ void main() {
     });
     messenger.setMockStreamHandler(
       events,
-      MockStreamHandler.inline(onListen: (_, sink) => push = sink.success),
+      MockStreamHandler.inline(
+        onListen: (_, sink) {
+          push = sink.success;
+        },
+      ),
     );
     addTearDown(() {
       messenger.setMockMethodCallHandler(methods, null);
@@ -83,6 +87,15 @@ void main() {
     addTearDown(client.dispose);
   });
 
+  /// A native event, delivered in real time, then a frame.
+  Future<void> deliver(WidgetTester tester, Map<String, Object?> event) async {
+    push(event);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 30)),
+    );
+    await tester.pump();
+  }
+
   StarSphereIncomingCallsFeature feature({Duration? timeout}) {
     final f = StarSphereIncomingCallsFeature(
       client: client,
@@ -101,7 +114,12 @@ void main() {
         opened.add(conversationId);
         unawaited(client.voice.start()); // the call screen starts the call
       };
-    replies['device.locked'] = true;
+    replies['callScreen.state'] = {
+      'type': 'device',
+      'event': 'lock',
+      'locked': true,
+      'over_lock': false,
+    };
     await f.start();
     push({
       'type': 'incoming_call',
@@ -178,5 +196,46 @@ void main() {
     f.openCall = opened.add;
     await waitFor(() => opened.isNotEmpty, 'opened after set');
     expect(opened, ['conv_4']);
+  });
+
+  testWidgets('over the lock screen only the call controls show; the app '
+      'comes back at the unlock', (tester) async {
+    final f = feature()..openCall = (_) {};
+    await tester.runAsync(f.start);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: NexaLocalizations.localizationsDelegates,
+        supportedLocales: NexaLocalizations.supportedLocales,
+        builder: (context, child) =>
+            StarSphereLockedCallGate(calls: f, child: child!),
+        home: const Scaffold(body: Text('private chat')),
+      ),
+    );
+    expect(find.text('private chat'), findsOneWidget);
+
+    await deliver(tester, {
+      'type': 'incoming_call',
+      'event': 'answered',
+      'call_id': 'call_L',
+      'conversation_id': 'conv_L',
+      'over_lock': true,
+    });
+    expect(find.byKey(const Key('star_sphere_locked_call')), findsOneWidget);
+    expect(find.text('private chat'), findsNothing);
+    expect(client.voice.deviceLocked, isTrue);
+
+    await tester.tap(find.byKey(const Key('star_sphere_locked_call_unlock')));
+    expect(calls.map((c) => c.method), contains('callScreen.requestUnlock'));
+
+    // Unlocked: the system reports it, the app is shown again.
+    await deliver(tester, {
+      'type': 'device',
+      'event': 'lock',
+      'locked': false,
+      'over_lock': false,
+    });
+    expect(find.byKey(const Key('star_sphere_locked_call')), findsNothing);
+    expect(find.text('private chat'), findsOneWidget);
+    expect(client.voice.deviceLocked, isFalse);
   });
 }

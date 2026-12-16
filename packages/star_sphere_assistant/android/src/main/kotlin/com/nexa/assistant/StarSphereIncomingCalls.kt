@@ -41,12 +41,15 @@ object StarSphereIncomingCalls {
         val event: String,
         val callId: String,
         val conversationId: String?,
+        /** Answered on a locked phone: the call shows over the lock screen. */
+        val overLock: Boolean = false,
     ) {
         fun toMap(): Map<String, Any?> = mapOf(
             "type" to "incoming_call",
             "event" to event,
             "call_id" to callId,
             "conversation_id" to conversationId,
+            "over_lock" to overLock,
         )
     }
 
@@ -133,7 +136,10 @@ object StarSphereIncomingCalls {
         // self-managed Telecom call owns the audio route (on the Nubia it
         // stayed on the earpiece and the app's speaker button did nothing).
         telecom(context).end(callId, DisconnectCause.LOCAL)
-        val event = Event("answered", callId, invite?.conversationId)
+        // Locked: the call is shown over the lock screen, no unlock asked.
+        val overLock = CallScreenOverLock.locked(context)
+        if (overLock) CallScreenOverLock.arm(context)
+        val event = Event("answered", callId, invite?.conversationId, overLock)
         if (!deliver(event)) {
             // No app screen yet (not running, or the lock screen is still
             // up): the app takes it when it opens. Nobody opening it within
@@ -162,6 +168,7 @@ object StarSphereIncomingCalls {
     internal fun ended(context: Context, callId: String) {
         if (!book.move(callId, IncomingCallState.ENDED)) return
         Log.i(TAG, "ended $callId")
+        CallScreenOverLock.disarm(context)
         invites.remove(callId)
         telecom(context).end(callId, DisconnectCause.LOCAL)
     }
@@ -217,6 +224,7 @@ object StarSphereIncomingCalls {
                         // host ends its voice call.
                         IncomingCallState.ANSWERED -> if (book.move(id, IncomingCallState.ENDED)) {
                             Log.i(TAG, "ended by the system $id")
+                            CallScreenOverLock.disarm(context)
                             if (pendingAnswer?.callId == id) pendingAnswer = null
                             telecom(context).end(id, DisconnectCause.REMOTE)
                             deliver(Event("ended", id, invites.remove(id)?.conversationId))

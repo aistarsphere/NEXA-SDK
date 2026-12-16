@@ -76,6 +76,23 @@ class NexaAssistant {
       .cast<NexaIncomingCall>()
       .asBroadcastStream();
 
+  /// Lock changes (screen off or on, unlock) and the call shown over the
+  /// lock screen starting or stopping (Android).
+  late final Stream<NexaDeviceLock> deviceLock = _raw
+      .map(NexaDeviceLock.tryParse)
+      .where((e) => e != null)
+      .cast<NexaDeviceLock>()
+      .asBroadcastStream();
+
+  /// The lock state now; null when unknown (iOS, tests).
+  Future<NexaDeviceLock?> deviceLockState() async => NexaDeviceLock.tryParse(
+    await _incoming<Map<Object?, Object?>>('callScreen.state'),
+  );
+
+  /// Asks the system to unlock (Android 8+: the PIN or fingerprint prompt
+  /// over the call shown on the lock screen).
+  Future<void> requestUnlock() => _incoming<void>('callScreen.requestUnlock');
+
   /// The call answered while no Dart listener was attached (the app was not
   /// running), once; null when there is none.
   Future<NexaIncomingCall?> takeAnsweredIncomingCall() async =>

@@ -61,6 +61,15 @@ final class StarSphereIncomingCallsFeature {
 
   bool get supported => assistant.incomingCallsSupported;
 
+  /// True while the phone is locked and an answered call is shown over the
+  /// lock screen (Android): the app shows only the call's controls
+  /// ([StarSphereLockedCallGate]); the rest waits for the unlock.
+  ValueListenable<bool> get lockedCallOnly => _lockedCallOnly;
+  final ValueNotifier<bool> _lockedCallOnly = ValueNotifier(false);
+
+  /// Asks the system to unlock (the PIN or fingerprint prompt).
+  Future<void> requestUnlock() => _quietly(assistant.requestUnlock);
+
   /// Shows the call screen of [conversationId] (the app owns navigation).
   /// The call starts when that screen starts it, and that start answers
   /// the invitation. An answer that arrives before this is set (cold
@@ -78,6 +87,7 @@ final class StarSphereIncomingCallsFeature {
   Timer? _neverLive;
   StreamSubscription<NexaIncomingCall>? _incoming;
   StreamSubscription<String>? _tokenChanges;
+  StreamSubscription<NexaDeviceLock>? _lock;
   AppLifecycleListener? _lifecycle;
   VoidCallback? _removeSignOutTask;
   bool _started = false;
@@ -100,6 +110,7 @@ final class StarSphereIncomingCallsFeature {
       onPause: () => unawaited(_syncLock()),
     );
     _removeSignOutTask = client.addSignOutTask(_unregister);
+    _lock = assistant.deviceLock.listen(_applyLock, onError: (Object _) {});
     _tokenChanges = pushTokenChanges?.listen(
       (token) => unawaited(_register(token)),
       onError: (Object _) {},
@@ -109,12 +120,20 @@ final class StarSphereIncomingCallsFeature {
     unawaited(_register());
   }
 
+  void _applyLock(NexaDeviceLock lock) {
+    if (_disposed) return;
+    _lockedCallOnly.value = lock.overLock && lock.locked;
+    client.voice.deviceLocked = lock.locked;
+  }
+
   void dispose() {
     if (_disposed) return;
     _disposed = true;
     if (_started) client.voice.state.removeListener(_onVoice);
     unawaited(_incoming?.cancel());
     unawaited(_tokenChanges?.cancel());
+    unawaited(_lock?.cancel());
+    _lockedCallOnly.dispose();
     _lifecycle?.dispose();
     _removeSignOutTask?.call();
     _finishAnswered();
@@ -137,6 +156,11 @@ final class StarSphereIncomingCallsFeature {
           unawaited(client.voice.end(reason: 'system'));
         }
       case NexaIncomingCallState.answered:
+        if (call.overLock) {
+          // Shown over the lock screen: only the call's controls, at once.
+          _lockedCallOnly.value = true;
+          client.voice.deviceLocked = true;
+        }
         _finishAnswered(); // an earlier answered call that is still tracked
         _answeredCallId = call.callId;
         _answeredWentLive = client.voice.state.value.isActive;
@@ -208,13 +232,18 @@ final class StarSphereIncomingCallsFeature {
   /// Unknown (iOS for now) is not reported, which the platform counts as
   /// locked on an answered call: approvals then wait for the app.
   Future<void> _syncLock() async {
-    bool? locked;
+    NexaDeviceLock? lock;
     try {
-      locked = await assistant.deviceLocked();
+      lock = await assistant.deviceLockState();
     } on Object {
-      locked = null;
+      lock = null;
     }
-    if (!_disposed) client.voice.deviceLocked = locked;
+    if (_disposed) return;
+    if (lock != null) {
+      _applyLock(lock);
+    } else {
+      client.voice.deviceLocked = null;
+    }
   }
 
   // ---- push tokens ------------------------------------------------------
