@@ -309,6 +309,15 @@ class NexaLocalizationsEn extends NexaLocalizations {
   String get callUnlockToOpenApp => 'Unlock to open the app';
 
   @override
+  String get incomingCallTitle => 'Incoming call';
+
+  @override
+  String get incomingCallAnswer => 'Answer';
+
+  @override
+  String get incomingCallDecline => 'Decline';
+
+  @override
   String get chatEmptyTitle => 'How can I help you today?';
 
   @override

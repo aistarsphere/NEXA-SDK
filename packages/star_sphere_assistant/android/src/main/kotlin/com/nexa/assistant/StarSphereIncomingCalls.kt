@@ -43,6 +43,8 @@ object StarSphereIncomingCalls {
         val conversationId: String?,
         /** Answered on a locked phone: the call shows over the lock screen. */
         val overLock: Boolean = false,
+        /** Ringing only: the name the app's ringing screen shows (never logged). */
+        val callerName: String? = null,
     ) {
         fun toMap(): Map<String, Any?> = mapOf(
             "type" to "incoming_call",
@@ -50,6 +52,7 @@ object StarSphereIncomingCalls {
             "call_id" to callId,
             "conversation_id" to conversationId,
             "over_lock" to overLock,
+            "caller_name" to callerName,
         )
     }
 
@@ -109,6 +112,8 @@ object StarSphereIncomingCalls {
         }
         invites[invite.callId] = invite
         Log.i(TAG, "ringing ${invite.callId}")
+        // Locked: the app's own ringing screen shows over the lock screen.
+        if (CallScreenOverLock.locked(context)) CallScreenOverLock.arm(context)
         val name = invite.callerName ?: context.getString(R.string.nexa_incoming_default_caller)
         telecom(context).ringing(invite.callId, name)
         val delay = (invite.ringUntilMs - System.currentTimeMillis()).coerceAtLeast(0)
@@ -122,7 +127,14 @@ object StarSphereIncomingCalls {
             // expires as missed.
             Log.w(TAG, "notification refused ${invite.callId}")
         }
-        deliver(Event("ringing", invite.callId, invite.conversationId))
+        deliver(Event("ringing", invite.callId, invite.conversationId, callerName = name))
+    }
+
+    /** The call ringing now, for an app screen that opens while it rings. */
+    internal fun ringing(context: Context): Map<String, Any?>? {
+        val invite = invites.values.lastOrNull { book.state(it.callId) == IncomingCallState.RINGING } ?: return null
+        val name = invite.callerName ?: context.getString(R.string.nexa_incoming_default_caller)
+        return Event("ringing", invite.callId, invite.conversationId, callerName = name).toMap()
     }
 
     /** The user answered (ringing screen, notification or system). Main thread. */
@@ -186,6 +198,9 @@ object StarSphereIncomingCalls {
     private fun finish(context: Context, callId: String, to: IncomingCallState) {
         if (!book.move(callId, to)) return
         Log.i(TAG, "${to.wire} $callId")
+        if (invites.keys.none { it != callId && book.state(it) == IncomingCallState.RINGING }) {
+            CallScreenOverLock.disarm(context)
+        }
         val invite = invites.remove(callId)
         stopRinging(context, callId)
         telecom(context).end(
@@ -235,10 +250,13 @@ object StarSphereIncomingCalls {
             },
         ).also { telecom = it }
 
+    private fun hostIntent(context: Context): Intent? =
+        context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
     /** Brings the host app to the front (after Answer). */
     internal fun openHost(context: Context) {
-        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val launch = hostIntent(context) ?: return
         try {
             context.startActivity(launch)
         } catch (e: Exception) {
@@ -276,9 +294,11 @@ object StarSphereIncomingCalls {
         ensureChannel(context)
         val id = invite.callId
         val code = id.hashCode()
+        // The app's own ringing screen (the SDK draws it in the app's design),
+        // over the lock screen when locked.
         val screen = PendingIntent.getActivity(
             context, code,
-            IncomingCallActivity.intent(context, id, IncomingCallActivity.ACTION_SHOW),
+            hostIntent(context) ?: IncomingCallActivity.intent(context, id, IncomingCallActivity.ACTION_SHOW),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val answer = PendingIntent.getActivity(

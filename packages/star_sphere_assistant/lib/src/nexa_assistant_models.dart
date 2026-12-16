@@ -79,6 +79,7 @@ final class NexaIncomingCall {
     required this.state,
     this.conversationId,
     this.overLock = false,
+    this.callerName,
   });
 
   static NexaIncomingCall? tryParse(Map<Object?, Object?>? m) {
@@ -93,8 +94,13 @@ final class NexaIncomingCall {
       state: state,
       conversationId: m['conversation_id'] as String?,
       overLock: m['over_lock'] == true,
+      callerName: m['caller_name'] as String?,
     );
   }
+
+  /// Ringing: the name the ringing screen shows (the app's default when the
+  /// push named none). Display only; never logged.
+  final String? callerName;
 
   /// Answered on a locked phone: the app is shown over the lock screen for
   /// this call (Android).

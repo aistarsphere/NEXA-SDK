@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:star_sphere_assistant/src/nexa_assistant_models.dart';
 import 'package:star_sphere_assistant/src/star_sphere_incoming_calls_feature.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
-/// Keeps the app private while an answered call is shown over the lock
-/// screen: only the call's controls are drawn (state, mute, speaker,
-/// hang-up) and an "Unlock" button. The app itself stays mounted but
+/// The incoming call's screens in the app's own design, above the app:
+/// * while a call rings: the ringing screen (caller, Decline, Answer), also
+///   over the lock screen; Answer turns it into the call;
+/// * while an answered call is shown over the lock screen: only the call's
+///   controls (state, mute, speaker, hang-up) and an "Unlock" button. The app itself stays mounted but
 /// hidden (its call screen keeps the call), so nothing private (chats,
 /// lists, banners, tool cards, the transcript) is visible before the
 /// unlock.
@@ -29,45 +32,177 @@ class StarSphereLockedCallGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: calls.lockedCallOnly,
-      builder: (context, locked, _) => Stack(
-        fit: StackFit.expand,
-        children: [
-          Offstage(
-            offstage: locked,
-            child: TickerMode(
-              enabled: !locked,
-              child: ExcludeFocus(
-                excluding: locked,
-                child: ExcludeSemantics(excluding: locked, child: child),
+    return ListenableBuilder(
+      listenable: Listenable.merge([calls.ringing, calls.lockedCallOnly]),
+      builder: (context, _) {
+        final ringing = calls.ringing.value;
+        final locked = calls.lockedCallOnly.value;
+        final cover = ringing != null || locked;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Offstage(
+              offstage: cover,
+              child: TickerMode(
+                enabled: !cover,
+                child: ExcludeFocus(
+                  excluding: cover,
+                  child: ExcludeSemantics(excluding: cover, child: child),
+                ),
               ),
             ),
-          ),
-          if (locked) _LockedCall(calls: calls),
-        ],
-      ),
+            if (ringing != null)
+              _OwnOverlay(
+                key: const Key('star_sphere_ringing_call'),
+                child: _RingingCall(calls: calls, call: ringing),
+              )
+            else if (locked)
+              _OwnOverlay(
+                key: const Key('star_sphere_locked_call_overlay'),
+                child: _LockedCallBody(calls: calls),
+              ),
+          ],
+        );
+      },
     );
   }
 }
 
 /// Above the app's navigator: an overlay of its own (tooltips, menus).
-class _LockedCall extends StatefulWidget {
-  const _LockedCall({required this.calls});
+class _OwnOverlay extends StatefulWidget {
+  const _OwnOverlay({required this.child, super.key});
 
-  final StarSphereIncomingCallsFeature calls;
+  final Widget child;
 
   @override
-  State<_LockedCall> createState() => _LockedCallState();
+  State<_OwnOverlay> createState() => _OwnOverlayState();
 }
 
-class _LockedCallState extends State<_LockedCall> {
-  late final OverlayEntry _entry = OverlayEntry(
-    builder: (context) => _LockedCallBody(calls: widget.calls),
-  );
+class _OwnOverlayState extends State<_OwnOverlay> {
+  late final OverlayEntry _entry = OverlayEntry(builder: (_) => widget.child);
+
+  @override
+  void didUpdateWidget(_OwnOverlay old) {
+    super.didUpdateWidget(old);
+    _entry.markNeedsBuild();
+  }
 
   @override
   Widget build(BuildContext context) => Overlay(initialEntries: [_entry]);
+}
+
+/// The ringing call in the app's own design (the call screen's background,
+/// orb and type): the caller, Decline and Answer. Answer turns this screen
+/// into the call.
+class _RingingCall extends StatelessWidget {
+  const _RingingCall({required this.calls, required this.call});
+
+  final StarSphereIncomingCallsFeature calls;
+  final NexaIncomingCall call;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = NexaLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Material(
+      color: scheme.surface,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 48, 24, 32),
+          child: Column(
+            children: [
+              Text(
+                call.callerName ?? '',
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  color: scheme.onSurface,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                l10n.incomingCallTitle,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const Expanded(
+                child: Center(
+                  child: NexaVoiceOrb(mode: NexaOrbMode.wake, size: 180),
+                ),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _RoundAction(
+                    key: const Key('star_sphere_ringing_decline'),
+                    icon: Icons.call_end_rounded,
+                    label: l10n.incomingCallDecline,
+                    color: scheme.error,
+                    onColor: scheme.onError,
+                    onPressed: calls.decline,
+                  ),
+                  _RoundAction(
+                    key: const Key('star_sphere_ringing_answer'),
+                    icon: Icons.call_rounded,
+                    label: l10n.incomingCallAnswer,
+                    color: const Color(0xFF1E8E3E),
+                    onColor: Colors.white,
+                    onPressed: calls.answer,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RoundAction extends StatelessWidget {
+  const _RoundAction({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onColor,
+    required this.onPressed,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final Color onColor;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          button: true,
+          label: label,
+          excludeSemantics: true,
+          child: Material(
+            color: color,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onPressed,
+              child: SizedBox.square(
+                dimension: 72,
+                child: Icon(icon, color: onColor, size: 32),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(label, style: Theme.of(context).textTheme.labelLarge),
+      ],
+    );
+  }
 }
 
 class _LockedCallBody extends StatelessWidget {

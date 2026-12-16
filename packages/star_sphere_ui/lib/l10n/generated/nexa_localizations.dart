@@ -644,6 +644,24 @@ abstract class NexaLocalizations {
   /// **'Unlock to open the app'**
   String get callUnlockToOpenApp;
 
+  /// No description provided for @incomingCallTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Incoming call'**
+  String get incomingCallTitle;
+
+  /// No description provided for @incomingCallAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer'**
+  String get incomingCallAnswer;
+
+  /// No description provided for @incomingCallDecline.
+  ///
+  /// In en, this message translates to:
+  /// **'Decline'**
+  String get incomingCallDecline;
+
   /// No description provided for @chatEmptyTitle.
   ///
   /// In en, this message translates to:

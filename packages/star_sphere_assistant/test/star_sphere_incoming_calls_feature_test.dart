@@ -238,4 +238,81 @@ void main() {
     expect(find.text('private chat'), findsOneWidget);
     expect(client.voice.deviceLocked, isFalse);
   });
+
+  Future<void> pumpGate(
+    WidgetTester tester,
+    StarSphereIncomingCallsFeature f,
+  ) => tester.pumpWidget(
+    MaterialApp(
+      localizationsDelegates: NexaLocalizations.localizationsDelegates,
+      supportedLocales: NexaLocalizations.supportedLocales,
+      builder: (context, child) =>
+          StarSphereLockedCallGate(calls: f, child: child!),
+      home: const Scaffold(body: Text('private chat')),
+    ),
+  );
+
+  testWidgets('a ringing call shows the app\'s own ringing screen; Answer '
+      'answers it natively and the screen goes', (tester) async {
+    final f = feature()..openCall = (_) {};
+    replies['incomingCalls.answer'] = true;
+    await tester.runAsync(f.start);
+    await pumpGate(tester, f);
+    await deliver(tester, {
+      'type': 'incoming_call',
+      'event': 'ringing',
+      'call_id': 'call_R',
+      'conversation_id': 'conv_R',
+      'caller_name': 'AMEER',
+    });
+    expect(find.byKey(const Key('star_sphere_ringing_call')), findsOneWidget);
+    expect(find.text('AMEER'), findsOneWidget);
+    expect(find.text('Incoming call'), findsOneWidget);
+    expect(find.text('private chat'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('star_sphere_ringing_answer')));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 30)),
+    );
+    await tester.pump();
+    final answer = calls.lastWhere((c) => c.method == 'incomingCalls.answer');
+    expect((answer.arguments as Map)['callId'], 'call_R');
+    expect(find.byKey(const Key('star_sphere_ringing_call')), findsNothing);
+  });
+
+  testWidgets('Decline declines natively; a call already ringing when the app '
+      'opens is shown; a cancel removes the screen', (tester) async {
+    replies['incomingCalls.ringing'] = {
+      'type': 'incoming_call',
+      'event': 'ringing',
+      'call_id': 'call_S',
+      'caller_name': 'AMEER',
+    };
+    final f = feature()..openCall = (_) {};
+    await tester.runAsync(f.start);
+    await pumpGate(tester, f);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 30)),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('star_sphere_ringing_call')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('star_sphere_ringing_decline')));
+    await tester.pump();
+    expect(calls.map((c) => c.method), contains('incomingCalls.decline'));
+    expect(find.text('private chat'), findsOneWidget);
+
+    await deliver(tester, {
+      'type': 'incoming_call',
+      'event': 'ringing',
+      'call_id': 'call_T',
+      'caller_name': 'AMEER',
+    });
+    expect(find.byKey(const Key('star_sphere_ringing_call')), findsOneWidget);
+    await deliver(tester, {
+      'type': 'incoming_call',
+      'event': 'cancelled',
+      'call_id': 'call_T',
+    });
+    expect(find.byKey(const Key('star_sphere_ringing_call')), findsNothing);
+  });
 }

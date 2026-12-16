@@ -89,6 +89,23 @@ class NexaAssistant {
     await _incoming<Map<Object?, Object?>>('callScreen.state'),
   );
 
+  /// The call ringing now (an app screen that opens while it rings), or
+  /// null.
+  Future<NexaIncomingCall?> ringingIncomingCall() async =>
+      NexaIncomingCall.tryParse(
+        await _incoming<Map<Object?, Object?>>('incomingCalls.ringing'),
+      );
+
+  /// Answers the ringing call [callId] from the app's ringing screen. False
+  /// when it no longer rings.
+  Future<bool> answerIncomingCall(String callId) async =>
+      await _incoming<bool>('incomingCalls.answer', {'callId': callId}) ??
+      false;
+
+  /// Declines the ringing call [callId] from the app's ringing screen.
+  Future<void> declineIncomingCall(String callId) =>
+      _incoming<void>('incomingCalls.decline', {'callId': callId});
+
   /// Asks the system to unlock (Android 8+: the PIN or fingerprint prompt
   /// over the call shown on the lock screen).
   Future<void> requestUnlock() => _incoming<void>('callScreen.requestUnlock');

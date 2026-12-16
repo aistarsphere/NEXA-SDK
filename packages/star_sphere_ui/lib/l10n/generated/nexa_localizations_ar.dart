@@ -305,6 +305,15 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get callUnlockToOpenApp => 'افتح القفل لفتح التطبيق';
 
   @override
+  String get incomingCallTitle => 'مكالمة واردة';
+
+  @override
+  String get incomingCallAnswer => 'رد';
+
+  @override
+  String get incomingCallDecline => 'رفض';
+
+  @override
   String get chatEmptyTitle => 'كيف يمكنني مساعدتك اليوم؟';
 
   @override

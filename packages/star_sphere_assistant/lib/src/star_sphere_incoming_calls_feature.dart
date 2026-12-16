@@ -67,6 +67,33 @@ final class StarSphereIncomingCallsFeature {
   ValueListenable<bool> get lockedCallOnly => _lockedCallOnly;
   final ValueNotifier<bool> _lockedCallOnly = ValueNotifier(false);
 
+  /// The call ringing now: the app shows its ringing screen
+  /// ([StarSphereLockedCallGate]), over the lock screen when locked.
+  ValueListenable<NexaIncomingCall?> get ringing => _ringing;
+  final ValueNotifier<NexaIncomingCall?> _ringing = ValueNotifier(null);
+
+  /// Answers the ringing call: the same screen becomes the call.
+  Future<void> answer() async {
+    final call = _ringing.value;
+    if (call == null) return;
+    _ringing.value = null;
+    try {
+      if (!await assistant.answerIncomingCall(call.callId)) {
+        debugPrint('[incoming] answer refused ${call.callId}');
+      }
+    } on Object {
+      // No plugin.
+    }
+  }
+
+  /// Declines the ringing call.
+  Future<void> decline() async {
+    final call = _ringing.value;
+    if (call == null) return;
+    _ringing.value = null;
+    await _quietly(() => assistant.declineIncomingCall(call.callId));
+  }
+
   /// Asks the system to unlock (the PIN or fingerprint prompt).
   Future<void> requestUnlock() => _quietly(assistant.requestUnlock);
 
@@ -106,6 +133,7 @@ final class StarSphereIncomingCallsFeature {
         _openIfReady();
         unawaited(_takeAnswered());
         unawaited(_syncLock());
+        unawaited(_syncRinging());
       },
       onPause: () => unawaited(_syncLock()),
     );
@@ -117,7 +145,18 @@ final class StarSphereIncomingCallsFeature {
     );
     await _takeAnswered();
     unawaited(_syncLock());
+    unawaited(_syncRinging());
     unawaited(_register());
+  }
+
+  /// A call that rang before this side listened (the app opened for it).
+  Future<void> _syncRinging() async {
+    try {
+      final call = await assistant.ringingIncomingCall();
+      if (!_disposed) _ringing.value = call;
+    } on Object {
+      // No plugin.
+    }
   }
 
   void _applyLock(NexaDeviceLock lock) {
@@ -134,6 +173,7 @@ final class StarSphereIncomingCallsFeature {
     unawaited(_tokenChanges?.cancel());
     unawaited(_lock?.cancel());
     _lockedCallOnly.dispose();
+    _ringing.dispose();
     _lifecycle?.dispose();
     _removeSignOutTask?.call();
     _finishAnswered();
@@ -144,6 +184,12 @@ final class StarSphereIncomingCallsFeature {
   void _onIncoming(NexaIncomingCall call) {
     debugPrint('[incoming] ${call.state.name} ${call.callId}');
     if (_disposed) return;
+    if (call.state == NexaIncomingCallState.ringing) {
+      _ringing.value = call;
+      return;
+    }
+    // Any other change of the ringing call ends its ringing screen.
+    if (_ringing.value?.callId == call.callId) _ringing.value = null;
     switch (call.state) {
       case NexaIncomingCallState.declined:
         // Best effort: a Decline while no Dart side ran expires as missed.

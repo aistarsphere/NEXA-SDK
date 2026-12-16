@@ -184,6 +184,15 @@ class NexaAssistantPlugin :
             }
             "incomingCalls.takeAnswered" -> result.success(StarSphereIncomingCalls.takePendingAnswer())
             "callScreen.state" -> result.success(lockState())
+            "incomingCalls.ringing" -> result.success(StarSphereIncomingCalls.ringing(context))
+            "incomingCalls.answer" -> {
+                val id = call.argument<String>("callId")
+                result.success(id != null && StarSphereIncomingCalls.answer(context, id))
+            }
+            "incomingCalls.decline" -> {
+                call.argument<String>("callId")?.let { StarSphereIncomingCalls.decline(context, it) }
+                result.success(null)
+            }
             "callScreen.requestUnlock" -> {
                 val a = activity
                 if (a != null && android.os.Build.VERSION.SDK_INT >= 26) {
