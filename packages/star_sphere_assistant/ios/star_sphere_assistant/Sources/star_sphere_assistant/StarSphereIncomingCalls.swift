@@ -38,7 +38,18 @@ public final class StarSphereIncomingCalls: NSObject {
     return p
   }()
   private let controller = CXCallController()
-  private var uuids: [String: UUID] = [:]
+  /// This app's CallKit calls. Announced on every change: the voice
+  /// transport's call-state check (star_sphere_realtime) must not take the
+  /// app's own call for a phone call and stop listening.
+  private var uuids: [String: UUID] = [:] {
+    didSet {
+      NotificationCenter.default.post(
+        name: Notification.Name("StarSphereOwnCallKitCalls"),
+        object: nil,
+        userInfo: ["uuids": Array(uuids.values)]
+      )
+    }
+  }
   private var conversations: [String: String] = [:]
   private var expiries: [String: DispatchWorkItem] = [:]
   private var pendingAnswer: Event?

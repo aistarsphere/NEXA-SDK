@@ -5,7 +5,7 @@ import UIKit
 
 /// Read-only facts about the audio session during a voice call: the mode
 /// actually set, the output in use, and whether a phone call (or another
-/// CallKit call) holds the audio. LiveKit owns the session; nothing here
+/// app's CallKit call; never this app's own) holds the audio. LiveKit owns the session; nothing here
 /// changes it. No audio and no permissions.
 public class NexaRealtimePlugin: NSObject, FlutterPlugin {
   // Phone calls come only from CallKit's observer: it clears itself when a
@@ -13,6 +13,26 @@ public class NexaRealtimePlugin: NSObject, FlutterPlugin {
   // not guarantee the matching "ended" notification, so it could stick and
   // keep the microphone off for the rest of the call.)
   private let callObserver = CXCallObserver()
+
+  /// The app's own CallKit calls (an answered incoming AI call), announced
+  /// by star_sphere_assistant: they are this voice call, not a phone call.
+  private var ownCalls = Set<UUID>()
+  private var ownCallsObserver: NSObjectProtocol?
+
+  override init() {
+    super.init()
+    ownCallsObserver = NotificationCenter.default.addObserver(
+      forName: Notification.Name("StarSphereOwnCallKitCalls"),
+      object: nil,
+      queue: .main
+    ) { [weak self] note in
+      self?.ownCalls = Set((note.userInfo?["uuids"] as? [UUID]) ?? [])
+    }
+  }
+
+  deinit {
+    if let o = ownCallsObserver { NotificationCenter.default.removeObserver(o) }
+  }
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
@@ -39,7 +59,10 @@ public class NexaRealtimePlugin: NSObject, FlutterPlugin {
     let session = AVAudioSession.sharedInstance()
     let outputs = session.currentRoute.outputs
     let inputs = session.availableInputs ?? []
-    let otherCall = callObserver.calls.contains { !$0.hasEnded }
+    // Another call only: the app's own CallKit call is this voice call.
+    let otherCall = callObserver.calls.contains {
+      !$0.hasEnded && !ownCalls.contains($0.uuid)
+    }
     return [
       "platform": "ios",
       "osVersion": "iOS \(UIDevice.current.systemVersion)",
