@@ -264,7 +264,8 @@ const _sessionScoped = {
   'session_ended',
 };
 
-/// `session_ended.reason` values allowed by the v1 schema.
+/// `session_ended.reason` values known to the v1 schema. Others are accepted
+/// as a normal end (voice-calls/v1 adds `agent_ended`).
 const voiceSessionEndedReasons = {
   'user_ended',
   'quota_exceeded',
@@ -273,6 +274,7 @@ const voiceSessionEndedReasons = {
   'server_ended',
   'agent_error',
   'idle_timeout',
+  'agent_ended',
 };
 
 /// Parses and validates the event JSON (step 5). Exposed for fixture tests;
@@ -315,9 +317,11 @@ VoiceEventVerdict parseEventV1(Object? json) {
     case 'interrupted':
       if (json['cancel_id'] is! String) return _missing('cancel_id');
     case 'session_ended':
-      if (!voiceSessionEndedReasons.contains(json['reason'])) {
-        return _missing('reason');
-      }
+      // Any reason ends the call normally: [voiceSessionEndedReasons] are
+      // the known ones; a newer one (e.g. `agent_ended`, the AI closed the
+      // call) is not malformed.
+      final reason = json['reason'];
+      if (reason is! String || reason.isEmpty) return _missing('reason');
     case 'network_quality':
       if (json['weak'] is! bool) return _missing('weak');
     default:

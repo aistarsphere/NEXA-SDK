@@ -287,8 +287,18 @@ void main() {
         VoiceEventRejection.malformedEvent,
         reason: 'cancel_id required',
       );
+      // A reason this SDK does not know is a normal end (voice-calls/v1:
+      // `agent_ended`); only a missing or empty one is malformed.
       expect(
-        reason({...base('session_ended'), 'reason': 'bored'}),
+        reason({...base('session_ended'), 'reason': 'some_new_reason'}),
+        isNull,
+      );
+      expect(
+        reason({...base('session_ended'), 'reason': ''}),
+        VoiceEventRejection.malformedEvent,
+      );
+      expect(
+        reason(base('session_ended')..remove('reason')),
         VoiceEventRejection.malformedEvent,
       );
       expect(
