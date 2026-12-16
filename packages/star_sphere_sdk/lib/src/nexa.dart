@@ -1160,9 +1160,15 @@ final class StarSphereClient {
   /// While a call is live the chat shows the call pill (state, time, mute,
   /// end) and the call's interactions ("from the call"); [onOpenCall] is
   /// the pill's tap (back to the host's call screen).
+  ///
+  /// [inlineInteractions] (default): lists, forms and reviews are cards in
+  /// the conversation, answered there; nothing slides over the chat by
+  /// itself. False: the Active Interaction Surface (docked above the
+  /// composer, Sheet, Focus), as a call shows them.
   Widget chatView({
     Key? key,
     bool showEndAction = false,
+    bool inlineInteractions = true,
     VoidCallback? onEnded,
     List<String> Function(String languageCode)? suggestions,
     VoidCallback? onVoice,
@@ -1191,6 +1197,7 @@ final class StarSphereClient {
       onOpenCall: onOpenCall,
       voiceMessages: voiceMessages,
       voiceNotes: voiceNotes,
+      inlineInteractions: inlineInteractions,
     );
   }
 

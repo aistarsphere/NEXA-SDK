@@ -19,6 +19,7 @@ import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_presentatio
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
 import 'package:star_sphere_sdk/src/features/history/nexa_history.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_entity_card.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_inline_interaction.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_host.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
@@ -67,8 +68,16 @@ class NexaChatView extends StatefulWidget {
     this.onOpenCall,
     this.voiceMessages,
     this.voiceNotes,
+    this.inlineInteractions = false,
     super.key,
   });
+
+  /// The chat's own interactions (lists, forms, reviews) are cards in the
+  /// conversation, at their place, answered there; nothing slides over the
+  /// chat by itself (a long list's "Show all" opens on a tap). False: the
+  /// Active Interaction Surface (docked above the composer, Sheet, Focus).
+  /// A live call's interactions keep their surface either way.
+  final bool inlineInteractions;
 
   /// Voice messages (`chat.voice_messages`): the composer's microphone,
   /// shown only while the session is granted `voiceMessages` (null: off).
@@ -181,6 +190,7 @@ class _NexaChatViewState extends State<NexaChatView> {
                   onOpenCall: widget.onOpenCall,
                   voiceMessages: widget.voiceMessages,
                   voiceNotes: widget.voiceNotes,
+                  inlineInteractions: widget.inlineInteractions,
                 ),
               ),
             ),
@@ -208,7 +218,9 @@ class _ChatBody extends StatefulWidget {
     this.onOpenCall,
     this.voiceMessages,
     this.voiceNotes,
+    this.inlineInteractions = false,
   });
+  final bool inlineInteractions;
   final StarSphereVoiceMessageOptions? voiceMessages;
   final StarSphereVoiceNotes? voiceNotes;
   final NexaVoiceController? voice;
@@ -490,7 +502,8 @@ class _ChatBodyState extends State<_ChatBody> {
         online: _online,
         keepViewState: true,
       );
-      if (widget.toolCalls case final tc?) {
+      // Inline: documents stay cards at their place too.
+      if (widget.toolCalls case final tc? when !widget.inlineInteractions) {
         _documents = StarSphereActiveUiDocumentController(tc);
       }
     }
@@ -590,8 +603,11 @@ class _ChatBodyState extends State<_ChatBody> {
     }
     return [
       for (final e in list)
-        // An empty list leaves no chip: its activity line says so.
-        if (!_emptyCards(e.view.document))
+        // An empty list leaves no chip: its activity line says so. Inline,
+        // a replaced interaction leaves nothing (its newer one shows).
+        if (!_emptyCards(e.view.document) &&
+            !(widget.inlineInteractions &&
+                e.view.state == InteractionState.superseded))
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: _reference(active, e),
@@ -608,6 +624,13 @@ class _ChatBodyState extends State<_ChatBody> {
     bool fromCall = false,
   }) => e.view.kind == InteractionKind.receipt
       ? _receipt(owner, e)
+      : widget.inlineInteractions && !fromCall
+      ? StarSphereInlineInteraction(
+          key: ValueKey('ix_inline_${e.id}'),
+          controller: owner.interactions,
+          interactionId: e.id,
+          onOpenUrl: _openExternal,
+        )
       : StarSphereInteractionReference(
           active: owner,
           interactionId: e.id,
@@ -1443,7 +1466,7 @@ class _ChatBodyState extends State<_ChatBody> {
   ) {
     final active = _active;
     Widget chat(BuildContext context, Widget? callDocked) {
-      if (active == null) {
+      if (active == null || widget.inlineInteractions) {
         return _layout(
           context,
           state,
