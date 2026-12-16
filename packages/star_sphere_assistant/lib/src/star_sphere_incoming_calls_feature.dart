@@ -13,9 +13,11 @@ import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 /// call the user. This feature:
 /// * registers this installation's push tokens with Star Sphere after
 ///   sign-in and whenever a token changes, and removes them at sign-out;
-/// * answers: the next call start accepts the invitation (the AI speaks
-///   first, in the invitation's conversation), and asks the app to show the
-///   call screen once the app is in front ([openCall]);
+/// * answers: starts the call at once, as a phone call does (the start
+///   accepts the invitation; the AI speaks first, in the invitation's
+///   conversation), even while the app stays behind the system call screen
+///   or the lock screen; the app's call screen joins it once the app is in
+///   front ([openCall]);
 /// * reports a Decline;
 /// * tells the call whether the phone is locked and the app in front (no
 ///   spoken approval while locked);
@@ -213,11 +215,25 @@ final class StarSphereIncomingCallsFeature {
         _neverLive = Timer(answerStartTimeout, () {
           if (!_answeredWentLive) _finishAnswered();
         });
+        // The call starts now, as a phone call does: the user may stay on
+        // the system call screen or the lock screen and never open the app
+        // (iOS CallKit). The app's call screen, when shown, joins it.
+        _startAnswered(call);
         _waiting = call;
         _openIfReady();
       default:
         break;
     }
+  }
+
+  void _startAnswered(NexaIncomingCall call) {
+    if (client.voice.state.value.isActive) return; // in a call already
+    client.voice.incomingInvitation = call.callId;
+    unawaited(
+      client.voice.start().catchError((Object e) {
+        debugPrint('[incoming] start failed ${call.callId}: ${e.runtimeType}');
+      }),
+    );
   }
 
   /// Opens the waiting answer once the app is in front, after the current
@@ -233,10 +249,8 @@ final class StarSphereIncomingCallsFeature {
     _waiting = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_disposed || _answeredCallId != call.callId) return;
-      // In a call already: its screen is shown, no invitation is used.
-      if (!client.voice.state.value.isActive) {
-        client.voice.incomingInvitation = call.callId;
-      }
+      // The call was started at the answer; the screen joins it. (Not
+      // running: it failed or already ended; the screen shows that.)
       open(call.conversationId);
     });
     WidgetsBinding.instance.ensureVisualUpdate();

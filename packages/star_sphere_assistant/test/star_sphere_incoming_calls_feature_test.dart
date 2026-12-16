@@ -1,7 +1,6 @@
 // Incoming AI calls as one SDK feature: Answer opens the call screen and the
 // call answers the invitation once; the lock state reaches the call; an
 // answer whose call never starts is ended. Channels mocked, no device.
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -106,14 +105,10 @@ void main() {
     return f;
   }
 
-  test('Answer: the call screen opens and its call answers the invitation, '
-      'once; a later call is ordinary', () async {
+  test('Answer starts the call at once (it answers the invitation, once); '
+      'the call screen opens and joins it; a later call is ordinary', () async {
     final opened = <String?>[];
-    final f = feature()
-      ..openCall = (conversationId) {
-        opened.add(conversationId);
-        unawaited(client.voice.start()); // the call screen starts the call
-      };
+    final f = feature()..openCall = opened.add;
     replies['callScreen.state'] = {
       'type': 'device',
       'event': 'lock',
@@ -131,6 +126,7 @@ void main() {
       () => client.voice.state.value.phase == VoiceState.listening,
       'call live',
     );
+    await waitFor(() => opened.isNotEmpty, 'screen opened');
     expect(opened, ['conv_1']);
     expect(provisioner.invitationIds, ['call_A']);
     expect(client.voice.deviceLocked, isTrue);
@@ -168,9 +164,44 @@ void main() {
     await client.voice.end();
   });
 
-  test('an answered call that never starts is ended', () async {
+  test('the call starts with the app in the background (iOS: the user '
+      'stays on the system call screen)', () async {
+    WidgetsBinding.instance.handleAppLifecycleStateChanged(
+      AppLifecycleState.paused,
+    );
+    final opened = <String?>[];
+    final f = feature()..openCall = opened.add;
+    await f.start();
+    push({
+      'type': 'incoming_call',
+      'event': 'answered',
+      'call_id': 'call_BG',
+      'conversation_id': 'conv_bg',
+    });
+    await waitFor(
+      () => client.voice.state.value.phase == VoiceState.listening,
+      'call live in the background',
+    );
+    expect(provisioner.invitationIds, ['call_BG']);
+    expect(opened, isEmpty, reason: 'the screen waits for the app');
+    // The user opens the app (iOS: from the call screen's app button).
+    for (final s in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      WidgetsBinding.instance.handleAppLifecycleStateChanged(s);
+    }
+    await waitFor(() => opened.isNotEmpty, 'screen joins at resume');
+    expect(opened, ['conv_bg']);
+    expect(provisioner.invitationIds, ['call_BG'], reason: 'one call only');
+    await client.voice.end();
+  });
+
+  test('an answered call whose start fails is ended', () async {
+    provisioner.failCreateWith = Exception('no voice');
     final f = feature(timeout: const Duration(milliseconds: 100))
-      ..openCall = (_) {}; // the screen never starts the call
+      ..openCall = (_) {};
     await f.start();
     push({'type': 'incoming_call', 'event': 'answered', 'call_id': 'call_C'});
     await waitFor(
@@ -213,6 +244,12 @@ void main() {
     );
     expect(find.text('private chat'), findsOneWidget);
 
+    replies['callScreen.state'] = {
+      'type': 'device',
+      'event': 'lock',
+      'locked': true,
+      'over_lock': true,
+    };
     await deliver(tester, {
       'type': 'incoming_call',
       'event': 'answered',
@@ -237,6 +274,9 @@ void main() {
     expect(find.byKey(const Key('star_sphere_locked_call')), findsNothing);
     expect(find.text('private chat'), findsOneWidget);
     expect(client.voice.deviceLocked, isFalse);
+    // The answer started the call: end it.
+    await tester.runAsync(() => client.voice.end());
+    await tester.pump(const Duration(seconds: 2));
   });
 
   Future<void> pumpGate(
