@@ -36,3 +36,4 @@ export 'src/theme/nexa_shapes.dart';
 export 'src/theme/nexa_theme.dart';
 export 'src/theme/nexa_theme_overrides.dart';
 export 'src/theme/nexa_typography.dart';
+export 'src/theme/star_sphere_skin.dart';

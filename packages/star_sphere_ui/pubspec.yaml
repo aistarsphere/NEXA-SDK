@@ -43,3 +43,11 @@ flutter:
           weight: 500
         - asset: fonts/Tajawal-Bold.ttf
           weight: 700
+    - family: Almarai
+      fonts:
+        - asset: fonts/Almarai-Regular.ttf
+          weight: 400
+        - asset: fonts/Almarai-Bold.ttf
+          weight: 700
+        - asset: fonts/Almarai-ExtraBold.ttf
+          weight: 800

@@ -50,7 +50,13 @@ export 'package:star_sphere_ui/star_sphere_ui.dart'
         NexaVoiceRecorderPhase,
         NexaVoiceRecorderPort,
         NexaVoiceSource,
-        nexaVoiceSpeeds;
+        nexaVoiceSpeeds,
+        // AMEER design styles (Glass, Pastel).
+        StarSphereDesignStyle,
+        StarSphereSkin,
+        StarSphereSkinBackdrop,
+        StarSphereSkinPageTransitions,
+        StarSphereSkinSurface;
 
 export 'src/compat/labeeb_names.dart';
 export 'src/compat/legacy_names.dart';
