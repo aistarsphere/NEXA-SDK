@@ -1168,5 +1168,12 @@
   "entityShowDetails": "Show details",
   "entityHideDetails": "Hide details",
   "entityNotLive": "Status as of the last check, not live",
-  "connectionLost": "Lost the connection to the conversation."
+  "connectionLost": "Lost the connection to the conversation.",
+  "listTitle": "Conversations",
+  "listSearchHint": "Search conversations",
+  "listYesterday": "Yesterday",
+  "listMore": "Options",
+  "listDelete": "Delete",
+  "listRenameSave": "Save",
+  "listNoMatches": "No conversations match your search."
 }

@@ -622,5 +622,12 @@
   "entityShowDetails": "اعرض التفاصيل",
   "entityHideDetails": "أخفِ التفاصيل",
   "entityNotLive": "الحالة حسب آخر تحقق، وليست مباشرة",
-  "connectionLost": "انقطع الاتصال بالمحادثة."
+  "connectionLost": "انقطع الاتصال بالمحادثة.",
+  "listTitle": "المحادثات",
+  "listSearchHint": "ابحث بالمحادثات",
+  "listYesterday": "أمس",
+  "listMore": "خيارات",
+  "listDelete": "حذف",
+  "listRenameSave": "حفظ",
+  "listNoMatches": "ماكو محادثات تطابق البحث."
 }

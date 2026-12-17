@@ -2085,4 +2085,25 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get connectionLost => 'Lost the connection to the conversation.';
+
+  @override
+  String get listTitle => 'Conversations';
+
+  @override
+  String get listSearchHint => 'Search conversations';
+
+  @override
+  String get listYesterday => 'Yesterday';
+
+  @override
+  String get listMore => 'Options';
+
+  @override
+  String get listDelete => 'Delete';
+
+  @override
+  String get listRenameSave => 'Save';
+
+  @override
+  String get listNoMatches => 'No conversations match your search.';
 }

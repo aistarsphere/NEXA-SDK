@@ -106,7 +106,7 @@ class NexaAssistantView extends StatelessWidget {
       child: Builder(
         builder: (context) => NexaConversationListPage(
           history: history,
-          title: _BrandTitle(assistant: this),
+          actions: [?headerBadge],
           // During a live call another conversation is not opened or
           // started: the page says why, the host is not asked to navigate.
           onNew: () {

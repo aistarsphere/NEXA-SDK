@@ -2091,4 +2091,25 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get connectionLost => 'انقطع الاتصال بالمحادثة.';
+
+  @override
+  String get listTitle => 'المحادثات';
+
+  @override
+  String get listSearchHint => 'ابحث بالمحادثات';
+
+  @override
+  String get listYesterday => 'أمس';
+
+  @override
+  String get listMore => 'خيارات';
+
+  @override
+  String get listDelete => 'حذف';
+
+  @override
+  String get listRenameSave => 'حفظ';
+
+  @override
+  String get listNoMatches => 'ماكو محادثات تطابق البحث.';
 }

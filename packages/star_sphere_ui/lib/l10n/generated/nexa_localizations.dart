@@ -3835,6 +3835,48 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Lost the connection to the conversation.'**
   String get connectionLost;
+
+  /// No description provided for @listTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversations'**
+  String get listTitle;
+
+  /// No description provided for @listSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search conversations'**
+  String get listSearchHint;
+
+  /// No description provided for @listYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get listYesterday;
+
+  /// No description provided for @listMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Options'**
+  String get listMore;
+
+  /// No description provided for @listDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get listDelete;
+
+  /// No description provided for @listRenameSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get listRenameSave;
+
+  /// No description provided for @listNoMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No conversations match your search.'**
+  String get listNoMatches;
 }
 
 class _NexaLocalizationsDelegate
