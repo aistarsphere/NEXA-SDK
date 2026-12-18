@@ -215,13 +215,16 @@ void main() {
       // Shown, never editable here.
       expect(find.byKey(const ValueKey('ix_form_ro_itx_F1')), findsOneWidget);
       expect(find.byKey(const ValueKey('ix_form_itx_F1')), findsNothing);
-      final field = tester.widget<TextField>(
+      // Design "Forms · in a call": the values as label / value rows,
+      // nothing to type into.
+      expect(find.byKey(const Key('ix_field_note')), findsOneWidget);
+      expect(
         find.descendant(
-          of: find.byKey(const Key('ix_field_note')),
+          of: find.byKey(const ValueKey('ix_form_ro_itx_F1')),
           matching: find.byType(TextField),
         ),
+        findsNothing,
       );
-      expect(field.enabled, isFalse);
       await tester.ensureVisible(
         find.byKey(const Key('ix_form_open_in_chat_itx_F1')),
       );

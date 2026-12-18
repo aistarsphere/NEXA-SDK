@@ -2199,4 +2199,16 @@ class NexaLocalizationsEn extends NexaLocalizations {
   String chatTodayAt(String time) {
     return 'Today · $time';
   }
+
+  @override
+  String ixHighRiskAmount(String amount) {
+    return 'Large amount: $amount. Please review it carefully before you confirm.';
+  }
+
+  @override
+  String get ixConfirmArmingNote =>
+      'The button turns on in a moment, so it isn\'t tapped by mistake.';
+
+  @override
+  String get ixListExpired => 'This list has expired';
 }

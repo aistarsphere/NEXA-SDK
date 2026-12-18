@@ -412,8 +412,9 @@ void main() {
       await tester.pumpWidget(_list(s));
       await fxSettle(tester);
       expect(fxKey('ix_detail'), findsOneWidget);
-      expect(find.text('1 Dec, 14:00'), findsOneWidget);
-      expect(find.text('2 nights'), findsOneWidget);
+      // The detail's facts are a chip line: "label value" as sent.
+      expect(find.text('Check-in 1 Dec, 14:00'), findsOneWidget);
+      expect(find.text('Stay 2 nights'), findsOneWidget);
       expect(fxKey('ix_typed_datetime'), findsNothing);
       expect(fxKey('ix_status_available'), findsNothing);
       expect(fxKey('ix_price_original'), findsNothing);
@@ -660,11 +661,13 @@ void main() {
         final s = await invoked(tester, accepted('succeeded'));
         expect(find.text(nothing), findsOneWidget);
         expect(fxKey('ix_notice_itx_L1'), findsOneWidget);
-        final theme = Theme.of(tester.element(fxKey('ix_notice_itx_L1')));
+        final skin = StarSphereSkin.of(
+          tester.element(fxKey('ix_notice_itx_L1')),
+        );
         expect(
           tester.widget<Text>(fxKey('ix_notice_itx_L1')).style!.color,
-          theme.colorScheme.onSurfaceVariant,
-          reason: 'not an error',
+          skin.muted,
+          reason: 'not an error: a quiet note',
         );
         expect(
           tester.widget<FilledButton>(fxKey('ix_invoke_p1_details')).onPressed,
@@ -937,7 +940,7 @@ void main() {
       await fxSettle(tester);
       expect(fxKey('ix_greyed_itx_L1'), findsOneWidget);
       expect(fxKey('ix_expired_itx_L1'), findsOneWidget);
-      expect(find.text('Expired'), findsOneWidget);
+      expect(find.text('This list has expired'), findsOneWidget);
       expect(find.byType(StarSphereIxPickButton), findsNothing);
       expect(find.byType(FilledButton), findsNothing);
       expect(fxKey('ix_selection_itx_L1'), findsNothing);

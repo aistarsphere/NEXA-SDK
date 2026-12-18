@@ -94,15 +94,16 @@ void main() {
     expect(sheetColor(tester), starSphereSurfaceColor(context));
   });
 
-  testWidgets('its header is the surface\'s: kind badge, title, read-only '
-      'line and the state pill; nothing can be answered', (tester) async {
+  testWidgets('its header is the sheet\'s: title, the read-only lock tag '
+      'and the state pill; nothing can be answered', (tester) async {
     await openSnapshot(tester);
     final header = fxKey('ix_snapshot_header');
     expect(header, findsOneWidget);
+    // Design "Sheet header": no kind tile; the lock tag says view only.
     expect(
       find.descendant(
         of: header,
-        matching: find.byIcon(Icons.receipt_long_outlined),
+        matching: find.byIcon(Icons.lock_outline_rounded),
       ),
       findsOneWidget,
     );

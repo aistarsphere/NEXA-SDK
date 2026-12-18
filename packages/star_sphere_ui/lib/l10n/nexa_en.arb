@@ -1235,5 +1235,15 @@
         "type": "String"
       }
     }
-  }
+  },
+  "ixHighRiskAmount": "Large amount: {amount}. Please review it carefully before you confirm.",
+  "@ixHighRiskAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "ixConfirmArmingNote": "The button turns on in a moment, so it isn't tapped by mistake.",
+  "ixListExpired": "This list has expired"
 }

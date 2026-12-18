@@ -6,6 +6,7 @@ import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_device/star_sphere_device.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ix_kit.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_audio_player.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_device_tools.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
@@ -218,8 +219,7 @@ class StarSphereToolCallCard extends StatelessWidget {
         if (a == null) return const SizedBox.shrink();
         final l10n = NexaLocalizations.of(context);
         final theme = Theme.of(context);
-        final scheme = theme.colorScheme;
-        final colors = NexaColors.of(context);
+        final skin = StarSphereSkin.of(context);
         final c = a.call;
         final title = starSphereToolTitle(l10n, c.tool);
         final purpose = c.arguments['purpose'];
@@ -235,7 +235,7 @@ class StarSphereToolCallCard extends StatelessWidget {
         final (String status, Color color, Widget? lead) = switch (c.status) {
           NexaToolCallStatus.awaitingApproval when callEnded => (
             starSphereErrorText(l10n, a.localError!),
-            scheme.error,
+            skin.error,
             null,
           ),
           NexaToolCallStatus.awaitingApproval => (
@@ -244,13 +244,13 @@ class StarSphereToolCallCard extends StatelessWidget {
                 : c.tool == StarSphereTools.themeApply
                 ? l10n.tcThemePreview
                 : l10n.tcWaitingForYou,
-            colors.warning,
+            skin.warn,
             null,
           ),
           // A location request waiting for the user: a prompt, no spinner.
           NexaToolCallStatus.awaitingClient when waiting != null => (
             starSphereLocationPromptTitle(l10n, waiting),
-            colors.warning,
+            skin.warn,
             null,
           ),
           // Nothing can be sent any more (closed, deadline passed, the
@@ -259,7 +259,7 @@ class StarSphereToolCallCard extends StatelessWidget {
               when a.phase == StarSphereLocalPhase.failed =>
             (
               starSphereErrorText(l10n, a.localError ?? 'tool_call_closed'),
-              scheme.error,
+              skin.error,
               null,
             ),
           NexaToolCallStatus.awaitingClient => (
@@ -268,7 +268,7 @@ class StarSphereToolCallCard extends StatelessWidget {
                 : a.location == StarSphereLocationState.gettingFix
                 ? l10n.locationWorking
                 : l10n.tcRunning,
-            colors.info,
+            skin.info,
             const _Spinner(),
           ),
           NexaToolCallStatus.running => (
@@ -277,10 +277,10 @@ class StarSphereToolCallCard extends StatelessWidget {
                 : a.progress?.state == 'queued'
                 ? l10n.tcJobQueued
                 : l10n.tcRunning,
-            colors.info,
+            skin.info,
             const _Spinner(),
           ),
-          NexaToolCallStatus.succeeded => (l10n.tcDone, colors.success, null),
+          NexaToolCallStatus.succeeded => (l10n.tcDone, skin.ok, null),
           NexaToolCallStatus.failed => (
             a.recovery == StarSphereRecovery.locationServices
                 ? l10n.locationServiceOff
@@ -288,29 +288,13 @@ class StarSphereToolCallCard extends StatelessWidget {
                       c.error?.message == StarSphereDeviceReasons.fixTimeout
                 ? l10n.locationFailed
                 : starSphereErrorText(l10n, c.error?.code ?? 'internal_error'),
-            scheme.error,
+            skin.error,
             null,
           ),
-          NexaToolCallStatus.denied => (
-            l10n.tcDenied,
-            scheme.onSurfaceVariant,
-            null,
-          ),
-          NexaToolCallStatus.expired => (
-            l10n.tcExpired,
-            scheme.onSurfaceVariant,
-            null,
-          ),
-          NexaToolCallStatus.cancelled => (
-            l10n.tcCancelled,
-            scheme.onSurfaceVariant,
-            null,
-          ),
-          NexaToolCallStatus.unknown => (
-            l10n.tcRunning,
-            scheme.onSurfaceVariant,
-            null,
-          ),
+          NexaToolCallStatus.denied => (l10n.tcDenied, skin.muted, null),
+          NexaToolCallStatus.expired => (l10n.tcExpired, skin.muted, null),
+          NexaToolCallStatus.cancelled => (l10n.tcCancelled, skin.muted, null),
+          NexaToolCallStatus.unknown => (l10n.tcRunning, skin.muted, null),
         };
 
         // A reviewed proposal (voice): its states in the review's words.
@@ -336,23 +320,9 @@ class StarSphereToolCallCard extends StatelessWidget {
         final children = <Widget>[
           Row(
             children: [
-              // Design card header: the tool's icon on an accent-soft tile.
-              ExcludeSemantics(
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: StarSphereSkin.of(context).accentSoft,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    _toolIcon(c.tool),
-                    color: StarSphereSkin.of(context).accentInk,
-                    size: 17,
-                  ),
-                ),
-              ),
+              // Design "Card header": the tool's icon on the 36 px
+              // `--acS` tile.
+              StarSphereIxIconTile(_toolIcon(c.tool)),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -360,9 +330,12 @@ class StarSphereToolCallCard extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
+                      style: starSphereIxText(
+                        context,
+                        16,
+                        FontWeight.w700,
+                        StarSphereSkin.of(context).ink,
+                        height: 22,
                       ),
                     ),
                     Row(
@@ -399,7 +372,7 @@ class StarSphereToolCallCard extends StatelessWidget {
                   Icon(
                     Icons.check_circle_outline_rounded,
                     size: 16,
-                    color: colors.success,
+                    color: skin.ok,
                   ),
                   const SizedBox(width: 6),
                   Flexible(
@@ -408,7 +381,7 @@ class StarSphereToolCallCard extends StatelessWidget {
                           ? l10n.ixStateApprovedVoice
                           : l10n.ixStateApproved,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.success,
+                        color: skin.ok,
                       ),
                     ),
                   ),
@@ -449,7 +422,7 @@ class StarSphereToolCallCard extends StatelessWidget {
               child: Text(
                 starSphereErrorText(l10n, a.localError!),
                 key: Key('labeeb_tc_local_error_${c.id}'),
-                style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
+                style: theme.textTheme.bodySmall?.copyWith(color: skin.error),
               ),
             ),
           if (a.recovery != null)
@@ -511,16 +484,8 @@ class StarSphereToolCallCard extends StatelessWidget {
                   ),
                   FilledButton(
                     key: Key('labeeb_tc_allow_${c.id}'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: StarSphereSkin.of(context).accent,
-                      foregroundColor: StarSphereSkin.of(context).onAccent,
-                      disabledBackgroundColor: StarSphereSkin.of(
-                        context,
-                      ).surface2,
-                      disabledForegroundColor: StarSphereSkin.of(context).muted,
-                      shape: const StadiumBorder(),
-                      minimumSize: const Size(64, 44),
-                    ),
+                    // The primary pill (Glass: the accent's gradient).
+                    style: starSphereIxPrimaryStyle(context, footer: false),
                     onPressed:
                         a.phase == StarSphereLocalPhase.approving ||
                             a.isArming()
@@ -649,13 +614,21 @@ class _LocationPrompt extends StatelessWidget {
   }
 }
 
+/// Design "Progress": a small `--acL` spinner on a `--ln` ring.
 class _Spinner extends StatelessWidget {
   const _Spinner();
   @override
-  Widget build(BuildContext context) => const SizedBox.square(
-    dimension: 12,
-    child: CircularProgressIndicator(strokeWidth: 1.6),
-  );
+  Widget build(BuildContext context) {
+    final skin = StarSphereSkin.of(context);
+    return SizedBox.square(
+      dimension: 14,
+      child: CircularProgressIndicator(
+        strokeWidth: 2,
+        color: skin.accentLine,
+        backgroundColor: skin.line,
+      ),
+    );
+  }
 }
 
 /// Source-attributed results of search tools (web, news, sports, video,

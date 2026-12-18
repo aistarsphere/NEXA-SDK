@@ -305,20 +305,19 @@ void main() {
       final a = paragraph(arabic);
       expect(l.textDirection, TextDirection.ltr, reason: 'its own run');
       expect(a.textDirection, TextDirection.rtl);
-      expect(l.textAlign, TextAlign.right);
-      expect(a.textAlign, TextAlign.right);
-      // The glyphs end at the same (start = right) edge.
-      double rightEdge(RenderParagraph p, String text) {
+      // Design "Fact row": the values sit at the end edge (left in RTL);
+      // the Latin run and the Arabic one end at the same edge.
+      double leftEdge(RenderParagraph p, String text) {
         final boxes = p.getBoxesForSelection(
           TextSelection(baseOffset: 0, extentOffset: text.length),
         );
-        final right = boxes.map((b) => b.right).reduce((x, y) => x > y ? x : y);
-        return p.localToGlobal(Offset(right, 0)).dx;
+        final left = boxes.map((b) => b.left).reduce((x, y) => x < y ? x : y);
+        return p.localToGlobal(Offset(left, 0)).dx;
       }
 
-      expect(rightEdge(l, latin), closeTo(rightEdge(a, arabic), 1));
+      expect(leftEdge(l, latin), closeTo(leftEdge(a, arabic), 1));
 
-      // LTR (en): unchanged, left aligned.
+      // LTR (en): the value at the end edge (right).
       await pumpCard(tester, 'itx_L0000001');
       final en = tester.renderObject<RenderParagraph>(
         find.descendant(
@@ -326,7 +325,21 @@ void main() {
           matching: find.text(latin),
         ),
       );
-      expect(en.textAlign, TextAlign.left);
+      final card = tester.getRect(
+        find.byKey(const Key('ix_card_itx_L0000001')),
+      );
+      final enBoxes = en.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: latin.length),
+      );
+      final enRight = en
+          .localToGlobal(
+            Offset(
+              enBoxes.map((b) => b.right).reduce((x, y) => x > y ? x : y),
+              0,
+            ),
+          )
+          .dx;
+      expect(enRight, greaterThan(card.center.dx));
     });
 
     testWidgets('default images: plain network image, capped, no headers', (
@@ -518,6 +531,9 @@ void main() {
       );
       await pumpCard(tester, 'itx_P0000001');
       final confirm = find.byKey(const Key('ix_confirm_itx_P0000001'));
+      // The card is taller than the test view: Confirm is scrolled to.
+      await tester.ensureVisible(confirm);
+      await tester.pump();
       await tester.tap(confirm);
       await tester.pump();
       await tester.tap(confirm, warnIfMissed: false);
@@ -531,7 +547,7 @@ void main() {
       expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
       expect(
         tester
-            .widget<OutlinedButton>(
+            .widget<FilledButton>(
               find.byKey(const Key('ix_reject_itx_P0000001')),
             )
             .onPressed,
@@ -612,6 +628,10 @@ void main() {
         _viewJson('itx_S0000001', _fixture('proposal-order')),
       );
       await tester.pumpWidget(_host(StarSphereInteractionList(controller: c)));
+      await tester.ensureVisible(
+        find.byKey(const Key('ix_confirm_itx_S0000001')),
+      );
+      await tester.pump();
       await tester.tap(find.byKey(const Key('ix_confirm_itx_S0000001')));
       // Not pumpAndSettle: it would run through the 1.5 s arming fill.
       for (var i = 0; i < 6; i++) {
@@ -638,7 +658,7 @@ void main() {
       expect(confirm().onPressed, isNull);
       expect(
         tester
-            .widget<OutlinedButton>(
+            .widget<FilledButton>(
               find.byKey(const Key('ix_reject_itx_S0000002')),
             )
             .onPressed,
@@ -691,6 +711,10 @@ void main() {
       await tester.pumpWidget(
         _host(StarSphereInteractionList(controller: c), lang: 'ar'),
       );
+      await tester.ensureVisible(
+        find.byKey(const Key('ix_confirm_itx_S0000001')),
+      );
+      await tester.pump();
       await tester.tap(find.byKey(const Key('ix_confirm_itx_S0000001')));
       await tester.pumpAndSettle();
       expect(

@@ -682,5 +682,8 @@
   "permissionNotificationsBody": "تحديثات طلباتك حتى عندما يكون التطبيق مغلقًا.",
   "permissionBluetoothTitle": "السماح بصوت البلوتوث",
   "permissionBluetoothBody": "لتتحدث عبر سماعتك أثناء المكالمة.",
-  "chatTodayAt": "اليوم · {time}"
+  "chatTodayAt": "اليوم · {time}",
+  "ixHighRiskAmount": "مبلغ كبير: {amount}. يرجى مراجعته بعناية قبل التأكيد.",
+  "ixConfirmArmingNote": "يتفعّل الزر بعد لحظات حتى لا يُضغط بالخطأ.",
+  "ixListExpired": "انتهت صلاحية هذه القائمة"
 }

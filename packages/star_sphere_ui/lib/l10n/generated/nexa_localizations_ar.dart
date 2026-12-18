@@ -2201,4 +2201,16 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String chatTodayAt(String time) {
     return 'اليوم · $time';
   }
+
+  @override
+  String ixHighRiskAmount(String amount) {
+    return 'مبلغ كبير: $amount. يرجى مراجعته بعناية قبل التأكيد.';
+  }
+
+  @override
+  String get ixConfirmArmingNote =>
+      'يتفعّل الزر بعد لحظات حتى لا يُضغط بالخطأ.';
+
+  @override
+  String get ixListExpired => 'انتهت صلاحية هذه القائمة';
 }

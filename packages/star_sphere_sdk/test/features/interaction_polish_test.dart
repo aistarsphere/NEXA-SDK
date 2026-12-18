@@ -316,38 +316,41 @@ void main() {
   // ------------------------------------------------------------ body
 
   group('review block', () {
-    testWidgets('order: summary, lines, totals, facts, warnings, images', (
-      tester,
-    ) async {
-      await mount(tester);
-      ix.ingest(
-        _presented(
-          _viewJson(
-            'itx_P1',
-            document: _proposalDoc(
-              lines: 2,
-              facts: true,
-              warnings: true,
-              images: true,
+    testWidgets(
+      'order: summary, facts, lines, warnings, images; the total pinned',
+      (tester) async {
+        await mount(tester);
+        ix.ingest(
+          _presented(
+            _viewJson(
+              'itx_P1',
+              document: _proposalDoc(
+                lines: 2,
+                facts: true,
+                warnings: true,
+                images: true,
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      double y(Finder f) => tester.getTopLeft(f).dy;
-      final summary = y(byKey('ix_summary'));
-      final line = y(byKey('ix_line_l1'));
-      final total = y(byKey('ix_total_0'));
-      final fact = y(byKey('ix_fact_0'));
-      final warning = y(byKey('ix_warning_0'));
-      final image = y(byKey('ix_image_0'));
-      expect(summary, lessThan(line));
-      expect(line, lessThan(total));
-      expect(total, lessThan(fact));
-      expect(fact, lessThan(warning));
-      expect(warning, lessThan(image));
-      expect(byKey('ix_image_4'), findsNothing, reason: '≤ 4 images');
-    });
+        );
+        await tester.pumpAndSettle();
+        double y(Finder f) => tester.getTopLeft(f).dy;
+        final summary = y(byKey('ix_summary'));
+        final line = y(byKey('ix_line_l1'));
+        final total = y(byKey('ix_total_0'));
+        final fact = y(byKey('ix_fact_0'));
+        final warning = y(byKey('ix_warning_0'));
+        final image = y(byKey('ix_image_0'));
+        // Design "Review": summary, facts, lines, warnings, totals, images.
+        expect(summary, lessThan(fact));
+        expect(fact, lessThan(line));
+        expect(line, lessThan(warning));
+        expect(warning, lessThan(image));
+        // In a sheet the total is pinned with the footer, under the content.
+        expect(image, lessThan(total));
+        expect(byKey('ix_image_4'), findsNothing, reason: '≤ 4 images');
+      },
+    );
 
     testWidgets('lines collapse after 4 outside Focus; "+ n" shows the rest', (
       tester,
@@ -492,9 +495,9 @@ void main() {
     String value(WidgetTester tester) =>
         tester.widget<Text>(byKey('ix_qty_value_qty')).data!;
 
-    testWidgets('40 px pill, 44 px targets', (tester) async {
+    testWidgets('a 48 px track (2 px around 44 px targets)', (tester) async {
       await pumpForm(tester, qtyForm(), values: {'qty': 2});
-      expect(tester.getSize(byKey('ix_qty_pill_qty')).height, 40);
+      expect(tester.getSize(byKey('ix_qty_pill_qty')).height, 48);
       expect(tester.getSize(byKey('ix_qty_dec_qty')), const Size(44, 44));
       expect(tester.getSize(byKey('ix_qty_inc_qty')), const Size(44, 44));
     });

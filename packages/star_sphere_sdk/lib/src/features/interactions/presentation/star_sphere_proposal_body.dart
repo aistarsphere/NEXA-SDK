@@ -2,16 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ix_kit.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_surface_motion.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_typed_value.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
-/// The read-only part of a proposal (design "Review block"), top to
-/// bottom: the high-risk banner, title (off in the surface), the summary
-/// sentence first, then lines, totals (the emphasised one larger), facts,
-/// warnings and images (≤ 4). The form and the buttons are added by the
-/// card. Every string is its own bidi isolate; amounts are the provider's,
-/// never computed.
+/// The read-only part of a proposal (design "Review"), top to bottom: the
+/// high-risk strip (with the total), the header (off in the surface, whose
+/// header names the review), the summary sentence, the facts (delivery
+/// to, payment), the order lines, the warnings, the totals and the images
+/// (≤ 4). The form and the buttons are added by the card. Every string is
+/// its own bidi isolate; amounts are the provider's, never computed.
 ///
 /// With [collapseLinesAfter] (outside Focus) only that many lines show,
 /// followed by "+ n items", which shows the rest. A line that changed in
@@ -25,6 +26,7 @@ class StarSphereProposalBody extends StatefulWidget {
     this.flashToken,
     this.collapseLinesAfter,
     this.headerTrailing,
+    this.pinTotal = false,
     super.key,
   });
 
@@ -42,7 +44,7 @@ class StarSphereProposalBody extends StatefulWidget {
   final Object? flashToken;
 
   /// Off inside the Active Interaction Surface, whose header already names
-  /// the review: the summary sentence comes first (design "Review block").
+  /// the review: the summary sentence comes first.
   final bool showTitle;
 
   /// Voice panel: smaller header images.
@@ -51,8 +53,24 @@ class StarSphereProposalBody extends StatefulWidget {
   /// Show at most this many lines until "+ n" is tapped (null: all).
   final int? collapseLinesAfter;
 
-  /// The design's line limit outside Focus.
+  /// The total ([pinnedTotalIndex]) is drawn by the sticky footer (design
+  /// "in a sheet the total is pinned with the footer"), not here.
+  final bool pinTotal;
+
+  /// The design's line limit in a sheet outside Focus.
   static const linesBeforeCollapse = 4;
+
+  /// The design's line limit of a review card in the conversation.
+  static const linesBeforeCollapseInline = 2;
+
+  /// The total the review leads with: the first `emphasis` one. Null when
+  /// the provider marked none (every total is then a quiet row).
+  static int? pinnedTotalIndex(ProposalDocument d) {
+    for (final (i, t) in d.totals.indexed) {
+      if (t.emphasis) return i;
+    }
+    return null;
+  }
 
   @override
   State<StarSphereProposalBody> createState() => _StarSphereProposalBodyState();
@@ -66,7 +84,6 @@ class _StarSphereProposalBodyState extends State<StarSphereProposalBody> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final skin = StarSphereSkin.of(context);
     final style = StarSphereInteractionTheme.of(context);
     final loc = starSphereInteractionLocale(context);
@@ -77,14 +94,12 @@ class _StarSphereProposalBodyState extends State<StarSphereProposalBody> {
     final showTitle = widget.showTitle;
     final compact = widget.compact;
     final high = d.risk == InteractionRisk.high;
-    final riskColor = style.highRiskColor ?? skin.error;
     const gap = SizedBox(height: 10);
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     Widget flash(String key, Widget child) =>
         reduce || flashToken == null || !changed.contains(key)
         ? child
         : StarSphereValueFlash(on: true, token: flashToken, child: child);
-    String lineKey(InteractionLine l, int i) => _lineKey(l, i);
 
     // Lines beyond the limit stay hidden unless one of them changed in
     // this revision (never confirm a value the user cannot see).
@@ -93,41 +108,28 @@ class _StarSphereProposalBodyState extends State<StarSphereProposalBody> {
         limit != null &&
         d.lines.indexed
             .skip(limit)
-            .any((e) => changed.contains(lineKey(e.$2, e.$1)));
+            .any((e) => changed.contains(_lineKey(e.$2, e.$1)));
     final collapsed =
         limit != null && !_allLines && !hiddenChanged && d.lines.length > limit;
-    final lines = collapsed ? d.lines.take(limit).toList() : d.lines;
+    final pinned = StarSphereProposalBody.pinnedTotalIndex(d);
+    final total = pinned == null ? null : d.totals[pinned];
 
     final children = <Widget>[
+      // Design "High risk": an error strip that says the amount.
       if (high)
-        Container(
+        StarSphereIxNotice(
           key: const Key('ix_high_risk'),
-          margin: const EdgeInsets.only(bottom: 8),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: skin.errorSoft,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, size: 18, color: riskColor),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  NexaLocalizations.of(context).ixHighRisk,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontSize: 13.5,
-                    height: 19 / 13.5,
-                    color: riskColor,
-                    fontWeight: FontWeight.w500,
-                  ),
+          tone: InteractionTone.negative,
+          liveRegion: false,
+          text: total == null
+              ? l10n.ixHighRisk
+              // The amount stays one LTR run inside the sentence.
+              : l10n.ixHighRiskAmount(
+                  '\u2066${starSphereMoneyLabel(total.amount, arabicIndicDigits: style.arabicIndicDigits)}\u2069',
                 ),
-              ),
-            ],
-          ),
         ),
-      if (showTitle) ...[
-        // Design "Order review" header: icon tile, title, revision pill.
+      if (showTitle)
+        // Design "Review" header: icon tile, title, revision pill.
         StarSphereCardHeader(
           icon: d.form != null
               ? Icons.edit_note_rounded
@@ -136,114 +138,57 @@ class _StarSphereProposalBodyState extends State<StarSphereProposalBody> {
           titleKey: const Key('ix_title'),
           trailing: widget.headerTrailing,
         ),
-        const SizedBox(height: 10),
-      ],
       flash(
         'summary',
         StarSphereBidiText(
           d.summary.pick(loc),
           key: const Key('ix_summary'),
-          style: showTitle
-              ? theme.textTheme.bodyMedium?.copyWith(
-                  fontSize: 14.5,
-                  height: 22 / 14.5,
-                  fontWeight: FontWeight.w600,
-                  color: skin.ink,
-                )
-              : theme.textTheme.titleMedium?.copyWith(
-                  fontSize: 17,
-                  height: 26 / 17,
-                  fontWeight: FontWeight.w600,
-                ),
+          style: starSphereIxText(
+            context,
+            15,
+            FontWeight.w700,
+            skin.ink,
+            height: 22,
+          ),
         ),
       ),
-      if (lines.isNotEmpty) ...[
-        gap,
-        for (final (i, l) in lines.indexed)
-          flash(
-            lineKey(l, i),
-            _Hairline(
-              top: i > 0,
-              child: _LineRow(line: l, locale: loc),
-            ),
-          ),
-        if (collapsed)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton(
-              key: const Key('ix_lines_more'),
-              style: TextButton.styleFrom(
-                minimumSize: const Size(44, 44),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+      if (d.facts.isNotEmpty)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (i, f) in d.facts.indexed)
+              StarSphereFactRow(
+                f,
+                key: Key('ix_fact_$i'),
+                divider: i < d.facts.length - 1,
               ),
-              onPressed: () => setState(() => _allLines = true),
-              child: Text(l10n.ixMoreLines(d.lines.length - limit)),
-            ),
-          ),
-      ],
-      if (d.totals.isNotEmpty) ...[
-        if (lines.isEmpty) const SizedBox(height: 6),
-        for (final (i, t) in d.totals.indexed)
-          flash(
-            'total:$i',
-            _Hairline(
-              top: lines.isNotEmpty || i > 0,
-              child: Padding(
-                key: Key('ix_total_$i'),
-                padding: const EdgeInsets.symmetric(vertical: 7),
-                child: _AmountRow(
-                  start: StarSphereBidiText(
-                    t.label.pick(loc),
-                    style: _totalLabelStyle(context, t),
-                  ),
-                  amount: StarSphereMoneyText(
-                    t.amount,
-                    style: _totalAmountStyle(context, t),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-      if (d.facts.isNotEmpty) ...[
-        gap,
-        for (final (i, f) in d.facts.indexed)
-          _FactRow(key: Key('ix_fact_$i'), fact: f, locale: loc),
-      ],
-      if (d.warnings.isNotEmpty) ...[
-        gap,
-        for (final (i, w) in d.warnings.indexed)
-          Container(
-            key: Key('ix_warning_$i'),
-            margin: const EdgeInsets.only(bottom: 6),
-            // Design warning strip: icon and words (never colour alone).
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: skin.warnSoft,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.warning_amber_rounded, size: 18, color: skin.warn),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: StarSphereBidiText(
-                    w.pick(loc),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 13.5,
-                      height: 19 / 13.5,
-                      color: skin.warn,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
-      if (d.images.isNotEmpty) ...[
-        gap,
+          ],
+        ),
+      if (d.lines.isNotEmpty)
+        StarSphereOrderLines(
+          lines: d.lines,
+          collapseAfter: collapsed ? limit : null,
+          onShowAll: () => setState(() => _allLines = true),
+          wrap: (l, i, child) => flash(_lineKey(l, i), child),
+        ),
+      // Design: the warnings sit between the lines and the totals, each
+      // with its icon and words.
+      for (final (i, w) in d.warnings.indexed)
+        StarSphereIxNotice(
+          key: Key('ix_warning_$i'),
+          text: w.pick(loc),
+          liveRegion: false,
+        ),
+      if (d.totals.isNotEmpty &&
+          !(widget.pinTotal && pinned != null && d.totals.length == 1))
+        _totals(
+          context,
+          d.totals,
+          skipTotal: widget.pinTotal,
+          wrap: (i, child) => flash('total:$i', child),
+        ),
+      if (d.images.isNotEmpty)
         SizedBox(
           height: compact
               ? style.headerImageHeight * 0.6
@@ -263,248 +208,238 @@ class _StarSphereProposalBodyState extends State<StarSphereProposalBody> {
             ],
           ),
         ),
-      ],
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
-      children: children,
+      children: [
+        for (final (i, c) in children.indexed) ...[if (i > 0) gap, c],
+      ],
     );
   }
 }
 
-class _FactRow extends StatelessWidget {
-  const _FactRow({required this.fact, required this.locale, super.key});
+/// The order lines of a review or a receipt (design "Order line"): the
+/// 44 px image (every line has its tile when one has a picture), the
+/// quantity chip, the name with its detail (and the provider's unit
+/// price), the amount at the end; a `--ln` divider between lines. With
+/// [collapseAfter] only that many show, then "+ n items" ([onShowAll]).
+class StarSphereOrderLines extends StatelessWidget {
+  const StarSphereOrderLines({
+    required this.lines,
+    this.collapseAfter,
+    this.onShowAll,
+    this.wrap,
+    super.key,
+  });
 
-  final InteractionFact fact;
-  final String locale;
+  final List<InteractionLine> lines;
+  final int? collapseAfter;
+  final VoidCallback? onShowAll;
+
+  /// Wraps line [i]'s row (the review's change flash).
+  final Widget Function(InteractionLine line, int i, Widget child)? wrap;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 2,
-            child: StarSphereBidiText(
-              fact.label.pick(locale),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: StarSphereSkin.of(context).muted,
+    final skin = StarSphereSkin.of(context);
+    final l10n = NexaLocalizations.of(context);
+    final loc = starSphereInteractionLocale(context);
+    final indic = StarSphereInteractionTheme.of(context).arabicIndicDigits;
+    final limit = collapseAfter;
+    final shown = limit == null ? lines : lines.take(limit).toList();
+    final tiles = lines.any((l) => l.image != null);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, l) in shown.indexed)
+          (wrap ?? (_, _, c) => c)(
+            l,
+            i,
+            StarSphereIxOrderLine(
+              key: Key('ix_line_${l.id}'),
+              name: l.label.pick(loc),
+              quantity: l.quantity == null
+                  ? null
+                  : '×${starSphereDigits(context, '${l.quantity}')}',
+              // The provider's unit price stays with the line's detail.
+              detail: [
+                if (l.detail != null) l.detail!.pick(loc),
+                if (l.unitPrice != null)
+                  starSphereMoneyLabel(l.unitPrice!, arabicIndicDigits: indic),
+              ].where((t) => t.isNotEmpty).join(' · '),
+              amount: l.amount,
+              image: l.image,
+              showImage: tiles,
+              divider: i > 0,
+            ),
+          ),
+        if (limit != null && lines.length > limit)
+          // Design: "+n أصناف أخرى", centred, `--acI`, on the divider.
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: skin.line)),
+            ),
+            child: TextButton(
+              key: const Key('ix_lines_more'),
+              style: TextButton.styleFrom(
+                foregroundColor: skin.accentInk,
+                minimumSize: const Size.fromHeight(44),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                shape: const RoundedRectangleBorder(),
+                textStyle: starSphereIxText(
+                  context,
+                  13.5,
+                  FontWeight.w700,
+                  skin.accentInk,
+                ),
+              ),
+              onPressed: onShowAll,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      starSphereDigits(
+                        context,
+                        l10n.ixMoreLines(lines.length - limit),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  const Icon(Icons.keyboard_arrow_down_rounded, size: 16),
+                ],
               ),
             ),
           ),
-          const SizedBox(width: 12),
-          // Typed (`interactions.values/1`) when drawn here, else the
-          // provider's own text.
-          Expanded(flex: 3, child: StarSphereFactValue(fact)),
-        ],
-      ),
-    );
-  }
-}
-
-class _LineRow extends StatelessWidget {
-  const _LineRow({required this.line, required this.locale});
-
-  final InteractionLine line;
-  final String locale;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final skin = StarSphereSkin.of(context);
-    final style = StarSphereInteractionTheme.of(context);
-    final muted = theme.textTheme.bodySmall?.copyWith(color: skin.muted);
-    // Design "Order review" line: the label muted, the amount in ink.
-    final text = theme.textTheme.bodyMedium?.copyWith(
-      fontSize: 14,
-      height: 20 / 14,
-    );
-    final l = line;
-    return Padding(
-      key: Key('ix_line_${l.id}'),
-      padding: const EdgeInsets.symmetric(vertical: 7),
-      child: _AmountRow(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        leading: l.image == null
-            ? null
-            : StarSphereInteractionImage(
-                l.image!,
-                width: style.thumbnailSize,
-                height: style.thumbnailSize,
-                borderRadius: 8,
-              ),
-        amount: l.amount == null
-            ? null
-            : StarSphereMoneyText(
-                l.amount!,
-                style: text?.copyWith(color: skin.ink),
-              ),
-        start: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            StarSphereBidiText(
-              l.label.pick(locale),
-              style: text?.copyWith(color: skin.muted),
-            ),
-            if (l.detail != null)
-              StarSphereBidiText(l.detail!.pick(locale), style: muted),
-            if (l.quantity != null || l.unitPrice != null)
-              Wrap(
-                spacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (l.quantity != null)
-                    StarSphereNumberText('${l.quantity}', style: muted),
-                  if (l.quantity != null && l.unitPrice != null)
-                    Text('×', style: muted),
-                  if (l.unitPrice != null)
-                    StarSphereMoneyText(l.unitPrice!, style: muted),
-                ],
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// A row of the review block: [start] takes the width, [amount] sits at
-/// the end. The amount never takes more than [_amountShare] of the row: a
-/// long amount at a large text size in a narrow card wraps inside that
-/// share instead of overflowing the row (at ordinary sizes it fits and the
-/// row is unchanged).
-class _AmountRow extends StatelessWidget {
-  const _AmountRow({
-    required this.start,
-    this.amount,
-    this.leading,
-    this.crossAxisAlignment = CrossAxisAlignment.center,
-  });
-
-  final Widget start;
-  final Widget? amount;
-  final Widget? leading;
-  final CrossAxisAlignment crossAxisAlignment;
-
-  static const _amountShare = 0.6;
-
-  @override
-  Widget build(BuildContext context) {
-    final amount = this.amount;
-    Widget row(Widget? end) => Row(
-      crossAxisAlignment: crossAxisAlignment,
-      children: [
-        if (leading != null) ...[leading!, const SizedBox(width: 10)],
-        Expanded(child: start),
-        if (end != null) ...[const SizedBox(width: 12), end],
       ],
     );
-    if (amount == null) return row(null);
-    return LayoutBuilder(
-      builder: (context, box) => row(
-        box.maxWidth.isFinite
-            ? ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: box.maxWidth * _amountShare,
-                ),
-                child: amount,
-              )
-            : amount,
-      ),
+  }
+}
+
+/// Whether [m] is a deduction (a discount line): only from its sign, never
+/// from its words.
+bool _negative(InteractionMoney m) {
+  final a = m.amount.trimLeft();
+  return a.startsWith('-') || a.startsWith('−');
+}
+
+/// The totals block (design "Totals block"): the quiet rows (a discount in
+/// `--ok`), then the first `emphasis` total (16 / 800) above a divider.
+/// [skipTotal]: that total is pinned in the footer instead. Each row keeps
+/// `ix_total_<index>`.
+Widget _totals(
+  BuildContext context,
+  List<InteractionTotal> totals, {
+  bool skipTotal = false,
+  Widget Function(int i, Widget child)? wrap,
+}) {
+  final loc = starSphereInteractionLocale(context);
+  Widget w(int i, Widget c) => wrap == null ? c : wrap(i, c);
+  int? pinned;
+  for (final (i, t) in totals.indexed) {
+    if (t.emphasis) {
+      pinned = i;
+      break;
+    }
+  }
+  final total = pinned == null ? null : totals[pinned];
+  return StarSphereIxTotals(
+    rows: [
+      for (final (i, t) in totals.indexed)
+        if (i != pinned)
+          StarSphereIxTotalRow(
+            key: Key('ix_total_$i'),
+            label: t.label.pick(loc),
+            value: w(i, StarSphereMoneyText(t.amount)),
+            discount: _negative(t.amount),
+          ),
+    ],
+    totalLabel: skipTotal ? null : total?.label.pick(loc),
+    total: skipTotal || total == null
+        ? null
+        : w(pinned!, StarSphereMoneyText(total.amount)),
+    totalKey: pinned == null ? null : Key('ix_total_$pinned'),
+  );
+}
+
+/// The pinned total of a review's sticky footer (design: 17 / 800 above
+/// the buttons), keyed `ix_total_<index>` like the body's.
+class StarSpherePinnedTotal extends StatelessWidget {
+  const StarSpherePinnedTotal({
+    required this.document,
+    this.changed = false,
+    this.flashToken,
+    super.key,
+  });
+
+  final ProposalDocument document;
+
+  /// The total changed in this revision: it flashes once.
+  final bool changed;
+  final Object? flashToken;
+
+  @override
+  Widget build(BuildContext context) {
+    final i = StarSphereProposalBody.pinnedTotalIndex(document);
+    if (i == null) return const SizedBox.shrink();
+    final t = document.totals[i];
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final Widget amount = StarSphereMoneyText(t.amount);
+    return StarSphereIxTotals(
+      pinned: true,
+      totalKey: Key('ix_total_$i'),
+      totalLabel: t.label.pick(starSphereInteractionLocale(context)),
+      total: reduce || !changed || flashToken == null
+          ? amount
+          : StarSphereValueFlash(on: true, token: flashToken!, child: amount),
     );
   }
 }
 
-/// Lines and totals as a review shows them (label, detail, quantity ×
-/// unit price, amount; the `emphasis` total larger). Shared with receipts.
-/// Never computes: only the provider's Money values are shown.
-class StarSphereInteractionLines extends StatelessWidget {
+/// Lines and totals as a review shows them (the order lines, then the
+/// totals block). Shared with receipts; [collapseAfter] shows that many
+/// lines and "+ n items". Never computes: only the provider's Money
+/// values are shown.
+class StarSphereInteractionLines extends StatefulWidget {
   const StarSphereInteractionLines({
     this.lines = const [],
     this.totals = const [],
+    this.collapseAfter,
     super.key,
   });
 
   final List<InteractionLine> lines;
   final List<InteractionTotal> totals;
+  final int? collapseAfter;
+
+  @override
+  State<StarSphereInteractionLines> createState() =>
+      _StarSphereInteractionLinesState();
+}
+
+class _StarSphereInteractionLinesState
+    extends State<StarSphereInteractionLines> {
+  bool _all = false;
 
   @override
   Widget build(BuildContext context) {
-    final loc = starSphereInteractionLocale(context);
+    final limit = widget.collapseAfter;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final (i, l) in lines.indexed)
-          _Hairline(
-            top: i > 0,
-            child: _LineRow(line: l, locale: loc),
+        if (widget.lines.isNotEmpty)
+          StarSphereOrderLines(
+            lines: widget.lines,
+            collapseAfter: _all ? null : limit,
+            onShowAll: () => setState(() => _all = true),
           ),
-        for (final (i, t) in totals.indexed)
-          _Hairline(
-            top: lines.isNotEmpty || i > 0,
-            child: Padding(
-              key: Key('ix_total_$i'),
-              padding: const EdgeInsets.symmetric(vertical: 7),
-              child: _AmountRow(
-                start: StarSphereBidiText(
-                  t.label.pick(loc),
-                  style: _totalLabelStyle(context, t),
-                ),
-                amount: StarSphereMoneyText(
-                  t.amount,
-                  style: _totalAmountStyle(context, t),
-                ),
-              ),
-            ),
-          ),
+        if (widget.lines.isNotEmpty && widget.totals.isNotEmpty)
+          const SizedBox(height: 10),
+        if (widget.totals.isNotEmpty) _totals(context, widget.totals),
       ],
     );
   }
-}
-
-/// A row of lines and totals with the design's one hairline above it
-/// (none above the first).
-class _Hairline extends StatelessWidget {
-  const _Hairline({required this.top, required this.child});
-
-  final bool top;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => top
-      ? DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(
-              top: BorderSide(color: StarSphereSkin.of(context).line),
-            ),
-          ),
-          child: child,
-        )
-      : child;
-}
-
-/// A total's label: the emphasised one bold in ink, the others muted.
-TextStyle? _totalLabelStyle(BuildContext context, InteractionTotal t) {
-  final skin = StarSphereSkin.of(context);
-  final base = Theme.of(
-    context,
-  ).textTheme.bodyMedium?.copyWith(fontSize: 14, height: 20 / 14);
-  return t.emphasis
-      ? base?.copyWith(fontWeight: FontWeight.w700, color: skin.ink)
-      : base?.copyWith(color: skin.muted);
-}
-
-/// A total's amount: in ink, the emphasised one bold.
-TextStyle? _totalAmountStyle(BuildContext context, InteractionTotal t) {
-  final base = Theme.of(context).textTheme.bodyMedium?.copyWith(
-    fontSize: 14,
-    height: 20 / 14,
-    color: StarSphereSkin.of(context).ink,
-  );
-  return t.emphasis ? base?.copyWith(fontWeight: FontWeight.w700) : base;
 }

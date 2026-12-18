@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
@@ -467,6 +469,9 @@ class StarSphereIxFactRow extends StatelessWidget {
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
+        // The label's unused share goes between the two: the value keeps
+        // to the end edge.
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Flexible(
@@ -660,82 +665,100 @@ class StarSphereIxOrderLine extends StatelessWidget {
     final a = amount;
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (showImage || image != null) ...[
-            StarSphereIxImageTile(
-              image: image,
-              name: name,
-              width: 44,
-              height: 44,
-              radius: 12,
-            ),
-            const SizedBox(width: 10),
-          ],
-          if (qty != null) ...[
-            Container(
-              constraints: const BoxConstraints(minWidth: 30, minHeight: 26),
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: skin.surface2,
-                borderRadius: BorderRadius.circular(9),
+      child: LayoutBuilder(
+        builder: (context, box) => Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (showImage || image != null) ...[
+              StarSphereIxImageTile(
+                image: image,
+                name: name,
+                width: 44,
+                height: 44,
+                radius: 12,
               ),
-              child: Text(
-                qty,
-                textDirection: TextDirection.ltr,
-                style: starSphereIxText(
-                  context,
-                  12.5,
-                  FontWeight.w700,
-                  skin.ink,
-                  height: 18,
+              const SizedBox(width: 10),
+            ],
+            if (qty != null) ...[
+              Container(
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 26),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: skin.surface2,
+                  borderRadius: BorderRadius.circular(9),
                 ),
-              ),
-            ),
-            const SizedBox(width: 10),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                StarSphereBidiText(
-                  name,
+                child: Text(
+                  qty,
+                  textDirection: TextDirection.ltr,
                   style: starSphereIxText(
                     context,
-                    14.5,
-                    FontWeight.w600,
+                    12.5,
+                    FontWeight.w700,
                     skin.ink,
-                    height: 21,
+                    height: 18,
                   ),
                 ),
-                if (d != null && d.isNotEmpty)
+              ),
+              const SizedBox(width: 10),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   StarSphereBidiText(
-                    d,
+                    name,
                     style: starSphereIxText(
                       context,
-                      12.5,
-                      FontWeight.w400,
-                      skin.muted,
-                      height: 18,
+                      14.5,
+                      FontWeight.w600,
+                      skin.ink,
+                      height: 21,
                     ),
                   ),
-              ],
-            ),
-          ),
-          if (a != null) ...[
-            const SizedBox(width: 10),
-            // A long amount at a large text size wraps, never overflows.
-            Flexible(
-              child: StarSphereMoneyText(
-                a,
-                style: starSphereIxText(context, 14, FontWeight.w600, skin.ink),
+                  if (d != null && d.isNotEmpty)
+                    StarSphereBidiText(
+                      d,
+                      style: starSphereIxText(
+                        context,
+                        12.5,
+                        FontWeight.w400,
+                        skin.muted,
+                        height: 18,
+                      ),
+                    ),
+                ],
               ),
             ),
+            if (a != null) ...[
+              const SizedBox(width: 10),
+              // At the end edge, on one line while it fits; a long amount
+              // at a large text size wraps inside 60 % of the row, never
+              // overflows.
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: _endShare(
+                    box,
+                    fixed:
+                        (showImage || image != null ? 54 : 0) +
+                        (qty == null ? 0 : _chipWidth(context, qty) + 10) +
+                        10,
+                  ),
+                ),
+                child: StarSphereMoneyText(
+                  a,
+                  style: starSphereIxText(
+                    context,
+                    14,
+                    FontWeight.w600,
+                    skin.ink,
+                  ),
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
     if (!divider) return row;
@@ -790,21 +813,29 @@ class StarSphereIxTotals extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = StarSphereSkin.of(context);
-    Widget line(String label, Widget value, TextStyle style, {Key? key}) => Row(
-      key: key,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: StarSphereBidiText(label, style: style)),
-        const SizedBox(width: 12),
-        Flexible(
-          child: DefaultTextStyle.merge(
-            style: style,
-            textAlign: TextAlign.end,
-            child: value,
+    // The value at the end edge, on one line while it fits; a long one at
+    // a large text size wraps inside 60 % of the row.
+    Widget line(String label, Widget value, TextStyle style, {Key? key}) =>
+        LayoutBuilder(
+          key: key,
+          builder: (context, box) => Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: StarSphereBidiText(label, style: style)),
+              const SizedBox(width: 12),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: _endShare(box, fixed: 12),
+                ),
+                child: DefaultTextStyle.merge(
+                  style: style,
+                  textAlign: TextAlign.end,
+                  child: value,
+                ),
+              ),
+            ],
           ),
-        ),
-      ],
-    );
+        );
     final t = total;
     final body = starSphereIxText(context, 14, FontWeight.w400, skin.ink);
     final strong = starSphereIxText(
@@ -821,26 +852,13 @@ class StarSphereIxTotals extends StatelessWidget {
           Padding(
             key: r.key,
             padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: StarSphereBidiText(
-                    r.label,
-                    style: body.copyWith(color: skin.muted),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Flexible(
-                  child: DefaultTextStyle.merge(
-                    style: body.copyWith(
-                      color: r.discount ? skin.ok : skin.ink,
-                    ),
-                    textAlign: TextAlign.end,
-                    child: r.value,
-                  ),
-                ),
-              ],
+            child: line(
+              r.label,
+              DefaultTextStyle.merge(
+                style: TextStyle(color: r.discount ? skin.ok : skin.ink),
+                child: r.value,
+              ),
+              body.copyWith(color: skin.muted),
             ),
           ),
         if (t != null)
@@ -1458,4 +1476,34 @@ class StarSphereIxPickButton extends StatelessWidget {
 abstract final class StarSphereIxMotion {
   /// A row's or tile's selection tint.
   static const tint = Duration(milliseconds: 120);
+}
+
+/// The most an end-edge value (an amount) may take of its row: 60 %, and
+/// never so much that the [fixed] parts and 40 px of the start text no
+/// longer fit (a narrow row at a large text size).
+double _endShare(BoxConstraints box, {double fixed = 0}) {
+  if (!box.maxWidth.isFinite) return double.infinity;
+  final w = box.maxWidth;
+  return math.max(0, math.min(w * 0.6, w - fixed - 40));
+}
+
+/// The quantity chip's width (min 30, padding 0 6) at the text size.
+double _chipWidth(BuildContext context, String text) {
+  final painter = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: starSphereIxText(
+        context,
+        12.5,
+        FontWeight.w700,
+        StarSphereSkin.of(context).ink,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+  final w = painter.width;
+  painter.dispose();
+  return math.max(30, w + 12);
 }

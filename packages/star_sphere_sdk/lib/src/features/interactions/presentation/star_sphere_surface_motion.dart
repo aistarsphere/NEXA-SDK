@@ -802,8 +802,14 @@ class StarSphereArmingFill extends StatefulWidget {
     required this.from,
     required this.child,
     this.color,
+    this.track,
     super.key,
   });
+
+  /// The button's own fill while it arms, drawn under the fill and the
+  /// label (the child's background is then clear). Null: the fill is laid
+  /// over the child.
+  final Color? track;
 
   /// When the hold ends (device clock).
   final DateTime armedAt;
@@ -877,26 +883,32 @@ class _StarSphereArmingFillState extends State<StarSphereArmingFill>
       child: Stack(
         fit: StackFit.passthrough,
         children: [
-          widget.child,
-          if (!reduce)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: AnimatedBuilder(
-                    animation: _c,
-                    builder: (context, _) => Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: FractionallySizedBox(
-                        widthFactor: _c.value,
-                        heightFactor: 1,
-                        child: ColoredBox(color: color),
-                      ),
-                    ),
-                  ),
+          if (widget.track == null) widget.child,
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: ColoredBox(
+                  color: widget.track ?? const Color(0x00000000),
+                  child: reduce
+                      ? null
+                      : AnimatedBuilder(
+                          animation: _c,
+                          builder: (context, _) => Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: FractionallySizedBox(
+                              widthFactor: _c.value,
+                              heightFactor: 1,
+                              child: ColoredBox(color: color),
+                            ),
+                          ),
+                        ),
                 ),
               ),
             ),
+          ),
+          // The label stays above the fill, readable all the way.
+          if (widget.track != null) widget.child,
         ],
       ),
     );

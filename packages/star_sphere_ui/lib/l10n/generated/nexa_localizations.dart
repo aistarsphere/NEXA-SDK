@@ -4033,6 +4033,24 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Today · {time}'**
   String chatTodayAt(String time);
+
+  /// No description provided for @ixHighRiskAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Large amount: {amount}. Please review it carefully before you confirm.'**
+  String ixHighRiskAmount(String amount);
+
+  /// No description provided for @ixConfirmArmingNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The button turns on in a moment, so it isn\'t tapped by mistake.'**
+  String get ixConfirmArmingNote;
+
+  /// No description provided for @ixListExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'This list has expired'**
+  String get ixListExpired;
 }
 
 class _NexaLocalizationsDelegate
