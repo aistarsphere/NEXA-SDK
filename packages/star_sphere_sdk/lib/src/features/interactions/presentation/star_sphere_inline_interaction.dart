@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
@@ -5,6 +6,7 @@ import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphe
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_local_filter.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_surface_motion.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
@@ -29,85 +31,127 @@ class StarSphereInlineInteraction extends StatelessWidget {
   /// Rows a list shows in the conversation before "Show all".
   static const peekItems = 3;
 
+  /// A card that arrived this recently enters with motion; an older one
+  /// (history, scrolled back into view) is simply there.
+  static const fresh = Duration(seconds: 3);
+
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) {
-        final e = controller.interaction(interactionId);
-        if (e == null || e.view.state == InteractionState.superseded) {
-          return const SizedBox.shrink();
-        }
-        final d = e.view.document;
-        if (d == null && !e.closedLocally) {
-          // Announced before its content (design "While a tool runs"): a
-          // card with a skeleton shaped like the kind, in its place.
-          return StarSphereSkinSurface(
-            key: Key('ix_inline_skeleton_$interactionId'),
-            padding: StarSphereInteractionTheme.of(context).padding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                StarSphereCardHeader(
-                  icon: e.view.kind == InteractionKind.proposal
-                      ? Icons.receipt_long_outlined
-                      : Icons.format_list_bulleted_rounded,
-                  title: NexaLocalizations.of(context).ixSurfaceLoading,
-                ),
-                const SizedBox(height: 12),
-                StarSphereInteractionSkeleton(kind: e.view.kind),
-              ],
-            ),
-          );
-        }
-        final total = d is CardsDocument ? d.items.length : 0;
-        final long = total > peekItems;
-        final skin = StarSphereSkin.of(context);
-        // Design "A list card in the conversation": "Show all (n)" is the
-        // card's last row, a full-width secondary pill with a chevron.
-        return StarSphereInlineCardScope(
-          child: StarSphereInteractionCard(
-            controller: controller,
-            interactionId: interactionId,
-            onOpenUrl: onOpenUrl,
-            cardsMaxItems: long ? peekItems : null,
-            collapseReviewLines: true,
-            cardsFooter: long
-                ? FilledButton(
-                    key: Key('ix_inline_all_$interactionId'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: skin.surface2,
-                      foregroundColor: skin.ink,
-                      minimumSize: const Size.fromHeight(44),
-                      shape: const StadiumBorder(),
-                      elevation: 0,
-                      textStyle: Theme.of(context).textTheme.labelLarge
-                          ?.copyWith(fontSize: 14, fontWeight: FontWeight.w600),
+    final seen = controller.interaction(interactionId)?.firstSeenAt;
+    final arriving =
+        seen != null && clock.now().toUtc().difference(seen) < fresh;
+    return _Arrival(
+      animate: arriving,
+      child: ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) => _phases(context, _content(context)),
+      ),
+    );
+  }
+
+  /// Skeleton → card → gone (replaced): cross-faded while the height
+  /// follows.
+  Widget _phases(BuildContext context, (String, Widget) content) {
+    final reduce = StarSphereMotion.reduce(context);
+    final d = reduce ? StarSphereMotion.reduced : StarSphereMotion.open;
+    return AnimatedSize(
+      duration: d,
+      curve: StarSphereMotion.enter,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: d,
+        switchInCurve: Curves.easeOut,
+        switchOutCurve: Curves.easeIn,
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.topCenter,
+          children: [...previous, ?current],
+        ),
+        child: KeyedSubtree(key: ValueKey(content.$1), child: content.$2),
+      ),
+    );
+  }
+
+  (String, Widget) _content(BuildContext context) {
+    final e = controller.interaction(interactionId);
+    if (e == null || e.view.state == InteractionState.superseded) {
+      return ('none', const SizedBox(width: double.infinity));
+    }
+    final d = e.view.document;
+    if (d == null && !e.closedLocally) {
+      // Announced before its content (design "While a tool runs"): a
+      // card with a skeleton shaped like the kind, in its place.
+      return (
+        'skeleton',
+        StarSphereSkinSurface(
+          key: Key('ix_inline_skeleton_$interactionId'),
+          padding: StarSphereInteractionTheme.of(context).padding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              StarSphereCardHeader(
+                icon: e.view.kind == InteractionKind.proposal
+                    ? Icons.receipt_long_outlined
+                    : Icons.format_list_bulleted_rounded,
+                title: NexaLocalizations.of(context).ixSurfaceLoading,
+              ),
+              const SizedBox(height: 12),
+              StarSphereInteractionSkeleton(kind: e.view.kind),
+            ],
+          ),
+        ),
+      );
+    }
+    final total = d is CardsDocument ? d.items.length : 0;
+    final long = total > peekItems;
+    final skin = StarSphereSkin.of(context);
+    // Design "A list card in the conversation": "Show all (n)" is the
+    // card's last row, a full-width secondary pill with a chevron.
+    return (
+      'card',
+      StarSphereInlineCardScope(
+        child: StarSphereInteractionCard(
+          controller: controller,
+          interactionId: interactionId,
+          onOpenUrl: onOpenUrl,
+          cardsMaxItems: long ? peekItems : null,
+          collapseReviewLines: true,
+          cardsFooter: long
+              ? FilledButton(
+                  key: Key('ix_inline_all_$interactionId'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: skin.surface2,
+                    foregroundColor: skin.ink,
+                    minimumSize: const Size.fromHeight(44),
+                    shape: const StadiumBorder(),
+                    elevation: 0,
+                    textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
                     ),
-                    onPressed: () => _showAll(context),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            starSphereDigits(
+                  ),
+                  onPressed: () => _showAll(context),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          starSphereDigits(
+                            context,
+                            NexaLocalizations.of(
                               context,
-                              NexaLocalizations.of(
-                                context,
-                              ).ixSurfaceShowAll(total),
-                            ),
+                            ).ixSurfaceShowAll(total),
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        const Icon(Icons.chevron_right_rounded, size: 18),
-                      ],
-                    ),
-                  )
-                : null,
-          ),
-        );
-      },
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.chevron_right_rounded, size: 18),
+                    ],
+                  ),
+                )
+              : null,
+        ),
+      ),
     );
   }
 
@@ -337,4 +381,70 @@ class _Inherited extends StatelessWidget {
       child: Theme(data: Theme.of(from), child: child),
     ),
   );
+}
+
+/// A card that just arrived in the conversation: it opens from nothing
+/// (the messages below make room), fades in and rises a little. Reduced
+/// motion: a short fade.
+class _Arrival extends StatefulWidget {
+  const _Arrival({required this.animate, required this.child});
+
+  final bool animate;
+  final Widget child;
+
+  @override
+  State<_Arrival> createState() => _ArrivalState();
+}
+
+class _ArrivalState extends State<_Arrival>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    value: widget.animate ? 0 : 1,
+  );
+  late final Animation<double> _size = CurvedAnimation(
+    parent: _c,
+    curve: StarSphereMotion.enter,
+  );
+  late final Animation<double> _fade = CurvedAnimation(
+    parent: _c,
+    curve: const Interval(0.2, 1, curve: Curves.easeOut),
+  );
+  late final Animation<Offset> _rise = Tween(
+    begin: const Offset(0, 0.08),
+    end: Offset.zero,
+  ).animate(_size);
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started || !widget.animate) return;
+    _started = true;
+    _c.duration = StarSphereMotion.reduce(context)
+        ? StarSphereMotion.reduced
+        : StarSphereMotion.open;
+    _c.forward();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (StarSphereMotion.reduce(context)) {
+      return FadeTransition(opacity: _c, child: widget.child);
+    }
+    return SizeTransition(
+      sizeFactor: _size,
+      alignment: Alignment.topCenter,
+      child: FadeTransition(
+        opacity: _fade,
+        child: SlideTransition(position: _rise, child: widget.child),
+      ),
+    );
+  }
 }

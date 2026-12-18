@@ -171,4 +171,48 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('a list that arrives opens with motion (grows, fades in); '
+      'the bottom of the chat stays in view while it grows', (tester) async {
+    await open(tester);
+    ix.ingest(
+      _event(sid, 'interaction_presented', {
+        'interaction_id': 'itx_M0000001',
+        'tool_call_id': 'tc_motion',
+        'revision': 1,
+        'kind': 'cards',
+        'state': 'presented',
+        'answerable': ['select'],
+        'document': {
+          'schema': 'interaction/v1',
+          'kind': 'cards',
+          'layout': 'list',
+          'title': {'en': 'Places'},
+          'items': [
+            for (var i = 0; i < 3; i++)
+              {
+                'id': 'p$i',
+                'title': {'en': 'Place $i'},
+              },
+          ],
+        },
+        'confirmation': {'ui': true, 'voice': false},
+      }),
+    );
+    final card = find.byKey(const Key('ix_inline_itx_M0000001'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    final mid = tester.getSize(card).height;
+    await _settle(tester);
+    final full = tester.getSize(card).height;
+    expect(mid, greaterThan(0));
+    expect(mid, lessThan(full * 0.8), reason: 'still opening at 120 ms');
+    expect(
+      tester.getRect(card).bottom,
+      lessThanOrEqualTo(
+        tester.getRect(find.byKey(const Key('nexa_composer_field'))).top,
+      ),
+      reason: 'the whole card is in view above the composer',
+    );
+  });
 }

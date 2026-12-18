@@ -1311,6 +1311,32 @@ class _ChatBodyState extends State<_ChatBody> {
     }
   }
 
+  /// The user's finger is on the list.
+  bool _dragging = false;
+
+  /// Content grew (a list card opening, a reply streaming in) while the
+  /// reader was at the bottom: the bottom stays in view while it grows,
+  /// instead of the new content sliding out below the screen.
+  bool _onScrollNote(Notification n) {
+    switch (n) {
+      case ScrollStartNotification(:final dragDetails) when n.depth == 0:
+        if (dragDetails != null) _dragging = true;
+      case ScrollEndNotification() when n.depth == 0:
+        _dragging = false;
+      case ScrollMetricsNotification(:final metrics) when n.depth == 0:
+        if (_atBottom &&
+            !_dragging &&
+            _scroll.hasClients &&
+            metrics.extentAfter > 0 &&
+            metrics.extentAfter <= 600) {
+          _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        }
+      default:
+        break;
+    }
+    return false;
+  }
+
   void _scrollToEnd({bool force = false, int retries = 2}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
@@ -1627,93 +1653,101 @@ class _ChatBodyState extends State<_ChatBody> {
                                   : null,
                             )
                           else
-                            ListView.separated(
-                              key: const Key('nexa_message_list'),
-                              controller: _scroll,
-                              keyboardDismissBehavior:
-                                  ScrollViewKeyboardDismissBehavior.onDrag,
-                              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                              itemCount: timeline.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(height: 12),
-                              itemBuilder: (context, i) => switch (timeline[i]) {
-                                final ChatMessage m
-                                    when m.isVoice &&
-                                        m.role == MessageRole.user =>
-                                  _voiceRow(context, bloc, state, m),
-                                final ChatMessage m => _MessageRow(
-                                  message: m,
-                                  state: state,
-                                  onRetry: (id) =>
-                                      bloc.add(ChatMessageRetried(id)),
-                                  onToolAction: (a) =>
-                                      bloc.add(ChatToolActionSubmitted(a)),
+                            NotificationListener<Notification>(
+                              onNotification: _onScrollNote,
+                              child: ListView.separated(
+                                key: const Key('nexa_message_list'),
+                                controller: _scroll,
+                                keyboardDismissBehavior:
+                                    ScrollViewKeyboardDismissBehavior.onDrag,
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  16,
+                                  16,
+                                  8,
                                 ),
-                                final NexaConversationItem it => _mediaRow(
-                                  context,
-                                  it,
-                                ),
-                                final _ToolTurn t => _toolTurn(context, t),
-                                _LooseInteractions(:final cards) =>
-                                  ListenableBuilder(
-                                    key: const Key('nexa_loose_interactions'),
-                                    listenable: widget.interactions!,
-                                    builder: (context, _) => Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: _references([
-                                        for (final e
-                                            in widget
-                                                .interactions!
-                                                .interactions)
-                                          if (!e.stored &&
-                                              !cards.contains(
-                                                e.view.toolCallId,
-                                              ))
-                                            e,
-                                      ]),
-                                    ),
+                                itemCount: timeline.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 12),
+                                itemBuilder: (context, i) => switch (timeline[i]) {
+                                  final ChatMessage m
+                                      when m.isVoice &&
+                                          m.role == MessageRole.user =>
+                                    _voiceRow(context, bloc, state, m),
+                                  final ChatMessage m => _MessageRow(
+                                    message: m,
+                                    state: state,
+                                    onRetry: (id) =>
+                                        bloc.add(ChatMessageRetried(id)),
+                                    onToolAction: (a) =>
+                                        bloc.add(ChatToolActionSubmitted(a)),
                                   ),
-                                _StoredInteraction(:final id, call: true) =>
-                                  ListenableBuilder(
-                                    key: Key('nexa_call_interaction_$id'),
-                                    listenable:
-                                        widget.callInteractions!.interactions,
-                                    builder: (context, _) => Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        if (widget
-                                                .callInteractions!
-                                                .interactions
-                                                .interaction(id)
-                                            case final e?)
-                                          ..._callReferences([e]),
-                                      ],
-                                    ),
+                                  final NexaConversationItem it => _mediaRow(
+                                    context,
+                                    it,
                                   ),
-                                final _SessionEnd e =>
-                                  StarSphereSessionEndDivider(
-                                    key: Key(
-                                      'nexa_session_end_${e.anchor.microsecondsSinceEpoch}',
+                                  final _ToolTurn t => _toolTurn(context, t),
+                                  _LooseInteractions(:final cards) =>
+                                    ListenableBuilder(
+                                      key: const Key('nexa_loose_interactions'),
+                                      listenable: widget.interactions!,
+                                      builder: (context, _) => Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: _references([
+                                          for (final e
+                                              in widget
+                                                  .interactions!
+                                                  .interactions)
+                                            if (!e.stored &&
+                                                !cards.contains(
+                                                  e.view.toolCallId,
+                                                ))
+                                              e,
+                                        ]),
+                                      ),
                                     ),
-                                    endedAt: e.at,
+                                  _StoredInteraction(:final id, call: true) =>
+                                    ListenableBuilder(
+                                      key: Key('nexa_call_interaction_$id'),
+                                      listenable:
+                                          widget.callInteractions!.interactions,
+                                      builder: (context, _) => Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (widget
+                                                  .callInteractions!
+                                                  .interactions
+                                                  .interaction(id)
+                                              case final e?)
+                                            ..._callReferences([e]),
+                                        ],
+                                      ),
+                                    ),
+                                  final _SessionEnd e =>
+                                    StarSphereSessionEndDivider(
+                                      key: Key(
+                                        'nexa_session_end_${e.anchor.microsecondsSinceEpoch}',
+                                      ),
+                                      endedAt: e.at,
+                                    ),
+                                  _StoredInteraction(:final id) => Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (widget.interactions!.interaction(id)
+                                          case final e?)
+                                        ..._references([e]),
+                                    ],
                                   ),
-                                _StoredInteraction(:final id) => Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (widget.interactions!.interaction(id)
-                                        case final e?)
-                                      ..._references([e]),
-                                  ],
-                                ),
-                                final _DayChip d => _DayChipView(at: d.at),
-                                _ => const SizedBox.shrink(),
-                              },
+                                  final _DayChip d => _DayChipView(at: d.at),
+                                  _ => const SizedBox.shrink(),
+                                },
+                              ),
                             ),
                           if (state.loadingOlder)
                             const Align(
