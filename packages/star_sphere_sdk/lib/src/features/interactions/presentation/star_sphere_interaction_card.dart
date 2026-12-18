@@ -742,25 +742,35 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
             : body,
       );
     }
-    final card = Material(
+    // The design's card: the style's surface (Glass: translucent over a
+    // blur of the page), an almost invisible outline; a high-risk review
+    // keeps its strong outline.
+    final radius = BorderRadius.circular(style.borderRadius);
+    final card = StarSphereSkinSurface(
       key: Key('ix_card_${view.interactionId}'),
-      color: style.cardColor ?? scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(style.borderRadius),
-        side: BorderSide(
-          color: highRisk
-              ? style.highRiskColor ?? scheme.error
-              : style.borderColor ?? scheme.outlineVariant,
-          width: highRisk ? 2 : 1,
+      radius: radius,
+      color: style.cardColor,
+      border: !highRisk && style.borderColor == null,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          border: highRisk
+              ? Border.all(color: style.highRiskColor ?? scheme.error, width: 2)
+              : style.borderColor == null
+              ? null
+              : Border.all(color: style.borderColor!),
         ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: style.padding,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: children,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Padding(
+            padding: style.padding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: children,
+            ),
+          ),
         ),
       ),
     );
