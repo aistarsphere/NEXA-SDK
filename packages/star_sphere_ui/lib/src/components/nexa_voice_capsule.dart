@@ -7,6 +7,7 @@ import 'package:star_sphere_ui/src/components/nexa_rich_text.dart';
 import 'package:star_sphere_ui/src/components/nexa_status_banner.dart';
 import 'package:star_sphere_ui/src/theme/nexa_colors.dart';
 import 'package:star_sphere_ui/src/theme/nexa_motion.dart';
+import 'package:star_sphere_ui/src/theme/star_sphere_skin.dart';
 
 /// Live Voice Capsule: the approved Mocha voice surface (design L1, "Live
 /// conversation"). Captions of both sides fill the screen; a bottom panel
@@ -424,16 +425,23 @@ class _Captions extends StatelessWidget {
         ),
       );
     }
-    return ListView.separated(
-      key: const Key('nexa_voice_transcript'),
-      reverse: true,
-      padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
-      itemCount: entries.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 16),
-      itemBuilder: (context, i) {
-        final e = entries[entries.length - 1 - i];
-        return _Turn(entry: e, key: ValueKey('turn_${e.at}_${e.speaker}'));
-      },
+    // The design: the captions sit on one card at the bottom of the call.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: StarSphereSkinSurface(
+        radius: BorderRadius.circular(18),
+        child: ListView.separated(
+          key: const Key('nexa_voice_transcript'),
+          reverse: true,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          itemCount: entries.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 10),
+          itemBuilder: (context, i) {
+            final e = entries[entries.length - 1 - i];
+            return _Turn(entry: e, key: ValueKey('turn_${e.at}_${e.speaker}'));
+          },
+        ),
+      ),
     );
   }
 }
@@ -445,77 +453,44 @@ class _Turn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final skin = StarSphereSkin.of(context);
     final isUser = entry.speaker == VoiceSpeaker.user;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 28,
-          height: 28,
-          decoration: BoxDecoration(
-            color: isUser
-                ? scheme.surfaceContainerHigh
-                : scheme.primaryContainer,
-            borderRadius: BorderRadius.circular(isUser ? 14 : 9),
-          ),
-          child: Icon(
-            isUser ? Icons.person_rounded : Icons.auto_awesome_rounded,
-            size: 16,
-            color: isUser ? scheme.onSurfaceVariant : scheme.onPrimaryContainer,
+        SizedBox(
+          width: 44,
+          child: Text(
+            isUser ? l10n.voiceTranscriptYou : l10n.voiceTranscriptAssistant,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              height: 1.6,
+              fontWeight: FontWeight.w700,
+              color: isUser ? skin.muted : skin.accentInk,
+            ),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    isUser
-                        ? l10n.voiceTranscriptYou
-                        : l10n.voiceTranscriptAssistant,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: entry.text),
+                if (!entry.isFinal)
+                  TextSpan(
+                    text: ' · ${l10n.voicePartial}',
+                    style: TextStyle(fontSize: 11.5, color: skin.muted),
                   ),
-                  if (!entry.isFinal) ...[
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                      child: Text(
-                        l10n.voicePartial,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                entry.text,
-                textDirection: nexaTextDirectionOf(entry.text),
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  color: entry.isFinal
-                      ? scheme.onSurface
-                      : scheme.onSurfaceVariant,
-                  fontStyle: entry.isFinal
-                      ? FontStyle.normal
-                      : FontStyle.italic,
-                ),
-              ),
-            ],
+              ],
+            ),
+            textDirection: nexaTextDirectionOf(entry.text),
+            style: TextStyle(
+              fontSize: 14.5,
+              height: 1.5,
+              color: entry.isFinal ? skin.ink : skin.muted,
+            ),
           ),
         ),
       ],
@@ -811,158 +786,96 @@ class _Controls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final duration = NexaMotion.of(context, NexaMotion.long);
-    final round = IconButton.styleFrom(
-      fixedSize: const Size(56, 56),
-      backgroundColor: scheme.surfaceContainerHighest,
-      foregroundColor: scheme.onSurface,
+    final skin = StarSphereSkin.of(context);
+    if (!inCall) {
+      return SizedBox(
+        height: 64,
+        width: double.infinity,
+        child: FilledButton.icon(
+          key: const Key('nexa_voice_start'),
+          onPressed: onStart,
+          style: FilledButton.styleFrom(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(32),
+            ),
+            textStyle: Theme.of(context).textTheme.titleSmall,
+          ),
+          icon: const Icon(Icons.mic_rounded, size: 26),
+          label: Text(startLabel),
+        ),
+      );
+    }
+    // The design: round controls spread across the bottom, End first.
+    Widget round({
+      required Key key,
+      required String tooltip,
+      required IconData icon,
+      required VoidCallback? onPressed,
+      required Color bg,
+      required Color fg,
+      bool selected = false,
+      String? semanticLabel,
+    }) => IconButton(
+      key: key,
+      tooltip: tooltip,
+      isSelected: selected,
+      onPressed: onPressed,
+      iconSize: 26,
+      style: IconButton.styleFrom(
+        fixedSize: const Size(64, 64),
+        backgroundColor: bg,
+        foregroundColor: fg,
+        disabledBackgroundColor: bg.withValues(alpha: 0.5),
+        disabledForegroundColor: fg.withValues(alpha: 0.5),
+        shape: const CircleBorder(),
+      ),
+      icon: Icon(icon, semanticLabel: semanticLabel),
     );
     return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
-        if (inCall) ...[
-          IconButton(
-            key: const Key('nexa_voice_mute'),
-            tooltip: muted
-                ? l10n.semanticsUnmuteButton
-                : l10n.semanticsMuteButton,
-            isSelected: muted,
-            onPressed: canMute ? onToggleMute : null,
-            iconSize: 24,
-            style: round.copyWith(
-              backgroundColor: WidgetStatePropertyAll(
-                muted ? scheme.errorContainer : scheme.surfaceContainerHighest,
-              ),
-              foregroundColor: WidgetStatePropertyAll(
-                muted ? scheme.onErrorContainer : scheme.onSurface,
-              ),
-              shape: WidgetStatePropertyAll(
-                RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(muted ? 18 : 28),
-                ),
-              ),
-            ),
-            icon: Icon(muted ? Icons.mic_off_rounded : Icons.mic_rounded),
+        round(
+          key: const Key('nexa_voice_end'),
+          tooltip: l10n.semanticsEndCallButton,
+          icon: Icons.call_end_rounded,
+          onPressed: onEnd,
+          bg: const Color(0xFFD93A2F),
+          fg: Colors.white,
+          semanticLabel: l10n.voiceEnd,
+        ),
+        round(
+          key: const Key('nexa_voice_mute'),
+          tooltip: muted
+              ? l10n.semanticsUnmuteButton
+              : l10n.semanticsMuteButton,
+          icon: muted ? Icons.mic_off_rounded : Icons.mic_none_rounded,
+          onPressed: canMute ? onToggleMute : null,
+          selected: muted,
+          bg: muted ? skin.errorSoft : skin.surface2,
+          fg: muted ? skin.error : skin.ink,
+        ),
+        if (output case final out?)
+          round(
+            key: const Key('nexa_voice_output'),
+            tooltip: nexaVoiceOutputTooltip(l10n, out),
+            icon: nexaVoiceOutputIcon(out),
+            onPressed: onToggleOutput,
+            selected: out == NexaVoiceOutput.speaker,
+            bg: out == NexaVoiceOutput.speaker
+                ? skin.accentSoft
+                : skin.surface2,
+            fg: out == NexaVoiceOutput.speaker ? skin.accentInk : skin.ink,
           ),
-          const SizedBox(width: 12),
-          if (output case final out?) ...[
-            IconButton(
-              key: const Key('nexa_voice_output'),
-              tooltip: nexaVoiceOutputTooltip(l10n, out),
-              isSelected: out == NexaVoiceOutput.speaker,
-              onPressed: onToggleOutput,
-              iconSize: 24,
-              style: round,
-              icon: Icon(nexaVoiceOutputIcon(out)),
-            ),
-            const SizedBox(width: 12),
-          ],
-        ],
-        IconButton(
+        round(
           key: const Key('nexa_voice_captions'),
           tooltip: captions ? l10n.voiceHideCaptions : l10n.voiceShowCaptions,
-          isSelected: captions,
+          icon: captions
+              ? Icons.closed_caption_rounded
+              : Icons.closed_caption_off_rounded,
           onPressed: onToggleCaptions,
-          iconSize: 24,
-          style: round.copyWith(
-            backgroundColor: WidgetStatePropertyAll(
-              captions
-                  ? scheme.secondaryContainer
-                  : scheme.surfaceContainerHighest,
-            ),
-            foregroundColor: WidgetStatePropertyAll(
-              captions ? scheme.onSecondaryContainer : scheme.onSurface,
-            ),
-          ),
-          icon: Icon(
-            captions
-                ? Icons.closed_caption_rounded
-                : Icons.closed_caption_off_rounded,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, box) => Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: AnimatedContainer(
-                duration: duration,
-                curve: Curves.easeOutBack,
-                height: 64,
-                width: inCall ? math.min(172, box.maxWidth) : box.maxWidth,
-                child: inCall
-                    ? Tooltip(
-                        message: l10n.semanticsEndCallButton,
-                        child: FilledButton(
-                          key: const Key('nexa_voice_end'),
-                          onPressed: onEnd,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: scheme.error,
-                            foregroundColor: scheme.onError,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                          ),
-                          child: Builder(
-                            builder: (context) {
-                              // The label is shown only when it fits whole
-                              // at the button's settled width (icon 26 +
-                              // gap 6 + padding 2 × 12); else the icon
-                              // alone carries it (tooltip + label stay).
-                              final label = TextPainter(
-                                text: TextSpan(
-                                  text: l10n.voiceEnd,
-                                  style: DefaultTextStyle.of(context).style,
-                                ),
-                                maxLines: 1,
-                                textDirection: Directionality.of(context),
-                                textScaler: MediaQuery.textScalerOf(context),
-                              )..layout();
-                              final fits =
-                                  label.width.ceil() + 26 + 6 + 24 <=
-                                  math.min(172, box.maxWidth);
-                              label.dispose();
-                              if (!fits) {
-                                return Icon(
-                                  Icons.call_end_rounded,
-                                  size: 26,
-                                  semanticLabel: l10n.voiceEnd,
-                                );
-                              }
-                              return Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const Icon(Icons.call_end_rounded, size: 26),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      l10n.voiceEnd,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
-                        ),
-                      )
-                    : FilledButton.icon(
-                        key: const Key('nexa_voice_start'),
-                        onPressed: onStart,
-                        style: FilledButton.styleFrom(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(32),
-                          ),
-                          textStyle: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        icon: const Icon(Icons.mic_rounded, size: 26),
-                        label: Text(startLabel),
-                      ),
-              ),
-            ),
-          ),
+          selected: captions,
+          bg: captions ? skin.accentSoft : skin.surface2,
+          fg: captions ? skin.accentInk : skin.ink,
         ),
       ],
     );

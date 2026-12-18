@@ -57,7 +57,10 @@ void main() {
       expect(find.text('Speaking'), findsOneWidget);
       // Under the caption, above the controls.
       final caption = tester.getRect(
-        find.text('Looking for places that are open now…'),
+        find.textContaining(
+          'Looking for places that are open now…',
+          findRichText: true,
+        ),
       );
       final pill = tester.getRect(find.byKey(const Key('nexa_voice_progress')));
       final controls = tester.getRect(find.byKey(const Key('nexa_voice_end')));
@@ -179,7 +182,12 @@ void main() {
       // The caption is still readable above it.
       expect(
         tester
-            .getRect(find.text('Looking for places that are open now…'))
+            .getRect(
+              find.textContaining(
+                'Looking for places that are open now…',
+                findRichText: true,
+              ),
+            )
             .bottom,
         lessThanOrEqualTo(short.top),
       );

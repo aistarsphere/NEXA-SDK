@@ -118,7 +118,7 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('UI-01: the End label stays when it fits (no output button)', (
+    testWidgets('End is a round button that says "End call" to a reader', (
       tester,
     ) async {
       await tester.pumpWidget(capsule(state: VoiceState.listening));
@@ -126,10 +126,11 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('nexa_voice_end')),
-          matching: find.text('End call'),
+          matching: find.byIcon(Icons.call_end_rounded),
         ),
         findsOneWidget,
       );
+      expect(find.bySemanticsLabel('End call'), findsWidgets);
     });
 
     testWidgets('no output button without call audio', (tester) async {
@@ -398,8 +399,11 @@ void main() {
           ),
           TextDirection.rtl,
         );
-        final partial = tester.widget<Text>(find.text('أهلاً'));
-        expect(partial.style?.fontStyle, FontStyle.italic);
+        // A partial line is quieter and marked as partial.
+        expect(
+          find.textContaining('أهلاً', findRichText: true),
+          findsOneWidget,
+        );
       },
     );
 

@@ -165,10 +165,7 @@ void main() {
         find.byKey(const Key('nexa_composer_voice')),
       );
       expect(button.onTap, isNull);
-      expect(
-        find.bySemanticsLabel('الميكروفون مشغول بالمكالمة'),
-        findsWidgets,
-      );
+      expect(find.bySemanticsLabel('الميكروفون مشغول بالمكالمة'), findsWidgets);
       await tester.tap(
         find.byKey(const Key('nexa_composer_voice')),
         warnIfMissed: false,
