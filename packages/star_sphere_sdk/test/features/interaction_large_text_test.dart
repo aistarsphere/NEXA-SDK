@@ -105,19 +105,24 @@ void main() {
   }
 
   group('100 %: the design sizes are unchanged', () {
-    testWidgets('select pill 36 px', (tester) async {
+    // Design spec "Primary / secondary button": 44 in a row.
+    testWidgets('select pill 44 px', (tester) async {
       await pumpList(tester, scale: 1);
-      expect(pillOf(tester, fxKey('ix_select_i1_choose')).height, 36);
+      expect(pillOf(tester, fxKey('ix_select_i1_choose')).height, 44);
     });
 
-    testWidgets('"View" button 36 px', (tester) async {
+    testWidgets('"View" button 44 px', (tester) async {
       await pumpList(tester, scale: 1, where: _Where.fromCall);
-      expect(pillOf(tester, fxKey('ix_view_only_i1')).height, 36);
+      expect(pillOf(tester, fxKey('ix_view_only_i1')).height, 44);
     });
 
-    testWidgets('ordinal badge 28 × 28', (tester) async {
+    // Design "Call": rows are numbered "1 ·" before the name.
+    testWidgets('the ordinal "1 ·" leads the name', (tester) async {
       await pumpList(tester, scale: 1, where: _Where.voice);
-      expect(tester.getSize(fxKey('ix_ordinal_1')), const Size(28, 28));
+      final number = tester.getRect(
+        find.descendant(of: fxKey('ix_ordinal_1'), matching: find.text('1')),
+      );
+      expect(number.height, greaterThan(0));
     });
   });
 

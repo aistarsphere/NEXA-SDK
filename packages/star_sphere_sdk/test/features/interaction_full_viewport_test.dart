@@ -121,7 +121,8 @@ void main() {
     final title = tester.widget<StarSphereBidiText>(
       find.widgetWithText(StarSphereBidiText, 'Results i1'),
     );
-    expect(title.maxLines, 3);
+    // Design "2× text": never clipped or ellipsized.
+    expect(title.maxLines, isNull);
     expect(
       tester.getRect(find.byKey(_surface).hitTestable()).bottom,
       moreOrLessEquals(844, epsilon: 1),

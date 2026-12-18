@@ -9,6 +9,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_inline_interaction.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ix_kit.dart';
 import 'package:star_sphere_sdk/star_sphere_sdk.dart';
 
 import 'support/interaction_fixture.dart';
@@ -443,6 +445,54 @@ void main() {
   });
 
   group('cards/2', () {
+    testWidgets('a long multi-select grid in the chat: 4 tiles, then the '
+        'Show all sheet states the bounds and pins the selection bar under '
+        'the scrolling tiles (design "Menu")', (tester) async {
+      tester.view
+        ..physicalSize = const Size(400, 900)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final s = await _start(tester);
+      final doc = _multi();
+      final first = (doc['items']! as List).first as Map<String, Object?>;
+      _present(s, 'itx_G1', 'cards', {
+        ...doc,
+        'items': [
+          for (var n = 1; n <= 8; n++) {...first, 'id': 'p$n'},
+        ],
+      }, answerable: _cardsAll);
+      await tester.pumpWidget(
+        fxApp(
+          SingleChildScrollView(
+            child: StarSphereInlineInteraction(
+              controller: s.ix,
+              interactionId: 'itx_G1',
+            ),
+          ),
+        ),
+      );
+      await fxSettle(tester);
+      expect(fxKey('ix_item_p4'), findsOneWidget);
+      expect(fxKey('ix_item_p5'), findsNothing);
+      await tester.tap(fxKey('ix_inline_all_itx_G1'));
+      await fxSettle(tester);
+      final sheet = fxKey('ix_inline_sheet_itx_G1');
+      expect(
+        find.descendant(of: sheet, matching: find.text('Choose 1 to 3')),
+        findsOneWidget,
+      );
+      final grid = tester.getRect(
+        find.descendant(of: sheet, matching: fxKey('ix_lazy_grid')),
+      );
+      final bar = tester.getRect(
+        find.descendant(of: sheet, matching: fxKey('ix_selection_itx_G1')),
+      );
+      expect(bar.top, greaterThanOrEqualTo(grid.bottom - 1));
+      expect(bar.bottom, lessThanOrEqualTo(900));
+      expect(tester.takeException(), isNull);
+      await _finish(tester, s);
+    });
+
     testWidgets('invoke: sends only the item and the action; a spinner on '
         'the tapped control while busy', (tester) async {
       final s = await _start(tester);
@@ -451,9 +501,9 @@ void main() {
       _present(s, 'itx_L1', 'cards', _single(), answerable: _cardsAll);
       await tester.pumpWidget(_list(s));
       await fxSettle(tester);
-      // Item p1: "Pick" is first, "Details" (invoke) is in the ⋯ menu.
-      await tester.tap(fxKey('ix_more_p1'));
-      await fxSettle(tester);
+      // Item p1: "Pick" is the primary pill, "Details" (invoke) the quiet
+      // text action beside it (design "List row").
+      expect(fxKey('ix_more_p1'), findsNothing);
       await tester.tap(fxKey('ix_invoke_p1_details'));
       await fxSettle(tester);
       expect(s.api.answers, hasLength(1));
@@ -463,15 +513,28 @@ void main() {
         'item_id': 'p1',
         'action_id': 'details',
       });
-      // Busy: the spinner sits on the menu; every control is disabled.
-      expect(fxKey('ix_more_busy'), findsOneWidget);
+      // Busy: the spinner sits on the tapped control; every control is
+      // disabled.
+      expect(
+        find.descendant(
+          of: fxKey('ix_invoke_p1_details'),
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
       expect(
         tester.widget<FilledButton>(fxKey('ix_select_p1_pick')).onPressed,
         isNull,
       );
       done.complete(s.ix.interaction('itx_L1')!.view);
       await fxSettle(tester);
-      expect(fxKey('ix_more_busy'), findsNothing);
+      expect(
+        find.descendant(
+          of: fxKey('ix_invoke_p1_details'),
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsNothing,
+      );
       await _finish(tester, s);
     });
 
@@ -549,7 +612,10 @@ void main() {
       await tester.tap(fxKey('ix_invoke_p1_details'));
       await fxSettle(tester);
       expect(find.text('Not available right now.'), findsOneWidget);
-      expect(tester.widget<Checkbox>(fxKey('ix_pick_p2')).onChanged, isNotNull);
+      expect(
+        tester.widget<StarSphereIxPickButton>(fxKey('ix_pick_p2')).onChanged,
+        isNotNull,
+      );
       await _finish(tester, s);
     });
 
@@ -747,7 +813,10 @@ void main() {
       await tester.tap(fxKey('ix_pick_p1'));
       await tester.pump();
       expect(find.text('1 of 2 selected'), findsOneWidget);
-      expect(tester.widget<Checkbox>(fxKey('ix_pick_p1')).value, isTrue);
+      expect(
+        tester.widget<StarSphereIxPickButton>(fxKey('ix_pick_p1')).value,
+        isTrue,
+      );
       expect(submit().onPressed, isNotNull);
       await tester.tap(fxKey('ix_pick_p2'));
       await tester.pump();
@@ -776,9 +845,15 @@ void main() {
       await fxSettle(tester);
       await tester.tap(fxKey('ix_pick_p1'));
       await tester.pump();
-      expect(tester.widget<Checkbox>(fxKey('ix_pick_p2')).onChanged, isNull);
+      expect(
+        tester.widget<StarSphereIxPickButton>(fxKey('ix_pick_p2')).onChanged,
+        isNull,
+      );
       // The picked one can still be released.
-      expect(tester.widget<Checkbox>(fxKey('ix_pick_p1')).onChanged, isNotNull);
+      expect(
+        tester.widget<StarSphereIxPickButton>(fxKey('ix_pick_p1')).onChanged,
+        isNotNull,
+      );
       await _finish(tester, s);
     });
 
@@ -802,7 +877,7 @@ void main() {
       await fxSettle(tester);
       expect(fxKey('ix_chosen_p1'), findsOneWidget);
       expect(fxKey('ix_chosen_p2'), findsOneWidget);
-      expect(find.byType(Checkbox), findsNothing);
+      expect(find.byType(StarSphereIxPickButton), findsNothing);
       expect(fxKey('ix_selection_itx_L1'), findsNothing);
       expect(fxKey('ix_page_more_itx_L1'), findsNothing);
       await _finish(tester, s);
@@ -863,7 +938,7 @@ void main() {
       expect(fxKey('ix_greyed_itx_L1'), findsOneWidget);
       expect(fxKey('ix_expired_itx_L1'), findsOneWidget);
       expect(find.text('Expired'), findsOneWidget);
-      expect(find.byType(Checkbox), findsNothing);
+      expect(find.byType(StarSphereIxPickButton), findsNothing);
       expect(find.byType(FilledButton), findsNothing);
       expect(fxKey('ix_selection_itx_L1'), findsNothing);
       await _finish(tester, s);
@@ -876,12 +951,12 @@ void main() {
       _present(s, 'itx_L1', 'cards', _multi(), answerable: _cardsAll);
       await tester.pumpWidget(_list(s));
       await fxSettle(tester);
-      expect(find.byType(Checkbox), findsNWidgets(2));
+      expect(find.byType(StarSphereIxPickButton), findsNWidgets(2));
       s.ix.ingest(fxUpdated('itx_L1', 'expired', reason: 'expired'));
       await fxSettle(tester);
       expect(fxKey('ix_greyed_itx_L1'), findsOneWidget);
       expect(fxKey('ix_expired_itx_L1'), findsOneWidget);
-      expect(find.byType(Checkbox), findsNothing);
+      expect(find.byType(StarSphereIxPickButton), findsNothing);
       expect(find.byType(FilledButton), findsNothing);
       await _finish(tester, s);
     });
@@ -895,7 +970,7 @@ void main() {
       await fxSettle(tester);
       expect(fxKey('ix_item_p1'), findsNWidgets(2));
       expect(find.byType(FilledButton), findsNothing);
-      expect(find.byType(Checkbox), findsNothing);
+      expect(find.byType(StarSphereIxPickButton), findsNothing);
       expect(find.byType(PopupMenuButton<VoidCallback>), findsNothing);
       // The page total is information, not a control.
       expect(find.text('2 of 24'), findsWidgets);
@@ -922,7 +997,7 @@ void main() {
       await tester.pumpWidget(_list(s));
       await fxSettle(tester);
       expect(fxKey('ix_item_p1'), findsOneWidget);
-      expect(find.byType(Checkbox), findsNothing);
+      expect(find.byType(StarSphereIxPickButton), findsNothing);
       expect(find.byType(FilledButton), findsNothing);
       expect(fxKey('ix_page_itx_L1'), findsNothing);
       expect(find.text('2 of 24'), findsNothing);
@@ -1361,7 +1436,7 @@ void main() {
       await tester.pumpWidget(panel(s));
       await fxSettle(tester);
       expect(fxKey('ix_item_p1'), findsOneWidget);
-      expect(find.byType(Checkbox), findsNothing);
+      expect(find.byType(StarSphereIxPickButton), findsNothing);
       expect(find.byType(FilledButton), findsNothing);
 
       _present(s, 'itx_D1', 'detail', fxContractDoc('detail-stay'));
@@ -1644,14 +1719,20 @@ void main() {
 
         await tester.tap(fxKey('ix_pick_p1'));
         await tester.pump();
-        expect(tester.widget<Checkbox>(fxKey('ix_pick_p1')).value, isTrue);
+        expect(
+          tester.widget<StarSphereIxPickButton>(fxKey('ix_pick_p1')).value,
+          isTrue,
+        );
 
         await tester.tap(fxKey('ix_surface_show_all'));
         await fxSettle(tester);
         await fxSettle(tester);
         expect(tester.takeException(), isNull);
         expect(s.active.detent, StarSphereSurfaceDetent.sheet);
-        expect(tester.widget<Checkbox>(fxKey('ix_pick_p1')).value, isTrue);
+        expect(
+          tester.widget<StarSphereIxPickButton>(fxKey('ix_pick_p1')).value,
+          isTrue,
+        );
         expect(find.text('1 of 3 selected'), findsOneWidget);
         // The submit stays under the scrolling rows, reachable.
         await tester.tap(fxKey('ix_selection_submit_itx_L1'));
@@ -1689,19 +1770,20 @@ void main() {
       ],
     );
 
-    testWidgets('a Draft 8 row with two actions keeps them at its end at a '
-        'large text size', (tester) async {
+    testWidgets('a Draft 8 row with two actions keeps both, under the text '
+        'and full width at a large text size', (tester) async {
       final s = await _start(tester, granted: fxGranted);
       _present(s, 'itx_L1', 'cards', twoActions(), answerable: ['select']);
       await tester.pumpWidget(_list(s, scale: 2));
       await fxSettle(tester);
+      expect(tester.takeException(), isNull);
       final title = tester.getRect(find.text('Item i1'));
       final pill = tester.getRect(fxKey('ix_select_i1_choose'));
-      final menu = tester.getRect(fxKey('ix_more_i1'));
-      // Beside the text (same band), after it: not under it.
-      expect(pill.left, greaterThanOrEqualTo(title.right));
-      expect(menu.left, greaterThanOrEqualTo(pill.right - 1));
-      expect(pill.center.dy, closeTo(menu.center.dy, 1));
+      final other = tester.getRect(fxKey('ix_open_i1_site'));
+      // Design "2× text": the actions go under the text, full width.
+      expect(pill.top, greaterThanOrEqualTo(title.bottom));
+      expect(other.top, greaterThanOrEqualTo(pill.bottom));
+      expect(pill.width, closeTo(other.width, 1));
       await _finish(tester, s);
     });
 

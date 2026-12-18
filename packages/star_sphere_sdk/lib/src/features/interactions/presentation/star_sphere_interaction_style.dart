@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ix_kit.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// Builds an interaction image. The default is a plain `Image.network`
@@ -23,7 +24,7 @@ final class StarSphereInteractionStyle {
     this.borderColor,
     this.highRiskColor,
     this.borderRadius = 20,
-    this.padding = const EdgeInsets.all(14),
+    this.padding = const EdgeInsets.all(16),
     this.headerImageHeight = 140,
     this.thumbnailSize = 44,
     this.imageCacheWidth = 1024,
@@ -31,8 +32,8 @@ final class StarSphereInteractionStyle {
     this.imageBuilder,
     this.surfaceRadius = 26,
     this.chipRadius = 16,
-    this.rowThumbSize = 56,
-    this.tileImageHeight = 92,
+    this.rowThumbSize = 64,
+    this.tileImageHeight = 96,
     this.peekMaxHeight = 0.4,
     this.sheetMaxHeight = 1.0,
     this.chipColor,
@@ -49,6 +50,8 @@ final class StarSphereInteractionStyle {
   /// `colorScheme.error`).
   final Color? highRiskColor;
   final double borderRadius;
+
+  /// A card's inner padding (design "Card": 16).
   final EdgeInsetsGeometry padding;
 
   /// Height of a proposal's header images.
@@ -74,10 +77,11 @@ final class StarSphereInteractionStyle {
   /// Corner radius of a history reference chip.
   final double chipRadius;
 
-  /// Thumbnail of a list row.
+  /// Thumbnail of a list row (design "List row": 64).
   final double rowThumbSize;
 
-  /// Image height of a grid / carousel tile.
+  /// Photo height of a grid tile (design "Grid tile": 96; a carousel
+  /// card's is 4 more).
   final double tileImageHeight;
 
   /// Peek height cap, as a fraction of the available height.
@@ -206,8 +210,15 @@ ButtonStyle starSphereRowPillStyle(BuildContext context) {
   );
 }
 
-/// The card's primary pill (design: accent / onAccent, 48 px).
+/// The card's primary pill (design: accent / onAccent, 48 px; Glass: the
+/// `--acG` gradient). New code uses [starSphereIxPrimaryStyle] (52 in a
+/// footer, 44 in a row).
 ButtonStyle starSpherePrimaryPillStyle(BuildContext context) {
+  final skin = StarSphereSkin.of(context);
+  return starSpherePrimaryStyle(skin).merge(_primaryPillShape(context));
+}
+
+ButtonStyle _primaryPillShape(BuildContext context) {
   final skin = StarSphereSkin.of(context);
   return FilledButton.styleFrom(
     backgroundColor: skin.accent,
@@ -263,15 +274,18 @@ ButtonStyle starSphereTextPillStyle(BuildContext context) {
   );
 }
 
-/// The header of a card in the conversation (design "Card header"): a
-/// 32 px accent-soft icon tile, the title (15 / 700), an optional muted
-/// line under it (count, provider) and an optional pill at the end.
+/// The header of a card (design "Card header"): a 36 px `--acS` icon tile
+/// (radius 12, `--acI` icon), gap 10, the title (16 / 700), an optional
+/// meta line under it (12.5 `--mut`), and at the end an optional count
+/// chip ([count], 24 tall on `--sf2`) and/or a [trailing] widget.
 class StarSphereCardHeader extends StatelessWidget {
   const StarSphereCardHeader({
     required this.icon,
     required this.title,
     this.subtitle,
     this.trailing,
+    this.count,
+    this.countSemantics,
     this.titleKey,
     this.subtitleKey,
     this.subtitleMaxLines = 1,
@@ -282,30 +296,27 @@ class StarSphereCardHeader extends StatelessWidget {
 
   final IconData icon;
   final String title;
+
+  /// The meta line (provider, place, a selection's bounds).
   final String? subtitle;
   final Widget? trailing;
+
+  /// The count chip's text, already formatted (host digits).
+  final String? count;
+
+  /// What a screen reader says for [count] ("18 results").
+  final String? countSemantics;
   final Key? titleKey;
   final Key? subtitleKey;
 
   @override
   Widget build(BuildContext context) {
     final skin = StarSphereSkin.of(context);
-    final theme = Theme.of(context);
     final sub = subtitle;
+    final n = count;
     return Row(
       children: [
-        ExcludeSemantics(
-          child: Container(
-            width: 32,
-            height: 32,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: skin.accentSoft,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, size: 17, color: skin.accentInk),
-          ),
-        ),
+        StarSphereIxIconTile(icon),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
@@ -317,11 +328,12 @@ class StarSphereCardHeader extends StatelessWidget {
                 key: titleKey,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontSize: 15,
-                  height: 21 / 15,
-                  fontWeight: FontWeight.w700,
-                  color: skin.ink,
+                style: starSphereIxText(
+                  context,
+                  16,
+                  FontWeight.w700,
+                  skin.ink,
+                  height: 22,
                 ),
               ),
               if (sub != null && sub.isNotEmpty)
@@ -330,15 +342,21 @@ class StarSphereCardHeader extends StatelessWidget {
                   key: subtitleKey,
                   maxLines: subtitleMaxLines,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontSize: 12.5,
-                    height: 17 / 12.5,
-                    color: skin.muted,
+                  style: starSphereIxText(
+                    context,
+                    12.5,
+                    FontWeight.w400,
+                    skin.muted,
+                    height: 18,
                   ),
                 ),
             ],
           ),
         ),
+        if (n != null) ...[
+          const SizedBox(width: 8),
+          StarSphereIxCountChip(n, semanticsLabel: countSemantics),
+        ],
         // Never wider than the title's share (large text: it ellipsizes).
         if (trailing != null) ...[
           const SizedBox(width: 8),

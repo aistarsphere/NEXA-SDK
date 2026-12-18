@@ -1027,11 +1027,9 @@ void main() {
       await present(tester, _viewJson('itx_C0000005', grid));
       await pumpCard(tester, 'itx_C0000005', onOpenUrl: opened.add);
       expect(find.byKey(const Key('ix_grid_2')), findsOneWidget);
-      // The second action is in the item's ⋯ menu (design "Item row &
-      // tile": first action a pill, the rest in ⋯).
-      await tester.ensureVisible(find.byKey(const Key('ix_more_p1')));
-      await tester.tap(find.byKey(const Key('ix_more_p1')));
-      await tester.pumpAndSettle();
+      // The select is the tile's round add button; the link is a quiet
+      // text action under it (design "Grid tile").
+      await tester.ensureVisible(find.byKey(const Key('ix_open_p1_more')));
       await tester.tap(find.byKey(const Key('ix_open_p1_more')));
       await tester.pumpAndSettle();
       expect(opened.single.scheme, 'https');

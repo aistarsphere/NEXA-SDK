@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ix_kit.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 // interaction/v1 Draft 9, `interactions.values/1` (contract §15.1): typed
@@ -229,7 +230,8 @@ Color starSphereToneFill(BuildContext context, InteractionTone tone) {
 }
 
 /// A status chip (`{code, label, tone}`): the provider's label, coloured
-/// by `tone` only (the tone's colour on its tint).
+/// by `tone` only (design "Status pill": a dot and the label in the tone's
+/// colour on its soft fill).
 class StarSphereStatusChip extends StatelessWidget {
   const StarSphereStatusChip(this.status, {super.key});
 
@@ -237,32 +239,15 @@ class StarSphereStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final label = status.label.pick(starSphereInteractionLocale(context));
     return Semantics(
       label: label,
       excludeSemantics: true,
-      child: Container(
+      child: StarSphereIxStatusPill(
         key: Key('ix_status_${status.code}'),
-        // Design status badge: a pill tinted by its tone, the label in the
-        // tone's colour (the words carry the meaning, never colour alone).
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-        decoration: BoxDecoration(
-          color: starSphereToneFill(context, status.tone),
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: StarSphereBidiText(
-          label,
-          key: Key('ix_status_tone_${status.tone.name}'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.labelSmall?.copyWith(
-            fontSize: 12,
-            height: 17 / 12,
-            color: starSphereToneColor(context, status.tone),
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        label: label,
+        tone: status.tone,
+        labelKey: Key('ix_status_tone_${status.tone.name}'),
       ),
     );
   }
@@ -301,15 +286,13 @@ class StarSpherePriceText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final l10n = NexaLocalizations.of(context);
+    final skin = StarSphereSkin.of(context);
     final loc = starSphereInteractionLocale(context);
+    // Design "Money": the price 15 / 700 ink, the old one 12.5 --mut.
     final base =
-        style ??
-        theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700);
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
+        style ?? starSphereIxText(context, 15, FontWeight.w700, skin.ink);
+    final muted = starSphereIxText(context, 12.5, FontWeight.w400, skin.muted);
     final was = original;
     final off = discountPercent;
     final per = unit?.pick(loc).trim() ?? '';
@@ -319,16 +302,13 @@ class StarSpherePriceText extends StatelessWidget {
         StarSphereMoneyText(
           was,
           key: const Key('ix_price_original'),
-          style: muted?.copyWith(decoration: TextDecoration.lineThrough),
+          style: muted.copyWith(decoration: TextDecoration.lineThrough),
         ),
       if (off != null)
         Text(
           l10n.ixDiscountOff(starSphereDecimalLabel(context, off)),
           key: const Key('ix_price_discount'),
-          style: muted?.copyWith(
-            color: NexaColors.of(context).success,
-            fontWeight: FontWeight.w600,
-          ),
+          style: muted.copyWith(color: skin.ok, fontWeight: FontWeight.w600),
         ),
       if (per.isNotEmpty) StarSphereBidiText(per, style: muted),
     ];
@@ -374,8 +354,14 @@ class StarSphereTypedValue extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final skin = StarSphereSkin.of(context);
     final style = this.style ?? theme.textTheme.bodyMedium;
     final label = starSphereTypedValueLabel(context, value);
+    // A chip or an icon sits where the text would: at the end of an
+    // end-aligned fact row's value, else at the start.
+    final align = DefaultTextStyle.of(context).textAlign == TextAlign.end
+        ? AlignmentDirectional.centerEnd
+        : AlignmentDirectional.centerStart;
     final Widget child;
     switch (value) {
       case InteractionTypedMoney(:final amount):
@@ -394,20 +380,16 @@ class StarSphereTypedValue extends StatelessWidget {
           style: style?.copyWith(fontWeight: FontWeight.w700),
         );
       case InteractionTypedStatus(:final status):
-        child = Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: StarSphereStatusChip(status),
-        );
+        child = Align(alignment: align, child: StarSphereStatusChip(status));
       case InteractionTypedBoolean(value: final yes):
-        final colors = NexaColors.of(context);
         child = Semantics(
           label: label,
           child: Align(
-            alignment: AlignmentDirectional.centerStart,
+            alignment: align,
             child: Icon(
               yes ? Icons.check_rounded : Icons.close_rounded,
               size: 18,
-              color: yes ? colors.success : theme.colorScheme.onSurfaceVariant,
+              color: yes ? skin.ok : skin.muted,
             ),
           ),
         );
@@ -418,11 +400,7 @@ class StarSphereTypedValue extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.star_rounded,
-                size: 16,
-                color: NexaColors.of(context).warning,
-              ),
+              Icon(Icons.star_rounded, size: 16, color: skin.accentLine),
               const SizedBox(width: 4),
               Flexible(
                 child: Text(
@@ -484,34 +462,67 @@ String starSphereFactValueLabel(BuildContext context, InteractionFact fact) {
       : fact.value.pick(starSphereInteractionLocale(context));
 }
 
-/// A label / value row of facts (reviews, details, receipts).
+/// A label / value row of facts (reviews, details, receipts), drawn as the
+/// kit's [StarSphereIxFactRow]: label 14 `--mut` at the start, value
+/// 14 / 500 ink at the end, wrapping; [divider] draws `--ln` under it.
 class StarSphereFactRow extends StatelessWidget {
-  const StarSphereFactRow(this.fact, {super.key});
+  const StarSphereFactRow(this.fact, {this.divider = false, super.key});
 
   final InteractionFact fact;
+  final bool divider;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final locale = starSphereInteractionLocale(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 2,
-            child: StarSphereBidiText(
-              fact.label.pick(locale),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(flex: 3, child: StarSphereFactValue(fact)),
-        ],
+    final skin = StarSphereSkin.of(context);
+    return StarSphereIxFactRow(
+      label: fact.label.pick(starSphereInteractionLocale(context)),
+      divider: divider,
+      value: StarSphereFactValue(
+        fact,
+        style: starSphereIxText(context, 14, FontWeight.w500, skin.ink),
       ),
     );
+  }
+}
+
+/// [fact] as a chip of a row's fact line (design "Fact chip"). Where
+/// `interactions.values/1` is drawn, a rating shows its star (`--acL`) and
+/// its value (13 / 700), and a duration, time or date its clock or
+/// calendar with the value only; every other fact reads "label value".
+/// Icons come from the value's type only, never from its words. The
+/// screen reader always hears "label: value".
+Widget starSphereIxFactChip(BuildContext context, InteractionFact fact) {
+  final loc = starSphereInteractionLocale(context);
+  final label = fact.label.pick(loc).trim();
+  final value = starSphereFactValueLabel(context, fact).trim();
+  final spoken = label.isEmpty ? value : '$label: $value';
+  final typed = StarSphereTypedValuesScope.of(context) ? fact.typed : null;
+  switch (typed) {
+    case InteractionTypedRating(value: final v):
+      return StarSphereIxFactChip(
+        icon: Icons.star_rounded,
+        text: starSphereDecimalLabel(context, v),
+        strong: true,
+        semanticsLabel: spoken,
+      );
+    case InteractionTypedDuration() ||
+        InteractionTypedTime() ||
+        InteractionTypedDateTime():
+      return StarSphereIxFactChip(
+        icon: Icons.schedule_rounded,
+        text: value,
+        semanticsLabel: spoken,
+      );
+    case InteractionTypedDate():
+      return StarSphereIxFactChip(
+        icon: Icons.calendar_today_outlined,
+        text: value,
+        semanticsLabel: spoken,
+      );
+    default:
+      return StarSphereIxFactChip(
+        text: [label, value].where((t) => t.isNotEmpty).join(' '),
+        semanticsLabel: spoken,
+      );
   }
 }

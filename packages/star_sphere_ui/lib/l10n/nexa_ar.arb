@@ -518,9 +518,9 @@
   "ixSurfaceLoading": "يتم التحميل…",
   "ixEdited": "معدّل",
   "ixEditedWas": "معدّل: كان {value}",
-  "ixFilterHint": "بحث ضمن النتائج",
+  "ixFilterHint": "ابحث في النتائج",
   "ixFilterMatches": "يطابق: {items}",
-  "ixFilterEmpty": "لا شيء يطابق «{query}»",
+  "ixFilterEmpty": "لم أجد نتائج لـ «{query}»",
   "ixFilterClear": "مسح البحث",
   "ixActivityNoResults": "لا توجد نتائج",
   "ixActivityRetry": "حاول مرة أخرى",
@@ -611,6 +611,36 @@
   "ixSelectedCount": "تم اختيار {count}",
   "ixSelectedCountOf": "تم اختيار {count} من {max}",
   "ixSelectAtLeast": "اختر {min} على الأقل",
+  "ixSelectRange": "اختر من {min} إلى {max}",
+  "@ixSelectRange": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "ixSelectUpTo": "اختر حتى {max}",
+  "@ixSelectUpTo": {
+    "placeholders": {
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "ixSubmitWithCount": "{label} ({count})",
+  "@ixSubmitWithCount": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "ixSubmitSelection": "إرسال الاختيار",
   "ixShowMore": "عرض المزيد",
   "ixShownOfTotal": "{shown} من {total}",

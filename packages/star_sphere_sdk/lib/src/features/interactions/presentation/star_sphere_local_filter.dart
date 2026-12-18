@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ix_kit.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 // Design "Dish search · Local filter" (SDK, no contract change): narrows the
@@ -149,7 +150,9 @@ class _StarSphereLocalFilterHostState extends State<StarSphereLocalFilterHost> {
   );
 }
 
-/// The filter field with its "Matches: …" helper (design "Local filter").
+/// The filter field with its "Matches: …" helper (design "Show all
+/// sheet": "Search in results", a 48 px `--sf2` pill with the search
+/// icon; ✕ clears it).
 class StarSphereLocalFilterField extends StatelessWidget {
   const StarSphereLocalFilterField({
     required this.controller,
@@ -168,9 +171,9 @@ class StarSphereLocalFilterField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final skin = StarSphereSkin.of(context);
     final query = controller.text.trim();
+    final text = starSphereIxText(context, 14.5, FontWeight.w400, skin.ink);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: Column(
@@ -178,19 +181,15 @@ class StarSphereLocalFilterField extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            height: 44,
+            constraints: const BoxConstraints(minHeight: 48),
             decoration: BoxDecoration(
-              color: scheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(22),
+              color: skin.surface2,
+              borderRadius: BorderRadius.circular(24),
             ),
-            padding: const EdgeInsetsDirectional.only(start: 14, end: 4),
+            padding: const EdgeInsetsDirectional.only(start: 16, end: 4),
             child: Row(
               children: [
-                Icon(
-                  Icons.search_rounded,
-                  size: 18,
-                  color: scheme.onSurfaceVariant,
-                ),
+                Icon(Icons.search_rounded, size: 18, color: skin.muted),
                 const SizedBox(width: 8),
                 Expanded(
                   child: TextField(
@@ -198,9 +197,11 @@ class StarSphereLocalFilterField extends StatelessWidget {
                     controller: controller,
                     focusNode: focusNode,
                     textInputAction: TextInputAction.search,
-                    style: theme.textTheme.bodyLarge?.copyWith(fontSize: 15),
+                    style: text,
+                    cursorColor: skin.accent,
                     decoration: InputDecoration(
                       hintText: l10n.ixFilterHint,
+                      hintStyle: text.copyWith(color: skin.muted),
                       isDense: true,
                       filled: false,
                       border: InputBorder.none,
@@ -213,6 +214,7 @@ class StarSphereLocalFilterField extends StatelessWidget {
                   IconButton(
                     key: const Key('ix_filter_clear'),
                     tooltip: l10n.ixFilterClear,
+                    color: skin.muted,
                     onPressed: controller.clear,
                     icon: const Icon(Icons.close_rounded, size: 18),
                   ),
@@ -227,12 +229,64 @@ class StarSphereLocalFilterField extends StatelessWidget {
                 key: const Key('ix_filter_matches'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 12,
-                  color: scheme.onSurfaceVariant,
+                style: starSphereIxText(
+                  context,
+                  12,
+                  FontWeight.w400,
+                  skin.muted,
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// No item matches the local filter (design "Empty search"): it names the
+/// query (15 / 700, centred) and offers one way out, "Clear search" (a
+/// 44 px secondary pill). [titleKey] keys the sentence.
+class StarSphereIxEmptySearch extends StatelessWidget {
+  const StarSphereIxEmptySearch({
+    required this.query,
+    required this.onClear,
+    this.titleKey = const Key('ix_filter_empty'),
+    super.key,
+  });
+
+  final String query;
+  final VoidCallback onClear;
+  final Key titleKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = NexaLocalizations.of(context);
+    final skin = StarSphereSkin.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          StarSphereBidiText(
+            l10n.ixFilterEmpty(query),
+            key: titleKey,
+            textAlign: TextAlign.center,
+            style: starSphereIxText(context, 15, FontWeight.w700, skin.ink),
+          ),
+          const SizedBox(height: 8),
+          FilledButton(
+            key: const Key('ix_filter_empty_clear'),
+            style: starSphereIxSecondaryStyle(context, footer: false).copyWith(
+              padding: const WidgetStatePropertyAll(
+                EdgeInsets.symmetric(horizontal: 16),
+              ),
+              textStyle: WidgetStatePropertyAll(
+                starSphereIxText(context, 14, FontWeight.w700, skin.ink),
+              ),
+            ),
+            onPressed: onClear,
+            child: Text(l10n.ixFilterClear),
+          ),
         ],
       ),
     );

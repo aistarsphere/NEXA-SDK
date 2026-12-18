@@ -3221,7 +3221,7 @@ abstract class NexaLocalizations {
   /// No description provided for @ixFilterEmpty.
   ///
   /// In en, this message translates to:
-  /// **'Nothing here matches “{query}”'**
+  /// **'No results for “{query}”'**
   String ixFilterEmpty(String query);
 
   /// No description provided for @ixFilterClear.
@@ -3763,6 +3763,24 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Choose at least {min}'**
   String ixSelectAtLeast(String min);
+
+  /// No description provided for @ixSelectRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose {min} to {max}'**
+  String ixSelectRange(String min, String max);
+
+  /// No description provided for @ixSelectUpTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose up to {max}'**
+  String ixSelectUpTo(String max);
+
+  /// No description provided for @ixSubmitWithCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{label} ({count})'**
+  String ixSubmitWithCount(String label, String count);
 
   /// No description provided for @ixSubmitSelection.
   ///

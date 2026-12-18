@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ix_kit.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
+import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// The transient "Preparing your order…" line of tool calls that declared
 /// a progress phrase (`tool_call_progress` `acknowledged`). It is a status,
@@ -29,7 +31,7 @@ class StarSphereInteractionProgress extends StatelessWidget {
       listenable: controller,
       builder: (context, _) {
         final loc = starSphereInteractionLocale(context);
-        final theme = Theme.of(context);
+        final skin = StarSphereSkin.of(context);
         final messages = [
           for (final m in controller.progressMessages.values)
             if ((toolCallId == null || m.toolCallId == toolCallId) &&
@@ -49,16 +51,24 @@ class StarSphereInteractionProgress extends StatelessWidget {
                   liveRegion: true,
                   child: Row(
                     children: [
-                      const SizedBox.square(
-                        dimension: 12,
-                        child: CircularProgressIndicator(strokeWidth: 1.6),
+                      SizedBox.square(
+                        dimension: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 1.6,
+                          color: skin.accentLine,
+                        ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: StarSphereBidiText(
                           m.message.pick(loc),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                          // Design: the tool line, 13 --mut.
+                          style: starSphereIxText(
+                            context,
+                            13,
+                            FontWeight.w400,
+                            skin.muted,
+                            height: 18,
                           ),
                         ),
                       ),

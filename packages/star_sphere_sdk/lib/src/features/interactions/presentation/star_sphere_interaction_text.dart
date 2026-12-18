@@ -160,6 +160,7 @@ class StarSphereInteractionImage extends StatelessWidget {
     this.width,
     this.height,
     this.borderRadius = 12,
+    this.fallback,
     super.key,
   });
 
@@ -168,26 +169,29 @@ class StarSphereInteractionImage extends StatelessWidget {
   final double? height;
   final double borderRadius;
 
+  /// Shown instead of the picture when it cannot be loaded (an unusable
+  /// URL or a failed download), e.g. the item's initial on a tinted tile.
+  /// Default: the `--sf2` placeholder.
+  final Widget? fallback;
+
   @override
   Widget build(BuildContext context) {
     final style = StarSphereInteractionTheme.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final skin = StarSphereSkin.of(context);
     final alt = image.alt.pick(starSphereInteractionLocale(context));
+    // Design "Image tile": the photo placeholder is `--sf2`.
     Widget placeholder() => Container(
       width: width,
       height: height,
-      color: scheme.surfaceContainerHigh,
+      color: skin.surface2,
       alignment: Alignment.center,
-      child: Icon(
-        Icons.image_outlined,
-        color: scheme.onSurfaceVariant,
-        size: 20,
-      ),
+      child: Icon(Icons.image_outlined, color: skin.muted, size: 20),
     );
+    Widget failed() => fallback ?? placeholder();
     final uri = Uri.tryParse(image.url);
     final Widget img;
     if (uri == null || uri.scheme != 'https') {
-      img = placeholder();
+      img = failed();
     } else if (style.imageBuilder != null) {
       img = style.imageBuilder!(context, image, width: width, height: height);
     } else {
@@ -203,7 +207,7 @@ class StarSphereInteractionImage extends StatelessWidget {
         excludeFromSemantics: true,
         loadingBuilder: (context, child, progress) =>
             progress == null ? child : placeholder(),
-        errorBuilder: (_, _, _) => placeholder(),
+        errorBuilder: (_, _, _) => failed(),
       );
     }
     return Semantics(

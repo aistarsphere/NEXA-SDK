@@ -3,6 +3,7 @@ import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ix_kit.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_receipt_entities.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
@@ -105,7 +106,6 @@ class _StarSphereEntityCardState extends State<StarSphereEntityCard> {
   @override
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
-    final theme = Theme.of(context);
     final skin = StarSphereSkin.of(context);
     final terminal = widget.place.ref.terminal;
     final id = widget.interactionId;
@@ -115,21 +115,11 @@ class _StarSphereEntityCardState extends State<StarSphereEntityCard> {
       interactionId: id,
       onOpenUrl: widget.onOpenUrl,
     );
-    final badge = Container(
+    // Design "Badge": accent while active, neutral once final.
+    final badge = StarSphereIxBadge(
+      terminal ? l10n.entityFinal : l10n.entityActive,
       key: Key('ix_entity_badge_$id'),
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-      decoration: BoxDecoration(
-        color: terminal ? skin.surface2 : skin.accentSoft,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        terminal ? l10n.entityFinal : l10n.entityActive,
-        style: theme.textTheme.labelSmall?.copyWith(
-          fontSize: 12,
-          color: terminal ? skin.muted : skin.accentInk,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
+      neutral: terminal,
     );
     final when = _when(context, widget.place.seenAt);
     final head = Padding(
@@ -144,12 +134,22 @@ class _StarSphereEntityCardState extends State<StarSphereEntityCard> {
             Text(
               l10n.entityUpdated(when),
               key: Key('ix_entity_updated_$id'),
-              style: theme.textTheme.labelMedium?.copyWith(color: skin.muted),
+              style: starSphereIxText(
+                context,
+                12.5,
+                FontWeight.w400,
+                skin.muted,
+              ),
             ),
           if (!terminal)
             Text(
               '· ${l10n.entityNotLive}',
-              style: theme.textTheme.labelSmall?.copyWith(color: skin.muted),
+              style: starSphereIxText(
+                context,
+                12.5,
+                FontWeight.w400,
+                skin.muted,
+              ),
             ),
         ],
       ),
@@ -295,7 +295,8 @@ class _StarSphereEntityHistoryLineState
   }
 }
 
-/// A terminal entity's compact summary: title, status chip and reference.
+/// A terminal entity's compact summary (design "Summary chip"): the
+/// title, the reference under it and the status pill by its tone.
 class _Compact extends StatelessWidget {
   const _Compact({required this.controller, required this.interactionId});
 
@@ -304,44 +305,20 @@ class _Compact extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final skin = StarSphereSkin.of(context);
-    final style = StarSphereInteractionTheme.of(context);
     final loc = starSphereInteractionLocale(context);
     final doc = controller.interaction(interactionId)?.view.document;
     final receipt = doc is ReceiptDocument ? doc : null;
     if (receipt == null) return const SizedBox.shrink();
-    final status = receipt.status?.label.pick(loc);
+    final status = receipt.status;
+    final label = status?.label.pick(loc);
     final ref = receipt.reference;
-    return StarSphereSkinSurface(
+    return StarSphereIxSummaryChip(
       key: Key('ix_entity_compact_$interactionId'),
-      padding: const EdgeInsets.all(14),
-      color: style.cardColor,
-      radius: BorderRadius.circular(style.borderRadius),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            receipt.title.pick(loc),
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          if (status != null && status.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(status, style: theme.textTheme.bodyMedium),
-          ],
-          if (ref != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              '${ref.label.pick(loc)} ${ref.value.pick(loc)}',
-              style: theme.textTheme.bodySmall?.copyWith(color: skin.muted),
-            ),
-          ],
-        ],
-      ),
+      icon: Icons.receipt_long_outlined,
+      title: receipt.title.pick(loc),
+      sub: ref == null ? null : '${ref.label.pick(loc)} ${ref.value.pick(loc)}',
+      outcome: label == null || label.isEmpty ? null : label,
+      outcomeTone: status?.tone ?? InteractionTone.neutral,
     );
   }
 }

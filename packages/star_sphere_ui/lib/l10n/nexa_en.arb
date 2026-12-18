@@ -855,7 +855,7 @@
       }
     }
   },
-  "ixFilterEmpty": "Nothing here matches “{query}”",
+  "ixFilterEmpty": "No results for “{query}”",
   "@ixFilterEmpty": {
     "placeholders": {
       "query": {
@@ -1119,6 +1119,36 @@
   "@ixSelectAtLeast": {
     "placeholders": {
       "min": {
+        "type": "String"
+      }
+    }
+  },
+  "ixSelectRange": "Choose {min} to {max}",
+  "@ixSelectRange": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "ixSelectUpTo": "Choose up to {max}",
+  "@ixSelectUpTo": {
+    "placeholders": {
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "ixSubmitWithCount": "{label} ({count})",
+  "@ixSubmitWithCount": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "count": {
         "type": "String"
       }
     }

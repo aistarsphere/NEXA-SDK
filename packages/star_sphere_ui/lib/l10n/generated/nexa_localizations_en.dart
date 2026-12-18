@@ -1711,7 +1711,7 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String ixFilterEmpty(String query) {
-    return 'Nothing here matches “$query”';
+    return 'No results for “$query”';
   }
 
   @override
@@ -2040,6 +2040,21 @@ class NexaLocalizationsEn extends NexaLocalizations {
   @override
   String ixSelectAtLeast(String min) {
     return 'Choose at least $min';
+  }
+
+  @override
+  String ixSelectRange(String min, String max) {
+    return 'Choose $min to $max';
+  }
+
+  @override
+  String ixSelectUpTo(String max) {
+    return 'Choose up to $max';
+  }
+
+  @override
+  String ixSubmitWithCount(String label, String count) {
+    return '$label ($count)';
   }
 
   @override

@@ -83,11 +83,12 @@ void main() {
     final price = tester.getRect(
       find.descendant(of: item, matching: find.textContaining('5,000')),
     );
-    // Order and the design's gaps: price, 8 + badge, 8 + badge, 10, facts.
-    // (A badge's text sits 9 px inside its pill: design "Item row".)
-    expect(of('New').left - price.right, 17);
-    expect(of('Top').left - of('New').right, 26);
-    expect(of('25 min').left - of('Top').right, 19);
+    // Peek's one line, in order with the design's 12 px chip gap: price,
+    // facts, badges. (A badge's text sits 9 px inside its pill: design
+    // "Badge".)
+    expect(of('25 min').left - price.right, 12);
+    expect(of('New').left - of('25 min').right, 21);
+    expect(of('Top').left - of('New').right, 30);
     final newText = tester.renderObject<RenderBox>(
       find.descendant(of: item, matching: find.text('New')),
     );

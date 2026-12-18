@@ -639,9 +639,8 @@ void main() {
       },
     ];
 
-    testWidgets('first action a tonal pill; the rest in ⋯ (links keep ↗)', (
-      tester,
-    ) async {
+    testWidgets('the select is the primary pill, the next action a quiet '
+        'text action, the rest in ⋯ (links keep ↗)', (tester) async {
       await mount(tester);
       api.onAnswer = (id, a) async => InteractionView.tryParse(
         _viewJson(id, kind: 'cards', document: _cardsDoc(items: 4)),
@@ -657,11 +656,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(byKey('ix_select_i1_choose'), findsOneWidget);
-      expect(byKey('ix_open_i1_web'), findsNothing);
+      // Design "List row": the second action is drawn beside the pill.
+      expect(byKey('ix_open_i1_web'), findsOneWidget);
       expect(byKey('ix_select_i1_alt'), findsNothing);
       await tester.tap(byKey('ix_more_i1'));
       await tester.pumpAndSettle();
-      expect(byKey('ix_open_i1_web'), findsOneWidget);
       expect(
         find.descendant(
           of: byKey('ix_open_i1_web'),

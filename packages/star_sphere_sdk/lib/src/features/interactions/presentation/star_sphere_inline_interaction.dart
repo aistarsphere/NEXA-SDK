@@ -5,6 +5,7 @@ import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphe
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ix_kit.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_local_filter.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_surface_motion.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
@@ -30,6 +31,9 @@ class StarSphereInlineInteraction extends StatelessWidget {
 
   /// Rows a list shows in the conversation before "Show all".
   static const peekItems = 3;
+
+  /// Tiles a grid shows there (two full rows, design "Menu").
+  static const peekTiles = 4;
 
   /// A card that arrived this recently enters with motion; an older one
   /// (history, scrolled back into view) is simply there.
@@ -103,8 +107,10 @@ class StarSphereInlineInteraction extends StatelessWidget {
       );
     }
     final total = d is CardsDocument ? d.items.length : 0;
-    final long = total > peekItems;
-    final skin = StarSphereSkin.of(context);
+    final peek = d is CardsDocument && d.layout == InteractionCardsLayout.grid
+        ? peekTiles
+        : peekItems;
+    final long = total > peek;
     // Design "A list card in the conversation": "Show all (n)" is the
     // card's last row, a full-width secondary pill with a chevron.
     return (
@@ -114,40 +120,17 @@ class StarSphereInlineInteraction extends StatelessWidget {
           controller: controller,
           interactionId: interactionId,
           onOpenUrl: onOpenUrl,
-          cardsMaxItems: long ? peekItems : null,
+          cardsMaxItems: long ? peek : null,
           collapseReviewLines: true,
+          // Design "Show all row": full width, 48, --sf2, chevron 16.
           cardsFooter: long
-              ? FilledButton(
+              ? StarSphereIxShowAllRow(
                   key: Key('ix_inline_all_$interactionId'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: skin.surface2,
-                    foregroundColor: skin.ink,
-                    minimumSize: const Size.fromHeight(44),
-                    shape: const StadiumBorder(),
-                    elevation: 0,
-                    textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  label: starSphereDigits(
+                    context,
+                    NexaLocalizations.of(context).ixSurfaceShowAll(total),
                   ),
                   onPressed: () => _showAll(context),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          starSphereDigits(
-                            context,
-                            NexaLocalizations.of(
-                              context,
-                            ).ixSurfaceShowAll(total),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      const Icon(Icons.chevron_right_rounded, size: 18),
-                    ],
-                  ),
                 )
               : null,
         ),
@@ -238,15 +221,24 @@ class _AllSheetState extends State<_AllSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
-    final theme = Theme.of(context);
     final skin = StarSphereSkin.of(context);
     final loc = starSphereInteractionLocale(context);
     final e = widget.controller.interaction(widget.interactionId);
     final d = e?.view.document;
     final cards = d is CardsDocument ? d : null;
     final title = cards?.title?.pick(loc);
+    String digits(int v) => starSphereDigits(context, '$v');
+    final sel = cards?.selection;
+    final max = sel?.maxSelected;
+    final min = sel?.minSelected;
+    // The meta line: a multi-selection's bounds ("Choose 1 to 10"),
+    // else the count.
     final count = cards == null
         ? null
+        : sel != null && sel.isMultiple && max != null
+        ? (min != null && min > 0
+              ? l10n.ixSelectRange(digits(min), digits(max))
+              : l10n.ixSelectUpTo(digits(max)))
         : starSphereDigits(
             context,
             l10n.ixRefCount(cards.page?.total ?? cards.items.length),
@@ -259,7 +251,10 @@ class _AllSheetState extends State<_AllSheet> {
         final filtered = query.isEmpty || cards == null
             ? null
             : cards.items.where(matches).toList();
-        final lazy = cards?.layout == InteractionCardsLayout.list;
+        // A list or a grid scrolls inside the sheet; the selection bar
+        // stays pinned at the bottom.
+        final lazy =
+            cards != null && cards.layout != InteractionCardsLayout.carousel;
         final card = StarSphereInteractionCard(
           controller: widget.controller,
           interactionId: widget.interactionId,
@@ -274,7 +269,9 @@ class _AllSheetState extends State<_AllSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 12, 12),
+              // Design "Show all sheet": header padding 8 16 10, the title
+              // 17 / 800, the count 12.5 --mut, ✕ 44 on --sf2.
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 10),
               child: Row(
                 children: [
                   Expanded(
@@ -287,19 +284,22 @@ class _AllSheetState extends State<_AllSheet> {
                             title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontSize: 17,
-                              height: 24 / 17,
-                              fontWeight: FontWeight.w700,
-                              color: skin.ink,
+                            style: starSphereIxText(
+                              context,
+                              17,
+                              FontWeight.w800,
+                              skin.ink,
+                              height: 24,
                             ),
                           ),
                         if (count != null)
                           Text(
                             count,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontSize: 12.5,
-                              color: skin.muted,
+                            style: starSphereIxText(
+                              context,
+                              12.5,
+                              FontWeight.w400,
+                              skin.muted,
                             ),
                           ),
                       ],
@@ -313,8 +313,8 @@ class _AllSheetState extends State<_AllSheet> {
                     style: IconButton.styleFrom(
                       backgroundColor: skin.surface2,
                       foregroundColor: skin.ink,
-                      fixedSize: const Size(40, 40),
-                      minimumSize: const Size(40, 40),
+                      fixedSize: const Size(44, 44),
+                      minimumSize: const Size(44, 44),
                     ),
                     onPressed: () => Navigator.maybeOf(context)?.maybePop(),
                     icon: const Icon(Icons.close_rounded, size: 20),
@@ -333,14 +333,10 @@ class _AllSheetState extends State<_AllSheet> {
               ),
             if (filtered != null && filtered.isEmpty)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                child: StarSphereBidiText(
-                  l10n.ixFilterEmpty(query),
-                  key: const Key('ix_filter_empty'),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: skin.muted,
-                  ),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                child: StarSphereIxEmptySearch(
+                  query: query,
+                  onClear: text.clear,
                 ),
               ),
             Expanded(

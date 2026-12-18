@@ -1687,7 +1687,7 @@ class NexaLocalizationsAr extends NexaLocalizations {
   }
 
   @override
-  String get ixFilterHint => 'بحث ضمن النتائج';
+  String get ixFilterHint => 'ابحث في النتائج';
 
   @override
   String ixFilterMatches(String items) {
@@ -1696,7 +1696,7 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String ixFilterEmpty(String query) {
-    return 'لا شيء يطابق «$query»';
+    return 'لم أجد نتائج لـ «$query»';
   }
 
   @override
@@ -2046,6 +2046,21 @@ class NexaLocalizationsAr extends NexaLocalizations {
   @override
   String ixSelectAtLeast(String min) {
     return 'اختر $min على الأقل';
+  }
+
+  @override
+  String ixSelectRange(String min, String max) {
+    return 'اختر من $min إلى $max';
+  }
+
+  @override
+  String ixSelectUpTo(String max) {
+    return 'اختر حتى $max';
+  }
+
+  @override
+  String ixSubmitWithCount(String label, String count) {
+    return '$label ($count)';
   }
 
   @override

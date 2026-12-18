@@ -8,6 +8,7 @@ import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphe
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_form.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ix_kit.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_proposal_body.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_receipt_body.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_surface_motion.dart';
@@ -1387,7 +1388,10 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
     final rowNotice = notice != null && rowItem != null && !e.awaitingOutcome
         ? (itemId: rowItem, notice: notice)
         : null;
-    final lazy = widget.cardsLazy && d.layout == InteractionCardsLayout.list;
+    // A list (built as it scrolls) or a grid (scrolling inside): the
+    // selection bar stays pinned under them.
+    final lazy =
+        widget.cardsLazy && d.layout != InteractionCardsLayout.carousel;
     final pager = page != null && !widget.cardsHideActions
         ? _pager(
             context,
@@ -1552,7 +1556,6 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
     CardsDocument d,
     InteractionCardsSelection selection,
   ) {
-    final theme = Theme.of(context);
     final l10n = NexaLocalizations.of(context);
     final loc = starSphereInteractionLocale(context);
     final picked = [
@@ -1580,59 +1583,40 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
         selection.allows(n) &&
         _c.answersAvailable &&
         e.canAnswer(InteractionAction.select);
+    // Design "Selection bar": the count at the start, the one submit
+    // control ("Send selection (n)") at the end, on the footer's divider.
+    // No running total: the SDK never adds prices up.
     return Padding(
       key: Key('ix_selection_${e.id}'),
       padding: const EdgeInsets.only(top: 10),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 12,
-        runSpacing: 8,
-        children: [
-          Semantics(
-            liveRegion: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  count,
-                  key: Key('ix_selection_count_${e.id}'),
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontSize: 13,
-                    color: StarSphereSkin.of(context).muted,
-                  ),
-                ),
-                if (n < min)
-                  Text(
-                    l10n.ixSelectAtLeast(digits(min)),
-                    key: Key('ix_selection_min_${e.id}'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+      child: StarSphereIxSelectionBar(
+        padding: const EdgeInsetsDirectional.only(top: 12),
+        count: count,
+        countKey: Key('ix_selection_count_${e.id}'),
+        hint: n < min ? l10n.ixSelectAtLeast(digits(min)) : null,
+        hintKey: Key('ix_selection_min_${e.id}'),
+        submit: FilledButton(
+          key: Key('ix_selection_submit_${e.id}'),
+          style: starSphereIxPrimaryStyle(context),
+          onPressed: ready
+              ? () => unawaited(
+                  _run(
+                    () => _c.selectMany(
+                      widget.interactionId,
+                      itemIds: [for (final i in picked) i.id],
+                      actionId: actionId,
                     ),
                   ),
-              ],
+                )
+              : null,
+          child: _busyLabel(
+            sending,
+            StarSphereBidiText(
+              n == 0 ? name : l10n.ixSubmitWithCount(name, digits(n)),
             ),
+            name,
           ),
-          FilledButton(
-            key: Key('ix_selection_submit_${e.id}'),
-            style: starSpherePrimaryPillStyle(
-              context,
-            ).copyWith(minimumSize: const WidgetStatePropertyAll(Size(64, 44))),
-            onPressed: ready
-                ? () => unawaited(
-                    _run(
-                      () => _c.selectMany(
-                        widget.interactionId,
-                        itemIds: [for (final i in picked) i.id],
-                        actionId: actionId,
-                      ),
-                    ),
-                  )
-                : null,
-            child: _busyLabel(sending, StarSphereBidiText(name), name),
-          ),
-        ],
+        ),
       ),
     );
   }
