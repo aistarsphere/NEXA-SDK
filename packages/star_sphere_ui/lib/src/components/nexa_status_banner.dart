@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:star_sphere_ui/src/theme/nexa_colors.dart';
-import 'package:star_sphere_ui/src/theme/nexa_shapes.dart';
+import 'package:star_sphere_ui/src/theme/star_sphere_skin.dart';
 
 /// Tone of a [NexaStatusBanner].
 enum NexaBannerTone { info, warning, error, success }
@@ -22,59 +21,54 @@ class NexaStatusBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final colors = NexaColors.of(context);
-    // Design: a tonal container, a coloured icon, body text in onSurface.
-    final (bg, iconColor, icon) = switch (tone) {
+    // The design's banner: a soft tone surface, text and icon in the tone.
+    final skin = StarSphereSkin.of(context);
+    final (bg, fg, icon) = switch (tone) {
       NexaBannerTone.info => (
-        scheme.surfaceContainerHigh,
-        colors.info,
-        Icons.info_rounded,
+        skin.surface2,
+        skin.ink,
+        Icons.info_outline_rounded,
       ),
-      NexaBannerTone.warning => (
-        colors.warningContainer,
-        colors.warning,
-        Icons.warning_rounded,
-      ),
+      NexaBannerTone.warning => (skin.warnSoft, skin.warn, Icons.wifi_rounded),
       NexaBannerTone.error => (
-        scheme.errorContainer,
-        scheme.error,
-        Icons.error_rounded,
+        skin.errorSoft,
+        skin.error,
+        Icons.warning_amber_rounded,
       ),
-      NexaBannerTone.success => (
-        colors.successContainer,
-        colors.success,
-        Icons.check_circle_rounded,
-      ),
+      NexaBannerTone.success => (skin.okSoft, skin.ok, Icons.check_rounded),
     };
-    final fg = tone == NexaBannerTone.error
-        ? scheme.onErrorContainer
-        : scheme.onSurface;
     return Semantics(
       liveRegion: true,
       child: Container(
-        margin: const EdgeInsets.fromLTRB(10, 4, 10, 6),
-        padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 8, 10),
+        margin: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+        padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 8, 8),
+        constraints: const BoxConstraints(minHeight: 44),
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(NexaShapes.large),
+          borderRadius: BorderRadius.circular(16),
         ),
         child: _layout(
           context,
-          icon: Icon(icon, color: iconColor, size: 20),
+          icon: Icon(icon, color: fg, size: 18),
           text: Text(
             message,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: fg),
+            style: TextStyle(fontSize: 13.5, height: 1.45, color: fg),
           ),
           action: actionLabel != null && onAction != null
               ? TextButton(
                   onPressed: onAction,
                   style: TextButton.styleFrom(
-                    foregroundColor: tone == NexaBannerTone.error
-                        ? scheme.error
-                        : scheme.primary,
+                    foregroundColor: tone == NexaBannerTone.info
+                        ? skin.accentInk
+                        : fg,
                   ),
-                  child: Text(actionLabel!),
+                  child: Text(
+                    actionLabel!,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
                 )
               : null,
         ),

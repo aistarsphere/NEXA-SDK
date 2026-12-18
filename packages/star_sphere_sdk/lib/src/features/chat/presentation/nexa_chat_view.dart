@@ -2027,7 +2027,6 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
         key: const Key('nexa_chat_empty'),
@@ -2036,53 +2035,42 @@ class _EmptyState extends StatelessWidget {
           constraints: BoxConstraints(
             minHeight: math.max(0, constraints.maxHeight - 28),
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.end,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
-                  borderRadius: const BorderRadiusDirectional.only(
-                    topStart: Radius.circular(16),
-                    topEnd: Radius.circular(24),
-                    bottomStart: Radius.circular(24),
-                    bottomEnd: Radius.circular(24),
+          child: IntrinsicHeight(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(height: math.max(24, constraints.maxHeight * 0.22)),
+                Text(
+                  l10n.chatEmptyTitle,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                child: Icon(
-                  Icons.auto_awesome_rounded,
-                  color: scheme.onPrimaryContainer,
-                ),
-              ),
-              const SizedBox(height: 18),
-              Text(
-                l10n.chatEmptyTitle,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                l10n.chatEmptyBody,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              if (suggestions.isNotEmpty) ...[
-                const SizedBox(height: 18),
-                for (final (i, s) in suggestions.indexed) ...[
-                  if (i > 0) const SizedBox(height: 8),
-                  _Suggestion(
-                    key: Key('nexa_suggestion_$i'),
-                    text: s,
-                    onTap: onSuggestion == null ? null : () => onSuggestion!(s),
+                const SizedBox(height: 8),
+                Text(
+                  l10n.chatEmptyBody,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    height: 1.5,
+                    color: StarSphereSkin.of(context).muted,
                   ),
-                ],
+                ),
+                const Spacer(),
+                const SizedBox(height: 24),
+                if (suggestions.isNotEmpty)
+                  for (final (i, s) in suggestions.indexed) ...[
+                    if (i > 0) const SizedBox(height: 10),
+                    _Suggestion(
+                      key: Key('nexa_suggestion_$i'),
+                      text: s,
+                      onTap: onSuggestion == null
+                          ? null
+                          : () => onSuggestion!(s),
+                    ),
+                  ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -2097,35 +2085,38 @@ class _Suggestion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Material(
-      color: scheme.surfaceContainer,
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.chat_bubble_outline_rounded,
-                  size: 20,
-                  color: scheme.primary,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    text,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w500,
+    final skin = StarSphereSkin.of(context);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return StarSphereSkinSurface(
+      radius: BorderRadius.circular(18),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 50),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(18, 10, 12, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      text,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: skin.ink,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                  Icon(
+                    rtl
+                        ? Icons.chevron_left_rounded
+                        : Icons.chevron_right_rounded,
+                    color: skin.accentInk,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
