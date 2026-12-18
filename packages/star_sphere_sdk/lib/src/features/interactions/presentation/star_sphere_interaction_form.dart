@@ -675,7 +675,7 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
     final labelStyle = quantity
         ? starSphereIxText(context, 14.5, FontWeight.w600, skin.ink)
         : starSphereIxText(context, 13, FontWeight.w700, skin.ink);
-    final name = Row(
+    final title = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Flexible(
@@ -687,9 +687,18 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
             child: Text('*', style: labelStyle.copyWith(color: skin.error)),
           ),
         ],
-        if (edited != null) ...[const SizedBox(width: 8), edited],
       ],
     );
+    // The "edited" tag goes to the next line when the room is short (a
+    // quantity's label shares its row with the stepper).
+    final Widget name = edited == null
+        ? title
+        : Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [title, edited],
+          );
     final label = hint == null
         ? name
         : Row(
