@@ -105,54 +105,60 @@ class _RingingCall extends StatelessWidget {
     final l10n = NexaLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Material(
-      color: scheme.surface,
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 48, 24, 32),
-          child: Column(
-            children: [
-              Text(
-                call.callerName ?? '',
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  color: scheme.onSurface,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                l10n.incomingCallTitle,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const Expanded(
-                child: Center(
-                  child: NexaVoiceOrb(mode: NexaOrbMode.wake, size: 180),
-                ),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _RoundAction(
-                    key: const Key('star_sphere_ringing_decline'),
-                    icon: Icons.call_end_rounded,
-                    label: l10n.incomingCallDecline,
-                    color: scheme.error,
-                    onColor: scheme.onError,
-                    onPressed: calls.decline,
+    final skin = StarSphereSkin.of(context);
+    // The style's page (Glass: the warm glow) under the ringing call.
+    return StarSphereSkinBackdrop(
+      child: Material(
+        type: MaterialType.transparency,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 56, 24, 40),
+            child: Column(
+              children: [
+                Text(
+                  call.callerName ?? '',
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    fontSize: 34,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurface,
                   ),
-                  _RoundAction(
-                    key: const Key('star_sphere_ringing_answer'),
-                    icon: Icons.call_rounded,
-                    label: l10n.incomingCallAnswer,
-                    color: const Color(0xFF1E8E3E),
-                    onColor: Colors.white,
-                    onPressed: calls.answer,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  l10n.incomingCallTitle,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
                   ),
-                ],
-              ),
-            ],
+                ),
+                const Expanded(
+                  child: Center(
+                    child: NexaVoiceOrb(mode: NexaOrbMode.wake, size: 180),
+                  ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    _RoundAction(
+                      key: const Key('star_sphere_ringing_decline'),
+                      icon: Icons.call_end_rounded,
+                      label: l10n.incomingCallDecline,
+                      color: const Color(0xFFD93A2F),
+                      onColor: Colors.white,
+                      onPressed: calls.decline,
+                    ),
+                    _RoundAction(
+                      key: const Key('star_sphere_ringing_answer'),
+                      icon: Icons.call_rounded,
+                      label: l10n.incomingCallAnswer,
+                      color: skin.call,
+                      onColor: Colors.white,
+                      onPressed: calls.answer,
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -213,23 +219,28 @@ class _LockedCallBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
-    return Material(
-      key: const Key('star_sphere_locked_call'),
-      color: Theme.of(context).colorScheme.surface,
-      child: SafeArea(
-        child: Column(
-          children: [
-            Expanded(child: calls.client.voiceView(forLockScreen: true)),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
-              child: TextButton.icon(
-                key: const Key('star_sphere_locked_call_unlock'),
-                onPressed: calls.requestUnlock,
-                icon: const Icon(Icons.lock_open_rounded),
-                label: Text(l10n.callUnlockToOpenApp),
+    return StarSphereSkinBackdrop(
+      child: Material(
+        key: const Key('star_sphere_locked_call'),
+        type: MaterialType.transparency,
+        child: SafeArea(
+          child: Column(
+            children: [
+              Expanded(child: calls.client.voiceView(forLockScreen: true)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
+                child: TextButton.icon(
+                  key: const Key('star_sphere_locked_call_unlock'),
+                  onPressed: calls.requestUnlock,
+                  style: TextButton.styleFrom(
+                    foregroundColor: StarSphereSkin.of(context).muted,
+                  ),
+                  icon: const Icon(Icons.lock_outline_rounded, size: 18),
+                  label: Text(l10n.callUnlockToOpenApp),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
