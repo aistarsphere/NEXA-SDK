@@ -154,12 +154,12 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
     muted: Color(0xFFB9ABA1),
     line: Color(0x14FFFFFF),
     border: Color(0x0DFFFFFF),
-    accent: Color(0xFFFF9A3D),
-    onAccent: Color(0xFF261003),
-    accentSoft: Color(0x2EFF8A2A),
-    accentInk: Color(0xFFFFB870),
-    accentLine: Color(0xFFFF9A3D),
-    userBubble: Color(0x38FF8A2A),
+    accent: Color(0xFFE62F0A),
+    onAccent: Color(0xFFFFFFFF),
+    accentSoft: Color(0x33E62F0A),
+    accentInk: Color(0xFFFF8A6B),
+    accentLine: Color(0xFFFF5A33),
+    userBubble: Color(0x47E62F0A),
     onUserBubble: Color(0xFFFFF7F0),
     ok: Color(0xFF8EDBAE),
     okSoft: Color(0x246ED296),
@@ -173,7 +173,7 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
     skeleton: Color(0x17FFFFFF),
     call: Color(0xFF1E8E3E),
     shadow: Color(0x80000000),
-    glow: [Color(0x80D6601C), Color(0x52602812), Color(0x000D0A09)],
+    glow: [Color(0x99E62F0A), Color(0x5C7A1A08), Color(0x000D0A09)],
     glowStops: [0.0, 0.42, 0.76],
     blurSigma: 12.0,
     fontFamily: 'Tajawal',
@@ -191,12 +191,12 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
     muted: Color(0xFF6B5D54),
     line: Color(0x1A3C2414),
     border: Color(0xB2FFFFFF),
-    accent: Color(0xFFF27A1F),
-    onAccent: Color(0xFF261003),
-    accentSoft: Color(0x24F27A1F),
-    accentInk: Color(0xFFA8480C),
-    accentLine: Color(0xFFF27A1F),
-    userBubble: Color(0x29F27A1F),
+    accent: Color(0xFFE62F0A),
+    onAccent: Color(0xFFFFFFFF),
+    accentSoft: Color(0x24E62F0A),
+    accentInk: Color(0xFFB32408),
+    accentLine: Color(0xFFE62F0A),
+    userBubble: Color(0x29E62F0A),
     onUserBubble: Color(0xFF241A14),
     ok: Color(0xFF1E6E45),
     okSoft: Color(0xFFE2F1E7),
@@ -210,7 +210,7 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
     skeleton: Color(0x143C2414),
     call: Color(0xFF1E8E3E),
     shadow: Color(0x243C2414),
-    glow: [Color(0x4CFF9A3D), Color(0x2EFFC48C), Color(0x00FAF6F2)],
+    glow: [Color(0x47E62F0A), Color(0x2EFF9A7A), Color(0x00FAF6F2)],
     glowStops: [0.0, 0.42, 0.76],
     blurSigma: 12.0,
     fontFamily: 'Tajawal',
@@ -819,6 +819,19 @@ class _GlowPainter extends CustomPainter {
     canvas
       ..drawCircle(Offset.zero, 1, paint)
       ..restore();
+    // A faint second light at the top corner: glass needs something to
+    // bend, so cards high on the page read as glass too.
+    final top = skin.glow.first;
+    final corner = Offset(size.width * 0.9, -size.height * 0.05);
+    canvas.drawCircle(
+      corner,
+      size.width * 0.9,
+      Paint()
+        ..shader = ui.Gradient.radial(corner, size.width * 0.9, [
+          top.withValues(alpha: top.a * 0.35),
+          top.withValues(alpha: 0),
+        ]),
+    );
   }
 
   @override
@@ -876,11 +889,34 @@ class StarSphereSkinSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final skin = StarSphereSkin.of(context);
     final r = radius ?? BorderRadius.circular(StarSphereSkin.cardRadius);
+    final fill = color ?? skin.surface;
+    final dark = skin.brightness == Brightness.dark;
     Widget box = DecoratedBox(
       decoration: BoxDecoration(
-        color: color ?? skin.surface,
+        color: skin.blurs ? null : fill,
+        // Glass: a sheen from the top edge down (light catching the pane)
+        // and a bright rim, so the surface reads as glass over the page.
+        gradient: skin.blurs
+            ? LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color.alphaBlend(
+                    Colors.white.withValues(alpha: dark ? 0.06 : 0.25),
+                    fill,
+                  ),
+                  fill,
+                ],
+              )
+            : null,
         borderRadius: r,
-        border: border && skin.border.a > 0
+        border: !border
+            ? null
+            : skin.blurs
+            ? Border.all(
+                color: Colors.white.withValues(alpha: dark ? 0.12 : 0.75),
+              )
+            : skin.border.a > 0
             ? Border.all(color: skin.border)
             : null,
       ),
