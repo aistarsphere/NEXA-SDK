@@ -512,7 +512,22 @@ class _Stage extends StatelessWidget {
   final VoiceTranscriptEntry? caption;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: mood,
+    // The label follows the avatar: the agent heard speaks even when the
+    // server's phase says listening (its greeting, a reply's tail).
+    builder: (context, _) => _build(
+      context,
+      mood.value == AgentBuddyState.speak &&
+              (state == VoiceState.listening ||
+                  state == VoiceState.transcribing ||
+                  state == VoiceState.thinking)
+          ? VoiceState.aiSpeaking
+          : state,
+    ),
+  );
+
+  Widget _build(BuildContext context, VoiceState state) {
     final l10n = NexaLocalizations.of(context);
     final skin = StarSphereSkin.of(context);
     final showTool =
