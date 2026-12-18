@@ -60,7 +60,11 @@ export 'package:star_sphere_ui/star_sphere_ui.dart'
         StarSphereSectionLabel,
         StarSphereRowGroup,
         StarSphereRow,
-        StarSphereSegmented;
+        StarSphereSegmented,
+        StarSphereTone,
+        StarSphereNotice,
+        StarSphereEmptyState,
+        StarSphereSkeletonRows;
 
 export 'src/compat/labeeb_names.dart';
 export 'src/compat/legacy_names.dart';

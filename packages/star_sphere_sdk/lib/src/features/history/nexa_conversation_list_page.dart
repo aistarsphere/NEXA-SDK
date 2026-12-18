@@ -146,10 +146,10 @@ class _NexaConversationListPageState extends State<NexaConversationListPage> {
               if (e.count > 0 || (e.title?.trim().isNotEmpty ?? false)) e,
           ];
           if (entries.isEmpty && h.error != null) {
-            return _Message(
+            return StarSphereEmptyState(
               key: const Key('nexa_list_error'),
               icon: Icons.cloud_off_outlined,
-              text: l10n.historyLoadFailed,
+              title: l10n.historyLoadFailed,
               action: TextButton(
                 key: const Key('nexa_list_retry'),
                 onPressed: h.refresh,
@@ -157,11 +157,20 @@ class _NexaConversationListPageState extends State<NexaConversationListPage> {
               ),
             );
           }
-          if (entries.isEmpty && !h.loading) {
-            return _Message(
+          if (entries.isEmpty && h.loading) {
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              children: const [
+                StarSphereSkinSurface(child: StarSphereSkeletonRows()),
+              ],
+            );
+          }
+          if (entries.isEmpty) {
+            return StarSphereEmptyState(
               key: const Key('nexa_list_empty'),
-              icon: Icons.forum_outlined,
-              text: l10n.listEmpty,
+              icon: Icons.edit_outlined,
+              title: l10n.listEmptyTitle,
+              body: l10n.listEmptyBody,
               action: Wrap(
                 spacing: 12,
                 runSpacing: 8,
@@ -170,8 +179,8 @@ class _NexaConversationListPageState extends State<NexaConversationListPage> {
                   FilledButton.icon(
                     key: const Key('nexa_list_empty_chat'),
                     onPressed: widget.onNew,
-                    icon: const Icon(Icons.chat_bubble_outline_rounded),
-                    label: Text(l10n.assistantStartChat),
+                    icon: const Icon(Icons.edit_outlined),
+                    label: Text(l10n.assistantNewConversation),
                   ),
                   if (widget.onCall != null)
                     OutlinedButton.icon(
@@ -206,6 +215,17 @@ class _NexaConversationListPageState extends State<NexaConversationListPage> {
                   onChanged: (v) => setState(() => _query = v),
                 ),
                 const SizedBox(height: 14),
+                if (h.error != null) ...[
+                  StarSphereNotice(
+                    key: const Key('nexa_list_offline'),
+                    tone: StarSphereTone.warn,
+                    icon: Icons.wifi_off_rounded,
+                    text: l10n.listOffline,
+                    actionLabel: l10n.retry,
+                    onAction: h.refresh,
+                  ),
+                  const SizedBox(height: 14),
+                ],
                 if (shown.isEmpty && q.isNotEmpty)
                   Padding(
                     key: const Key('nexa_list_no_matches'),
@@ -440,38 +460,6 @@ class _SearchField extends StatelessWidget {
           ),
           filled: true,
           fillColor: skin.surface2,
-        ),
-      ),
-    );
-  }
-}
-
-class _Message extends StatelessWidget {
-  const _Message({
-    required this.icon,
-    required this.text,
-    required this.action,
-    super.key,
-  });
-  final IconData icon;
-  final String text;
-  final Widget action;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 40, color: theme.colorScheme.onSurfaceVariant),
-            const SizedBox(height: 12),
-            Text(text, textAlign: TextAlign.center),
-            const SizedBox(height: 16),
-            action,
-          ],
         ),
       ),
     );

@@ -3877,6 +3877,24 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'No conversations match your search.'**
   String get listNoMatches;
+
+  /// No description provided for @listEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a conversation and tell AMEER what you need.'**
+  String get listEmptyBody;
+
+  /// No description provided for @listOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection. You\'re seeing the last saved copy.'**
+  String get listOffline;
+
+  /// No description provided for @listEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No conversations yet'**
+  String get listEmptyTitle;
 }
 
 class _NexaLocalizationsDelegate

@@ -629,5 +629,8 @@
   "listMore": "خيارات",
   "listDelete": "حذف",
   "listRenameSave": "حفظ",
-  "listNoMatches": "ماكو محادثات تطابق البحث."
+  "listNoMatches": "ماكو محادثات تطابق البحث.",
+  "listEmptyBody": "ابدأ محادثة وگول شتريد.",
+  "listOffline": "ما اكو اتصال. تشوف آخر نسخة محفوظة.",
+  "listEmptyTitle": "ماكو محادثات بعد"
 }

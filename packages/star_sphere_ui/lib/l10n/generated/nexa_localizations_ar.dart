@@ -2112,4 +2112,13 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get listNoMatches => 'ماكو محادثات تطابق البحث.';
+
+  @override
+  String get listEmptyBody => 'ابدأ محادثة وگول شتريد.';
+
+  @override
+  String get listOffline => 'ما اكو اتصال. تشوف آخر نسخة محفوظة.';
+
+  @override
+  String get listEmptyTitle => 'ماكو محادثات بعد';
 }

@@ -1175,5 +1175,8 @@
   "listMore": "Options",
   "listDelete": "Delete",
   "listRenameSave": "Save",
-  "listNoMatches": "No conversations match your search."
+  "listNoMatches": "No conversations match your search.",
+  "listEmptyBody": "Start a conversation and tell AMEER what you need.",
+  "listOffline": "No connection. You're seeing the last saved copy.",
+  "listEmptyTitle": "No conversations yet"
 }

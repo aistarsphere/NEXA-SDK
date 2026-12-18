@@ -212,3 +212,190 @@ class StarSphereSegmented<T> extends StatelessWidget {
     );
   }
 }
+
+/// The tone of a [StarSphereNotice].
+enum StarSphereTone { neutral, ok, warn, error, info }
+
+/// One line that says what happened, with at most one way out (the boards'
+/// banners: offline, failed, cancelled, saved copy, done).
+class StarSphereNotice extends StatelessWidget {
+  const StarSphereNotice({
+    required this.text,
+    this.tone = StarSphereTone.neutral,
+    this.icon,
+    this.actionLabel,
+    this.onAction,
+    super.key,
+  });
+
+  final String text;
+  final StarSphereTone tone;
+  final IconData? icon;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = StarSphereSkin.of(context);
+    final (bg, fg) = switch (tone) {
+      StarSphereTone.neutral => (skin.surface2, skin.ink),
+      StarSphereTone.ok => (skin.okSoft, skin.ok),
+      StarSphereTone.warn => (skin.warnSoft, skin.warn),
+      StarSphereTone.error => (skin.errorSoft, skin.error),
+      StarSphereTone.info => (skin.infoSoft, skin.info),
+    };
+    final glyph =
+        icon ??
+        switch (tone) {
+          StarSphereTone.neutral => Icons.info_outline_rounded,
+          StarSphereTone.ok => Icons.check_rounded,
+          StarSphereTone.warn ||
+          StarSphereTone.error => Icons.warning_amber_rounded,
+          StarSphereTone.info => Icons.info_outline_rounded,
+        };
+    return Container(
+      constraints: const BoxConstraints(minHeight: 44),
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Icon(glyph, size: 18, color: fg),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(fontSize: 13.5, height: 1.45, color: fg),
+            ),
+          ),
+          if (actionLabel != null && onAction != null)
+            TextButton(
+              onPressed: onAction,
+              style: TextButton.styleFrom(
+                foregroundColor: tone == StarSphereTone.neutral
+                    ? skin.accentInk
+                    : fg,
+                minimumSize: const Size(48, 36),
+              ),
+              child: Text(
+                actionLabel!,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A first-run or nothing-here state: a round icon, a title, one sentence
+/// and at most one action.
+class StarSphereEmptyState extends StatelessWidget {
+  const StarSphereEmptyState({
+    required this.icon,
+    required this.title,
+    this.body,
+    this.action,
+    super.key,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? body;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = StarSphereSkin.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: skin.surface2,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 28, color: skin.ink),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: skin.ink,
+              ),
+            ),
+            if (body != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                body!,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.5,
+                  color: skin.muted,
+                ),
+              ),
+            ],
+            if (action != null) ...[const SizedBox(height: 18), action!],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Skeleton rows shaped like a list (loading).
+class StarSphereSkeletonRows extends StatelessWidget {
+  const StarSphereSkeletonRows({this.rows = 4, super.key});
+
+  final int rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = StarSphereSkin.of(context);
+    Widget bar(double w, double h) => FractionallySizedBox(
+      widthFactor: w,
+      alignment: AlignmentDirectional.centerStart,
+      child: Container(
+        height: h,
+        decoration: BoxDecoration(
+          color: skin.skeleton,
+          borderRadius: BorderRadius.circular(h / 2),
+        ),
+      ),
+    );
+    return Semantics(
+      label: MaterialLocalizations.of(context).refreshIndicatorSemanticLabel,
+      child: Column(
+        children: [
+          for (var i = 0; i < rows; i++) ...[
+            if (i > 0) Divider(height: 1, color: skin.line),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+              child: Column(
+                children: [
+                  bar(0.6, 12),
+                  const SizedBox(height: 10),
+                  bar(0.9, 10),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

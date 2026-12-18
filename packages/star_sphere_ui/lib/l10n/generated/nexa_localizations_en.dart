@@ -2106,4 +2106,15 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get listNoMatches => 'No conversations match your search.';
+
+  @override
+  String get listEmptyBody =>
+      'Start a conversation and tell AMEER what you need.';
+
+  @override
+  String get listOffline =>
+      'No connection. You\'re seeing the last saved copy.';
+
+  @override
+  String get listEmptyTitle => 'No conversations yet';
 }
