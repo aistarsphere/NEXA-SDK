@@ -3,9 +3,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 void main() {
-  test("Glass's own colour is AMEER's (the logo's mocha bronze)", () {
-    expect(StarSphereSkin.glassDark.accent, const Color(0xFFBD9075));
-    expect(StarSphereSkin.glassLight.accent, const Color(0xFF7B5A49));
+  test("Glass's own colour is AMEER's logo copper, its fill the gradient", () {
+    expect(StarSphereSkin.glassDark.accent, const Color(0xFFDFA47D));
+    expect(StarSphereSkin.glassLight.accent, const Color(0xFFC98560));
+    expect(StarSphereSkin.glassDark.accentGradient, const [
+      Color(0xFFEDB489),
+      Color(0xFFD29671),
+      Color(0xFFA96A4B),
+    ]);
+    expect(StarSphereSkin.pastelDark.accentFill, isNull);
+  });
+
+  test('the gradient, top light and rim follow the chosen colour', () {
+    const ocean = Color(0xFF2F6F9F);
+    final s = StarSphereSkin.glassDark.withAccent(ocean);
+    expect(s.accentGradient, hasLength(3));
+    expect(s.accentGradient[1], s.accent);
+    expect(s.topGlow.withValues(alpha: 1), s.accent);
+    expect(s.rimAccent.withValues(alpha: 1), s.accent);
   });
 
   test('the page glow follows the chosen colour; Pastel keeps none', () {

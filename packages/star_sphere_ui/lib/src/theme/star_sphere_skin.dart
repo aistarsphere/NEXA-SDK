@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
@@ -55,6 +56,16 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
     required this.fontFamily,
     this.glow = const [],
     this.glowStops = const [],
+    this.topGlow = const Color(0x00000000),
+    this.accentGradient = const [],
+    this.surfaceGradient = const [],
+    this.sheetGradient = const [],
+    this.userBubbleGradient = const [],
+    this.rimLight = const Color(0x00000000),
+    this.rimEdge = const Color(0x00000000),
+    this.rimAccent = const Color(0x00000000),
+    this.cardShadow = const Color(0x00000000),
+    this.saturation = 1,
   });
 
   final StarSphereDesignStyle style;
@@ -140,28 +151,67 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
   final List<Color> glow;
   final List<double> glowStops;
 
+  /// Glass: the second, fainter light from the top corner (`--pg`'s first
+  /// ellipse, 95 % × 34 % at 88 % -6 %). Transparent: none.
+  final Color topGlow;
+
+  /// Glass (`--acG`): the primary fill as the logo's copper gradient,
+  /// light → main → deep at 135°. Empty: the solid [accent].
+  final List<Color> accentGradient;
+
+  /// Glass (`--sf`): the card pane, a white gradient at 160° (stops 0,
+  /// 0.45, 1 for three colours). Empty: the solid [surface].
+  final List<Color> surfaceGradient;
+
+  /// Glass (`--sheet`): sheets and panels, top → bottom. Empty: [sheet].
+  final List<Color> sheetGradient;
+
+  /// Glass (`--ub`): the user's bubble at 135°. Empty: [userBubble].
+  final List<Color> userBubbleGradient;
+
+  /// Glass (`--rim`): the 1 px light along the top inside edge, the faint
+  /// 1 px ring inside the edge, the accent light along the bottom inside
+  /// edge, and the soft shadow outside the card (0 14 36). Transparent:
+  /// none.
+  final Color rimLight;
+  final Color rimEdge;
+  final Color rimAccent;
+  final Color cardShadow;
+
+  /// Glass (`--bf` saturate): the backdrop's saturation under the blur.
+  final double saturation;
+
   bool get blurs => blurSigma > 0;
+
+  /// The primary fill: [accentGradient] when the style has one.
+  Gradient? get accentFill => accentGradient.length < 2
+      ? null
+      : LinearGradient(
+          begin: AlignmentDirectional.topStart.resolve(TextDirection.ltr),
+          end: AlignmentDirectional.bottomEnd.resolve(TextDirection.ltr),
+          colors: accentGradient,
+        );
 
   static const glassDark = StarSphereSkin(
     style: StarSphereDesignStyle.glass,
     brightness: Brightness.dark,
-    bg: Color(0xFF0D0A09),
-    surface: Color(0x12FFFFFF),
+    // AMEER's logo copper: #EDB489 light, #D29671 main, #A96A4B deep.
+    bg: Color(0xFF090706),
+    surface: Color(0x17FFFFFF),
     surface2: Color(0x17FFFFFF),
-    chip: Color(0x12FFFFFF),
-    sheet: Color(0xDB1E1714),
-    ink: Color(0xFFFFF7F0),
-    muted: Color(0xFFB9ABA1),
-    line: Color(0x14FFFFFF),
-    border: Color(0x0DFFFFFF),
-    // AMEER's own colour: the logo's mocha bronze.
-    accent: Color(0xFFBD9075),
-    onAccent: Color(0xFF2A1A10),
-    accentSoft: Color(0x33BD9075),
-    accentInk: Color(0xFFE2BFA6),
-    accentLine: Color(0xFFCF9E80),
-    userBubble: Color(0x47BD9075),
-    onUserBubble: Color(0xFFFFF7F0),
+    chip: Color(0x14FFFFFF),
+    sheet: Color(0xD6221813),
+    ink: Color(0xFFFFF6EF),
+    muted: Color(0xFFBCA99C),
+    line: Color(0x17FFFFFF),
+    border: Color(0x12FFFFFF),
+    accent: Color(0xFFDFA47D),
+    onAccent: Color(0xFF2A150B),
+    accentSoft: Color(0x29E2A77F),
+    accentInk: Color(0xFFEDB489),
+    accentLine: Color(0xFFE2A77F),
+    userBubble: Color(0x47BB815F),
+    onUserBubble: Color(0xFFFFF6EF),
     ok: Color(0xFF8EDBAE),
     okSoft: Color(0x246ED296),
     error: Color(0xFFFF8F85),
@@ -170,35 +220,45 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
     warnSoft: Color(0x24FFB45A),
     info: Color(0xFF9CC4FF),
     infoSoft: Color(0x2478AAFF),
-    scrim: Color(0x8C000000),
+    scrim: Color(0x80000000),
     skeleton: Color(0x17FFFFFF),
     call: Color(0xFF1E8E3E),
     shadow: Color(0x80000000),
-    glow: [Color(0x80BD9075), Color(0x4D5A3E30), Color(0x000D0A09)],
-    glowStops: [0.0, 0.42, 0.76],
-    blurSigma: 12.0,
+    glow: [Color(0x80D29671), Color(0x4D945B40), Color(0x00090706)],
+    glowStops: [0.0, 0.40, 0.76],
+    topGlow: Color(0x38E2A77F),
+    accentGradient: [Color(0xFFEDB489), Color(0xFFD29671), Color(0xFFA96A4B)],
+    surfaceGradient: [Color(0x21FFFFFF), Color(0x0DFFFFFF), Color(0x14FFFFFF)],
+    sheetGradient: [Color(0xC72E2019), Color(0xE016100D)],
+    userBubbleGradient: [Color(0x4DE2A77F), Color(0x42945B40)],
+    rimLight: Color(0x4DFFFFFF),
+    rimEdge: Color(0x12FFFFFF),
+    rimAccent: Color(0x1AEDB489),
+    cardShadow: Color(0x5C000000),
+    blurSigma: 30.0,
+    saturation: 1.8,
     fontFamily: 'Tajawal',
   );
 
   static const glassLight = StarSphereSkin(
     style: StarSphereDesignStyle.glass,
     brightness: Brightness.light,
-    bg: Color(0xFFFAF6F2),
-    surface: Color(0x9EFFFFFF),
-    surface2: Color(0x0F3C2414),
-    chip: Color(0x0D3C2414),
-    sheet: Color(0xE6FFFFFF),
-    ink: Color(0xFF241A14),
-    muted: Color(0xFF6B5D54),
-    line: Color(0x1A3C2414),
-    border: Color(0xB2FFFFFF),
-    accent: Color(0xFF7B5A49),
-    onAccent: Color(0xFFFFFFFF),
-    accentSoft: Color(0x247B5A49),
-    accentInk: Color(0xFF65493C),
-    accentLine: Color(0xFF7B5A49),
-    userBubble: Color(0x297B5A49),
-    onUserBubble: Color(0xFF241A14),
+    bg: Color(0xFFF8F3EF),
+    surface: Color(0xA6FFFFFF),
+    surface2: Color(0x0F5A3018),
+    chip: Color(0x0D5A3018),
+    sheet: Color(0xE0FEFAF6),
+    ink: Color(0xFF241710),
+    muted: Color(0xFF6E5B50),
+    line: Color(0x1A5A3018),
+    border: Color(0xB3FFFFFF),
+    accent: Color(0xFFC98560),
+    onAccent: Color(0xFF2A150B),
+    accentSoft: Color(0x29C98560),
+    accentInk: Color(0xFF8A4E2E),
+    accentLine: Color(0xFFB8734F),
+    userBubble: Color(0x48D69670),
+    onUserBubble: Color(0xFF241710),
     ok: Color(0xFF1E6E45),
     okSoft: Color(0xFFE2F1E7),
     error: Color(0xFFB0261E),
@@ -207,13 +267,22 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
     warnSoft: Color(0xFFFBF0D6),
     info: Color(0xFF24519B),
     infoSoft: Color(0xFFE5EDFA),
-    scrim: Color(0x5C241A14),
-    skeleton: Color(0x143C2414),
+    scrim: Color(0x57241710),
+    skeleton: Color(0x145A3018),
     call: Color(0xFF1E8E3E),
-    shadow: Color(0x243C2414),
-    glow: [Color(0x47BD9075), Color(0x2EEAD9CF), Color(0x00FAF6F2)],
+    shadow: Color(0x245A3018),
+    glow: [Color(0x75D29671), Color(0x33EDB489), Color(0x00F8F3EF)],
     glowStops: [0.0, 0.42, 0.76],
-    blurSigma: 12.0,
+    topGlow: Color(0x5CE2A77F),
+    accentGradient: [Color(0xFFE2A77F), Color(0xFFC98560), Color(0xFFA96A4B)],
+    surfaceGradient: [Color(0xCCFFFFFF), Color(0x80FFFFFF)],
+    sheetGradient: [Color(0xE6FFFDFB), Color(0xDBFCF6F1)],
+    userBubbleGradient: [Color(0x57E2A77F), Color(0x38C98560)],
+    rimLight: Color(0xF2FFFFFF),
+    rimEdge: Color(0x8CFFFFFF),
+    cardShadow: Color(0x1A5A3018),
+    blurSigma: 30.0,
+    saturation: 1.8,
     fontFamily: 'Tajawal',
   );
 
@@ -345,6 +414,10 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
         accentLine: line,
         userBubble: c.withValues(alpha: dark ? 0.22 : 0.16),
         glow: _glowOf(c),
+        topGlow: _topGlowOf(c),
+        accentGradient: _gradientOf(c),
+        userBubbleGradient: _bubbleOf(c),
+        rimAccent: _rimAccentOf(c),
       ),
       StarSphereDesignStyle.pastel => copyWith(
         accent: c,
@@ -377,6 +450,10 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
         accentLine: other.accentLine,
         userBubble: c.withValues(alpha: dark ? 0.22 : 0.3),
         glow: _glowOf(c),
+        topGlow: _topGlowOf(c),
+        accentGradient: _gradientOf(c),
+        userBubbleGradient: _bubbleOf(c),
+        rimAccent: _rimAccentOf(c),
       ),
       StarSphereDesignStyle.pastel => copyWith(
         accent: c,
@@ -400,12 +477,40 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
     final dark = brightness == Brightness.dark;
     return [
       c.withValues(alpha: dark ? 0.5 : 0.28),
-      Color.lerp(c, dark ? bg : Colors.white, 0.5)!.withValues(
-        alpha: dark ? 0.3 : 0.18,
-      ),
+      Color.lerp(
+        c,
+        dark ? bg : Colors.white,
+        0.5,
+      )!.withValues(alpha: dark ? 0.3 : 0.18),
       bg.withValues(alpha: 0),
     ];
   }
+
+  /// The chosen colour as the copper gradient's shape: lighter → it →
+  /// deeper. A style without a gradient keeps none.
+  List<Color> _gradientOf(Color c) => accentGradient.isEmpty
+      ? accentGradient
+      : [
+          Color.lerp(c, Colors.white, 0.22)!,
+          c,
+          Color.lerp(c, Colors.black, 0.28)!,
+        ];
+
+  List<Color> _bubbleOf(Color c) => userBubbleGradient.isEmpty
+      ? userBubbleGradient
+      : brightness == Brightness.dark
+      ? [
+          c.withValues(alpha: 0.30),
+          Color.lerp(c, Colors.black, 0.4)!.withValues(alpha: 0.26),
+        ]
+      : [c.withValues(alpha: 0.34), c.withValues(alpha: 0.22)];
+
+  Color _topGlowOf(Color c) => topGlow.a == 0
+      ? topGlow
+      : c.withValues(alpha: brightness == Brightness.dark ? 0.22 : 0.36);
+
+  Color _rimAccentOf(Color c) =>
+      rimAccent.a == 0 ? rimAccent : c.withValues(alpha: 0.10);
 
   /// Corner radii read from the boards.
   static const double cardRadius = 20;
@@ -758,6 +863,12 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
     Color? onUserBubble,
     double? blurSigma,
     List<Color>? glow,
+    Color? topGlow,
+    List<Color>? accentGradient,
+    List<Color>? userBubbleGradient,
+    Color? rimAccent,
+    List<Color>? surfaceGradient,
+    List<Color>? sheetGradient,
   }) => StarSphereSkin(
     style: style,
     brightness: brightness,
@@ -793,11 +904,53 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
     fontFamily: fontFamily,
     glow: glow ?? this.glow,
     glowStops: glowStops,
+    topGlow: topGlow ?? this.topGlow,
+    accentGradient: accentGradient ?? this.accentGradient,
+    surfaceGradient: surfaceGradient ?? this.surfaceGradient,
+    sheetGradient: sheetGradient ?? this.sheetGradient,
+    userBubbleGradient: userBubbleGradient ?? this.userBubbleGradient,
+    rimLight: rimLight,
+    rimEdge: rimEdge,
+    rimAccent: rimAccent ?? this.rimAccent,
+    cardShadow: cardShadow,
+    saturation: saturation,
   );
 
   @override
   StarSphereSkin lerp(StarSphereSkin? other, double t) =>
       other == null || t < 0.5 ? this : other;
+}
+
+/// A primary (accent) button's style with Glass's copper gradient
+/// (`--acG`) as its fill: `FilledButton(style: starSpherePrimaryStyle(skin)
+/// .merge(...))`. A style without a gradient gets the solid accent. Only for
+/// buttons whose fill is the accent (a theme-wide builder would also paint
+/// over buttons given their own colour).
+ButtonStyle starSpherePrimaryStyle(StarSphereSkin skin) {
+  final fill = skin.accentFill;
+  return ButtonStyle(
+    backgroundColor: WidgetStateProperty.resolveWith(
+      (s) => s.contains(WidgetState.disabled)
+          ? skin.surface2
+          : fill == null
+          ? skin.accent
+          : const Color(0x00000000),
+    ),
+    foregroundColor: WidgetStateProperty.resolveWith(
+      (s) => s.contains(WidgetState.disabled) ? skin.muted : skin.onAccent,
+    ),
+    backgroundBuilder: fill == null
+        ? null
+        : (context, states, child) => states.contains(WidgetState.disabled)
+              ? child ?? const SizedBox()
+              : DecoratedBox(
+                  decoration: ShapeDecoration(
+                    shape: const StadiumBorder(),
+                    gradient: fill,
+                  ),
+                  child: child,
+                ),
+  );
 }
 
 /// The page under every route: the skin's background and, in Glass, the
@@ -826,33 +979,47 @@ class _GlowPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = skin.bg);
     if (skin.glow.isEmpty || size.isEmpty) return;
-    // CSS: radial-gradient(130% 38% at 50% 108%, …): an ellipse 1.3 × the
-    // width and 0.38 × the height, centred below the bottom edge.
-    final rx = size.width * 1.3;
-    final ry = size.height * 0.38;
-    canvas
-      ..save()
-      ..clipRect(Offset.zero & size)
-      ..translate(size.width * 0.5, size.height * 1.08)
-      ..scale(rx, ry);
-    final paint = Paint()
-      ..shader = ui.Gradient.radial(Offset.zero, 1, skin.glow, skin.glowStops);
-    canvas
-      ..drawCircle(Offset.zero, 1, paint)
-      ..restore();
-    // A faint second light at the top corner: glass needs something to
-    // bend, so cards high on the page read as glass too.
-    final top = skin.glow.first;
-    final corner = Offset(size.width * 0.9, -size.height * 0.05);
-    canvas.drawCircle(
-      corner,
-      size.width * 0.9,
-      Paint()
-        ..shader = ui.Gradient.radial(corner, size.width * 0.9, [
-          top.withValues(alpha: top.a * 0.35),
-          top.withValues(alpha: 0),
-        ]),
+    // CSS: radial-gradient(130% 42% at 50% 110%, …): an ellipse 1.3 × the
+    // width and 0.42 × the height, centred below the bottom edge.
+    void ellipse(
+      Offset centre,
+      double rx,
+      double ry,
+      List<Color> colors,
+      List<double> stops,
+    ) {
+      canvas
+        ..save()
+        ..clipRect(Offset.zero & size)
+        ..translate(centre.dx, centre.dy)
+        ..scale(rx, ry);
+      canvas
+        ..drawCircle(
+          Offset.zero,
+          1,
+          Paint()..shader = ui.Gradient.radial(Offset.zero, 1, colors, stops),
+        )
+        ..restore();
+    }
+
+    ellipse(
+      Offset(size.width * 0.5, size.height * 1.10),
+      size.width * 1.3,
+      size.height * 0.42,
+      skin.glow,
+      skin.glowStops,
     );
+    // The second light at the top corner (95 % × 34 % at 88 % -6 %): glass
+    // needs something to bend, so cards high on the page read as glass.
+    if (skin.topGlow.a > 0) {
+      ellipse(
+        Offset(size.width * 0.88, -size.height * 0.06),
+        size.width * 0.95,
+        size.height * 0.34,
+        [skin.topGlow, skin.topGlow.withValues(alpha: 0)],
+        const [0, 0.70],
+      );
+    }
   }
 
   @override
@@ -893,6 +1060,7 @@ class StarSphereSkinSurface extends StatelessWidget {
     this.color,
     this.padding,
     this.border = true,
+    this.sheet = false,
     super.key,
   });
 
@@ -903,57 +1071,206 @@ class StarSphereSkinSurface extends StatelessWidget {
   final Color? color;
   final EdgeInsetsGeometry? padding;
 
-  /// Draws the skin's card outline.
+  /// Draws the skin's card outline (Glass: its rim and shadow).
   final bool border;
+
+  /// A sheet or panel (`--sheet`, `--rimS`): darker and less clear than a
+  /// card so text reads over anything, its shadow cast upward.
+  final bool sheet;
 
   @override
   Widget build(BuildContext context) {
     final skin = StarSphereSkin.of(context);
-    final r = radius ?? BorderRadius.circular(StarSphereSkin.cardRadius);
-    final fill = color ?? skin.surface;
-    final dark = skin.brightness == Brightness.dark;
+    final r =
+        (radius ??
+                BorderRadius.circular(
+                  sheet
+                      ? StarSphereSkin.sheetRadius
+                      : StarSphereSkin.cardRadius,
+                ))
+            .resolve(Directionality.of(context));
+    final fill = color ?? (sheet ? skin.sheet : skin.surface);
+    final colors = color != null
+        ? const <Color>[]
+        : sheet
+        ? skin.sheetGradient
+        : skin.surfaceGradient;
+    final glass = skin.blurs;
     Widget box = DecoratedBox(
       decoration: BoxDecoration(
-        color: skin.blurs ? null : fill,
-        // Glass: a sheen from the top edge down (light catching the pane)
-        // and a bright rim, so the surface reads as glass over the page.
-        gradient: skin.blurs
+        color: glass && colors.length >= 2 ? null : fill,
+        gradient: glass && colors.length >= 2
             ? LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color.alphaBlend(
-                    Colors.white.withValues(alpha: dark ? 0.06 : 0.25),
-                    fill,
-                  ),
-                  fill,
-                ],
+                // CSS 160° (cards) / 180° (sheets): top towards bottom,
+                // cards leaning a little to the end.
+                begin: sheet ? Alignment.topCenter : const Alignment(-0.34, -1),
+                end: sheet ? Alignment.bottomCenter : const Alignment(0.34, 1),
+                colors: colors,
+                stops: colors.length == 3 ? const [0, 0.45, 1] : null,
               )
             : null,
         borderRadius: r,
-        border: !border
+        border: !border || glass
             ? null
-            : skin.blurs
-            ? Border.all(
-                color: Colors.white.withValues(alpha: dark ? 0.12 : 0.75),
-              )
             : skin.border.a > 0
             ? Border.all(color: skin.border)
             : null,
       ),
+      position: DecorationPosition.background,
       child: padding == null ? child : Padding(padding: padding!, child: child),
     );
-    if (!skin.blurs) return box;
-    box = BackdropFilter.grouped(
-      filter: ui.ImageFilter.blur(
-        sigmaX: skin.blurSigma,
-        sigmaY: skin.blurSigma,
+    if (!glass) return box;
+    if (border) {
+      box = CustomPaint(
+        foregroundPainter: _RimPainter(
+          radius: r,
+          light: skin.rimLight,
+          edge: skin.rimEdge,
+          accent: sheet ? const Color(0x00000000) : skin.rimAccent,
+        ),
+        child: box,
+      );
+    }
+    final s = skin.saturation;
+    final filter = s == 1
+        ? ui.ImageFilter.blur(sigmaX: skin.blurSigma, sigmaY: skin.blurSigma)
+        : ui.ImageFilter.compose(
+            outer: ColorFilter.matrix(_saturate(s)),
+            inner: ui.ImageFilter.blur(
+              sigmaX: skin.blurSigma,
+              sigmaY: skin.blurSigma,
+            ),
+          );
+    box = ClipRRect(
+      borderRadius: r,
+      child: BackdropFilter.grouped(filter: filter, child: box),
+    );
+    if (!border || skin.cardShadow.a == 0) return box;
+    // The shadow lies only outside the pane (as CSS draws a box-shadow), so
+    // it never darkens what shows through the glass.
+    return CustomPaint(
+      painter: _OuterShadowPainter(
+        radius: r,
+        color: sheet ? skin.shadow : skin.cardShadow,
+        dy: sheet ? -12 : 14,
+        blur: sheet ? 40 : 36,
       ),
       child: box,
     );
-    return ClipRRect(
-      borderRadius: r.resolve(Directionality.of(context)),
-      child: box,
-    );
   }
+
+  static List<double> _saturate(double s) {
+    const r = 0.2126, g = 0.7152, b = 0.0722;
+    final i = 1 - s;
+    return [
+      r * i + s, g * i, b * i, 0, 0, //
+      r * i, g * i + s, b * i, 0, 0, //
+      r * i, g * i, b * i + s, 0, 0, //
+      0, 0, 0, 1, 0,
+    ];
+  }
+}
+
+/// Glass's rim (`--rim`): a 1 px light along the top inside edge that fades
+/// down the corners, a faint 1 px ring inside the edge, and the accent's
+/// light along the bottom inside edge.
+class _RimPainter extends CustomPainter {
+  _RimPainter({
+    required this.radius,
+    required this.light,
+    required this.edge,
+    required this.accent,
+  });
+
+  final BorderRadius radius;
+  final Color light;
+  final Color edge;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rrect = radius.toRRect(Offset.zero & size).deflate(0.5);
+    if (edge.a > 0) {
+      canvas.drawRRect(
+        rrect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = edge,
+      );
+    }
+    final band = math.max(radius.topLeft.y, 12.0);
+    void lit(Color c, bool top) {
+      if (c.a == 0) return;
+      canvas
+        ..save()
+        ..clipRect(
+          top
+              ? Rect.fromLTWH(0, 0, size.width, band)
+              : Rect.fromLTWH(0, size.height - band, size.width, band),
+        );
+      canvas
+        ..drawRRect(
+          rrect,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1
+            ..shader = ui.Gradient.linear(
+              Offset(0, top ? 0 : size.height),
+              Offset(0, top ? band : size.height - band),
+              [c, c.withValues(alpha: 0)],
+            ),
+        )
+        ..restore();
+    }
+
+    lit(light, true);
+    lit(accent, false);
+  }
+
+  @override
+  bool shouldRepaint(_RimPainter old) =>
+      old.radius != radius ||
+      old.light != light ||
+      old.edge != edge ||
+      old.accent != accent;
+}
+
+class _OuterShadowPainter extends CustomPainter {
+  _OuterShadowPainter({
+    required this.radius,
+    required this.color,
+    required this.dy,
+    required this.blur,
+  });
+
+  final BorderRadius radius;
+  final Color color;
+  final double dy;
+  final double blur;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rrect = radius.toRRect(Offset.zero & size);
+    final outside = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect((Offset.zero & size).inflate(blur * 2 + dy.abs()))
+      ..addRRect(rrect);
+    canvas
+      ..save()
+      ..clipPath(outside)
+      ..drawRRect(
+        rrect.shift(Offset(0, dy)),
+        Paint()
+          ..color = color
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, blur / 2),
+      )
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_OuterShadowPainter old) =>
+      old.radius != radius || old.color != color || old.dy != dy;
 }

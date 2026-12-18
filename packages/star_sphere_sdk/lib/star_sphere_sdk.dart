@@ -57,6 +57,7 @@ export 'package:star_sphere_ui/star_sphere_ui.dart'
         StarSphereSkinBackdrop,
         StarSphereSkinPageTransitions,
         StarSphereSkinSurface,
+        starSpherePrimaryStyle,
         StarSphereSectionLabel,
         StarSphereRowGroup,
         StarSphereRow,
