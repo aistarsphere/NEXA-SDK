@@ -423,10 +423,12 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
     onSecondary: bg,
     secondaryContainer: surface2,
     onSecondaryContainer: ink,
-    tertiary: info,
-    onTertiary: bg,
-    tertiaryContainer: infoSoft,
-    onTertiaryContainer: ink,
+    // Every accent role follows the chosen colour; info stays a status
+    // colour (skin.info), never an accent.
+    tertiary: accentLine,
+    onTertiary: onAccent,
+    tertiaryContainer: accentSoft,
+    onTertiaryContainer: accentInk,
     error: error,
     onError: bg,
     errorContainer: errorSoft,
