@@ -20,9 +20,9 @@ void main() {
 
       // A word gap is held; silence then listens (no return to greet).
       level.value = 0;
-      await t.pump(const Duration(milliseconds: 200));
+      await t.pump(const Duration(milliseconds: 500));
       expect(mood.value, AgentBuddyState.speak);
-      await t.pump(const Duration(milliseconds: 300));
+      await t.pump(const Duration(milliseconds: 500));
       expect(mood.value, AgentBuddyState.listen);
 
       // A reply still playing after the phase moved on keeps speaking.

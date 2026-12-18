@@ -420,7 +420,7 @@ void main() {
       await tester.pumpWidget(capsule(state: VoiceState.listening));
       await tester.pump();
       expect(shown(), AgentBuddyState.speak, reason: 'held over a word gap');
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 1000));
       expect(shown(), AgentBuddyState.listen, reason: 'no return to greet');
       await tester.pumpWidget(capsule(state: VoiceState.aiSpeaking));
       await tester.pump();

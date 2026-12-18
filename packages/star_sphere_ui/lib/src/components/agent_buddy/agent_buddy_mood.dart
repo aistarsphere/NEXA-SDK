@@ -24,7 +24,7 @@ class AgentBuddyMood extends ChangeNotifier {
     ValueListenable<double>? level,
     this.greet = true,
     this.audibleAbove = 0.035,
-    this.grace = const Duration(milliseconds: 400),
+    this.grace = const Duration(milliseconds: 900),
     this.greetFor = const Duration(seconds: 2),
   }) {
     this.level = level;
