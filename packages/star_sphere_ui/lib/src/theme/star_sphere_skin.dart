@@ -599,6 +599,10 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
         RoundedRectangleBorder(borderRadius: BorderRadius.circular(r));
     final pill = rounded(999);
     final label = t.labelLarge?.copyWith(fontWeight: FontWeight.w700);
+    // Menus, dialogs and sheets opened by Material have no blur behind
+    // them: their translucent sheet colour is laid on the page colour so
+    // the screen under them never reads through.
+    final solidSheet = Color.alphaBlend(sheet, bg);
     return base.copyWith(
       textTheme: t,
       scaffoldBackgroundColor: Colors.transparent,
@@ -762,7 +766,7 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: sheet,
+        color: solidSheet,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
@@ -773,13 +777,13 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
       ),
       menuTheme: MenuThemeData(
         style: MenuStyle(
-          backgroundColor: WidgetStatePropertyAll(sheet),
+          backgroundColor: WidgetStatePropertyAll(solidSheet),
           surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
           shape: WidgetStatePropertyAll(rounded(18)),
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: sheet,
+        backgroundColor: solidSheet,
         surfaceTintColor: Colors.transparent,
         barrierColor: scrim,
         shape: rounded(sheetRadius),
@@ -790,8 +794,8 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
         contentTextStyle: t.bodyMedium?.copyWith(color: muted),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: sheet,
-        modalBackgroundColor: sheet,
+        backgroundColor: solidSheet,
+        modalBackgroundColor: solidSheet,
         surfaceTintColor: Colors.transparent,
         modalBarrierColor: scrim,
         dragHandleColor: muted.withValues(alpha: 0.5),
