@@ -478,10 +478,7 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
       start = _MetaLabel(
         icon: Icons.wifi_off_rounded,
         text: l10n.vmWaitingNetwork,
-        style: style?.copyWith(
-          color: skin.warn,
-          fontWeight: FontWeight.w600,
-        ),
+        style: style?.copyWith(color: skin.warn, fontWeight: FontWeight.w600),
       );
     } else if (m.status == MessageStatus.pending) {
       key = 'sending';

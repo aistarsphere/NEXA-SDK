@@ -55,8 +55,8 @@ void main() {
         greaterThan(tester.getBottomLeft(hello).dy),
       );
     });
-    testWidgets('an expired session renewed by Retry: one divider between '
-        'the old and the new messages', (tester) async {
+    testWidgets('an idle session renewed (expiry): no divider, the '
+        'conversation simply goes on', (tester) async {
       client = await initMockClient();
       await tester.pumpWidget(_app(client.chatView()));
       await tester.pumpAndSettle();
@@ -81,15 +81,10 @@ void main() {
       }
       await send('after');
       expect(bloc.state.conversation.sessionId, isNot(first));
-      final divider = find.byType(StarSphereSessionEndDivider);
-      expect(divider, findsOneWidget);
-      expect(
-        tester.getTopLeft(divider).dy,
-        greaterThan(tester.getBottomLeft(find.text('before').first).dy),
-      );
+      expect(find.byType(StarSphereSessionEndDivider), findsNothing);
       expect(
         tester.getTopLeft(find.text('after').first).dy,
-        greaterThan(tester.getBottomLeft(divider).dy),
+        greaterThan(tester.getBottomLeft(find.text('before').first).dy),
       );
     });
   });

@@ -10,6 +10,7 @@ export 'l10n/generated/nexa_localizations_ar.dart';
 export 'l10n/generated/nexa_localizations_en.dart';
 export 'src/components/agent_buddy/agent_buddy.dart';
 export 'src/components/agent_buddy/agent_buddy_dock.dart';
+export 'src/components/agent_buddy/agent_buddy_mood.dart';
 export 'src/components/nexa_composer.dart';
 export 'src/components/nexa_jump_to_latest_button.dart';
 export 'src/components/nexa_live_announcer.dart';

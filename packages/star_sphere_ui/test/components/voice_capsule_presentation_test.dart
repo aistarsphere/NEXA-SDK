@@ -100,28 +100,38 @@ void main() {
     final end = find.byKey(const Key('nexa_voice_end'));
     final mute = find.byKey(const Key('nexa_voice_mute'));
 
-    testWidgets('120 px alone, 64 px with a panel (300 ms), and back; the '
-        'controls never move', (tester) async {
+    testWidgets('190 px alone; with a panel the avatar docks by the '
+        'controls (300 ms), and back; the buttons keep their row', (
+      tester,
+    ) async {
       await tester.pumpWidget(capsule());
       await tester.pump(const Duration(milliseconds: 600));
       expect(tester.getSize(orb).height, NexaVoiceCapsule.orbSize);
       final endRect = tester.getRect(end);
-      final muteRect = tester.getRect(mute);
+      final docked = find.byKey(const Key('nexa_voice_buddy_docked'));
+      expect(docked, findsNothing);
       const panel = SizedBox(key: Key('panel'), height: 200);
       await tester.pumpWidget(capsule(compact: true, interaction: panel));
       await tester.pump(const Duration(milliseconds: 150));
       final mid = tester.getSize(orb).height;
       expect(mid, lessThan(NexaVoiceCapsule.orbSize));
       expect(mid, greaterThan(NexaVoiceCapsule.orbCompactSize));
-      expect(tester.getRect(end), endRect);
-      expect(tester.getRect(mute), muteRect);
       await tester.pump(const Duration(milliseconds: 200));
       expect(tester.getSize(orb).height, NexaVoiceCapsule.orbCompactSize);
-      expect(tester.getRect(end), endRect);
+      expect(tester.getCenter(end).dy, endRect.center.dy);
+      // In the controls' row, before the buttons, centred with them.
+      expect(docked, findsOneWidget);
+      expect(tester.getSize(docked).width, NexaVoiceCapsule.buddyDockedSize);
+      expect(
+        tester.getCenter(docked).dy,
+        moreOrLessEquals(tester.getCenter(mute).dy, epsilon: 1),
+      );
+      expect(tester.getRect(docked).right, lessThan(tester.getRect(mute).left));
       await tester.pumpWidget(capsule());
       await tester.pump(const Duration(milliseconds: 400));
       expect(tester.getSize(orb).height, NexaVoiceCapsule.orbSize);
       expect(tester.getRect(end), endRect);
+      expect(docked, findsNothing);
       expect(tester.takeException(), isNull);
     });
 

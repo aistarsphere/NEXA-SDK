@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
-import 'package:star_sphere_ui/src/components/agent_buddy/agent_buddy.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 import '../helpers.dart';
@@ -412,11 +411,19 @@ void main() {
         'listens at once', (tester) async {
       AgentBuddyState shown() =>
           tester.widget<AgentBuddy>(find.byType(AgentBuddy)).state;
-      await tester.pumpWidget(capsule(state: VoiceState.aiSpeaking));
+      await tester.pumpWidget(capsule(state: VoiceState.listening));
       await tester.pump();
       expect(shown(), AgentBuddyState.greet, reason: 'the call opens');
-      await tester.pump(const Duration(milliseconds: 2100));
-      expect(shown(), AgentBuddyState.speak);
+      await tester.pumpWidget(capsule(state: VoiceState.aiSpeaking));
+      await tester.pump();
+      expect(shown(), AgentBuddyState.speak, reason: 'its greeting is heard');
+      await tester.pumpWidget(capsule(state: VoiceState.listening));
+      await tester.pump();
+      expect(shown(), AgentBuddyState.speak, reason: 'held over a word gap');
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(shown(), AgentBuddyState.listen, reason: 'no return to greet');
+      await tester.pumpWidget(capsule(state: VoiceState.aiSpeaking));
+      await tester.pump();
       await tester.pumpWidget(capsule(state: VoiceState.bargeIn));
       await tester.pump();
       expect(shown(), AgentBuddyState.listen, reason: 'no grace on barge-in');

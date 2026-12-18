@@ -68,7 +68,8 @@ export 'package:star_sphere_ui/star_sphere_ui.dart'
         AgentBuddy,
         AgentBuddyState,
         AgentBuddyColors,
-        AgentBuddyDock;
+        AgentBuddyDock,
+        AgentBuddyMood;
 
 export 'src/compat/labeeb_names.dart';
 export 'src/compat/legacy_names.dart';

@@ -1030,19 +1030,19 @@ class _ChatBodyState extends State<_ChatBody> {
       _sessionEnds.clear();
       _endedSessions.clear();
     }
+    // An idle session that timed out is renewed in the same conversation
+    // without the user doing anything: nothing to mark (a line each few
+    // idle minutes read as the chat ending). Only a real end is marked.
     if (b.phase == ConversationPhase.ended &&
-        a.phase != ConversationPhase.ended) {
+        a.phase != ConversationPhase.ended &&
+        !_renewed(b)) {
       _noteSessionEnd(b);
-      return;
-    }
-    // A renewed session (expiry, stale state): the old one ended where the
-    // new one starts.
-    final was = a.sessionId?.value;
-    final is_ = b.sessionId?.value;
-    if (was != null && is_ != null && was != is_ && a.messages.isNotEmpty) {
-      _noteSessionEnd(a, sessionId: was);
     }
   }
+
+  /// The session ended only to be renewed (idle expiry).
+  static bool _renewed(ConversationState c) =>
+      c.endReason == SessionEndReason.expired;
 
   /// Folds adjacent tool call items into [_ToolTurn]s. A turn after the
   /// last user message may offer a retry of that message.
@@ -1395,7 +1395,9 @@ class _ChatBodyState extends State<_ChatBody> {
         _noteConnection(state.connection);
         _trackSessionEnd(prev, state);
         if (widget.status case final status?) {
-          status.value = state.conversation.phase == ConversationPhase.ended
+          status.value =
+              state.conversation.phase == ConversationPhase.ended &&
+                  !_renewed(state.conversation)
               ? NexaChatStatus.ended
               : switch (state.connection) {
                   ChatConnection.connected => NexaChatStatus.connected,

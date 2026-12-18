@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_ui/l10n/generated/nexa_localizations.dart';
 import 'package:star_sphere_ui/src/components/agent_buddy/agent_buddy.dart';
+import 'package:star_sphere_ui/src/components/agent_buddy/agent_buddy_mood.dart';
 import 'package:star_sphere_ui/src/components/nexa_rich_text.dart';
 import 'package:star_sphere_ui/src/components/nexa_status_banner.dart';
 import 'package:star_sphere_ui/src/theme/nexa_motion.dart';
@@ -78,7 +79,13 @@ class NexaVoiceCapsule extends StatefulWidget {
   /// [compact] (design "Transitions · Voice", 300 ms; instant under reduced
   /// motion). The call controls never move.
   static const double orbSize = 190;
-  static const double orbCompactSize = 64;
+
+  /// The stage's avatar slot while a panel is open: empty, the avatar is
+  /// docked by the controls ([buddyDockedSize]).
+  static const double orbCompactSize = 0;
+
+  /// The avatar by the call controls while a panel is open.
+  static const double buddyDockedSize = 56;
 
   /// A host panel docked directly above the call controls (the SDK's Active
   /// Interaction Surface). It never covers the controls: it takes at most
@@ -216,6 +223,22 @@ class NexaVoiceCapsule extends StatefulWidget {
 class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule> {
   late bool _captions = widget.showTranscript;
 
+  /// One avatar state for the call, whether the avatar is on the stage or
+  /// docked by the controls (moving it keeps its greeting and timers).
+  late final AgentBuddyMood _mood = AgentBuddyMood(level: widget.agentLevel);
+
+  @override
+  void didUpdateWidget(NexaVoiceCapsule oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _mood.level = widget.agentLevel;
+  }
+
+  @override
+  void dispose() {
+    _mood.dispose();
+    super.dispose();
+  }
+
   bool get _inCall => switch (widget.state) {
     VoiceState.idle ||
     VoiceState.ended ||
@@ -234,6 +257,7 @@ class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule> {
     final progress = _inCall && phrase != null && phrase.trim().isNotEmpty
         ? phrase
         : null;
+    _mood.update(state, inCall: _inCall);
     // The design: the page itself (the style's backdrop shows through),
     // banners at the top, the orb with its label in the middle, the
     // captions card above the controls, the controls on the page.
@@ -308,9 +332,9 @@ class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule> {
                     delegate: _CallBodyLayout(
                       // The orb (compact), its label and, on hold by
                       // another app, Resume always stay above a panel.
+                      // The state label and the newest caption line.
                       stageMin:
-                          NexaVoiceCapsule.orbCompactSize +
-                          40 +
+                          104 +
                           (_inCall &&
                                   widget.hold == NexaVoiceHold.otherApp &&
                                   widget.onResume != null
@@ -332,6 +356,7 @@ class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule> {
                           progress: progress,
                           compact: widget.compact,
                           agentLevel: widget.agentLevel,
+                          mood: _mood,
                           // With a panel open the captions card makes room:
                           // the newest line is read under the label.
                           caption: widget.compact && _captions
@@ -377,6 +402,16 @@ class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule> {
           onToggleMute: widget.onToggleMute,
           output: widget.output,
           onToggleOutput: widget.onToggleOutput,
+          // A panel open (a tool, a list, a form): the avatar sits by the
+          // controls, the panel gets the room above them.
+          buddy: _inCall && widget.compact
+              ? _Buddy(
+                  key: const Key('nexa_voice_buddy_docked'),
+                  mood: _mood,
+                  level: widget.agentLevel,
+                  size: NexaVoiceCapsule.buddyDockedSize,
+                )
+              : null,
         ),
       ],
     );
@@ -457,10 +492,12 @@ class _Stage extends StatelessWidget {
     this.hold,
     this.onResume,
     this.progress,
+    required this.mood,
     this.caption,
     this.agentLevel,
   });
 
+  final AgentBuddyMood mood;
   final ValueListenable<double>? agentLevel;
   final VoiceState state;
   final bool muted;
@@ -506,19 +543,14 @@ class _Stage extends StatelessWidget {
     final hint = mutedNow
         ? l10n.voiceHintMuted
         : NexaVoiceCapsule.voiceStateHint(l10n, state);
-    final look = held != null || mutedNow
-        ? StarSphereOrbLook.muted
-        : showTool
-        ? StarSphereOrbLook.tool
-        : StarSphereCallOrb.lookFor(state);
     Widget content(VoiceTranscriptEntry? line) => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Semantics(
           label: l10n.semanticsVoiceOrb(label),
           child: ExcludeSemantics(
-            // 120 px alone, 64 px while a panel is open; the orb scales
-            // uniformly inside the slot, the controls below stay put.
+            // 190 px alone; while a panel is open the slot closes and the
+            // avatar sits by the controls.
             child: AnimatedContainer(
               key: const Key('nexa_voice_orb_slot'),
               duration: NexaMotion.of(context, NexaMotion.medium),
@@ -527,22 +559,21 @@ class _Stage extends StatelessWidget {
                   ? NexaVoiceCapsule.orbCompactSize
                   : NexaVoiceCapsule.orbSize,
               alignment: Alignment.center,
-              // The agent's avatar (AgentBuddy): large alone, small while a
-              // panel is open (it never covers the panel or the controls).
-              child: _Buddy(
-                key: const Key('nexa_voice_pill'),
-                state: state,
-                look: look,
-                inCall: inCall,
-                level: agentLevel,
-                size: compact
-                    ? NexaVoiceCapsule.orbCompactSize
-                    : NexaVoiceCapsule.orbSize,
-              ),
+              clipBehavior: Clip.hardEdge,
+              decoration: const BoxDecoration(),
+              // The agent's avatar (AgentBuddy), large on the stage.
+              child: compact
+                  ? null
+                  : _Buddy(
+                      key: const Key('nexa_voice_pill'),
+                      mood: mood,
+                      level: agentLevel,
+                      size: NexaVoiceCapsule.orbSize,
+                    ),
             ),
           ),
         ),
-        SizedBox(height: compact ? 8 : 14),
+        SizedBox(height: compact ? 0 : 14),
         Semantics(
           liveRegion: true,
           child: AnimatedSwitcher(
@@ -832,7 +863,11 @@ class _Controls extends StatelessWidget {
     this.onToggleMute,
     this.output,
     this.onToggleOutput,
+    this.buddy,
   });
+
+  /// The avatar docked at the start of the controls (a panel is open).
+  final Widget? buddy;
   final NexaVoiceOutput? output;
   final VoidCallback? onToggleOutput;
   final bool inCall;
@@ -931,15 +966,43 @@ class _Controls extends StatelessWidget {
         semanticLabel: l10n.voiceEnd,
       ),
     ];
+    final motion = NexaMotion.of(context, NexaMotion.medium);
+    final docked = buddy == null
+        ? const SizedBox(height: 64)
+        : Padding(
+            padding: const EdgeInsetsDirectional.only(end: 16),
+            child: ExcludeSemantics(child: buddy),
+          );
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(32, 14, 32, 24),
+        padding: EdgeInsetsDirectional.fromSTEB(
+          buddy == null ? 32 : 20,
+          14,
+          32,
+          24,
+        ),
         child: Row(
-          mainAxisAlignment: buttons.length > 2
-              ? MainAxisAlignment.spaceBetween
-              : MainAxisAlignment.spaceEvenly,
-          children: buttons,
+          children: [
+            // (AnimatedSize cannot run with a zero duration: reduced
+            // motion swaps at once.)
+            if (motion == Duration.zero)
+              docked
+            else
+              AnimatedSize(
+                duration: motion,
+                curve: NexaMotion.emphasized,
+                child: docked,
+              ),
+            Expanded(
+              child: Row(
+                mainAxisAlignment: buttons.length > 2
+                    ? MainAxisAlignment.spaceBetween
+                    : MainAxisAlignment.spaceEvenly,
+                children: buttons,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1375,100 +1438,27 @@ class _ProgressPill extends StatelessWidget {
   }
 }
 
-/// The avatar's state from the call: greet for 2 s when the call opens,
-/// then listen / think / speak; speak is held 300 ms so a pause between
-/// sentences does not flicker; an interruption goes to listen at once.
-class _Buddy extends StatefulWidget {
-  const _Buddy({
-    required this.state,
-    required this.look,
-    required this.inCall,
-    required this.size,
-    this.level,
-    super.key,
-  });
+/// The avatar with the call's state ([AgentBuddyMood]) and colours from
+/// the accent.
+class _Buddy extends StatelessWidget {
+  const _Buddy({required this.mood, required this.size, this.level, super.key});
 
-  final VoiceState state;
-  final StarSphereOrbLook look;
-  final bool inCall;
+  final AgentBuddyMood mood;
   final double size;
   final ValueListenable<double>? level;
 
   @override
-  State<_Buddy> createState() => _BuddyState();
-}
-
-class _BuddyState extends State<_Buddy> {
-  bool _greeting = true;
-  Timer? _greet;
-  Timer? _speakGrace;
-  AgentBuddyState _shown = AgentBuddyState.greet;
-
-  @override
-  void initState() {
-    super.initState();
-    _greet = Timer(const Duration(seconds: 2), () {
-      if (mounted) setState(() => _greeting = false);
-    });
-    _shown = _target();
-  }
-
-  @override
-  void dispose() {
-    _greet?.cancel();
-    _speakGrace?.cancel();
-    super.dispose();
-  }
-
-  AgentBuddyState _target() {
-    if (_greeting && widget.inCall) return AgentBuddyState.greet;
-    return switch (widget.state) {
-      VoiceState.aiSpeaking => AgentBuddyState.speak,
-      VoiceState.transcribing ||
-      VoiceState.thinking ||
-      VoiceState.modelBusy ||
-      VoiceState.connecting ||
-      VoiceState.reconnecting => AgentBuddyState.think,
-      _ => AgentBuddyState.listen,
-    };
-  }
-
-  @override
-  void didUpdateWidget(_Buddy old) {
-    super.didUpdateWidget(old);
-    // An interruption ends the greeting and the speech at once.
-    if (widget.state == VoiceState.bargeIn ||
-        widget.state == VoiceState.userSpeaking) {
-      _greeting = false;
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final next = _target();
-    final interrupted =
-        widget.state == VoiceState.bargeIn ||
-        widget.state == VoiceState.userSpeaking;
-    if (_shown == AgentBuddyState.speak &&
-        next != AgentBuddyState.speak &&
-        !interrupted) {
-      // Hold speak briefly: the reply may continue after a pause.
-      _speakGrace ??= Timer(const Duration(milliseconds: 300), () {
-        _speakGrace = null;
-        if (mounted) setState(() => _shown = _target());
-      });
-    } else {
-      _speakGrace?.cancel();
-      _speakGrace = null;
-      _shown = next;
-    }
     final skin = StarSphereSkin.of(context);
-    return AgentBuddy(
-      state: _shown,
-      size: widget.size,
-      level: widget.level,
-      showShadow: widget.size > 100,
-      colors: AgentBuddyColors.fromMain(skin.accent),
+    return ListenableBuilder(
+      listenable: mood,
+      builder: (context, _) => AgentBuddy(
+        state: mood.value,
+        size: size,
+        level: level,
+        showShadow: size > 100,
+        colors: AgentBuddyColors.fromMain(skin.accent),
+      ),
     );
   }
 }

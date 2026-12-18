@@ -91,9 +91,7 @@ class NexaVoiceMicButton extends StatelessWidget {
     final halo = holding && on && !quiet
         ? [
             BoxShadow(
-              color: (armed ? skin.error : skin.accent).withValues(
-                alpha: 0.22,
-              ),
+              color: (armed ? skin.error : skin.accent).withValues(alpha: 0.22),
               spreadRadius: 8,
             ),
           ]
@@ -198,11 +196,7 @@ class NexaVoiceHoldBar extends StatelessWidget {
           ? Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  Icons.delete_outline_rounded,
-                  color: skin.error,
-                  size: 18,
-                ),
+                Icon(Icons.delete_outline_rounded, color: skin.error, size: 18),
                 const SizedBox(width: 8),
                 Text(
                   l10n.vmReleaseToCancel,
@@ -217,10 +211,7 @@ class NexaVoiceHoldBar extends StatelessWidget {
             )
           : Row(
               children: [
-                _Timer(
-                  elapsed: c.elapsed,
-                  color: style.recordColorOf(context),
-                ),
+                _Timer(elapsed: c.elapsed, color: style.recordColorOf(context)),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(

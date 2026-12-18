@@ -80,6 +80,10 @@ class _StarSphereCallPillState extends State<StarSphereCallPill> {
   void _onLevels() =>
       _level.value = (widget.voice.levels.value.agent * 3.5).clamp(0.0, 1.0);
 
+  /// The avatar speaks when the agent is heard, not only on the server's
+  /// "speaking" phase.
+  late final AgentBuddyMood _mood = AgentBuddyMood(level: _level, greet: false);
+
   ValueListenable<bool>? _attention;
 
   @override
@@ -119,6 +123,7 @@ class _StarSphereCallPillState extends State<StarSphereCallPill> {
   void dispose() {
     widget.voice.state.removeListener(_onState);
     widget.voice.levels.removeListener(_onLevels);
+    _mood.dispose();
     _level.dispose();
     _attention?.removeListener(_onAttention);
     _tick?.cancel();
@@ -175,6 +180,7 @@ class _StarSphereCallPillState extends State<StarSphereCallPill> {
   @override
   Widget build(BuildContext context) {
     final s = widget.voice.state.value;
+    _mood.update(s.phase, inCall: s.isActive);
     final failed = widget.showFailure && StarSphereCallPill.callFailed(s);
     if (!s.isActive && !failed) return const SizedBox.shrink();
     final l10n = NexaLocalizations.of(context);
@@ -363,26 +369,20 @@ class _StarSphereCallPillState extends State<StarSphereCallPill> {
                                         !weak &&
                                         !s.muted
                                     ? ClipOval(
-                                        child: AgentBuddy(
-                                          key: const Key(
-                                            'star_sphere_call_pill_buddy',
+                                        child: ListenableBuilder(
+                                          listenable: _mood,
+                                          builder: (context, _) => AgentBuddy(
+                                            key: const Key(
+                                              'star_sphere_call_pill_buddy',
+                                            ),
+                                            size: 40,
+                                            showShadow: false,
+                                            level: _level,
+                                            colors: AgentBuddyColors.fromMain(
+                                              skin.accent,
+                                            ),
+                                            state: _mood.value,
                                           ),
-                                          size: 40,
-                                          showShadow: false,
-                                          level: _level,
-                                          colors: AgentBuddyColors.fromMain(
-                                            skin.accent,
-                                          ),
-                                          state: switch (s.phase) {
-                                            VoiceState.aiSpeaking =>
-                                              AgentBuddyState.speak,
-                                            VoiceState.transcribing ||
-                                            VoiceState.thinking ||
-                                            VoiceState.modelBusy ||
-                                            VoiceState.connecting =>
-                                              AgentBuddyState.think,
-                                            _ => AgentBuddyState.listen,
-                                          },
                                         ),
                                       )
                                     : Icon(

@@ -629,8 +629,8 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('avatar 190 → 64 px while the panel is open, back when it is '
-        'minimised; the controls never move', (tester) async {
+    testWidgets('avatar 190 px on the stage; while the panel is open it '
+        'docks by the controls; back when it is minimised', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -643,20 +643,21 @@ void main() {
       final mute = find.byKey(const Key('nexa_voice_mute'));
       expect(tester.getSize(orb).height, 190);
       final endRect = tester.getRect(end);
-      final muteRect = tester.getRect(mute);
+      final docked = find.byKey(const Key('nexa_voice_buddy_docked'));
+      expect(docked, findsNothing);
       ix.ingest(_cards('itx_P1'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 150));
-      // Mid-animation: the controls stay where they were.
-      expect(tester.getRect(end), endRect);
-      expect(tester.getRect(mute), muteRect);
       await _settle(tester);
-      expect(tester.getSize(orb).height, 64);
-      expect(tester.getRect(end), endRect);
+      expect(tester.getSize(orb).height, 0);
+      expect(docked, findsOneWidget);
+      // In the controls' row.
+      expect(tester.getCenter(docked).dy, tester.getCenter(mute).dy);
+      expect(tester.getCenter(end).dy, endRect.center.dy);
       await tester.tap(find.byKey(const Key('ix_surface_close')));
       await _settle(tester);
       expect(tester.getSize(orb).height, 190);
       expect(tester.getRect(end), endRect);
+      expect(docked, findsNothing);
       expect(tester.takeException(), isNull);
       await finish(tester);
     });
@@ -679,7 +680,7 @@ void main() {
       await tester.pump();
       expect(
         tester.getSize(find.byKey(const Key('nexa_voice_orb_slot'))).height,
-        64,
+        0,
       );
       await finish(tester);
     });
