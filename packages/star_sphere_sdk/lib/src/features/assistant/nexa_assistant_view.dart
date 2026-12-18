@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_device/star_sphere_device.dart'
     show PluginUrlOpener;
 import 'package:star_sphere_sdk/src/features/assistant/nexa_assistant_options.dart';
+import 'package:star_sphere_sdk/src/features/chat/presentation/nexa_chat_view.dart'
+    show NexaChatStatus;
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_surface_presentation.dart';
 import 'package:star_sphere_sdk/src/features/history/nexa_conversation_list_page.dart';
 import 'package:star_sphere_sdk/src/features/history/nexa_history.dart';
@@ -288,8 +291,14 @@ class _AssistantScope extends StatelessWidget {
 // ------------------------------------------------------------------ header
 
 class _BrandTitle extends StatelessWidget {
-  const _BrandTitle({required this.assistant});
+  const _BrandTitle({required this.assistant, this.status, this.badge = true});
   final NexaAssistantView assistant;
+
+  /// The chat's state, said under the name (instead of the brand line).
+  final ValueListenable<NexaChatStatus>? status;
+
+  /// Shows the host's header badge beside the name (else it is an action).
+  final bool badge;
 
   /// Below this width the mark is dropped so the name still fits (a pushed
   /// page with a back button and several actions at large text).
@@ -343,13 +352,41 @@ class _BrandTitle extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (assistant.headerBadge case final badge?) ...[
-                    const SizedBox(width: 8),
-                    badge,
-                  ],
+                  if (badge)
+                    if (assistant.headerBadge case final b?) ...[
+                      const SizedBox(width: 8),
+                      b,
+                    ],
                 ],
               ),
-              if (subtitle != null)
+              if (status case final st?)
+                ValueListenableBuilder(
+                  valueListenable: st,
+                  builder: (context, v, _) {
+                    final l10n = NexaLocalizations.of(context);
+                    final skin = StarSphereSkin.of(context);
+                    return Text(
+                      switch (v) {
+                        NexaChatStatus.connected => l10n.connected,
+                        NexaChatStatus.connecting => l10n.connecting,
+                        NexaChatStatus.reconnecting => l10n.reconnecting,
+                        NexaChatStatus.offline => l10n.headerOffline,
+                        NexaChatStatus.ended => l10n.headerEnded,
+                      },
+                      key: const Key('assistant_status'),
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: switch (v) {
+                          NexaChatStatus.reconnecting ||
+                          NexaChatStatus.offline => skin.warn,
+                          _ => skin.muted,
+                        },
+                      ),
+                    );
+                  },
+                )
+              else if (subtitle != null)
                 Text(
                   subtitle,
                   overflow: TextOverflow.ellipsis,
@@ -446,7 +483,7 @@ Widget? _settingsAction(BuildContext context, NexaAssistantView a) {
     key: const Key('assistant_settings'),
     tooltip: NexaLocalizations.of(context).assistantSettings,
     onPressed: open,
-    icon: const Icon(Icons.tune_rounded),
+    icon: const Icon(Icons.settings_outlined),
   );
 }
 
@@ -480,6 +517,7 @@ class _ChatPageState extends State<_ChatPage> {
       final voice = a.client.voice;
       if (voice.state.value.isActive) unawaited(voice.end());
     }
+    _status.dispose();
     super.dispose();
   }
 
@@ -497,6 +535,9 @@ class _ChatPageState extends State<_ChatPage> {
         SnackBar(content: Text(l10n.assistantNewConversationStarted)),
       );
   }
+
+  /// The chat's state for the line under the name.
+  final _status = ValueNotifier(NexaChatStatus.connecting);
 
   @override
   Widget build(BuildContext context) {
@@ -517,30 +558,26 @@ class _ChatPageState extends State<_ChatPage> {
           );
     return Scaffold(
       appBar: AppBar(
-        titleSpacing: widget.pushed ? 0 : 16,
-        title: _BrandTitle(assistant: a),
+        titleSpacing: widget.pushed ? 0 : 8,
+        leading: widget.pushed ? null : history,
+        title: _BrandTitle(assistant: a, status: _status, badge: false),
         actions: [
-          if (voice)
-            IconButton(
-              key: const Key('assistant_voice'),
-              tooltip: l10n.assistantLiveVoice,
-              onPressed: () => a._openVoice(context),
-              icon: const Icon(Icons.graphic_eq_rounded),
-            ),
           if (a.features.newConversation)
             IconButton(
               key: const Key('assistant_new_conversation'),
               tooltip: l10n.assistantNewConversation,
               onPressed: _newConversation,
-              icon: const Icon(Icons.edit_square),
+              icon: const Icon(Icons.edit_outlined),
             ),
-          ?history,
+          ?a.headerBadge,
+          if (widget.pushed) ?history,
           ?settings,
           const SizedBox(width: 4),
         ],
       ),
       body: a.client.chatView(
         key: ValueKey('conversation_$_conversation'),
+        status: _status,
         suggestions: a.features.suggestions ? a.suggestions : null,
         onVoice: voice ? () => a._openVoice(context) : null,
         // The call pill (a call left running from its page): back to it.

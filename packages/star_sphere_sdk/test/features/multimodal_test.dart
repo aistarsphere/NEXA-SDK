@@ -308,7 +308,7 @@ void main() {
     await init(tester);
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('assistant_voice')));
+    await tester.tap(find.byKey(const Key('nexa_composer_voice')));
     await frames(tester);
     expect(client.voice.state.value.phase, isNot(VoiceState.idle));
     final phaseBefore = client.voice.state.value.phase;

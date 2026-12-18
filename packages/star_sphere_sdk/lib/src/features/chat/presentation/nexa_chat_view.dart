@@ -44,6 +44,9 @@ import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_re
 import 'package:star_sphere_sdk/src/nexa_ui_settings.dart' as sdk;
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
+/// What the chat header says under the name.
+enum NexaChatStatus { connecting, connected, reconnecting, offline, ended }
+
 /// Embeddable chat body. Self-contained: installs the NEXA theme,
 /// localisations and text direction so it renders correctly inside any host
 /// widget tree, with or without the host's own localisation setup.
@@ -69,6 +72,7 @@ class NexaChatView extends StatefulWidget {
     this.voiceMessages,
     this.voiceNotes,
     this.inlineInteractions = false,
+    this.status,
     super.key,
   });
 
@@ -78,6 +82,9 @@ class NexaChatView extends StatefulWidget {
   /// Active Interaction Surface (docked above the composer, Sheet, Focus).
   /// A live call's interactions keep their surface either way.
   final bool inlineInteractions;
+
+  /// The chat's state for a header line (connected, reconnecting, ended).
+  final ValueNotifier<NexaChatStatus>? status;
 
   /// Voice messages (`chat.voice_messages`): the composer's microphone,
   /// shown only while the session is granted `voiceMessages` (null: off).
@@ -191,6 +198,7 @@ class _NexaChatViewState extends State<NexaChatView> {
                   voiceMessages: widget.voiceMessages,
                   voiceNotes: widget.voiceNotes,
                   inlineInteractions: widget.inlineInteractions,
+                  status: widget.status,
                 ),
               ),
             ),
@@ -219,8 +227,12 @@ class _ChatBody extends StatefulWidget {
     this.voiceMessages,
     this.voiceNotes,
     this.inlineInteractions = false,
+    this.status,
   });
   final bool inlineInteractions;
+
+  /// The chat's state for a header line (connected, reconnecting, ended).
+  final ValueNotifier<NexaChatStatus>? status;
   final StarSphereVoiceMessageOptions? voiceMessages;
   final StarSphereVoiceNotes? voiceNotes;
   final NexaVoiceController? voice;
@@ -1359,6 +1371,17 @@ class _ChatBodyState extends State<_ChatBody> {
         _lastState = state;
         _noteConnection(state.connection);
         _trackSessionEnd(prev, state);
+        if (widget.status case final status?) {
+          status.value = state.conversation.phase == ConversationPhase.ended
+              ? NexaChatStatus.ended
+              : switch (state.connection) {
+                  ChatConnection.connected => NexaChatStatus.connected,
+                  ChatConnection.reconnecting => NexaChatStatus.reconnecting,
+                  ChatConnection.disconnected => NexaChatStatus.offline,
+                  ChatConnection.idle ||
+                  ChatConnection.connecting => NexaChatStatus.connecting,
+                };
+        }
         if (_prepended(prev, state)) {
           _keepPositionAfterPrepend();
         } else if (prev.conversation.messages != state.conversation.messages) {

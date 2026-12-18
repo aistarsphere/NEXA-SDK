@@ -2120,4 +2120,10 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get composerTalk => 'Talk live';
+
+  @override
+  String get headerOffline => 'Offline';
+
+  @override
+  String get headerEnded => 'Session ended';
 }

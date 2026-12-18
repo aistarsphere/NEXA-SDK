@@ -742,7 +742,7 @@ void main() {
         ),
       );
       await _settle(tester);
-      await tester.tap(find.byKey(const Key('assistant_voice')));
+      await tester.tap(find.byKey(const Key('nexa_composer_voice')));
       await _settle(tester, 40);
       expect(client.voice.state.value.isActive, isTrue);
       await tester.tap(find.byKey(const Key('live_voice_to_chat')));
@@ -775,7 +775,7 @@ void main() {
       await init(tester);
       await tester.pumpWidget(assistant());
       await _settle(tester);
-      await tester.tap(find.byKey(const Key('assistant_voice')));
+      await tester.tap(find.byKey(const Key('nexa_composer_voice')));
       await _settle(tester, 40);
       await tester.tap(find.byKey(const Key('live_voice_to_chat')));
       await _settle(tester, 40);
@@ -800,7 +800,7 @@ void main() {
         ),
       );
       await _settle(tester);
-      await tester.tap(find.byKey(const Key('assistant_voice')));
+      await tester.tap(find.byKey(const Key('nexa_composer_voice')));
       await _settle(tester, 40);
       await tester.tap(find.byKey(const Key('live_voice_to_chat')));
       await _settle(tester, 40);

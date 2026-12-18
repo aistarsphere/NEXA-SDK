@@ -1179,5 +1179,7 @@
   "listEmptyBody": "Start a conversation and tell AMEER what you need.",
   "listOffline": "No connection. You're seeing the last saved copy.",
   "listEmptyTitle": "No conversations yet",
-  "composerTalk": "Talk live"
+  "composerTalk": "Talk live",
+  "headerOffline": "Offline",
+  "headerEnded": "Session ended"
 }

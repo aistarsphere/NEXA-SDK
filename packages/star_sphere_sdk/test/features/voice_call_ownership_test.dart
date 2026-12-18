@@ -198,7 +198,7 @@ void main() {
       ),
     );
     await settle(tester);
-    await tester.tap(find.byKey(const Key('assistant_voice')));
+    await tester.tap(find.byKey(const Key('nexa_composer_voice')));
     await settle(tester, 40);
     expect(host.voice.state.value.isActive, isTrue);
     await tester.tap(find.byKey(const Key('live_voice_to_chat')));

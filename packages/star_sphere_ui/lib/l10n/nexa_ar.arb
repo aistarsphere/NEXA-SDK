@@ -633,5 +633,7 @@
   "listEmptyBody": "ابدأ محادثة وأخبر المساعد بما تريد.",
   "listOffline": "لا يوجد اتصال. تعرض آخر نسخة محفوظة.",
   "listEmptyTitle": "لا توجد محادثات بعد",
-  "composerTalk": "تكلّم"
+  "composerTalk": "تكلّم",
+  "headerOffline": "غير متصل",
+  "headerEnded": "انتهت الجلسة"
 }

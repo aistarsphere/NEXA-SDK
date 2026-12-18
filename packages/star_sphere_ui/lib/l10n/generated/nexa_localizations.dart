@@ -3901,6 +3901,18 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Talk live'**
   String get composerTalk;
+
+  /// No description provided for @headerOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get headerOffline;
+
+  /// No description provided for @headerEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Session ended'**
+  String get headerEnded;
 }
 
 class _NexaLocalizationsDelegate

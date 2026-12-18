@@ -1173,10 +1173,12 @@ final class StarSphereClient {
     List<String> Function(String languageCode)? suggestions,
     VoidCallback? onVoice,
     VoidCallback? onOpenCall,
+    ValueNotifier<NexaChatStatus>? status,
   }) {
     _checkAlive();
     final voiceOn = _voiceAvailable;
     return NexaChatView(
+      status: status,
       key: key,
       createBloc: () => _injector<ChatBloc>(),
       media: media,

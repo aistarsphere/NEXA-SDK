@@ -2124,4 +2124,10 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get composerTalk => 'تكلّم';
+
+  @override
+  String get headerOffline => 'غير متصل';
+
+  @override
+  String get headerEnded => 'انتهت الجلسة';
 }

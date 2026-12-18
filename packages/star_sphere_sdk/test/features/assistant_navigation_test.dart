@@ -46,7 +46,7 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  testWidgets('two quick taps on the header voice button open one call page', (
+  testWidgets('two quick taps on Talk open one call page', (
     tester,
   ) async {
     await phone(tester);
@@ -60,8 +60,8 @@ void main() {
 
     // Two presses before the next frame (the real double tap).
     final press = tester
-        .widget<IconButton>(find.byKey(const Key('assistant_voice')))
-        .onPressed!;
+        .widget<InkWell>(find.byKey(const Key('nexa_composer_voice')))
+        .onTap!;
     press();
     press();
     await frames(tester);
@@ -71,7 +71,7 @@ void main() {
     await frames(tester);
     // One close was enough: nothing is left on top of the chat.
     expect(find.byKey(const Key('live_voice_close')), findsNothing);
-    expect(find.byKey(const Key('assistant_voice')), findsOneWidget);
+    expect(find.byKey(const Key('nexa_composer_voice')), findsOneWidget);
   });
 
   testWidgets('a call started from the home splash returns to the chat', (
@@ -97,7 +97,7 @@ void main() {
     await frames(tester);
     // The conversation (chat), not the splash.
     expect(find.byKey(const Key('assistant_home_voice')), findsNothing);
-    expect(find.byKey(const Key('assistant_voice')), findsOneWidget);
+    expect(find.byKey(const Key('nexa_composer_voice')), findsOneWidget);
   });
 
   testWidgets('with onOpenCall the host owns the call route', (tester) async {
@@ -114,7 +114,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('assistant_voice')));
+    await tester.tap(find.byKey(const Key('nexa_composer_voice')));
     await frames(tester);
     expect(opened, 1);
     // The SDK pushed nothing itself.
