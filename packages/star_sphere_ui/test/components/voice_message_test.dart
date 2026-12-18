@@ -850,9 +850,8 @@ void main() {
       expect(retried, 2);
     });
 
-    testWidgets('UI-14: the error tone on a light bubble comes from the '
-        'palette error colour', (tester) async {
-      var onLight = 0;
+    testWidgets('UI-14: the error tone on the bubble is the skin error '
+        'colour in both brightnesses', (tester) async {
       for (final brightness in Brightness.values) {
         await tester.pumpWidget(
           harness(
@@ -875,21 +874,11 @@ void main() {
         await tester.pumpAndSettle();
         final retry = find.byKey(const Key('nexa_voice_retry'));
         final context = tester.element(retry);
-        final ink = NexaColors.of(context).onUserBubble;
         final icon = tester.widget<Icon>(
           find.descendant(of: retry, matching: find.byType(Icon)),
         );
-        if (ink.computeLuminance() < 0.5) {
-          onLight++;
-          expect(icon.color, Color.lerp(ink, MochaPalette.lightError, 0.7));
-        } else {
-          expect(
-            icon.color,
-            Color.lerp(ink, Theme.of(context).colorScheme.error, 0.85),
-          );
-        }
+        expect(icon.color, StarSphereSkin.of(context).error);
       }
-      expect(onLight, greaterThan(0), reason: 'a light user bubble is covered');
     });
 
     testWidgets('transcription failed: retry when retryable, else a note', (

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:star_sphere_ui/src/theme/star_sphere_skin.dart';
 
 /// Theme fields of voice messages (design "Components, tokens & capability
-/// split"). Colours default to the active theme; only [recordColor] has a
-/// fixed default, and it marks the live recording only (never the danger
-/// token).
+/// split"). Colours default to the active skin ([StarSphereSkin]); the
+/// live recording is drawn in the skin's error tone unless [recordColor]
+/// overrides it.
 ///
 /// Install as a `ThemeData.extensions` entry, or pass it to the widgets.
 @immutable
@@ -13,7 +14,7 @@ class NexaVoiceMessageStyle extends ThemeExtension<NexaVoiceMessageStyle> {
     this.maxBubbleFraction = 0.84,
     this.waveformBars = 30,
     this.compactWaveformBars = 16,
-    this.recordColor = const Color(0xFFD93A2F),
+    this.recordColor,
     this.maxVoiceDuration = const Duration(seconds: 60),
     this.maxVoiceBytes = 10 * 1024 * 1024,
     this.warnBefore = const Duration(seconds: 10),
@@ -28,8 +29,13 @@ class NexaVoiceMessageStyle extends ThemeExtension<NexaVoiceMessageStyle> {
   final int waveformBars;
   final int compactWaveformBars;
 
-  /// The red dot and live waveform of a recording in progress.
-  final Color recordColor;
+  /// The red dot and live waveform of a recording in progress (default:
+  /// the skin's error tone, see [recordColorOf]).
+  final Color? recordColor;
+
+  /// [recordColor], or the skin's error tone.
+  Color recordColorOf(BuildContext context) =>
+      recordColor ?? StarSphereSkin.of(context).error;
 
   /// Longest recording (the platform's `NEXA_CHAT_VOICE_MAX_SECONDS`,
   /// 60 s by default). Recording stops into the preview at this length.

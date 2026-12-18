@@ -7,8 +7,8 @@ import 'package:star_sphere_ui/src/components/voice/nexa_voice_playback.dart';
 import 'package:star_sphere_ui/src/components/voice/nexa_voice_recorder.dart';
 import 'package:star_sphere_ui/src/components/voice/nexa_voice_style.dart';
 import 'package:star_sphere_ui/src/components/voice/nexa_voice_waveform.dart';
-import 'package:star_sphere_ui/src/theme/nexa_colors.dart';
 import 'package:star_sphere_ui/src/theme/nexa_motion.dart';
+import 'package:star_sphere_ui/src/theme/star_sphere_skin.dart';
 
 /// Voice-message mode of `NexaComposer` (design "Composer & recording
 /// controls"). Only given when the session was granted `voiceMessages`;
@@ -67,7 +67,7 @@ class NexaVoiceMicButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final skin = StarSphereSkin.of(context);
     final c = voice.controller;
     final on = enabled && !busy;
     final armed = c.cancelArmed;
@@ -77,17 +77,27 @@ class NexaVoiceMicButton extends StatelessWidget {
     final background = quiet
         ? Colors.transparent
         : !on
-        ? scheme.surfaceContainerHigh
+        ? skin.surface2
         : armed
-        ? scheme.error
-        : scheme.primary;
+        ? skin.error
+        : skin.accent;
     final foreground = quiet
-        ? (on ? scheme.onSurface : scheme.onSurfaceVariant)
+        ? (on ? skin.ink : skin.muted)
         : !on
-        ? scheme.onSurfaceVariant
-        : armed
-        ? scheme.onError
-        : scheme.onPrimary;
+        ? skin.muted
+        : skin.onAccent;
+    // The held microphone wears a soft halo (design "Recording · hold
+    // mode"): accent while recording, error once the cancel is armed.
+    final halo = holding && on && !quiet
+        ? [
+            BoxShadow(
+              color: (armed ? skin.error : skin.accent).withValues(
+                alpha: 0.22,
+              ),
+              spreadRadius: 8,
+            ),
+          ]
+        : null;
     final label = busy ? l10n.composerMicBusy : l10n.vmRecord;
     return Semantics(
       button: true,
@@ -140,6 +150,7 @@ class NexaVoiceMicButton extends StatelessWidget {
               decoration: BoxDecoration(
                 color: background,
                 shape: BoxShape.circle,
+                boxShadow: halo,
               ),
               child: Icon(
                 busy ? Icons.mic_off_rounded : Icons.mic_none_rounded,
@@ -169,7 +180,7 @@ class NexaVoiceHoldBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final skin = StarSphereSkin.of(context);
     final theme = Theme.of(context);
     final style = voice.style ?? NexaVoiceMessageStyle.of(context);
     final c = voice.controller;
@@ -177,11 +188,11 @@ class NexaVoiceHoldBar extends StatelessWidget {
     return AnimatedContainer(
       key: const Key('nexa_voice_hold_bar'),
       duration: NexaMotion.of(context, NexaMotion.short),
-      constraints: const BoxConstraints(minHeight: 52),
-      padding: const EdgeInsetsDirectional.symmetric(horizontal: 16),
+      constraints: const BoxConstraints(minHeight: 48),
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 14),
       decoration: BoxDecoration(
-        color: armed ? scheme.errorContainer : scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(26),
+        color: armed ? skin.errorSoft : skin.surface2,
+        borderRadius: BorderRadius.circular(24),
       ),
       child: armed
           ? Row(
@@ -189,15 +200,16 @@ class NexaVoiceHoldBar extends StatelessWidget {
               children: [
                 Icon(
                   Icons.delete_outline_rounded,
-                  color: scheme.error,
-                  size: 20,
+                  color: skin.error,
+                  size: 18,
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 8),
                 Text(
                   l10n.vmReleaseToCancel,
                   key: const Key('nexa_voice_release_to_cancel'),
                   style: theme.textTheme.labelLarge?.copyWith(
-                    color: scheme.error,
+                    fontSize: 14,
+                    color: skin.error,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -205,14 +217,19 @@ class NexaVoiceHoldBar extends StatelessWidget {
             )
           : Row(
               children: [
-                _Timer(elapsed: c.elapsed, color: style.recordColor),
+                _Timer(
+                  elapsed: c.elapsed,
+                  color: style.recordColorOf(context),
+                ),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     '‹ ${l10n.vmSlideToCancel}',
                     key: const Key('nexa_voice_slide_to_cancel'),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                      fontSize: 13.5,
+                      color: skin.muted,
                     ),
                   ),
                 ),
@@ -238,7 +255,7 @@ class NexaVoiceLockHint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final skin = StarSphereSkin.of(context);
     final l10n = NexaLocalizations.of(context);
     return Semantics(
       button: true,
@@ -250,34 +267,40 @@ class NexaVoiceLockHint extends StatelessWidget {
         child: Container(
           key: const Key('nexa_voice_lock'),
           width: 44,
-          height: 84,
+          height: 92,
           decoration: BoxDecoration(
-            color: scheme.surface,
             borderRadius: BorderRadius.circular(22),
             boxShadow: [
               BoxShadow(
-                color: scheme.shadow.withValues(alpha: 0.12),
-                blurRadius: 8,
+                color: skin.shadow.withValues(alpha: 0.16),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
               ),
             ],
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              Icon(
-                progress >= 1 ? Icons.lock_rounded : Icons.lock_outline_rounded,
-                size: 18,
-                color: scheme.onSurfaceVariant,
-              ),
-              Transform.translate(
-                offset: Offset(0, -12 * progress),
-                child: Icon(
-                  Icons.keyboard_arrow_up_rounded,
+          child: StarSphereSkinSurface(
+            radius: BorderRadius.circular(22),
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Icon(
+                  progress >= 1
+                      ? Icons.lock_rounded
+                      : Icons.lock_outline_rounded,
                   size: 18,
-                  color: scheme.onSurfaceVariant,
+                  color: progress >= 1 ? skin.accentInk : skin.muted,
                 ),
-              ),
-            ],
+                Transform.translate(
+                  offset: Offset(0, -12 * progress),
+                  child: Icon(
+                    Icons.keyboard_arrow_up_rounded,
+                    size: 16,
+                    color: skin.muted,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -294,8 +317,9 @@ class NexaVoiceRecorderBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final skin = StarSphereSkin.of(context);
     final style = voice.style ?? NexaVoiceMessageStyle.of(context);
+    final record = style.recordColorOf(context);
     final c = voice.controller;
     final busy = c.phase == NexaVoiceRecorderPhase.finishing;
     // Announced politely every 5 s, not every second.
@@ -321,11 +345,11 @@ class NexaVoiceRecorderBar extends StatelessWidget {
             label: l10n.vmRecordingStatus(nexaVoiceClock(spoken)),
             excludeSemantics: true,
             child: Container(
-              constraints: const BoxConstraints(minHeight: 44),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
-                color: scheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(22),
+                color: skin.surface2,
+                borderRadius: BorderRadius.circular(24),
               ),
               child: Directionality(
                 textDirection: TextDirection.ltr,
@@ -333,7 +357,7 @@ class NexaVoiceRecorderBar extends StatelessWidget {
                   children: [
                     _Timer(
                       elapsed: c.elapsed,
-                      color: style.recordColor,
+                      color: record,
                       warning: c.nearLimit,
                     ),
                     const SizedBox(width: 10),
@@ -356,8 +380,8 @@ class NexaVoiceRecorderBar extends StatelessWidget {
                           return NexaVoiceWaveform(
                             peaks: shown,
                             bars: bars,
-                            color: style.recordColor,
-                            height: 24,
+                            color: record,
+                            height: 26,
                           );
                         },
                       ),
@@ -372,7 +396,7 @@ class NexaVoiceRecorderBar extends StatelessWidget {
         _IconAction(
           key: const Key('nexa_voice_stop'),
           icon: Icons.stop_rounded,
-          iconColor: style.recordColor,
+          iconColor: skin.error,
           tooltip: l10n.vmStop,
           onPressed: busy ? null : () => unawaited(c.stopToPreview()),
         ),
@@ -410,7 +434,7 @@ class NexaVoicePreviewBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final skin = StarSphereSkin.of(context);
     final c = voice.controller;
     final draft = c.draft;
     if (draft == null) return const SizedBox.shrink();
@@ -449,11 +473,11 @@ class NexaVoicePreviewBar extends StatelessWidget {
               container: true,
               label: l10n.vmPreviewLabel(nexaVoiceClock(draft.duration)),
               child: Container(
-                constraints: const BoxConstraints(minHeight: 44),
-                padding: const EdgeInsetsDirectional.only(start: 2, end: 12),
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.only(left: 2, right: 12),
                 decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(22),
+                  color: skin.surface2,
+                  borderRadius: BorderRadius.circular(24),
                 ),
                 child: Directionality(
                   textDirection: TextDirection.ltr,
@@ -462,8 +486,8 @@ class NexaVoicePreviewBar extends StatelessWidget {
                       _PlayButton(
                         key: const Key('nexa_voice_preview_play'),
                         playing: playing,
-                        background: scheme.primary,
-                        foreground: scheme.onPrimary,
+                        background: skin.accent,
+                        foreground: skin.onAccent,
                         size: 40,
                         onPressed: playback == null
                             ? null
@@ -483,8 +507,8 @@ class NexaVoicePreviewBar extends StatelessWidget {
                               peaks: draft.peaks,
                               bars: bars,
                               progress: progress,
-                              playedColor: scheme.primary,
-                              color: scheme.primary.withValues(alpha: 0.32),
+                              playedColor: skin.accentLine,
+                              color: skin.accentInk.withValues(alpha: 0.32),
                               semanticsLabel: l10n.vmPosition,
                               semanticsValue: nexaVoiceClock(position),
                               onSeek: playback == null
@@ -503,10 +527,12 @@ class NexaVoicePreviewBar extends StatelessWidget {
                         ),
                         style: Theme.of(context).textTheme.labelMedium
                             ?.copyWith(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),
                               ],
-                              color: scheme.onSurfaceVariant,
+                              color: skin.muted,
                             ),
                       ),
                     ],
@@ -548,24 +574,23 @@ class NexaVoiceNoticeBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final colors = NexaColors.of(context);
+    final skin = StarSphereSkin.of(context);
     final c = voice.controller;
     final (IconData, String, Color, Color, Widget?)? spec;
     if (c.nearLimit) {
       spec = (
         Icons.schedule_rounded,
         l10n.vmSecondsLeft(c.remaining.inSeconds.clamp(0, 999)),
-        colors.warningContainer,
-        colors.warning,
+        skin.warnSoft,
+        skin.warn,
         null,
       );
     } else if (c.canUndo) {
       spec = (
         Icons.delete_outline_rounded,
         l10n.vmDeleted,
-        scheme.surfaceContainerHighest,
-        scheme.onSurface,
+        skin.surface2,
+        skin.ink,
         _BannerButton(
           key: const Key('nexa_voice_undo'),
           label: l10n.vmUndo,
@@ -577,15 +602,15 @@ class NexaVoiceNoticeBanner extends StatelessWidget {
         NexaVoiceNotice.tooShort => (
           Icons.info_outline_rounded,
           l10n.vmTooShort,
-          colors.infoContainer,
-          colors.info,
+          skin.infoSoft,
+          skin.info,
           null,
         ),
         NexaVoiceNotice.permissionDenied => (
           Icons.mic_off_rounded,
           l10n.vmMicBlocked,
-          scheme.errorContainer,
-          scheme.onErrorContainer,
+          skin.errorSoft,
+          skin.error,
           voice.onOpenSettings == null
               ? null
               : _BannerButton(
@@ -597,8 +622,8 @@ class NexaVoiceNoticeBanner extends StatelessWidget {
         NexaVoiceNotice.failed => (
           Icons.error_outline_rounded,
           l10n.vmRecordFailed,
-          scheme.errorContainer,
-          scheme.onErrorContainer,
+          skin.errorSoft,
+          skin.error,
           null,
         ),
         null => null,
@@ -611,17 +636,17 @@ class NexaVoiceNoticeBanner extends StatelessWidget {
       child: s == null
           ? const SizedBox(width: double.infinity)
           : Padding(
-              padding: const EdgeInsets.fromLTRB(10, 4, 10, 2),
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
               child: Semantics(
                 liveRegion: true,
                 container: true,
                 child: Container(
                   key: const Key('nexa_voice_notice'),
                   constraints: const BoxConstraints(minHeight: 36),
-                  padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 4, 4),
+                  padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 8, 4),
                   decoration: BoxDecoration(
                     color: s.$3,
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   child: Row(
                     children: [
@@ -632,6 +657,8 @@ class NexaVoiceNoticeBanner extends StatelessWidget {
                           s.$2,
                           style: Theme.of(context).textTheme.labelLarge
                               ?.copyWith(
+                                fontSize: 13,
+                                height: 19 / 13,
                                 color: s.$4,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -660,17 +687,20 @@ class _BannerButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final skin = StarSphereSkin.of(context);
     return TextButton(
       onPressed: onPressed,
       style: TextButton.styleFrom(
-        backgroundColor: scheme.surface,
-        foregroundColor: scheme.onSurface,
-        minimumSize: const Size(64, 36),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        backgroundColor: skin.surface,
+        foregroundColor: skin.ink,
+        minimumSize: const Size(56, 32),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         shape: const StadiumBorder(),
       ),
-      child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+      child: Text(
+        label,
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      ),
     );
   }
 }
@@ -689,7 +719,7 @@ class _Timer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final skin = StarSphereSkin.of(context);
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Row(
@@ -700,7 +730,16 @@ class _Timer extends StatelessWidget {
             child: Container(
               width: 10,
               height: 10,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: color.withValues(alpha: 0.18),
+                    spreadRadius: 4,
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -711,9 +750,7 @@ class _Timer extends StatelessWidget {
               fontSize: 15,
               fontWeight: FontWeight.w700,
               fontFeatures: const [FontFeature.tabularFigures()],
-              color: warning
-                  ? NexaColors.of(context).warning
-                  : scheme.onSurface,
+              color: warning ? skin.warn : skin.ink,
             ),
           ),
         ],
@@ -774,17 +811,22 @@ class _IconAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final skin = StarSphereSkin.of(context);
     return SizedBox.square(
       dimension: 44,
       child: IconButton(
         tooltip: tooltip,
         onPressed: onPressed,
         style: IconButton.styleFrom(
-          backgroundColor: scheme.surfaceContainerHigh,
+          backgroundColor: skin.surface2,
+          disabledBackgroundColor: skin.surface2,
           minimumSize: const Size.square(44),
         ),
-        icon: Icon(icon, color: iconColor ?? scheme.onSurfaceVariant),
+        icon: Icon(
+          icon,
+          size: 20,
+          color: onPressed == null ? skin.muted : (iconColor ?? skin.ink),
+        ),
       ),
     );
   }
@@ -798,7 +840,7 @@ class _SendAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final skin = StarSphereSkin.of(context);
     return Semantics(
       button: true,
       enabled: onPressed != null,
@@ -808,9 +850,7 @@ class _SendAction extends StatelessWidget {
         message: tooltip,
         child: Material(
           key: const Key('nexa_voice_send'),
-          color: onPressed == null
-              ? scheme.surfaceContainerHigh
-              : scheme.primary,
+          color: onPressed == null ? skin.surface2 : skin.accent,
           shape: const CircleBorder(),
           child: InkWell(
             customBorder: const CircleBorder(),
@@ -819,9 +859,7 @@ class _SendAction extends StatelessWidget {
               dimension: 48,
               child: Icon(
                 Icons.arrow_upward_rounded,
-                color: onPressed == null
-                    ? scheme.onSurfaceVariant
-                    : scheme.onPrimary,
+                color: onPressed == null ? skin.muted : skin.onAccent,
               ),
             ),
           ),

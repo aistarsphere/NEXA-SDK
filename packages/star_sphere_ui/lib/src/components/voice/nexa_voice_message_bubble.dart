@@ -8,9 +8,8 @@ import 'package:star_sphere_ui/src/components/voice/nexa_voice_composer.dart';
 import 'package:star_sphere_ui/src/components/voice/nexa_voice_playback.dart';
 import 'package:star_sphere_ui/src/components/voice/nexa_voice_style.dart';
 import 'package:star_sphere_ui/src/components/voice/nexa_voice_waveform.dart';
-import 'package:star_sphere_ui/src/theme/mocha_palette.dart';
-import 'package:star_sphere_ui/src/theme/nexa_colors.dart';
 import 'package:star_sphere_ui/src/theme/nexa_motion.dart';
+import 'package:star_sphere_ui/src/theme/star_sphere_skin.dart';
 
 /// A user's voice message in the timeline (design `VoiceMessageBubble`):
 /// same side, tint, corner and chronology as a typed message. The audio is
@@ -161,12 +160,16 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
   Widget _bubble(BuildContext context, NexaVoicePlaybackState? p) {
     final l10n = NexaLocalizations.of(context);
     final theme = Theme.of(context);
-    final colors = NexaColors.of(context);
+    final skin = StarSphereSkin.of(context);
     final style = widget.style ?? NexaVoiceMessageStyle.of(context);
     final m = widget.message;
     final v = _voice;
-    final ink = colors.onUserBubble;
+    // The user's side: the bubble tint and its ink (both follow the
+    // chosen accent). Played bars and ▶ use the ink, so they contrast with
+    // any tint (a Pastel bubble is the accent itself).
+    final ink = skin.onUserBubble;
     final accent = style.accent ?? ink;
+    final bubbleFill = Color.alphaBlend(skin.userBubble, skin.bg);
     final screen = MediaQuery.sizeOf(context).width;
     final width = style.voiceBubbleWidth.clamp(
       0.0,
@@ -198,14 +201,14 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
     if (uploading) {
       lead = _UploadRing(
         progress: v.uploadProgress,
-        color: accent,
+        color: skin.accentLine,
         onCancel: widget.onCancelUpload,
         tooltip: l10n.vmCancelUpload,
       );
     } else if (sendFailed && m.retryable && widget.onRetry != null) {
       lead = _RetryButton(
-        color: _errorOnBubble(theme, colors.onUserBubble),
-        background: theme.colorScheme.surface,
+        color: skin.error,
+        background: skin.surface,
         tooltip: l10n.vmRetry,
         onPressed: widget.onRetry!,
       );
@@ -215,7 +218,7 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
         key: Key('nexa_voice_play_$_id'),
         playing: playing,
         background: accent,
-        foreground: colors.userBubble,
+        foreground: bubbleFill,
         onPressed: canPlay && !blocked
             ? () => unawaited(widget.playback!.toggle(_source))
             : null,
@@ -233,7 +236,9 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
     }
 
     final clockStyle = theme.textTheme.labelMedium?.copyWith(
-      color: ink.withValues(alpha: 0.8),
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      color: ink.withValues(alpha: 0.78),
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final audioRow = Directionality(
@@ -249,7 +254,7 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
               child: lead,
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 4),
           Expanded(
             child: Align(
               alignment: Alignment.centerLeft,
@@ -276,7 +281,6 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
           if (active && (playing || position > Duration.zero))
             _SpeedChip(
               speed: p.speed,
-              color: ink,
               onPressed: () => unawaited(widget.playback!.cycleSpeed()),
             )
           else
@@ -290,7 +294,7 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
     );
 
     final metaStyle = theme.textTheme.labelSmall?.copyWith(
-      fontSize: 12,
+      fontSize: 11.5,
       color: ink.withValues(alpha: 0.78),
     );
     final meta = _meta(
@@ -310,7 +314,7 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
       width: width,
       padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 10, 6),
       decoration: BoxDecoration(
-        color: colors.userBubble,
+        color: skin.userBubble,
         borderRadius: const BorderRadiusDirectional.only(
           topStart: Radius.circular(20),
           topEnd: Radius.circular(20),
@@ -361,17 +365,14 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
                   children: [
                     Text(
                       l10n.vmTapToRetry,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: _errorOnBubble(theme, colors.onUserBubble),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: skin.error,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(width: 4),
-                    Icon(
-                      Icons.refresh_rounded,
-                      size: 16,
-                      color: _errorOnBubble(theme, colors.onUserBubble),
-                    ),
+                    Icon(Icons.refresh_rounded, size: 15, color: skin.error),
                   ],
                 ),
               ),
@@ -437,15 +438,14 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
     required bool unavailable,
     required bool playFailed,
   }) {
-    final theme = Theme.of(context);
-    final colors = NexaColors.of(context);
+    final skin = StarSphereSkin.of(context);
     final m = widget.message;
     final v = _voice;
     final time = MaterialLocalizations.of(context).formatTimeOfDay(
       TimeOfDay.fromDateTime(m.createdAt.toLocal()),
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
     );
-    final error = _errorOnBubble(theme, ink);
+    final error = skin.error;
 
     // Start side: the transcript toggle, or what the message is waiting for.
     Widget? start;
@@ -479,8 +479,8 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
         icon: Icons.wifi_off_rounded,
         text: l10n.vmWaitingNetwork,
         style: style?.copyWith(
-          color: theme.brightness == Brightness.dark ? colors.warning : ink,
-          fontWeight: FontWeight.w700,
+          color: skin.warn,
+          fontWeight: FontWeight.w600,
         ),
       );
     } else if (m.status == MessageStatus.pending) {
@@ -500,7 +500,11 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
           icon: Icons.refresh_rounded,
           text:
               '${empty ? l10n.vmTranscriptEmpty : l10n.vmTranscriptFailed} · ${l10n.vmRetry}',
-          style: style?.copyWith(color: error, fontWeight: FontWeight.w600),
+          style: style?.copyWith(
+            fontSize: 12.5,
+            color: error,
+            fontWeight: FontWeight.w600,
+          ),
           onPressed: widget.onRetry!,
         );
       } else {
@@ -535,7 +539,7 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
                     dimension: 12,
                     child: CircularProgressIndicator(
                       strokeWidth: 1.5,
-                      color: ink,
+                      color: skin.accentLine,
                     ),
                   )
                 else
@@ -548,8 +552,9 @@ class _NexaVoiceMessageBubbleState extends State<NexaVoiceMessageBubble> {
                       ? l10n.vmTranscribing
                       : l10n.vmShowText,
                   style: style?.copyWith(
+                    fontSize: 12.5,
                     color: ink,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(width: 2),
@@ -856,20 +861,15 @@ class _MetaButton extends StatelessWidget {
 }
 
 class _SpeedChip extends StatelessWidget {
-  const _SpeedChip({
-    required this.speed,
-    required this.color,
-    required this.onPressed,
-  });
+  const _SpeedChip({required this.speed, required this.onPressed});
   final double speed;
-  final Color color;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
     final label = '${speed == speed.roundToDouble() ? speed.toInt() : speed}×';
-    final scheme = Theme.of(context).colorScheme;
+    final skin = StarSphereSkin.of(context);
     return Semantics(
       button: true,
       label: l10n.vmSpeed(label),
@@ -884,9 +884,10 @@ class _SpeedChip extends StatelessWidget {
           child: Center(
             child: Container(
               height: 26,
-              padding: const EdgeInsets.symmetric(horizontal: 9),
+              constraints: const BoxConstraints(minWidth: 38),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               decoration: BoxDecoration(
-                color: scheme.surface,
+                color: skin.surface,
                 borderRadius: BorderRadius.circular(13),
               ),
               alignment: Alignment.center,
@@ -895,7 +896,7 @@ class _SpeedChip extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
+                  color: skin.ink,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -921,7 +922,7 @@ class _UploadRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final skin = StarSphereSkin.of(context);
     return Semantics(
       button: true,
       label: tooltip,
@@ -936,14 +937,14 @@ class _UploadRing extends StatelessWidget {
               dimension: 40,
               child: CircularProgressIndicator(
                 value: progress <= 0 ? null : progress,
-                strokeWidth: 2.5,
+                strokeWidth: 3,
                 color: color,
-                backgroundColor: color.withValues(alpha: 0.2),
+                backgroundColor: color.withValues(alpha: 0.18),
               ),
             ),
             Material(
               key: const Key('nexa_voice_cancel_upload'),
-              color: scheme.surface,
+              color: skin.surface,
               shape: const CircleBorder(),
               child: InkWell(
                 customBorder: const CircleBorder(),
@@ -953,7 +954,7 @@ class _UploadRing extends StatelessWidget {
                   child: Icon(
                     Icons.close_rounded,
                     size: 18,
-                    color: scheme.onSurface,
+                    color: skin.accentInk,
                   ),
                 ),
               ),
@@ -1002,15 +1003,4 @@ class _RetryButton extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// An error tone that stays readable on the user bubble: the theme's error
-/// colour pulled toward the bubble's ink (the plain error colour of a dark
-/// theme is too light on a light user bubble). Text and an icon carry the
-/// state too, never colour alone.
-Color _errorOnBubble(ThemeData theme, Color ink) {
-  final bubbleIsLight = ink.computeLuminance() < 0.5;
-  return bubbleIsLight
-      ? Color.lerp(ink, MochaPalette.lightError, 0.7)!
-      : Color.lerp(ink, theme.colorScheme.error, 0.85)!;
 }
