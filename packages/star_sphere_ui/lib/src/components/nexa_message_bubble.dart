@@ -45,6 +45,19 @@ class NexaMessageBubble extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: colors.userBubble,
+          // Glass (`--ub`): the bubble in the accent's gradient, unless the
+          // host gave its own bubble colour.
+          gradient: switch (Theme.of(context).extension<StarSphereSkin>()) {
+            final skin?
+                when skin.userBubbleGradient.length >= 2 &&
+                    skin.userBubble == colors.userBubble =>
+              LinearGradient(
+                begin: AlignmentDirectional.topStart,
+                end: AlignmentDirectional.bottomEnd,
+                colors: skin.userBubbleGradient,
+              ),
+            _ => null,
+          },
           borderRadius: const BorderRadiusDirectional.only(
             topStart: Radius.circular(22),
             topEnd: Radius.circular(22),

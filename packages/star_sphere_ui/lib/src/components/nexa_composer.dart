@@ -4,6 +4,7 @@ import 'package:star_sphere_ui/src/components/nexa_rich_text.dart';
 import 'package:star_sphere_ui/src/components/voice/nexa_voice_composer.dart';
 import 'package:star_sphere_ui/src/components/voice/nexa_voice_recorder.dart';
 import 'package:star_sphere_ui/src/theme/nexa_motion.dart';
+import 'package:star_sphere_ui/src/theme/star_sphere_skin.dart';
 
 /// Message input with a send/stop action button.
 ///
@@ -187,6 +188,7 @@ class _NexaComposerState extends State<NexaComposer> {
       );
     }
     final on = widget.enabled && !widget.micBusy;
+    final fill = Theme.of(context).extension<StarSphereSkin>()?.accentFill;
     // Large text: the icon alone keeps the field usable.
     final compact = MediaQuery.textScalerOf(context).scale(15) > 20;
     return Semantics(
@@ -195,38 +197,50 @@ class _NexaComposerState extends State<NexaComposer> {
       label: widget.micBusy ? l10n.composerMicBusy : l10n.composerLiveVoice,
       excludeSemantics: true,
       child: Material(
-        color: on ? scheme.primary : scheme.surfaceContainerHigh,
+        color: on && fill != null
+            ? Colors.transparent
+            : on
+            ? scheme.primary
+            : scheme.surfaceContainerHigh,
         shape: const StadiumBorder(),
-        child: InkWell(
-          key: const Key('nexa_composer_voice'),
-          customBorder: const StadiumBorder(),
-          onTap: on ? widget.onVoice : null,
-          child: SizedBox(
-            height: 48,
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: compact ? 14 : 16),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    widget.micBusy
-                        ? Icons.mic_off_rounded
-                        : Icons.graphic_eq_rounded,
-                    size: 20,
-                    color: on ? scheme.onPrimary : scheme.onSurfaceVariant,
-                  ),
-                  if (!compact) ...[
-                    const SizedBox(width: 6),
-                    Text(
-                      l10n.composerTalk,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: on ? scheme.onPrimary : scheme.onSurfaceVariant,
-                      ),
+        child: Ink(
+          // Glass: the logo's copper gradient (`--acG`).
+          decoration: on && fill != null
+              ? ShapeDecoration(shape: const StadiumBorder(), gradient: fill)
+              : null,
+          child: InkWell(
+            key: const Key('nexa_composer_voice'),
+            customBorder: const StadiumBorder(),
+            onTap: on ? widget.onVoice : null,
+            child: SizedBox(
+              height: 48,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: compact ? 14 : 16),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      widget.micBusy
+                          ? Icons.mic_off_rounded
+                          : Icons.graphic_eq_rounded,
+                      size: 20,
+                      color: on ? scheme.onPrimary : scheme.onSurfaceVariant,
                     ),
+                    if (!compact) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        l10n.composerTalk,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: on
+                              ? scheme.onPrimary
+                              : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
