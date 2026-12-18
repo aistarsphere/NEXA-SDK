@@ -21,6 +21,7 @@ export 'src/components/nexa_tool_card.dart';
 export 'src/components/nexa_tool_result_card.dart';
 export 'src/components/nexa_typing_indicator.dart';
 export 'src/components/nexa_voice_capsule.dart';
+export 'src/components/star_sphere_skin_controls.dart';
 export 'src/components/voice/nexa_voice_composer.dart';
 export 'src/components/voice/nexa_voice_message_bubble.dart';
 export 'src/components/voice/nexa_voice_playback.dart';

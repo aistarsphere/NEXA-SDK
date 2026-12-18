@@ -56,7 +56,11 @@ export 'package:star_sphere_ui/star_sphere_ui.dart'
         StarSphereSkin,
         StarSphereSkinBackdrop,
         StarSphereSkinPageTransitions,
-        StarSphereSkinSurface;
+        StarSphereSkinSurface,
+        StarSphereSectionLabel,
+        StarSphereRowGroup,
+        StarSphereRow,
+        StarSphereSegmented;
 
 export 'src/compat/labeeb_names.dart';
 export 'src/compat/legacy_names.dart';
