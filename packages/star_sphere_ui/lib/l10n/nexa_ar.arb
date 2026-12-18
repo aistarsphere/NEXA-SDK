@@ -629,8 +629,9 @@
   "listMore": "خيارات",
   "listDelete": "حذف",
   "listRenameSave": "حفظ",
-  "listNoMatches": "ماكو محادثات تطابق البحث.",
-  "listEmptyBody": "ابدأ محادثة وگول شتريد.",
-  "listOffline": "ما اكو اتصال. تشوف آخر نسخة محفوظة.",
-  "listEmptyTitle": "ماكو محادثات بعد"
+  "listNoMatches": "لا توجد محادثات تطابق البحث.",
+  "listEmptyBody": "ابدأ محادثة وأخبر المساعد بما تريد.",
+  "listOffline": "لا يوجد اتصال. تعرض آخر نسخة محفوظة.",
+  "listEmptyTitle": "لا توجد محادثات بعد",
+  "composerTalk": "تكلّم"
 }

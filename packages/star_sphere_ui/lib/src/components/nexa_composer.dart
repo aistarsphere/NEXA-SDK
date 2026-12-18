@@ -84,7 +84,11 @@ class _NexaComposerState extends State<NexaComposer> {
   }
 
   /// The pill text field with the optional in-field live-voice button.
-  Widget _field(BuildContext context, TextEditingValue value) {
+  Widget _field(
+    BuildContext context,
+    TextEditingValue value, {
+    double endInset = 0,
+  }) {
     final l10n = NexaLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -93,14 +97,11 @@ class _NexaComposerState extends State<NexaComposer> {
       duration: duration,
       opacity: widget.enabled ? 1 : 0.5,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 52),
-        padding: EdgeInsetsDirectional.only(
-          start: 18,
-          end: widget.onVoice == null ? 18 : 4,
-        ),
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: EdgeInsetsDirectional.only(start: 18, end: 18 + endInset),
         decoration: BoxDecoration(
           color: scheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(26),
+          borderRadius: BorderRadius.circular(24),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -127,31 +128,108 @@ class _NexaComposerState extends State<NexaComposer> {
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
                   disabledBorder: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 15),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 13),
                 ),
               ),
             ),
-            if (widget.onVoice != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: IconButton(
-                  key: const Key('nexa_composer_voice'),
-                  tooltip: widget.micBusy
-                      ? l10n.composerMicBusy
-                      : l10n.composerLiveVoice,
-                  onPressed:
-                      widget.enabled && !widget.isGenerating && !widget.micBusy
-                      ? widget.onVoice
-                      : null,
-                  icon: Icon(
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The round "+" before the field.
+  Widget _attach(BuildContext context) {
+    final l10n = NexaLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 8),
+      child: _RoundAction(
+        key: const Key('nexa_composer_attach'),
+        tooltip: l10n.attachButton,
+        onPressed: widget.enabled ? widget.onAttach : null,
+        radius: 24,
+        size: 48,
+        background: scheme.surfaceContainerHigh,
+        foreground: scheme.onSurface,
+        icon: Icons.add_rounded,
+      ),
+    );
+  }
+
+  /// Stop while a reply is generating, send with text, else "Talk" (live
+  /// voice) when the host offers it; null: nothing at the end.
+  Widget? _endAction(BuildContext context, {required bool hasText}) {
+    final l10n = NexaLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final canSend = widget.enabled && hasText;
+    if (widget.isGenerating) {
+      return _RoundAction(
+        key: const Key('nexa_composer_stop'),
+        tooltip: l10n.semanticsStopButton,
+        onPressed: widget.onStop,
+        radius: 18,
+        background: scheme.inverseSurface,
+        foreground: scheme.onInverseSurface,
+        icon: Icons.stop_rounded,
+      );
+    }
+    if (hasText || widget.onVoice == null) {
+      return _RoundAction(
+        key: const Key('nexa_composer_send'),
+        tooltip: l10n.semanticsSendButton,
+        onPressed: canSend ? _submit : null,
+        radius: 24,
+        size: 48,
+        background: canSend ? scheme.primary : scheme.surfaceContainerHigh,
+        foreground: canSend ? scheme.onPrimary : scheme.onSurfaceVariant,
+        icon: Icons.arrow_upward_rounded,
+      );
+    }
+    final on = widget.enabled && !widget.micBusy;
+    // Large text: the icon alone keeps the field usable.
+    final compact = MediaQuery.textScalerOf(context).scale(15) > 20;
+    return Semantics(
+      button: true,
+      enabled: on,
+      label: widget.micBusy ? l10n.composerMicBusy : l10n.composerLiveVoice,
+      excludeSemantics: true,
+      child: Material(
+        color: on ? scheme.primary : scheme.surfaceContainerHigh,
+        shape: const StadiumBorder(),
+        child: InkWell(
+          key: const Key('nexa_composer_voice'),
+          customBorder: const StadiumBorder(),
+          onTap: on ? widget.onVoice : null,
+          child: SizedBox(
+            height: 48,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: compact ? 14 : 16),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
                     widget.micBusy
                         ? Icons.mic_off_rounded
                         : Icons.graphic_eq_rounded,
+                    size: 20,
+                    color: on ? scheme.onPrimary : scheme.onSurfaceVariant,
                   ),
-                  color: scheme.onSurface,
-                ),
+                  if (!compact) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      l10n.composerTalk,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: on ? scheme.onPrimary : scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-          ],
+            ),
+          ),
         ),
       ),
     );
@@ -162,59 +240,23 @@ class _NexaComposerState extends State<NexaComposer> {
     if (widget.voiceMessage case final voice?) {
       return _buildVoice(context, voice);
     }
-    final l10n = NexaLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
         child: ValueListenableBuilder<TextEditingValue>(
           valueListenable: _controller,
           builder: (context, value, _) {
-            final hasText = value.text.trim().isNotEmpty;
-            final canSend = widget.enabled && hasText;
+            final end = _endAction(
+              context,
+              hasText: value.text.trim().isNotEmpty,
+            );
             return Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                if (widget.onAttach != null) ...[
-                  SizedBox(
-                    width: 44,
-                    height: 52,
-                    child: IconButton(
-                      key: const Key('nexa_composer_attach'),
-                      tooltip: l10n.attachButton,
-                      onPressed: widget.enabled ? widget.onAttach : null,
-                      icon: const Icon(Icons.add_circle_outline_rounded),
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                ],
+                if (widget.onAttach != null) _attach(context),
                 Expanded(child: _field(context, value)),
-                const SizedBox(width: 8),
-                if (widget.isGenerating)
-                  _RoundAction(
-                    key: const Key('nexa_composer_stop'),
-                    tooltip: l10n.semanticsStopButton,
-                    onPressed: widget.onStop,
-                    radius: 18,
-                    background: scheme.inverseSurface,
-                    foreground: scheme.onInverseSurface,
-                    icon: Icons.stop_rounded,
-                  )
-                else
-                  _RoundAction(
-                    key: const Key('nexa_composer_send'),
-                    tooltip: l10n.semanticsSendButton,
-                    onPressed: canSend ? _submit : null,
-                    radius: 26,
-                    background: canSend
-                        ? scheme.primary
-                        : scheme.surfaceContainerHigh,
-                    foreground: canSend
-                        ? scheme.onPrimary
-                        : scheme.onSurfaceVariant,
-                    icon: Icons.arrow_upward_rounded,
-                  ),
+                if (end != null) ...[const SizedBox(width: 8), end],
               ],
             );
           },
@@ -226,8 +268,6 @@ class _NexaComposerState extends State<NexaComposer> {
   /// Voice-message mode: the field, hold bar, recorder bar or preview in
   /// one slot (morph 200 ms; reduced motion: a 120 ms fade), notices above.
   Widget _buildVoice(BuildContext context, NexaComposerVoice voice) {
-    final l10n = NexaLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final reduced = NexaMotion.reduced(context);
     final morph = Duration(milliseconds: reduced ? 120 : 200);
     return ListenableBuilder(
@@ -257,86 +297,77 @@ class _NexaComposerState extends State<NexaComposer> {
               valueListenable: _controller,
               builder: (context, value, _) {
                 final hasText = value.text.trim().isNotEmpty;
-                final canSend = widget.enabled && hasText;
-                final Widget action;
-                if (widget.isGenerating && !holdMode) {
-                  action = _RoundAction(
-                    key: const Key('nexa_composer_stop'),
-                    tooltip: l10n.semanticsStopButton,
-                    onPressed: widget.onStop,
-                    radius: 18,
-                    background: scheme.inverseSurface,
-                    foreground: scheme.onInverseSurface,
-                    icon: Icons.stop_rounded,
-                  );
-                } else if (hasText && !holdMode) {
-                  action = _RoundAction(
-                    key: const Key('nexa_composer_send'),
-                    tooltip: l10n.semanticsSendButton,
-                    onPressed: canSend ? _submit : null,
-                    radius: 26,
-                    background: canSend
-                        ? scheme.primary
-                        : scheme.surfaceContainerHigh,
-                    foreground: canSend
-                        ? scheme.onPrimary
-                        : scheme.onSurfaceVariant,
-                    icon: Icons.arrow_upward_rounded,
-                  );
-                } else {
-                  action = Stack(
-                    key: const ValueKey('nexa_composer_mic_slot'),
-                    clipBehavior: Clip.none,
-                    alignment: Alignment.bottomCenter,
-                    children: [
-                      NexaVoiceMicButton(
-                        key: const Key('nexa_composer_mic'),
-                        voice: voice,
-                        enabled: widget.enabled || holdMode,
-                        busy: widget.micBusy,
-                        barWidth: box.maxWidth - 60,
-                      ),
-                      if (holdMode)
-                        Positioned(
-                          bottom: 72,
-                          child: NexaVoiceLockHint(
-                            progress: c.lockProgress,
-                            onLock: () => c.holdMove(
-                              towardStart: 0,
-                              up: NexaVoiceRecorderController.lockDistance,
-                            ),
+                final end = holdMode
+                    ? null
+                    : (hasText || widget.isGenerating || widget.onVoice != null)
+                    ? _endAction(context, hasText: hasText)
+                    : null;
+                final showMic = !hasText;
+                // In the field when "Talk" holds the end (fixed for the
+                // whole hold, so the long press is never interrupted).
+                final micInField = widget.onVoice != null;
+                // The microphone keeps its place (and its long press) while
+                // the field turns into the hold bar under it.
+                final mic = Stack(
+                  key: const ValueKey('nexa_composer_mic_slot'),
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.bottomCenter,
+                  children: [
+                    NexaVoiceMicButton(
+                      key: const Key('nexa_composer_mic'),
+                      voice: voice,
+                      enabled: widget.enabled || holdMode,
+                      busy: widget.micBusy,
+                      inField: micInField,
+                      barWidth: box.maxWidth - 60,
+                    ),
+                    if (holdMode)
+                      Positioned(
+                        bottom: 72,
+                        child: NexaVoiceLockHint(
+                          progress: c.lockProgress,
+                          onLock: () => c.holdMove(
+                            towardStart: 0,
+                            up: NexaVoiceRecorderController.lockDistance,
                           ),
                         ),
-                    ],
-                  );
-                }
+                      ),
+                  ],
+                );
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    if (widget.onAttach != null && !holdMode) ...[
-                      SizedBox(
-                        width: 44,
-                        height: 52,
-                        child: IconButton(
-                          key: const Key('nexa_composer_attach'),
-                          tooltip: l10n.attachButton,
-                          onPressed: widget.enabled ? widget.onAttach : null,
-                          icon: const Icon(Icons.add_circle_outline_rounded),
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                    ],
+                    if (widget.onAttach != null && !holdMode) _attach(context),
                     Expanded(
                       key: const ValueKey('nexa_composer_middle'),
-                      child: AnimatedSwitcher(
-                        duration: morph,
-                        child: holdMode
-                            ? NexaVoiceHoldBar(voice: voice)
-                            : _field(context, value),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        alignment: AlignmentDirectional.bottomEnd,
+                        children: [
+                          AnimatedSwitcher(
+                            duration: morph,
+                            child: holdMode
+                                ? NexaVoiceHoldBar(voice: voice)
+                                : _field(
+                                    context,
+                                    value,
+                                    endInset: showMic && micInField ? 32 : 0,
+                                  ),
+                          ),
+                          if (showMic && micInField)
+                            PositionedDirectional(
+                              end: holdMode ? -4 : 2,
+                              bottom: holdMode ? -6 : 2,
+                              child: mic,
+                            ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    action,
+                    if (end != null) ...[const SizedBox(width: 8), end],
+                    if (!micInField && showMic) ...[
+                      const SizedBox(width: 8),
+                      mic,
+                    ],
                   ],
                 );
               },
@@ -350,7 +381,7 @@ class _NexaComposerState extends State<NexaComposer> {
             SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
                 child: AnimatedSwitcher(
                   duration: morph,
                   switchInCurve: NexaMotion.standard,
@@ -391,9 +422,11 @@ class _RoundAction extends StatelessWidget {
     required this.background,
     required this.foreground,
     required this.icon,
+    this.size = 52,
     super.key,
   });
 
+  final double size;
   final String tooltip;
   final VoidCallback? onPressed;
   final double radius;
@@ -414,8 +447,8 @@ class _RoundAction extends StatelessWidget {
         child: AnimatedContainer(
           duration: duration,
           curve: NexaMotion.emphasized,
-          width: 52,
-          height: 52,
+          width: size,
+          height: size,
           decoration: BoxDecoration(
             color: background,
             borderRadius: BorderRadius.circular(radius),

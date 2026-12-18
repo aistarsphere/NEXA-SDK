@@ -161,11 +161,14 @@ void main() {
         ),
       );
       expect(find.text('الميكروفون مشغول بالمكالمة'), findsOneWidget);
-      final button = tester.widget<IconButton>(
+      final button = tester.widget<InkWell>(
         find.byKey(const Key('nexa_composer_voice')),
       );
-      expect(button.onPressed, isNull);
-      expect(button.tooltip, 'الميكروفون مشغول بالمكالمة');
+      expect(button.onTap, isNull);
+      expect(
+        find.bySemanticsLabel('الميكروفون مشغول بالمكالمة'),
+        findsWidgets,
+      );
       await tester.tap(
         find.byKey(const Key('nexa_composer_voice')),
         warnIfMissed: false,

@@ -48,11 +48,15 @@ class NexaVoiceMicButton extends StatelessWidget {
     required this.enabled,
     required this.barWidth,
     this.busy = false,
+    this.inField = false,
     super.key,
   });
 
   final NexaComposerVoice voice;
   final bool enabled;
+
+  /// Drawn inside the text field (a quiet icon) until it is held.
+  final bool inField;
 
   /// Disabled with a reason: a live call holds the microphone.
   final bool busy;
@@ -69,12 +73,17 @@ class NexaVoiceMicButton extends StatelessWidget {
     final armed = c.cancelArmed;
     final holding = c.holding || c.phase == NexaVoiceRecorderPhase.starting;
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    final background = !on
+    final quiet = inField && !holding;
+    final background = quiet
+        ? Colors.transparent
+        : !on
         ? scheme.surfaceContainerHigh
         : armed
         ? scheme.error
         : scheme.primary;
-    final foreground = !on
+    final foreground = quiet
+        ? (on ? scheme.onSurface : scheme.onSurfaceVariant)
+        : !on
         ? scheme.onSurfaceVariant
         : armed
         ? scheme.onError
@@ -126,8 +135,8 @@ class NexaVoiceMicButton extends StatelessWidget {
             child: AnimatedContainer(
               duration: NexaMotion.of(context, NexaMotion.short),
               curve: NexaMotion.emphasized,
-              width: holding ? 60 : 52,
-              height: holding ? 60 : 52,
+              width: holding ? 60 : (inField ? 44 : 52),
+              height: holding ? 60 : (inField ? 44 : 52),
               decoration: BoxDecoration(
                 color: background,
                 shape: BoxShape.circle,

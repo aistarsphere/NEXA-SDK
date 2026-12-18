@@ -2111,14 +2111,17 @@ class NexaLocalizationsAr extends NexaLocalizations {
   String get listRenameSave => 'حفظ';
 
   @override
-  String get listNoMatches => 'ماكو محادثات تطابق البحث.';
+  String get listNoMatches => 'لا توجد محادثات تطابق البحث.';
 
   @override
-  String get listEmptyBody => 'ابدأ محادثة وگول شتريد.';
+  String get listEmptyBody => 'ابدأ محادثة وأخبر المساعد بما تريد.';
 
   @override
-  String get listOffline => 'ما اكو اتصال. تشوف آخر نسخة محفوظة.';
+  String get listOffline => 'لا يوجد اتصال. تعرض آخر نسخة محفوظة.';
 
   @override
-  String get listEmptyTitle => 'ماكو محادثات بعد';
+  String get listEmptyTitle => 'لا توجد محادثات بعد';
+
+  @override
+  String get composerTalk => 'تكلّم';
 }

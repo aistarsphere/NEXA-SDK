@@ -1178,5 +1178,6 @@
   "listNoMatches": "No conversations match your search.",
   "listEmptyBody": "Start a conversation and tell AMEER what you need.",
   "listOffline": "No connection. You're seeing the last saved copy.",
-  "listEmptyTitle": "No conversations yet"
+  "listEmptyTitle": "No conversations yet",
+  "composerTalk": "Talk live"
 }

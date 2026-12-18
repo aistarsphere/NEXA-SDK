@@ -3895,6 +3895,12 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'No conversations yet'**
   String get listEmptyTitle;
+
+  /// No description provided for @composerTalk.
+  ///
+  /// In en, this message translates to:
+  /// **'Talk live'**
+  String get composerTalk;
 }
 
 class _NexaLocalizationsDelegate

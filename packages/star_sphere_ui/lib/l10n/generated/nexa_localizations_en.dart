@@ -2117,4 +2117,7 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get listEmptyTitle => 'No conversations yet';
+
+  @override
+  String get composerTalk => 'Talk live';
 }
