@@ -87,6 +87,11 @@ class NexaVoiceCapsule extends StatefulWidget {
   /// The avatar by the call controls while a panel is open.
   static const double buddyDockedSize = 56;
 
+  /// The avatar's flight between the stage and the controls, and the
+  /// stage's room opening or closing with it.
+  static const Duration flight = Duration(milliseconds: 460);
+  static const Curve flightCurve = Curves.easeInOutCubic;
+
   /// A host panel docked directly above the call controls (the SDK's Active
   /// Interaction Surface). It never covers the controls: it takes at most
   /// the area above them less a strip for the captions, and scrolls inside.
@@ -220,8 +225,47 @@ class NexaVoiceCapsule extends StatefulWidget {
   State<NexaVoiceCapsule> createState() => _NexaVoiceCapsuleState();
 }
 
-class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule> {
+class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule>
+    with SingleTickerProviderStateMixin {
   late bool _captions = widget.showTranscript;
+
+  /// The avatar's flight between the stage and its place by the controls:
+  /// one avatar travels (position and size) while the two places keep
+  /// their room and stay empty.
+  final GlobalKey _stack = GlobalKey(debugLabel: 'nexa_voice_stack');
+  final GlobalKey _stageBuddy = GlobalKey(debugLabel: 'nexa_voice_stage');
+  final GlobalKey _dockBuddy = GlobalKey(debugLabel: 'nexa_voice_dock');
+  late final AnimationController _flight =
+      AnimationController(vsync: this, duration: NexaVoiceCapsule.flight)
+        // Each tick, before the frame is built: where the avatar is going
+        // (its place may itself be moving while the panel opens).
+        ..addListener(() {
+          _lastTarget =
+              _rectOf(widget.compact ? _dockBuddy : _stageBuddy) ?? _lastTarget;
+        })
+        ..addStatusListener((status) {
+          if (status == AnimationStatus.completed && mounted) {
+            setState(() {}); // the avatar lands in its place
+          }
+        });
+  Rect? _from;
+  Rect? _lastTarget;
+
+  bool get _flying => _flight.isAnimating;
+
+  /// [key]'s box in the capsule's coordinates (as last laid out; scaled
+  /// boxes included); null before its first layout.
+  Rect? _rectOf(GlobalKey key) {
+    final box = key.currentContext?.findRenderObject();
+    final stack = _stack.currentContext?.findRenderObject();
+    if (box is! RenderBox || stack is! RenderBox) return null;
+    if (!box.attached || !box.hasSize || !stack.attached) return null;
+    final r = MatrixUtils.transformRect(
+      box.getTransformTo(stack),
+      Offset.zero & box.size,
+    );
+    return r.isFinite && !r.isEmpty ? r : null;
+  }
 
   /// One avatar state for the call, whether the avatar is on the stage or
   /// docked by the controls (moving it keeps its greeting and timers).
@@ -231,10 +275,41 @@ class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule> {
   void didUpdateWidget(NexaVoiceCapsule oldWidget) {
     super.didUpdateWidget(oldWidget);
     _mood.level = widget.agentLevel;
+    final wasDocked = oldWidget.compact && _wasInCall(oldWidget.state);
+    final docked = widget.compact && _inCall;
+    if (wasDocked == docked) return;
+    // Measured now, before this frame's layout: where the avatar is seen.
+    final from = _flying
+        ? _lastTarget == null || _from == null
+              ? null
+              : Rect.lerp(
+                  _from,
+                  _lastTarget,
+                  NexaVoiceCapsule.flightCurve.transform(_flight.value),
+                )
+        : _rectOf(wasDocked ? _dockBuddy : _stageBuddy);
+    if (from == null ||
+        NexaMotion.of(context, NexaVoiceCapsule.flight) == Duration.zero) {
+      _flight.value = 1;
+      return;
+    }
+    _from = from;
+    _lastTarget = null;
+    _flight.forward(from: 0);
   }
+
+  static bool _wasInCall(VoiceState s) => switch (s) {
+    VoiceState.idle ||
+    VoiceState.ended ||
+    VoiceState.microphoneDenied ||
+    VoiceState.quotaExceeded ||
+    VoiceState.disconnected => false,
+    _ => true,
+  };
 
   @override
   void dispose() {
+    _flight.dispose();
     _mood.dispose();
     super.dispose();
   }
@@ -261,7 +336,7 @@ class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule> {
     // The design: the page itself (the style's backdrop shows through),
     // banners at the top, the orb with its label in the middle, the
     // captions card above the controls, the controls on the page.
-    return Column(
+    final page = Column(
       children: [
         // The controls keep their natural height at the bottom. The area
         // above them is shared: banners take their own height (at most
@@ -357,6 +432,8 @@ class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule> {
                           compact: widget.compact,
                           agentLevel: widget.agentLevel,
                           mood: _mood,
+                          buddyKey: _stageBuddy,
+                          hideBuddy: _flying,
                           // With a panel open the captions card makes room:
                           // the newest line is read under the label.
                           caption: widget.compact && _captions
@@ -405,14 +482,57 @@ class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule> {
           // A panel open (a tool, a list, a form): the avatar sits by the
           // controls, the panel gets the room above them.
           buddy: _inCall && widget.compact
-              ? _Buddy(
-                  key: const Key('nexa_voice_buddy_docked'),
-                  mood: _mood,
-                  level: widget.agentLevel,
-                  size: NexaVoiceCapsule.buddyDockedSize,
+              ? SizedBox.square(
+                  key: _dockBuddy,
+                  dimension: NexaVoiceCapsule.buddyDockedSize,
+                  child: _flying
+                      ? null
+                      : _Buddy(
+                          key: const Key('nexa_voice_buddy_docked'),
+                          mood: _mood,
+                          level: widget.agentLevel,
+                          size: NexaVoiceCapsule.buddyDockedSize,
+                        ),
                 )
               : null,
         ),
+      ],
+    );
+    return Stack(
+      key: _stack,
+      fit: StackFit.expand,
+      children: [
+        page,
+        if (_flying)
+          IgnorePointer(
+            child: ExcludeSemantics(
+              child: AnimatedBuilder(
+                animation: _flight,
+                builder: (context, _) {
+                  final to = _lastTarget ?? _from!;
+                  final t = NexaVoiceCapsule.flightCurve.transform(
+                    _flight.value,
+                  );
+                  final r = Rect.lerp(_from, to, t)!;
+                  // A slight arc: it lifts on the way, as if hopping over.
+                  final lift = math.sin(math.pi * t) * 28;
+                  return Stack(
+                    children: [
+                      Positioned.fromRect(
+                        rect: r.shift(Offset(0, -lift)),
+                        child: _Buddy(
+                          key: const Key('nexa_voice_buddy_flying'),
+                          mood: _mood,
+                          level: widget.agentLevel,
+                          size: r.shortestSide,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -493,11 +613,19 @@ class _Stage extends StatelessWidget {
     this.onResume,
     this.progress,
     required this.mood,
+    required this.buddyKey,
+    this.hideBuddy = false,
     this.caption,
     this.agentLevel,
   });
 
   final AgentBuddyMood mood;
+
+  /// The avatar's place on the stage (measured for its flight).
+  final GlobalKey buddyKey;
+
+  /// The avatar is flying to or from here: its room stays, empty.
+  final bool hideBuddy;
   final ValueListenable<double>? agentLevel;
   final VoiceState state;
   final bool muted;
@@ -568,8 +696,8 @@ class _Stage extends StatelessWidget {
             // avatar sits by the controls.
             child: AnimatedContainer(
               key: const Key('nexa_voice_orb_slot'),
-              duration: NexaMotion.of(context, NexaMotion.medium),
-              curve: NexaMotion.emphasized,
+              duration: NexaMotion.of(context, NexaVoiceCapsule.flight),
+              curve: NexaVoiceCapsule.flightCurve,
               height: compact
                   ? NexaVoiceCapsule.orbCompactSize
                   : NexaVoiceCapsule.orbSize,
@@ -579,11 +707,22 @@ class _Stage extends StatelessWidget {
               // The agent's avatar (AgentBuddy), large on the stage.
               child: compact
                   ? null
-                  : _Buddy(
-                      key: const Key('nexa_voice_pill'),
-                      mood: mood,
-                      level: agentLevel,
-                      size: NexaVoiceCapsule.orbSize,
+                  // Always its full size (the slot clips it while it
+                  // opens): the flight lands on the final size.
+                  : OverflowBox(
+                      maxHeight: NexaVoiceCapsule.orbSize,
+                      child: SizedBox.square(
+                        key: buddyKey,
+                        dimension: NexaVoiceCapsule.orbSize,
+                        child: hideBuddy
+                            ? null
+                            : _Buddy(
+                                key: const Key('nexa_voice_pill'),
+                                mood: mood,
+                                level: agentLevel,
+                                size: NexaVoiceCapsule.orbSize,
+                              ),
+                      ),
                     ),
             ),
           ),
@@ -981,7 +1120,7 @@ class _Controls extends StatelessWidget {
         semanticLabel: l10n.voiceEnd,
       ),
     ];
-    final motion = NexaMotion.of(context, NexaMotion.medium);
+    final motion = NexaMotion.of(context, NexaVoiceCapsule.flight);
     final docked = buddy == null
         ? const SizedBox(height: 64)
         : Padding(
@@ -1006,7 +1145,7 @@ class _Controls extends StatelessWidget {
             else
               AnimatedSize(
                 duration: motion,
-                curve: NexaMotion.emphasized,
+                curve: NexaVoiceCapsule.flightCurve,
                 child: docked,
               ),
             Expanded(

@@ -18,7 +18,14 @@ import 'package:star_sphere_ui/star_sphere_ui.dart';
 /// The motion tokens of the Active Interaction Surface.
 abstract final class StarSphereMotion {
   /// Open: the surface rises from the composer edge.
-  static const open = Duration(milliseconds: 280);
+  static const open = Duration(milliseconds: 360);
+
+  /// Every surface that appears, grows or shrinks (open, minimise,
+  /// restore): starts gently and lands softly. A front-loaded curve (M3
+  /// emphasized decelerate) spent most of its travel while the first frame
+  /// of a new panel was still being built, so on a phone the panel seemed
+  /// to pop in with no motion.
+  static const Curve enter = Curves.easeInOutCubic;
 
   /// Open: the live chip fades in after the surface started.
   static const chipFade = Duration(milliseconds: 150);
@@ -43,10 +50,10 @@ abstract final class StarSphereMotion {
   static const flash = Duration(milliseconds: 150);
 
   /// ✕ / swipe → pill.
-  static const minimise = Duration(milliseconds: 240);
+  static const minimise = Duration(milliseconds: 300);
 
   /// Reject / cancel / expire: the surface slides down.
-  static const close = Duration(milliseconds: 220);
+  static const close = Duration(milliseconds: 260);
 
   /// Expand / collapse: a release faster than this snaps to the next
   /// detent in its direction (px/s).
@@ -446,7 +453,7 @@ class _StarSphereSurfaceSwitcherState extends State<StarSphereSurfaceSwitcher>
       // Rises from the composer edge while it fades in.
       return _Frame(
         opacity: starSphereSurfaceFade(t),
-        dy: 1 - Easing.emphasizedDecelerate.transform(t),
+        dy: 1 - StarSphereMotion.enter.transform(t),
       );
     }
     return const _Frame();
@@ -1050,7 +1057,7 @@ class _FoldFlightState extends State<_FoldFlight>
           animation: _c,
           builder: (context, _) {
             _end = widget.end() ?? _end;
-            final t = Easing.emphasizedDecelerate.transform(_c.value);
+            final t = StarSphereMotion.enter.transform(_c.value);
             final r = Rect.lerp(widget.start, _end, t)!;
             final radius = lerpDouble(widget.fromRadius, widget.toRadius, t)!;
             final scheme = widget.theme.colorScheme;

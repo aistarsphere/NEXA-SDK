@@ -1900,7 +1900,7 @@ class _SurfaceHostState extends State<_SurfaceHost> {
     if (!widget.animate) return content;
     return AnimatedSize(
       duration: widget.duration,
-      curve: Easing.emphasizedDecelerate,
+      curve: StarSphereMotion.enter,
       alignment: Alignment.bottomCenter,
       child: content,
     );

@@ -272,7 +272,7 @@ void main() {
 
       await tester.tap(vpKey('ix_surface_close'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pump(const Duration(milliseconds: 180));
       final out = vpOpacity(tester, find.byKey(_surface));
       expect(out, greaterThan(0));
       expect(out, lessThan(1), reason: 'fading out');

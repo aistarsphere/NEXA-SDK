@@ -100,8 +100,8 @@ void main() {
     final end = find.byKey(const Key('nexa_voice_end'));
     final mute = find.byKey(const Key('nexa_voice_mute'));
 
-    testWidgets('190 px alone; with a panel the avatar docks by the '
-        'controls (300 ms), and back; the buttons keep their row', (
+    testWidgets('190 px alone; with a panel the avatar flies to the '
+        'controls (460 ms), and back; the buttons keep their row', (
       tester,
     ) async {
       await tester.pumpWidget(capsule());
@@ -112,11 +112,22 @@ void main() {
       expect(docked, findsNothing);
       const panel = SizedBox(key: Key('panel'), height: 200);
       await tester.pumpWidget(capsule(compact: true, interaction: panel));
-      await tester.pump(const Duration(milliseconds: 150));
+      final flying = find.byKey(const Key('nexa_voice_buddy_flying'));
+      await tester.pump(); // the flight starts from where it was seen
+      await tester.pump(const Duration(milliseconds: 230));
       final mid = tester.getSize(orb).height;
       expect(mid, lessThan(NexaVoiceCapsule.orbSize));
       expect(mid, greaterThan(NexaVoiceCapsule.orbCompactSize));
-      await tester.pump(const Duration(milliseconds: 200));
+      // Halfway: one avatar in the air, between the two sizes; neither
+      // place shows its own.
+      expect(flying, findsOneWidget);
+      final size = tester.getSize(flying).width;
+      expect(size, lessThan(NexaVoiceCapsule.orbSize));
+      expect(size, greaterThan(NexaVoiceCapsule.buddyDockedSize));
+      expect(docked, findsNothing);
+      expect(find.byKey(const Key('nexa_voice_pill')), findsNothing);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(flying, findsNothing);
       expect(tester.getSize(orb).height, NexaVoiceCapsule.orbCompactSize);
       expect(tester.getCenter(end).dy, endRect.center.dy);
       // In the controls' row, before the buttons, centred with them.
@@ -128,7 +139,12 @@ void main() {
       );
       expect(tester.getRect(docked).right, lessThan(tester.getRect(mute).left));
       await tester.pumpWidget(capsule());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(flying, findsOneWidget, reason: 'it flies back');
       await tester.pump(const Duration(milliseconds: 400));
+      expect(flying, findsNothing);
+      expect(find.byKey(const Key('nexa_voice_pill')), findsOneWidget);
       expect(tester.getSize(orb).height, NexaVoiceCapsule.orbSize);
       expect(tester.getRect(end), endRect);
       expect(docked, findsNothing);

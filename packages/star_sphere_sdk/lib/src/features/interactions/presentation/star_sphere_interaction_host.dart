@@ -710,7 +710,7 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
         if (_active.fullViewport && !document) {
           return Opacity(
             opacity:
-                (reverse ? Curves.easeInCubic : Easing.emphasizedDecelerate)
+                (reverse ? Curves.easeInCubic : StarSphereMotion.enter)
                     .transform(v),
             alwaysIncludeSemantics: !reverse,
             child: child,
@@ -718,7 +718,7 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
         }
         final c = reverse
             ? Curves.easeInCubic.transform(v)
-            : Easing.emphasizedDecelerate.transform(v);
+            : StarSphereMotion.enter.transform(v);
         // Rises while it fades in; fades out while it leaves.
         return Opacity(
           opacity: starSphereSurfaceFade(v),
