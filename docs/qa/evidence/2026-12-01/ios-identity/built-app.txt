@@ -1,0 +1,37 @@
+# build/ios/iphonesimulator/Runner.app/Info.plist (selected keys)
+CFBundleDisplayName = 'AMEER'
+CFBundleName = 'AMEER'
+CFBundleIdentifier = 'com.starsphere.ameer'
+CFBundleLocalizations = ['en', 'ar']
+CFBundleIcons = {'CFBundlePrimaryIcon': {'CFBundleIconFiles': ['AppIcon60x60'], 'CFBundleIconName': 'AppIcon'}}
+CFBundleIcons~ipad = {'CFBundlePrimaryIcon': {'CFBundleIconFiles': ['AppIcon60x60', 'AppIcon76x76'], 'CFBundleIconName': 'AppIcon'}}
+UILaunchStoryboardName = 'LaunchScreen'
+NSMicrophoneUsageDescription = 'AMEER uses the microphone for live voice conversations with the assistant, for the voice messages you record in the chat and, only when you ask, to record a short voice sample.'
+NSCameraUsageDescription = 'AMEER uses the camera only when you choose to take a photo to show the assistant.'
+NSLocationWhenInUseUsageDescription = 'AMEER reads your location once, only when you ask for something nearby or choose to share it.'
+NSPhotoLibraryUsageDescription = 'AMEER opens your photo library only when you choose an image to show the assistant.'
+
+# Runner.app: icons, asset catalog, localisations
+AppIcon60x60@2x.png
+AppIcon76x76@2x~ipad.png
+Assets.car
+Base.lproj LaunchScreen.storyboardc Main.storyboardc
+ar.lproj InfoPlist.strings
+en.lproj InfoPlist.strings
+
+# en.lproj/InfoPlist.strings
+CFBundleDisplayName = AMEER
+CFBundleName = AMEER
+
+# ar.lproj/InfoPlist.strings
+CFBundleDisplayName = أمير
+CFBundleName = أمير
+NSCameraUsageDescription = يستخدم أمير الكاميرا فقط عندما تختار التقاط صورة لعرضها على المساعد.
+NSLocationWhenInUseUsageDescription = يقرأ أمير موقعك مرة واحدة، فقط عندما تطلب شيئًا قريبًا منك أو تختار مشاركته.
+NSMicrophoneUsageDescription = يستخدم أمير الميكروفون للمحادثات الصوتية المباشرة مع المساعد، وللرسائل الصوتية التي تسجّلها في المحادثة، وعند طلبك فقط لتسجيل عيّنة صوتية قصيرة.
+NSPhotoLibraryUsageDescription = يفتح أمير مكتبة الصور فقط عندما تختار صورة لعرضها على المساعد.
+
+# Assets.car asset names (assetutil --info)
+AppIcon 24 renditions
+LaunchBackground 2 renditions
+LaunchImage 3 renditions

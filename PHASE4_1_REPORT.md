@@ -54,7 +54,7 @@ Talks to the reference gateway over real HTTP/SSE by default (`http://127.0.0.1:
 
 ## 4. On-device journey (acceptance evidence)
 
-`apps/nexa_example/integration_test/chat_journey_test.dart` runs the host app on the simulator against `make gateway`: token mint → session → send → incremental stream → stop → retry after 429 → interrupt + reconnect → quota ended state → close → dispose, asserting lifecycle events.
+`apps/ameer-assistance-app/integration_test/chat_journey_test.dart` runs the host app on the simulator against `make gateway`: token mint → session → send → incremental stream → stop → retry after 429 → interrupt + reconnect → quota ended state → close → dispose, asserting lifecycle events.
 
 Result this session: **passed** on the iPhone 17 Pro Max simulator (`00:08 +1: All tests passed!`). Gateway request log for the run: token mint 201 → session 201 → SSE stream 200 → messages 202 ×2 → cancel 202 → message 429 → retry 202 → interrupt 202 → second SSE stream 200 (reconnect) → quota 202. Earlier attempts failed only on test-harness issues (iOS deployment target 13 → 15, fake IME not registered in the integration binding, ambiguous close-button finder); the last of those exposed a real UX bug — the fullscreen-dialog route added a second unlabelled close button — fixed in `NexaChatScreen`.
 

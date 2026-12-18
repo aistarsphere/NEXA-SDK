@@ -1,0 +1,10 @@
+{
+  "installation_id": "inst_9d2f0a1b3c",
+  "platform": "ios",
+  "tokens": [
+    {
+      "kind": "apns",
+      "token": "11ee"
+    }
+  ]
+}

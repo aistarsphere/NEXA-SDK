@@ -1,0 +1,108 @@
+{
+  "schema": "interaction/v1",
+  "kind": "cards",
+  "title": {
+    "en": "Add-ons",
+    "ar": "إضافات"
+  },
+  "layout": "grid",
+  "selection": {
+    "mode": "multiple",
+    "min_selected": 1,
+    "max_selected": 3,
+    "submit_label": {
+      "en": "Add",
+      "ar": "أضف"
+    }
+  },
+  "page": {
+    "next": {
+      "arguments": {
+        "category": "extras",
+        "page": 2
+      }
+    },
+    "total": 24,
+    "label": {
+      "en": "More add-ons"
+    }
+  },
+  "expires_at": "2026-12-01T10:00:00Z",
+  "items": [
+    {
+      "id": "p1",
+      "title": {
+        "en": "Gift wrap"
+      },
+      "price": {
+        "amount": "4.00",
+        "currency": "USD"
+      },
+      "original_price": {
+        "amount": "5.00",
+        "currency": "USD"
+      },
+      "status": {
+        "code": "in_stock",
+        "label": {
+          "en": "In stock"
+        },
+        "tone": "positive"
+      },
+      "facts": [
+        {
+          "label": {
+            "en": "Rating"
+          },
+          "value": {
+            "en": "4.7 of 5"
+          },
+          "typed": {
+            "type": "rating",
+            "value": "4.7",
+            "max": 5
+          }
+        }
+      ],
+      "actions": [
+        {
+          "id": "pick",
+          "label": {
+            "en": "Pick"
+          },
+          "kind": "select"
+        },
+        {
+          "id": "details",
+          "label": {
+            "en": "Details"
+          },
+          "kind": "invoke",
+          "tool": "shop.product",
+          "arguments": {
+            "id": "p1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "p2",
+      "title": {
+        "en": "Card"
+      },
+      "price": {
+        "amount": "2.00",
+        "currency": "USD"
+      },
+      "actions": [
+        {
+          "id": "pick",
+          "label": {
+            "en": "Pick"
+          },
+          "kind": "select"
+        }
+      ]
+    }
+  ]
+}

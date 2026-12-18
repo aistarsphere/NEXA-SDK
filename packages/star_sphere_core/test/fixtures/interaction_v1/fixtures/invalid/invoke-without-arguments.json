@@ -1,0 +1,22 @@
+{
+  "schema": "interaction/v1",
+  "kind": "cards",
+  "layout": "list",
+  "items": [
+    {
+      "id": "a",
+      "title": {
+        "en": "A"
+      },
+      "actions": [
+        {
+          "id": "d",
+          "label": {
+            "en": "D"
+          },
+          "kind": "invoke"
+        }
+      ]
+    }
+  ]
+}

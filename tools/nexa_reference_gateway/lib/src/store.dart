@@ -158,7 +158,10 @@ final class SessionState {
 
   int get lastSequence => _sequence;
 
-  String nextMessageId(String role) => 'msg_${role}_${++_messageCounter}';
+  /// Unique across sessions: a resumed conversation's history and the new
+  /// session's messages never share an id (as on the real gateway).
+  String nextMessageId(String role) =>
+      'msg_${role}_${id.replaceFirst('ses_', '')}_${++_messageCounter}';
 
   /// Appends an event with the next sequence and returns it.
   Map<String, Object?> append(String type, Map<String, Object?> fields) {

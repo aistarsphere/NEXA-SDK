@@ -1,0 +1,25 @@
+  test_core 0.6.18 (0.6.21 available)
+  url_launcher_android 6.3.33 (6.3.35 available)
+  web 1.1.1 (1.1.2 available)
+  webrtc_interface 1.5.1 (1.6.0 available)
+  windows_file_picker 2.0.1 (2.0.2 available)
+  xml 7.0.1 (7.1.0 available)
+Got dependencies in `/Users/devalqaasem/Documents/Mobile_PRJ/flutter_project/.session-sdk`!
+67 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading /Users/devalqaasem/Documents/Mobile_PRJ/flutter_project/.session-sdk/packages/star_sphere_sdk/test/features/zz_red_unfixed_test.dart
+00:00 +0: UNFIXED: 10 process restarts within the hour (each a new SessionManager on the same server) keep at most 1 session open
+00:00 +0 -1: UNFIXED: 10 process restarts within the hour (each a new SessionManager on the same server) keep at most 1 session open [E]
+  Expected: a value less than or equal to <1>
+    Actual: <2>
+     Which: is not a value less than or equal to <1>
+  restart 2
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/features/zz_red_unfixed_test.dart 21:7         main.<fn>
+  
+00:00 +0 -1: Some tests failed.
+
+Failing tests:
+  /Users/devalqaasem/Documents/Mobile_PRJ/flutter_project/.session-sdk/packages/star_sphere_sdk/test/features/zz_red_unfixed_test.dart: UNFIXED: 10 process restarts within the hour (each a new SessionManager on the same server) keep at most 1 session open

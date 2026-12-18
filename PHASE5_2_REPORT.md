@@ -121,7 +121,7 @@ The SDK never pushes routes for voice.
 | `nexa_ui` | 53 passed (+8 capsule: controls, all states en+ar, mute gating, error actions, unverified banner, RTL transcript, reduced motion, semantics) |
 | `nexa_realtime` | 3 passed (expired-grant guard, no-room guards, audio options) |
 | `nexa_sdk` | 115 passed, 1 skipped by design (+24 controller: permission denied, capability, 402, connect failure, unsigned policy, startMuted, scripted turn, agent presence/audio, barge-in, busy, rejected events, mute, reconnect, final drop, quota event, expiry, session_ending, end/restart, idle no-ops, dispose; +6 provisioner wire mapping and error mapping; +3 voice view: journey, ar+dark, autoStart; +4 real-HTTP provisioning vs reference gateway incl. credential renewal and signer↔verifier compatibility) |
-| `apps/nexa_example` | 1 passed (mock) |
+| `apps/ameer-assistance-app` | 1 passed (mock) |
 | `flutter build apk --debug` | built (with WebRTC) |
 | iOS build | built by the simulator journey |
 | **Voice journey, Android emulator** (`tool/e2e.sh emulator-5554 integration_test/voice_journey_test.dart`) | **passed**: real room join → mic track published → mock agent observed the participant and joined → remote agent audio track subscribed → signed `assistant_speaking_started` / transcript reached the capsule with 0 rejected packets → mute (track disabled) → unmute → end (`DELETE …/voice` 204) |

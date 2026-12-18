@@ -1,30 +1,7 @@
-/// NEXA design system for Flutter: Coffee & Mocha tokens, Material 3
-/// Expressive theme, bilingual typography, localisation and chat components.
+/// Deprecated: use `package:star_sphere_ui/star_sphere_ui.dart`.
 ///
-/// This package is UI only. It knows the `nexa_core` models so it can render
-/// them, but it performs no networking and owns no state machines.
+/// Compatibility shim of the Star Sphere SDK rename (see MIGRATION.md).
+@Deprecated('Use package:star_sphere_ui/star_sphere_ui.dart (Star Sphere SDK)')
 library;
 
-export 'l10n/generated/nexa_localizations.dart';
-export 'src/components/nexa_composer.dart';
-export 'src/components/nexa_jump_to_latest_button.dart';
-export 'src/components/nexa_live_announcer.dart';
-export 'src/components/nexa_message_bubble.dart';
-export 'src/components/nexa_permission_sheet.dart';
-export 'src/components/nexa_rich_text.dart';
-export 'src/components/nexa_status_banner.dart';
-export 'src/components/nexa_streaming_caret.dart';
-export 'src/components/nexa_tool_call_tile.dart';
-export 'src/components/nexa_tool_card.dart';
-export 'src/components/nexa_tool_result_card.dart';
-export 'src/components/nexa_typing_indicator.dart';
-export 'src/components/nexa_voice_capsule.dart';
-export 'src/localization/nexa_locale.dart';
-export 'src/localization/nexa_scope.dart';
-export 'src/theme/mocha_palette.dart';
-export 'src/theme/nexa_colors.dart';
-export 'src/theme/nexa_motion.dart';
-export 'src/theme/nexa_shapes.dart';
-export 'src/theme/nexa_theme.dart';
-export 'src/theme/nexa_theme_overrides.dart';
-export 'src/theme/nexa_typography.dart';
+export 'package:star_sphere_ui/star_sphere_ui.dart';

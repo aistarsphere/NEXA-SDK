@@ -1,0 +1,79 @@
+{
+  "schema": "interaction/v1",
+  "kind": "cards",
+  "title": {
+    "ar": "النتائج",
+    "en": "Results"
+  },
+  "layout": "carousel",
+  "items": [
+    {
+      "id": "p1",
+      "title": {
+        "ar": "منتج أ",
+        "en": "Item A"
+      },
+      "subtitle": {
+        "ar": "الأكثر طلبا",
+        "en": "Most ordered"
+      },
+      "image": {
+        "url": "https://media.example.com/img/a.jpg",
+        "alt": {
+          "ar": "منتج أ",
+          "en": "Item A"
+        },
+        "width": 640,
+        "height": 480
+      },
+      "price": {
+        "amount": "10000",
+        "currency": "IQD"
+      },
+      "badges": [
+        {
+          "ar": "جديد",
+          "en": "New"
+        }
+      ],
+      "facts": [
+        {
+          "label": {
+            "en": "Rating"
+          },
+          "value": {
+            "en": "4.5"
+          }
+        }
+      ],
+      "actions": [
+        {
+          "id": "choose",
+          "label": {
+            "ar": "اختيار",
+            "en": "Choose"
+          },
+          "kind": "select"
+        },
+        {
+          "id": "more",
+          "label": {
+            "ar": "المزيد",
+            "en": "More"
+          },
+          "kind": "open_url",
+          "url": "https://media.example.com/p/1?ref=chat"
+        }
+      ]
+    },
+    {
+      "id": "p2",
+      "title": {
+        "en": "Item B"
+      },
+      "body": {
+        "en": "Two lines\nof text."
+      }
+    }
+  ]
+}

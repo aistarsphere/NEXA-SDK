@@ -1,0 +1,93 @@
+{
+  "schema": "interaction/v1",
+  "kind": "receipt",
+  "title": {
+    "en": "Order confirmed",
+    "ar": "تم تأكيد الطلب"
+  },
+  "status": {
+    "code": "confirmed",
+    "label": {
+      "en": "Confirmed",
+      "ar": "مؤكد"
+    },
+    "tone": "positive"
+  },
+  "summary": {
+    "en": "Two items, delivery on 2 Dec."
+  },
+  "reference": {
+    "label": {
+      "en": "Order"
+    },
+    "value": {
+      "en": "ORD-42"
+    }
+  },
+  "issued_at": "2026-11-30T20:00:00Z",
+  "facts": [
+    {
+      "label": {
+        "en": "Delivery"
+      },
+      "value": {
+        "en": "2 Dec"
+      },
+      "typed": {
+        "type": "date",
+        "date": "2026-12-02"
+      }
+    },
+    {
+      "label": {
+        "en": "Discount"
+      },
+      "value": {
+        "en": "10%"
+      },
+      "typed": {
+        "type": "percent",
+        "value": "10"
+      }
+    }
+  ],
+  "lines": [
+    {
+      "id": "l1",
+      "label": {
+        "en": "Gift wrap"
+      },
+      "quantity": 2,
+      "unit_price": {
+        "amount": "4.00",
+        "currency": "USD"
+      },
+      "amount": {
+        "amount": "8.00",
+        "currency": "USD"
+      }
+    }
+  ],
+  "totals": [
+    {
+      "label": {
+        "en": "Total"
+      },
+      "amount": {
+        "amount": "8.00",
+        "currency": "USD"
+      },
+      "emphasis": true
+    }
+  ],
+  "actions": [
+    {
+      "id": "invoice",
+      "label": {
+        "en": "Invoice"
+      },
+      "kind": "open_url",
+      "url": "https://media.example.com/inv/42.pdf"
+    }
+  ]
+}

@@ -396,3 +396,35 @@ Each has a matching `.pre.wav` tap.
 - `adb reverse` removed; LiveKit server stopped; lab token and lab APKs deleted.
 - Mac volume 94.
 - No production code change; nothing pushed.
+
+## Follow-up 2026-11-28: "mic reopens after end" (Huawei), code analysis
+
+Branch `integration/sdk-hardening`. No device was used; the device check is still open.
+
+**Facts from code.**
+- The reopened recording is `VOICE_COMMUNICATION`: WebRTC's audio device module. The `star_sphere_assistant` wake
+  listener records with `VOICE_RECOGNITION`, so it is not the source.
+- livekit_client 2.13.1 `LocalAudioTrack.startCapture` calls `Native.startLocalRecording` on Android, which is the
+  WebRTC ADM's `prewarmRecording`. In webrtc-sdk `150.7871.01` (bytecode read) that starts an `AudioRecord` without
+  setting `clientCalledStartRecording` or `nativeCalledStartRecording`. WebRTC's own `stopRecording` runs only after
+  its own start, so a prewarmed capture with no sending stream is closed only by `requestStopRecording`
+  (`stopLocalRecording`). livekit_client calls that only from its pre-connect buffer.
+- `LiveKitVoiceTransport.connect` awaited platform reads before it created the room. A `disconnect()` in that window
+  was a no-op, so a join (for example a recovery rejoin) could finish after the call ended and keep a room open.
+  Such a late join does **not** publish the microphone (`_startEarlyMic` runs only while connecting or reconnecting),
+  so this path alone cannot open a `VOICE_COMMUNICATION` recording.
+- Leaving the call page calls `end()`, but on an already-ended call `VoiceEndRequested` emits no command (no
+  `DisconnectTransport`). What closed the recording when the page was left is therefore NOT explained by the code.
+
+**Root cause: NOT FOUND.** Two leak paths are closed defensively; neither is proven to be the Huawei trigger. Not
+examined: `call_audio.dart` beyond the hold path and the realtime Kotlin plugin (`NexaRealtimePlugin`).
+
+**Defensive changes (commit "Voice: no microphone or room after the call ends").** The join is abandoned when the call is torn
+down while it starts. A publish that finishes after teardown releases its capture. After every room teardown the SDK
+sends `stopLocalRecording` on Android only (in the engine the stop is conditional, so it never stops a capture that
+WebRTC itself started). Between "end" and leaving the room, the track sends silence.
+
+**Device check to run.** Huawei CTR-L81, three calls: end each and stay on the "call ended" screen for 2 minutes.
+In `dumpsys audio`, no `VOICE_COMMUNICATION` recording may be active 5 s after end, and `MODE_NORMAL` must be set.
+Include the `voice.microphone_late` and `voice.recover_done` (`aborted_by_end`) diagnostics if they appear. Also
+re-check the changed end path: mute then end, and a second call (iOS included) starts unmuted with audio.

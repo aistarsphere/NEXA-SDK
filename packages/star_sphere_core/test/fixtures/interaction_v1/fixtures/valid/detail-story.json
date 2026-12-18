@@ -1,0 +1,34 @@
+{
+  "schema": "interaction/v1",
+  "kind": "detail",
+  "title": {
+    "en": "Rains return to the north"
+  },
+  "body": {
+    "en": "Forecasters expect heavy rain from Monday."
+  },
+  "facts": [
+    {
+      "label": {
+        "en": "Published"
+      },
+      "value": {
+        "en": "30 Nov, 08:10"
+      },
+      "typed": {
+        "type": "datetime",
+        "at": "2026-11-30T05:10:00Z"
+      }
+    }
+  ],
+  "actions": [
+    {
+      "id": "source",
+      "label": {
+        "en": "Read at the source"
+      },
+      "kind": "open_url",
+      "url": "https://media.example.com/news/1"
+    }
+  ]
+}

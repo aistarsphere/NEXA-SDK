@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://star-sphere.dev/contracts/voice-calls/v1/accept-response.schema.json",
+  "title": "voice-calls/v1 accept answer (POST /v1/sdk/voice/invitations/{call_id}/accept, 201)",
+  "description": "The grant of POST /v1/sdk/voice/sessions (labeeb.sdk/1, its members unchanged and not repeated here) plus call_id and conversation_id.",
+  "type": "object",
+  "required": [
+    "call_id",
+    "conversation_id",
+    "voice_session_id",
+    "livekit"
+  ],
+  "properties": {
+    "call_id": {
+      "type": "string",
+      "pattern": "^call_[A-Za-z0-9_-]{22}$"
+    },
+    "conversation_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "The conversation the call runs in (the invitation's)."
+    },
+    "voice_session_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "livekit": {
+      "type": "object",
+      "required": [
+        "url",
+        "room",
+        "identity",
+        "token"
+      ]
+    }
+  },
+  "additionalProperties": true
+}

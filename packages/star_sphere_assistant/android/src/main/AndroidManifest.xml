@@ -1,0 +1,30 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Incoming calls: ringing screen over the lock screen, own calls in Telecom. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+
+    <application>
+        <!-- Live call: holds the microphone while the app is in the background. -->
+        <service
+            android:name="com.nexa.assistant.CallForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+        <!-- Incoming calls (StarSphereIncomingCalls): ringing screen and Decline. -->
+        <activity
+            android:name="com.nexa.assistant.IncomingCallActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:taskAffinity="com.nexa.assistant.incoming"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
+        <receiver
+            android:name="com.nexa.assistant.IncomingCallActionReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

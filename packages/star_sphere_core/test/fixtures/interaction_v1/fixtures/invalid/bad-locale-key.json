@@ -1,0 +1,114 @@
+{
+  "schema": "interaction/v1",
+  "kind": "proposal",
+  "title": {
+    "Arabic": "x"
+  },
+  "summary": {
+    "ar": "طلب صنفين من متجر المثال بمبلغ 25,000 دينار.",
+    "en": "Order 2 items from Example Store for 25,000 IQD."
+  },
+  "risk": "normal",
+  "facts": [
+    {
+      "label": {
+        "ar": "المتجر",
+        "en": "Store"
+      },
+      "value": {
+        "ar": "متجر المثال",
+        "en": "Example Store"
+      }
+    },
+    {
+      "label": {
+        "ar": "العنوان",
+        "en": "Address"
+      },
+      "value": {
+        "ar": "بغداد، المنصور، شارع 14",
+        "en": "Baghdad, Al-Mansour, Street 14"
+      }
+    }
+  ],
+  "lines": [
+    {
+      "id": "l1",
+      "label": {
+        "ar": "منتج أ",
+        "en": "Item A"
+      },
+      "detail": {
+        "ar": "حجم كبير",
+        "en": "Large"
+      },
+      "quantity": 2,
+      "unit_price": {
+        "amount": "10000",
+        "currency": "IQD"
+      },
+      "amount": {
+        "amount": "20000",
+        "currency": "IQD"
+      },
+      "image": {
+        "url": "https://media.example.com/img/a.jpg",
+        "alt": {
+          "ar": "منتج أ",
+          "en": "Item A"
+        },
+        "width": 640,
+        "height": 480
+      }
+    },
+    {
+      "id": "l2",
+      "label": {
+        "ar": "رسوم التوصيل",
+        "en": "Delivery fee"
+      },
+      "amount": {
+        "amount": "5000",
+        "currency": "IQD"
+      }
+    }
+  ],
+  "totals": [
+    {
+      "label": {
+        "ar": "المجموع",
+        "en": "Total"
+      },
+      "amount": {
+        "amount": "25000",
+        "currency": "IQD"
+      },
+      "emphasis": true
+    }
+  ],
+  "warnings": [
+    {
+      "ar": "الدفع عند الاستلام.",
+      "en": "Payment on delivery."
+    }
+  ],
+  "images": [
+    {
+      "url": "https://media.example.com/img/store.jpg",
+      "alt": {
+        "ar": "واجهة المتجر",
+        "en": "Store front"
+      },
+      "width": 640,
+      "height": 480
+    }
+  ],
+  "confirm_label": {
+    "ar": "تأكيد",
+    "en": "Confirm"
+  },
+  "reject_label": {
+    "ar": "إلغاء",
+    "en": "Cancel"
+  }
+}

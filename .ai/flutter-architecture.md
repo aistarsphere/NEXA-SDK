@@ -1,142 +1,174 @@
-# NEXA Flutter SDK — Architecture (source of truth)
+# Star Sphere Flutter SDK and AMEER app — architecture
 
-Last updated: 2026-10-24 (Phase 5.3B). Read this before changing any package.
-Companion files: `.ai/assumptions-and-blockers.md`, `docs/adr/`, `docs/contracts/`.
+Last updated: 2026-12-01, from the code and `docs/audit/2026-11-30/ARCH.md` section 1. Read this before changing a package.
+Companion files: `.ai/mobile.md` (AMEER app), `.ai/assumptions-and-blockers.md`, `docs/adr/` (0001–0004), `docs/contracts/`,
+`MIGRATION.md`, `docs/sdk/FLUTTER_SDK_INTEGRATION_GUIDE.md`.
 
-## 1. Workspace and package boundaries
+## 1. Workspace
 
-```
-chat-boot-sdk/                 pub workspace (Dart ≥3.12, Flutter ≥3.44); one root lockfile
-├─ packages/nexa_core          pure Dart contracts (NO flutter import)
-├─ packages/nexa_ui            design system + localisation + chat components (flutter, no networking)
-├─ packages/nexa_realtime      LiveKit (WebRTC) voice transport + platform audio setup; the only package with native media deps
-├─ packages/nexa_sdk           public SDK: facade, DI, session, chat + voice orchestration, gateway transports, screens
-├─ apps/nexa_example           host app (go_router) showing integration; never a dependency of anything
-├─ tools/nexa_reference_gateway DEV INFRASTRUCTURE: local executable reference gateway (shelf); test dependency of nexa_sdk only
-├─ docs/contracts              GPU Manager export (authoritative), PROPOSED gateway (0.2.0) + realtime contracts, fixtures
-└─ tool/                       bootstrap.sh, gen.sh, check.sh, gateway.sh, e2e.sh (+ Makefile)
-```
-
-**Status vocabulary used in this document and in reports** (keep them distinct):
-* *Implemented Flutter SDK behaviour* — code in `packages/`, covered by unit/widget tests.
-* *Reference gateway behaviour* — `tools/nexa_reference_gateway`: scripted, in-memory, no model; defines what "validated" means today.
-* *Proposed backend API* — `docs/contracts/nexa-gateway-api.proposed.yaml`; unconfirmed by the backend team.
-* *Missing production integration* — anything that needs a deployed gateway, tenant auth, GPU-backed inference or voice (see `.ai/assumptions-and-blockers.md`).
-
-**Dependency direction (enforced by pubspecs):** `nexa_sdk → {nexa_ui, nexa_realtime} → nexa_core`.
-Never import `nexa_sdk` from the others; never import Flutter in `nexa_core`; never import `livekit_client` outside `nexa_realtime`.
-
-| Package | Owns | Must not contain |
-|---|---|---|
-| `nexa_core` | `NexaConfig`, `NexaAuthProvider`/`SessionCredential`/`CredentialManager`, `NexaException` hierarchy, typed ids, `ConversationEvent`/`ConversationState`/`ConversationReducer`/`EventSequencer`, `ToolResult`/`ToolAction`/`ToolResultValidator`, `ChatTransport`, `RealtimeVoiceTransport` + `VoiceProvisioner` + `VoiceGrant`, `SignedVoiceEvent`/`VoiceEventVerifier`, `VoiceSessionMachine`, logging + lifecycle events, `testing.dart` mocks | widgets, Dio, LiveKit, platform code |
-| `nexa_ui` | `MochaPalette` (single token file), `NexaTheme`, `NexaColors` extension, shapes, motion, typography, `NexaLocalizations` (gen-l10n, en/ar), `NexaLocale`, components (`NexaMessageBubble`, `NexaComposer`, `NexaToolResultCard`, `NexaToolCallTile`, `NexaStatusBanner`, `NexaTypingIndicator`, permission sheet) | blocs, transports, JSON parsing |
-| `nexa_sdk` | `Nexa`/`NexaClient` facade, `NexaOverrides`, `NexaPermissionHandler`, DI (`buildSdkInjector`, `SdkModule`), `SessionManager`, `ChatBloc` (incl. reconnect policy), `NexaChatView`/`NexaChatScreen`, `GatewayChatTransport` (SSE + long-poll) + `decodeSse` + DTOs + Retrofit API + Dio factory + error mapper | design tokens, provider payload parsing |
-| `nexa_realtime` | `LiveKitVoiceTransport` (room join, mic publish/mute, remote audio, engine reconnects, signed data packets → verified events), `LiveKitAudioSetup` | provisioning, UI, state decisions |
-| `nexa_reference_gateway` | shelf server implementing the proposed contract with scripted replies and chaos switches; dev token endpoint standing in for the host backend; voice provisioning (room-scoped LiveKit JWT), signed-event mock agent, optional synthetic agent audio via `lk` | any import of `nexa_core` (its JSON is written from the contract so tests are real contract tests), anything deployable |
-
-Why not `nexa_tools` / `nexa_realtime` packages: both are small pure-Dart contracts versioned with the core event model. Split `nexa_realtime` out **only** when a concrete transport (WebSocket/WebRTC/audio) introduces platform dependencies that text-only hosts should not pay for.
-
-Versioning: all packages share `0.1.0` and move together until the gateway contract is confirmed; afterwards `nexa_sdk` is the only package with a public semver promise (`nexa_core`/`nexa_ui` are implementation detail re-exported through it).
-
-## 2. Selected libraries (resolved versions in root `pubspec.lock`)
-
-flutter_bloc 9.1 / bloc 9 · dio 5.11 · retrofit 4.10 (+generator 10.3) · freezed 3.2.6-dev.1 (stable 3.2.5 is incompatible with analyzer 12 required by the generators) + json_serializable 6.15 · get_it 9.3 + injectable 3.0 (+generator 3.1.3) · build_runner 2.15 (2.17 conflicts with injectable_generator) · go_router 18.1 (example only) · clock, uuid, intl, mocktail, bloc_test. Lints: `flutter_lints` + strict analyzer modes + workspace rules in root `analysis_options.yaml` (packages include it; only tighten).
-
-shelf 1.4 + shelf_router (reference gateway only). Rules: no second HTTP or state-management stack. No `GetIt.instance`: the SDK builds `GetIt.asNewInstance()` per client (`sdk_injector.dart`). No global singletons except `Nexa._client`.
-
-## 3. Public API rules (nexa_sdk)
-
-* Everything public is exported from `package:nexa_sdk/nexa_sdk.dart` (re-exports `nexa_core` and the host-facing `nexa_ui` types `NexaLocale`, `NexaThemeOverrides`, `NexaTheme`, `NexaColors`, `NexaMotion`, so a host can theme its own chrome to match). Anything under `src/` not exported is private; the example app must compile against the public surface only (except `package:nexa_core/testing.dart`, which is mock-only).
-* Host lifecycle: `Nexa.initialize(config, auth, overrides) → NexaClient` → `startSession()` / `openChat(context)` / `chatView()` → `endSession()` → `dispose()`. Double `initialize` throws; use after `dispose` throws `NotInitializedException`.
-* Errors reach hosts only as `NexaException` subtypes (sealed, switch-exhaustive) and as `NexaErrorOccurred` on `lifecycle`.
-* Secrets: `NexaConfig` has no credential field and rejects credential-looking metadata. Only `NexaAuthProvider.fetchSessionCredential()` supplies authorisation, as a short-lived opaque token minted by the host's backend. The SDK keeps it in memory only (no persistence).
-* Permissions: the SDK never calls platform permission APIs; it renders a rationale sheet and delegates to `NexaPermissionHandler` (host). Default denies.
-* Navigation: `openChat` uses a plain `MaterialPageRoute`; the SDK never depends on go_router or assumes a host router.
-* Theming knobs for hosts are exactly `NexaThemeOverrides` (seed colour, user bubble colour, corner scale 0.5–1.25, brightness) plus `setLanguage`/`setThemeMode`. Nothing else is overridable.
-
-## 4. Feature structure and state conventions
+One pub workspace with one root lockfile (`pubspec.yaml`; Dart ≥ 3.12, Flutter ≥ 3.44).
 
 ```
-nexa_sdk/lib/src/
-  nexa.dart                      facade (public)
-  di/                            injectable module + injector
-  session/session_manager.dart   one active session, lifecycle stream
-  data/gateway/                  DTOs, Retrofit API, GatewayChatTransport
-  data/network/                  DioFactory (auth/request-id/log interceptors), error mapper
-  features/chat/bloc/            ChatBloc, ChatEvent (sealed), ChatState
-  features/chat/presentation/    NexaChatView (embeddable), NexaChatScreen (modal)
-  permissions/                   NexaPermissionHandler
+packages/star_sphere_core        pure Dart contracts and models (no Flutter import)
+packages/star_sphere_ui          theme, localisation (en/ar), chat and voice widgets
+packages/star_sphere_realtime    LiveKit (WebRTC) voice transport, call-audio plugin (Android/iOS)
+packages/star_sphere_device      device tools: camera, location, pickers, share, recorder, media store
+packages/star_sphere_assistant   Android in-call foreground service (Dart + Kotlin)
+packages/star_sphere_sdk         the public SDK: facade, DI, session, gateway, chat, tools, interactions, voice, history
+packages/nexa_*                  six deprecated shims; each re-exports its star_sphere_* package (MIGRATION.md)
+(AMEER app)                      moved out 2026-12-01: `app/` in `aistarsphere/ameer`, uses these packages as a pinned git dependency
+apps/star_sphere_example         generic host sample (mock chat and voice, a company token provider)
+tools/nexa_reference_gateway     local scripted gateway (shelf); dev and test only, never deployed
+tools/legacy_consumer            compiles against the nexa_* shims to keep them working
+tools/aec_lab                    audio lab server (not in the pub workspace)
+tool/                            bootstrap.sh, gen.sh, check.sh, ci.sh, e2e.sh, gateway.sh
 ```
 
-* Feature-first; `data/domain/presentation` folders appear only when a feature has all three (chat has bloc + presentation; the domain logic is the pure reducer in `nexa_core`).
-* BLoC for screens with event streams (`ChatBloc`); Cubit is acceptable for simple local UI state. Events are sealed classes; state is an immutable class with `copyWith`.
-* `ChatBloc` processes its events **sequentially** (shared FIFO transformer) except the permission round-trip; subscriptions carry a generation id so stale callbacks are dropped.
-* **Reconnect policy (bloc, not transport):** a subscription makes one attempt; on a retryable failure or a close before `session_ended` the bloc enters `ChatConnection.reconnecting`, waits `eventPollInterval × 2^(n-1)` (cap 15 s) and resubscribes from `EventSequencer.lastApplied`, up to `NexaConfig.maxReconnectAttempts`; then `disconnected` + retryable error with a user Retry. `AuthenticationException`, `SessionExpiredException` and `QuotaExceededException` are never auto-retried; expiry marks the session ended so Retry starts a fresh one.
-* **Duplicate submission:** `ChatState.canSend` is false while a user message is pending acknowledgement, while the assistant streams, when quota is exceeded, or when not connected. Composer, retry affordance and bloc all gate on it; retries reuse `client_message_id` (gateway idempotency).
-* All conversation mutations go through `ConversationReducer`. Blocs never edit messages. Widgets never parse JSON.
-* Time via `package:clock`; ids via `uuid`; both injectable for tests.
+All `star_sphere_*` packages are at 0.2.0 and move together. The shims are at 0.1.1.
 
-## 5. Conversation event semantics
+## 2. Dependency direction (set by the pubspecs)
 
-* `ConversationEvent` is a sealed freezed union, wire discriminator `type` (snake_case), snake_case keys, enum values snake_case. Every variant carries `event_id` (global dedupe key), `session_id`, `sequence` (gateway-assigned, strictly increasing from 1 per session), `occurred_at`.
-* `EventSequencer` rules: duplicate if `sequence ≤ lastApplied` or `event_id` seen; apply when contiguous; buffer early events up to `reorderWindow` (64); on overflow apply lowest buffered and report `gapSkipped` → `ChatBloc` resubscribes from `lastApplied` (resync).
-* `ConversationReducer` rules: duplicate delta (`delta_index ≤ last`) ignored; late delta after terminal ignored; delta before `assistant_message_started` creates a placeholder; `full_text` on completion is authoritative; failure after completion wins; cancel after completion ignored; retries reuse `client_message_id` and never duplicate bubbles; `session_ended` cancels streaming and fails pending.
-* Tool results are validated on deserialisation (`ToolResultValidator`); malformed payloads become `ToolResult.error(code: invalid_tool_result)` and render as a generic error card. Allowed media/image URI scheme: https only.
-* Unknown event types or invalid payloads that still carry the envelope (`event_id`, `session_id`, `sequence`, `occurred_at`) become `UnsupportedEvent` via `ConversationEvent.tryParse`; the reducer ignores them and the cursor advances (forward compatibility). Envelope-less garbage is dropped and logged.
+| Package | Depends on |
+|---|---|
+| `star_sphere_core` | nothing from the workspace |
+| `star_sphere_ui` | core |
+| `star_sphere_realtime` | core |
+| `star_sphere_device` | core, ui |
+| `star_sphere_assistant` | nothing from the workspace; optional |
+| `star_sphere_sdk` | core, ui, realtime, device |
 
-## 6. Backend contract boundaries
+Rules:
+* Never import `star_sphere_sdk` from another package. Never import Flutter in `star_sphere_core`.
+* No package imports another package's `src/`. Each package has one barrel (`lib/<name>.dart`); core and sdk also have `testing.dart` (mocks).
+* `livekit_client` belongs in `star_sphere_realtime`. The AMEER app's developer audio lab (in its own repository) is the one host that imports it directly.
+* `star_sphere_sdk` depends on realtime and device (ADR 0003). Every host therefore links WebRTC, camera, geolocator and the other plugins, also a text-only host. The split keeps core pure Dart; it does not make the plugins optional.
+* New code goes in `star_sphere_*`. Do not add code to a `nexa_*` shim.
 
-* **Authoritative:** `docs/contracts/gpu-manager-api.v1.2.0.json` — request/poll job API, service-to-service bearer key, no tenant/user concept, no push channel, no runnable TTS. The SDK never calls it.
-* **Proposed 0.2.0, validated against the reference gateway only:** `docs/contracts/nexa-gateway-api.proposed.yaml` — sessions, SSE stream + long-poll events, messages with `Idempotency-Key`, tool-actions, permissions, cancel, end, error-code catalogue. `GatewayChatTransport` is exercised over real sockets in `packages/nexa_sdk/test/integration` (both delivery modes, interruption, duplication, cancel, 429 retry, auth renewal, 401 forced refresh, quota, expiry, disposal) and in `apps/nexa_example/integration_test` on a simulator. Status flips to "validated against staging" only after the same tests pass against a deployed gateway.
-* **Auth:** `CredentialManager` refreshes proactively within `min(30 s, lifetime/4)` of expiry; the Dio auth interceptor retries exactly once after a 401 with a force-refreshed credential. Tokens are never logged (`SessionCredential.toString` redacts; the log interceptor logs paths only; an integration test asserts no token appears in `MemoryNexaLogger`).
-* **Proposed (interface + mock only):** `docs/contracts/nexa-realtime-voice.proposed.md`.
-* Boundary mapping (gateway responsibilities, not SDK): see `docs/contracts/gpu-manager-boundary.md`.
+## 3. Public API (`packages/star_sphere_sdk/lib/star_sphere_sdk.dart`)
 
-## 7. Realtime voice (Phase 5.2)
+* The barrel re-exports all of core and device, a `show` list of ui and realtime, and the SDK's own public `src/` files. Anything not exported is private.
+* Hosts depend on `star_sphere_sdk` only (plus `star_sphere_assistant` when they want the Android in-call foreground service).
+* Lifecycle: `StarSphere.initialize(config, auth, …) → StarSphereClient` → `startSession()` / `openChat(context)` / `chatView()` → `endSession()` → `dispose()` (`lib/src/nexa.dart`). A second `initialize`, also while one is pending, throws `ConfigurationException`. A late failure releases the half-built client.
+* Names: `StarSphere*` is current. Many types are still named `Nexa*`. `Labeeb*` names are deprecated typedefs (`lib/src/compat/`).
+* Errors reach hosts only as `NexaException` subtypes (sealed; `star_sphere_core/lib/src/errors/nexa_exception.dart`). `mapError` hides Dio (`lib/src/data/network/error_mapper.dart`). Gateway error codes are kept as strings.
+* Navigation: `openChat` pushes a plain `MaterialPageRoute`. The SDK never depends on go_router or on a host router.
+* Theming knobs for hosts are `NexaThemeOverrides` (seed colour, user bubble colour, corner scale 0.5–1.25, brightness) plus `setLanguage` / `setThemeMode`.
+* Frozen identifiers (headers, contract ids, routes, channels, storage keys) are listed in `MIGRATION.md` §5 and pinned by `packages/star_sphere_sdk/test/contract/frozen_identifiers_test.dart`. Never rename them.
 
-* Engine: official `livekit_client` (WebRTC) inside `nexa_realtime`. Audio never passes through Dart. `LiveKitVoiceTransport` maps engine events + verified agent data packets to `RealtimeVoiceEvent`.
-* Orchestration: `NexaVoiceController` (nexa_sdk) executes `VoiceSessionMachine` commands: host permission → `SessionManager.start` (liveVoice must be granted) → `VoiceProvisioner.provision` → `transport.connect(grant)`; mic enable/disable for capture and mute; `interrupt` intent to agent + gateway; grant-expiry / max-duration timer; `end` → disconnect + `DELETE …/voice`. The machine is the only source of the displayed phase.
-* Public API: `NexaClient.voice` (`start/end/setMuted/toggleMute/interrupt`, `state`, `events`, `microphoneEnabled`), `NexaClient.voiceView(...)`, `Nexa.initialize(voiceOptions: NexaVoiceOptions(...))`, `NexaOverrides.voiceTransport/voiceProvisioner` (mocks).
-* Security: grants are room-scoped participant JWTs (no API keys on device); agent events are HMAC-signed per session and verified (signature, session, monotonic seq, skew) before they can change state; unverified (dev) mode is visible and can be forbidden. Threat model: `docs/contracts/nexa-voice-provisioning.proposed.md` §4 — needs human sign-off.
-* Contract: backend-owned `nexa.voice.v1` (handoff 1.0.0, `docs/contracts/voice-v1/`); SDK mapping and differences in `docs/voice/backend-compatibility-v1.md`. Ed25519 sealed envelopes verified by `VoiceEventVerifier`; gapless `seq` by `VoiceReplayGuard`; both driven by the pure `VoiceEventPipeline`. Status: fixture-verified + Android-emulator journey against the reference gateway's v1 mirror; no live-backend run; no model inference.
-* UI: `NexaVoiceCapsule` (nexa_ui) is pure presentation, design L1: captions as turns, bottom panel with the state capsule (width/colour/bars/dots/icon per state), label live region + hint, flags, mute / captions / start-end, error actions; en/ar, RTL, reduced motion (bars still). Colour tokens are `nexa-tokens.css` v2.2.
+## 4. Composition and DI
 
-## 8. Localization and theme rules
+* `StarSphere.initialize` builds an isolated `GetIt.asNewInstance()` per client (`lib/src/di/sdk_injector.dart`). Never use `GetIt.instance`. The only static is `StarSphere._client`.
+* `SdkModule` (`lib/src/di/sdk_module.dart`) registers lazy singletons: logger, diagnostics, permission handler, `CredentialManager`, `Dio`, `NexaGatewayApi`, `ChatTransport`, `SessionManager`, `ConversationReducer`, voice transport, voice provisioner, `NexaVoiceController`. `ChatBloc` is the only factory.
+* Tool calls, interactions, surfaces, media, device actions, history and conversations are fields of `StarSphereClient`, wired by hand in `nexa.dart`.
+* `NexaVoiceController` is registered for every host, also text-only ones (ARCH-09 in the audit).
+* `NexaOverrides` (`lib/src/nexa_overrides.dart`) swaps transports and the provisioner for tests and demos. It warns outside development.
+* No second HTTP stack and no second state-management stack.
 
-* Strings live in `packages/nexa_ui/lib/l10n/nexa_{en,ar}.arb`; run `flutter gen-l10n` in `nexa_ui` (generated files are committed under `lib/l10n/generated`). Never hard-code user-facing text in widgets.
-* `NexaChatView` installs its own `Localizations` + `Directionality` + `Theme` scope → works in any host, with or without host localisation. Hosts may additionally add `NexaLocale.delegates` to their `MaterialApp` if they use SDK components directly.
-* RTL: use `AlignmentDirectional`, `BorderRadiusDirectional`, `EdgeInsetsDirectional`, `CrossAxisAlignment.start/end`; never `left/right`.
-* Tokens: change colours only in `mocha_palette.dart`; `theme_contrast_test.dart` enforces ≥4.5:1 for text pairs in both modes. Fonts are bundled (Noto Sans, Tajawal, OFL) via `NexaTypography`; never google_fonts at runtime.
-* Motion: use `NexaMotion.of(context, duration)` so reduced-motion collapses animations; `NexaTypingIndicator` and `NexaStreamingCaret` are static under reduced motion.
-* Touch targets ≥48dp (theme-level minimum sizes), semantics labels on bubbles/buttons, live regions on status banners, and `NexaLiveAnnouncer` for state announcements (reconnecting/connected, assistant finished, message failed). No `SemanticsService.announce`.
-* Scrolling: the list auto-follows only while pinned near the bottom (72 dp); otherwise `NexaJumpToLatestButton` appears when new content lands. A user's own send always scrolls. Keyboard: `keyboardDismissBehavior.onDrag` and bottom view-inset padding for hosts without a Scaffold.
+## 5. State management
 
-## 9. Testing requirements (all must stay green: `tool/check.sh`)
+Three styles. Each is consistent inside its area; keep it that way.
+* `ChatBloc` (`lib/src/features/chat/bloc/`) for transcript and connection. Events are sealed and run sequentially. All message changes go through the pure `ConversationReducer` in core. Blocs never edit messages. Widgets never parse JSON.
+* `ChangeNotifier` controllers for id-keyed state: tool calls, interactions, the active interaction, surfaces, media, the conversation coordinator, history.
+* `NexaVoiceController` (`lib/src/features/voice/`): a plain class with stream controllers over the core `VoiceSessionMachine`. The machine is the only source of the displayed call phase.
 
-| Layer | Location | Covers |
-|---|---|---|
-| Unit (VM) | `nexa_core/test` | reducer ordering/dup/late/retry, sequencer, voice machine (incl. totality), validator, credential manager, config, mock transport |
-| Contract | `nexa_core/test/contracts` + `docs/contracts/fixtures` | every event/action variant round-trips; fixtures parse |
-| Theme/a11y | `nexa_ui/test/theme` | contrast baseline, bundled fonts, override bounds, touch targets |
-| Widget | `nexa_ui/test/components` | bubble LTR/RTL, retry, typing + reduced motion, composer, every tool card, forms/selection/confirmation actions |
-| Voice | `nexa_core/test/voice`, `nexa_realtime/test`, `nexa_sdk/test/features/voice_*`, `nexa_sdk/test/data/gateway_voice_provisioner_test.dart`, `nexa_ui/test/components/voice_capsule_test.dart` | verifier (signature/replay/stale/session), event mapping, transport guards + audio options, controller (permission denied, capability, quota 402, connect failure, unsigned policy, startMuted, scripted turn, barge-in, busy, rejected events, mute, reconnect, final drop, quota event, expiry, session_ending, end/restart, dispose), capsule (buttons, labels en/ar, error actions, unverified banner, RTL transcript, reduced motion, semantics), voice view (journey, ar+dark, autoStart) |
-| Voice contract | `nexa_sdk/test/integration/voice_provisioning_integration_test.dart`, `nexa_reference_gateway/test/voice_test.dart` (need `livekit-server --dev`; skipped otherwise) | real grant over HTTP, quota 402, credential renewal, gateway signer ↔ SDK verifier, token scope (no admin), 403/409/404 paths |
-| Voice e2e | `apps/nexa_example/integration_test/voice_journey_test.dart` via `tool/e2e.sh <device> integration_test/voice_journey_test.dart` | real LiveKit room join, mic published, agent audio track subscribed, signed events → states, mute/unmute, end |
-| SDK unit/widget | `nexa_sdk/test` | init/dispose/lifecycle, error mapper, SSE decoder, gateway transport vs mocked API, ChatBloc flows (send/retry/cancel/tool/permission/quota/error), reconnect policy + budget + auth/expiry handling, duplicate-submission guard, chat view embedding, banners (reconnecting/auth/expired/quota, en+ar), streaming caret, jump-to-latest, unmount mid-stream, runtime language/theme, openChat, semantics |
-| SDK ↔ gateway contract | `nexa_sdk/test/integration` (starts `ReferenceGateway` on port 0) | real HTTP: SSE and long-poll journeys, interruption + reconnect, duplicates, 503, server gone, 429 retry, rapid double send, upstream failure, proactive renewal, 401 forced refresh, auth failure + recovery, cross-application token, no token in logs, quota, expiry, tool round trips |
-| Reference gateway | `tools/nexa_reference_gateway/test` | every endpoint and scenario over dart:io sockets (auth codes, idempotency, SSE drop/resume, duplicates, cancel, quota, end, tools, permissions) |
-| Example | `apps/nexa_example/test` (mock) and `integration_test/` (device + reference gateway via `tool/e2e.sh`) | host opens modal chat; full on-device journey: token mint, session, stream, stop, retry after 429, interrupt + reconnect, quota, dispose |
+Chat rules that still hold:
+* Reconnect policy lives in the bloc, not the transport: back-off with jitter, resume from `EventSequencer.lastApplied`, up to `StarSphereConfig.maxReconnectAttempts`. Authentication, expiry and quota errors are never retried automatically.
+* `ChatState.canSend` gates the composer, retry and the bloc. Retries reuse `client_message_id` (gateway idempotency).
+* Time comes from `package:clock`, ids from `uuid`; both can be replaced in tests.
 
-Integration tests against the reference gateway are **not** service integration tests; report them as "validated against the reference gateway".
+## 6. Chat contract `labeeb.sdk/1`
 
-New behaviour needs a test at the lowest layer that can express it. Transport changes need a contract fixture update.
+* Id: `labeebSdkContractV1` in `star_sphere_core/lib/src/config/contract_ids.dart`. Snapshot: `docs/contracts/labeeb-sdk-1/contract-1.0.0.json`. A contract test pins the SDK to it (`packages/star_sphere_sdk/test/contract/`).
+* Session and event stream: `GatewayChatTransport` (`lib/src/data/gateway/`) over `/v1/sdk/sessions…`, by SSE or long-poll (`StarSphereConfig.eventDelivery`), through the Retrofit `NexaGatewayApi`.
+* Everything else in the contract (conversations and history, assets, tool catalogue and tool-call lifecycle, interactions, voice messages, preferences, data deletion): `StarSphereSdkClient` in `lib/src/data/labeeb/labeeb_sdk_client.dart`.
+* Event flow: gateway → `GatewayChatTransport` → `SessionManager` → `ConversationEvent.tryParse` (core). Text events go to `ChatBloc` and the reducer. Tool events (`ContractToolCallEvent`, progress, assets, `ui_presented`) skip the reducer and go to the tool-call controller. `interaction_presented` / `interaction_updated` go to the interaction controller.
+* `ConversationEvent` is a sealed freezed union: discriminator `type`, snake_case keys. Every event carries `event_id`, `session_id`, `sequence`, `occurred_at`.
+* `EventSequencer` drops duplicates, applies contiguous events, buffers early ones (window 64) and reports a gap so the bloc resubscribes.
+* An unknown event type with a valid envelope becomes `UnsupportedEvent`; the reducer ignores it and the cursor advances. Input without an envelope is dropped and logged.
+* The older proposed gateway contract (`docs/contracts/nexa-gateway-api.proposed.yaml`) is implemented only by the reference gateway.
 
-## 10. Environments
+## 7. Rendering generations (four exist side by side; ARCH-01..03)
 
-`NexaEnvironment.{development,staging,production}` only tunes defaults (verbose logging allowed outside production; https enforced in production; mock transport warns outside development). Gateway base URLs are host-supplied (`NexaConfig.gatewayBaseUri`) because no environment exists yet; once they do, add `NexaEnvironment.defaultGatewayUri` and keep the override.
+1. `ToolResult` union + `NexaToolResultCard`. Fed only by `MockChatTransport` and the reference gateway.
+2. `NexaSurface` ("dynamic surface"). Fed only locally (host theme picker, dev gallery).
+3. `nexa.ui/1` documents (`ui_presented`), rendered by `NexaUiView` (`lib/src/features/dynamic_ui/`). Live in `labeeb.sdk/1`.
+4. interaction/v1 (Dynamic Interactions). Live, opt-in.
 
-Local development: `make gateway` runs the reference gateway on 127.0.0.1:8080; the example app defaults to it (Android emulators use 10.0.2.2). `--dart-define=NEXA_GATEWAY_URL=...` overrides, `--dart-define=NEXA_USE_MOCK=true` uses the in-memory mock. `make e2e` (or `tool/e2e.sh <device>`) runs the on-device journey.
+Do not add a fifth. New server-driven UI goes through interaction/v1.
 
-## 11. Codegen and tooling
+## 8. Dynamic Interactions (interaction/v1)
 
-`tool/bootstrap.sh` (pub get) → `tool/gen.sh` (build_runner in core + sdk, gen-l10n in ui) → `tool/check.sh` (format, analyze, all tests incl. the reference-gateway contract tests) → `tool/e2e.sh [device] [test]` (device journeys; starts `livekit-server --dev` when installed: `brew install livekit livekit-cli`). Generated files are committed so a fresh clone builds without running generators.
+* Model in core: `star_sphere_core/lib/src/interaction/`. `InteractionDocument.parse` never throws, caps lists and accepts `https` URLs only. An unknown kind or schema is never rendered.
+* Opt-in per renderer: `StarSphereInteractionsConfig` (proposal, form, cards) in `core/lib/src/config/interactions_config.dart`. The session requests one capability token per renderer; the gateway grants them. A granted session receives reviews as `interaction_presented` instead of the `ui_presented` confirmation card.
+* Controllers in `star_sphere_sdk/lib/src/features/interactions/`: `StarSphereInteractionController` (state, revision, answers), `StarSphereActiveInteractionController` (one active surface, detents), snapshots store, call interactions.
+* Answers carry the exact revision and are never retried. A stale revision is re-fetched, not resent. Confirm is held for an arming delay after present, update and restore.
+* Widgets in `…/interactions/presentation/`: host (Peek / Sheet / Focus over the chat), surface, card, motion.
+* The SDK is generic. Nothing in it names a provider, tool or domain: kinds, layouts, fields, lines, totals, money, images, badges and actions all come from the document.
+* Reference: `docs/sdk/DYNAMIC_INTERACTIONS.md`; design status in `docs/sdk/DYNAMIC_INTERACTIONS_DESIGN_GAP.md`.
+
+## 9. Live voice (`nexa.voice.v1`)
+
+* Contract owned by the backend: `docs/contracts/voice-v1/`; id `voiceContractV1` in `core/lib/src/voice/voice_grant.dart`. SDK mapping: `docs/voice/`.
+* Engine: `livekit_client` inside `star_sphere_realtime` (`LiveKitVoiceTransport`). Audio never passes through Dart.
+* Flow: host permission → `SessionManager.start` (`liveVoice` must be granted) → `VoiceProvisioner.provision` (`GatewayVoiceProvisioner`, `POST /v1/sdk/voice/sessions`) → `transport.connect(grant)`. End: `DELETE` the voice session, then leave the room (`nexa_voice_controller.dart`).
+* Grants are room-scoped participant tokens. No API key is on the device.
+* Agent events arrive as sealed envelopes on a LiveKit data topic. The pure `VoiceEventPipeline` (core) verifies signature (Ed25519), session and gapless sequence before an event can change state.
+* Public API: `StarSphereClient.voice`, `voiceView(...)`, `NexaVoiceOptions`, overrides for mocks.
+* Call audio routing lives in `star_sphere_realtime` (`call_audio.dart` plus native code). The Android call foreground service is in `star_sphere_assistant` (`CallForegroundService.kt`).
+
+## 10. Voice messages (recorded audio in chat)
+
+* Reference: `docs/sdk/VOICE_MESSAGES_IMPLEMENTATION.md`.
+* Opt-in: capability `NexaCapability.voiceMessages`, granted by the session, plus `client.voiceMessages` set by the host. Otherwise the composer is the text composer.
+* Core: `VoiceMessagePart` on `ChatMessage`, WAV helpers and limits (`core/lib/src/conversation/voice_message.dart`, `voice_wav.dart`), reducer mapping.
+* SDK: `lib/src/features/voice_messages/` (API, options, playback, recorder port). Upload the WAV as an asset, then send a message with `voice_asset_id` under the idempotency key. The recorder itself is in `star_sphere_device`.
+* Playback downloads through the SDK's authorised Dio into a private temp file. No SDK playback starts during a live call.
+
+## 11. Auth and credentials
+
+* `StarSphereConfig` has no credential field. Only the host's `StarSphereAuthProvider.fetchSessionCredential()` supplies a short-lived opaque token, minted by the host's backend (`core/lib/src/auth/`).
+* `CredentialManager` (core) caches it in memory only, refreshes ahead of expiry (within `min(30 s, lifetime/4)`), and collapses concurrent refreshes. `StarSphereSignedOutException` latches until `resume`. Other provider failures are transient and retried.
+* The Dio auth interceptor (`sdk/lib/src/data/network/dio_factory.dart`) attaches the token and retries exactly once after a 401 with a forced refresh. `GatewayScope` sends the token only to the configured gateway.
+* Tokens are never logged (`SessionCredential.toString` redacts; the log interceptor logs paths only).
+* Headers: `X-Nexa-App-Id`, `X-Nexa-Sdk-Version`, `X-Nexa-Installation-Id`.
+* AMEER app: Google sign-in → AMEER Backend session (kept in secure storage, `lib/ameer/ameer_session_store.dart`) → `AmeerAuthProvider` asks AMEER Backend for the Star Sphere token (`POST /v1/me/star-sphere/session-token`). The response also names the application and gateway. The app never holds a Star Sphere client key. Sign-out wipes app and SDK local data.
+* Development token: from a secrets file through `--dart-define-from-file` (the host app's README; for AMEER: `app/README.md` in `aistarsphere/ameer`). Never add in-app token entry.
+
+## 12. Permissions
+
+* Microphone and other capability prompts go to the host through `NexaPermissionHandler` (`sdk/lib/src/permissions/`). The default denies.
+* Device tools in `star_sphere_device` ask the OS through their own plugin where the plugin requires it (for example `location_tool.dart`).
+
+## 13. What is app and what is SDK
+
+| SDK (`packages/`, this repository) | AMEER app (`app/lib` in `aistarsphere/ameer`) |
+|---|---|
+| Chat, voice, tools, interactions, history, their widgets and strings | `ameer/`: sign-in, AMEER Backend API, session store |
+| Generic contracts; no tenant, provider or brand names | `assistant/`: shell, router (go_router), settings, Android call-service bridge |
+| Theme tokens and the approved override knobs | `brand/`: AMEER logo, palette, theme controller |
+| | `desktop/`: macOS microphone permission and quit-during-call guard |
+| | `dev/`, `playground/`: developer tooling only |
+
+The app uses `star_sphere_sdk` and `star_sphere_assistant`. It imports `star_sphere_core` directly only for mocks and dev samples, and `star_sphere_realtime` only in the audio lab. Nothing depends on an app.
+
+## 14. Localisation, theme and accessibility
+
+* Strings: `packages/star_sphere_ui/lib/l10n/nexa_{en,ar}.arb`; generated files are committed under `lib/l10n/generated`. Never hard-code user-facing text in SDK widgets.
+* `NexaChatView` installs its own `Localizations`, `Directionality` and `Theme`, so it works in any host.
+* RTL: use the `…Directional` classes and `start` / `end`; never `left` / `right`.
+* Colours change only in `ui/lib/src/theme/mocha_palette.dart`; a contrast test enforces ≥ 4.5:1 for text pairs. Fonts are bundled (`NexaTypography`); never `google_fonts` at runtime.
+* Motion goes through `NexaMotion` (and `StarSphereMotion` for interactions) so reduced motion is respected.
+* Touch targets ≥ 48 dp. Semantics labels on bubbles and buttons. Live regions for status changes.
+
+## 15. Testing and tooling
+
+* `tool/bootstrap.sh` (pub get) → `tool/gen.sh` (build_runner in core and sdk, gen-l10n in ui) → `tool/check.sh` (format, analyze, all tests) → `tool/e2e.sh [device] [test]`.
+* Generated files are committed, so a fresh clone builds without running generators.
+* New behaviour needs a test at the lowest layer that can express it. A transport change needs a contract fixture update.
+* Contract tests pin the public surface and the wire ids (`packages/star_sphere_sdk/test/contract/`).
+* Tests against the reference gateway are not service integration tests. Report them as "validated against the reference gateway".
+* Lints: root `analysis_options.yaml`; packages include it and may only tighten it.
+
+## 16. Environments
+
+`NexaEnvironment.{development,staging,production}` only tunes defaults: verbose logging outside production, https enforced in production, mock transport warned outside development. The gateway base URL is supplied by the host (`StarSphereConfig.gatewayBaseUri`).

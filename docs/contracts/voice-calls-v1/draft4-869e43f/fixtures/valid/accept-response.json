@@ -1,0 +1,11 @@
+{
+  "call_id": "call_7Qm2xK9pLr4sT1vW8yZ0aB",
+  "conversation_id": "cv_Q2m9xK4pLr7sT1vW",
+  "voice_session_id": "vs_aJDVxY6oK0llFF-qlAvw3g",
+  "livekit": {
+    "url": "wss://lk.example.com",
+    "room": "nexa-vs_aJDVxY6oK0llFF-qlAvw3g",
+    "identity": "user-vs_aJDVxY6oK0llFF-qlAvw3g",
+    "token": "TEST-JWT-NOT-REAL"
+  }
+}

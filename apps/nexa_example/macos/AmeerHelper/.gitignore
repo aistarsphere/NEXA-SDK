@@ -1,5 +1,0 @@
-.build/
-build/
-Vendor/
-*.xcodeproj/
-.swiftpm/

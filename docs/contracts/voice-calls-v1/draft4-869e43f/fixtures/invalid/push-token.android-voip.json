@@ -1,0 +1,10 @@
+{
+  "installation_id": "inst_4b1e9c2d7a",
+  "platform": "android",
+  "tokens": [
+    {
+      "kind": "apns_voip",
+      "token": "x"
+    }
+  ]
+}

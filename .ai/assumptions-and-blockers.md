@@ -36,7 +36,7 @@ Updated 2026-10-24 (end of Phase 5.3B). Resolve or re-confirm each item before t
 | B6 | No CI definition in this repository. `tool/check.sh` is the intended CI entry point; `tool/e2e.sh` needs a simulator. | Quality gates are manual. | Platform |
 | B7 | Android: the example was built (`apk --debug`) but the e2e journey was executed on the iOS simulator only this session. | Android runtime behaviour verified by build + unit/widget tests, not by the on-device journey. | SDK |
 
-| B12 | **Production assistant UI (2026-10-27).** `apps/nexa_example` is now the NEXA assistant (chat home, live voice, settings) built to the Claude Design project (tokens v2.2, Assistant Phone, SDK Screens L1); developer tools are compiled in only with `devTools` (debug or `NEXA_DEV_TOOLS`), verified absent from a release binary. Not available because the backend has no API for them: conversation history/list, transcript of a voice call saved into the chat, audio-route switching, message feedback/regenerate. A production build has no token source until a customer host backend implements `NexaAuthProvider`. | History and production sign-in pending. | Backend + host |
+| B12 | **Production assistant UI (2026-10-27).** `apps/ameer-assistance-app` is now the NEXA assistant (chat home, live voice, settings) built to the Claude Design project (tokens v2.2, Assistant Phone, SDK Screens L1); developer tools are compiled in only with `devTools` (debug or `NEXA_DEV_TOOLS`), verified absent from a release binary. Not available because the backend has no API for them: conversation history/list, transcript of a voice call saved into the chat, audio-route switching, message feedback/regenerate. A production build has no token source until a customer host backend implements `NexaAuthProvider`. | History and production sign-in pending. | Backend + host |
 
 ## Explicit non-claims
 
@@ -47,7 +47,7 @@ Updated 2026-10-24 (end of Phase 5.3B). Resolve or re-confirm each item before t
 ## Phase QA-1: real-device session diagnostics (2026-10-27)
 
 Development builds record one JSONL record per chat session / voice call
-(`apps/nexa_example/lib/dev/qa/`, CLI `apps/nexa_example/tool/qa.dart`), via the new SDK sink
+(`apps/ameer-assistance-app/lib/dev/qa/`, CLI `apps/ameer-assistance-app/tool/qa.dart`), via the new SDK sink
 `NexaOverrides.diagnostics` (`NexaDiagnostics`, no-op by default). Verified locally by
 `test/qa_recorder_test.dart` (mock transports): index + records written, no token / join token /
 message text on disk. Not yet run against the real backend on the phone. Not measurable from

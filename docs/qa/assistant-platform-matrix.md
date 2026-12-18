@@ -1,3 +1,5 @@
+> **REMOVED 2026-12-01.** The feature this document describes (Android default-assistant role, wake phrase, owner voice, macOS wake helper) was removed from the product and the code. Kept as history only; see `MIGRATION.md` §8.
+
 # Android assistant, wake phrase and lock screen: what is real (Nubia NX679J, Android 13, 2026-11-04)
 
 Legend: **V** working and device-verified · **C** working under conditions · **I** implemented, not device-verified · **U** unsupported by OS/OEM · **B** still broken/open.

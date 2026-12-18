@@ -1,9 +1,9 @@
-/// Android default-assistant integration for NEXA hosts: system assistant
-/// role, on-device wake phrase and optional owner-voice check.
+/// Deprecated: use `package:star_sphere_assistant/star_sphere_assistant.dart`.
+///
+/// Compatibility shim of the Star Sphere SDK rename (see MIGRATION.md).
+@Deprecated(
+  'Use package:star_sphere_assistant/star_sphere_assistant.dart (Star Sphere SDK)',
+)
 library;
 
-export 'src/nexa_assistant.dart';
-export 'src/nexa_assistant_models.dart';
-export 'src/nexa_assistant_setup.dart';
-export 'src/nexa_voice_setup_models.dart';
-export 'src/wake_phrase_validation.dart';
+export 'package:star_sphere_assistant/star_sphere_assistant.dart';

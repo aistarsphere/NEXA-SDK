@@ -1,0 +1,8 @@
+{
+  "schema": "interaction/v1",
+  "kind": "proposal",
+  "title": {"en": "Cancel 3 orders"},
+  "summary": {"en": "Cancel orders 101, 102 and 103."},
+  "risk": "normal",
+  "bulk": "yes"
+}

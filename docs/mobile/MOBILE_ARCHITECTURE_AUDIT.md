@@ -9,10 +9,10 @@ Classification vocabulary: `VERIFIED WORKING` (code traced + test or device evid
 | Item | Value |
 |---|---|
 | Toolchain | Flutter 3.44.4 stable (engine 700aebec), Dart 3.12.2, DevTools 2.57.0; Gradle 9.1.0, AGP 9.0.1, Kotlin 2.3.20, compileSdk 36 (plugin), minSdk 24 (plugin) / `flutter.minSdkVersion` (app), Java 17 |
-| Workspace | pub workspace, one root `pubspec.lock`; packages `nexa_core` (pure Dart), `nexa_ui`, `nexa_realtime` (LiveKit), `nexa_device`, `nexa_assistant` (Android plugin), `nexa_sdk`; app `apps/nexa_example` (= LABEEB); `tools/nexa_reference_gateway` (dev only) |
+| Workspace | pub workspace, one root `pubspec.lock`; packages `nexa_core` (pure Dart), `nexa_ui`, `nexa_realtime` (LiveKit), `nexa_device`, `nexa_assistant` (Android plugin), `nexa_sdk`; app `apps/ameer-assistance-app` (= LABEEB); `tools/nexa_reference_gateway` (dev only) |
 | Size | ≈57.7 k lines incl. tests (`wc -l`), 462 test cases by `grep` (core 100, ui 40, realtime 4, sdk 233, device 18, assistant 6, app 27, gateway 34) + 8 Kotlin JVM tests |
 | Key deps | flutter_bloc 9.1 / bloc 9, dio 5.11, retrofit 4.10, freezed 3.2.6-dev.1 (pinned, see `nexa-toolchain-quirks`), json_serializable 6.15, get_it 9.3 + injectable 3.0, go_router 18.1 (app only), livekit_client 2.13.1 (flutter_webrtc 1.6.2+hotfix.4), pinenacl 0.6 (Ed25519), permission_handler 12, camera/geolocator/image_picker/file_picker/record/audioplayers/share_plus/url_launcher, ONNX Runtime Android 1.29.0 |
-| Entrypoints | `apps/nexa_example/lib/main.dart` (`main`), `MainActivity.kt` (shared cached `FlutterEngine` `nexa_assistant_engine`), `NexaVoiceInteractionSession` (system panel attaches a second `FlutterView` to the same engine) |
+| Entrypoints | `apps/ameer-assistance-app/lib/main.dart` (`main`), `MainActivity.kt` (shared cached `FlutterEngine` `nexa_assistant_engine`), `NexaVoiceInteractionSession` (system panel attaches a second `FlutterView` to the same engine) |
 | Environments | build-time `--dart-define`: `NEXA_REAL_BACKEND`, `NEXA_GATEWAY_URL`, `NEXA_APP_ID`, `NEXA_LANGUAGE`, `NEXA_DEV_SDK_TOKEN(_EXPIRES_AT)`, `NEXA_USE_MOCK`, `NEXA_DEV_TOOLS`, `NEXA_LAUNCH_MODE`, `NEXA_SHOW_*`; `NexaEnvironment.{development,staging,production}` only tunes policies (wss enforcement, verbose logs). Real backend builds use `staging` policies. Secrets via `--dart-define-from-file=~/.nexa/nexa_dev.json` only |
 | Backend | `https://52.58.22.19/nexa/api`, app `app_wsyCTDpZNf2yfwbROBcPqQ` (voice-capable token) / `app_1Atzjgrw-kFLRCyF-OojKQ` (live tests); contracts: `labeeb.sdk/1` v1.0.0 (2026-10-28, 35 endpoints) and `nexa.voice.v1` handoff 1.0.0 |
 | Docs | `.ai/flutter-architecture.md` (SDK memory, accurate for packages), `.ai/assumptions-and-blockers.md` (B1–B13), 4 ADRs, phase reports, `docs/assistant/ANDROID-ASSISTANT-REPORT.md`, `docs/qa/android-voice-acceptance.md`, contract matrices |
@@ -21,7 +21,7 @@ Classification vocabulary: `VERIFIED WORKING` (code traced + test or device evid
 ### 1.1 Actual architecture (as built)
 
 ```
-apps/nexa_example (LABEEB)            go_router: '/', '/settings', '/settings/assistant', dev '/dev/*'
+apps/ameer-assistance-app (LABEEB)            go_router: '/', '/settings', '/settings/assistant', dev '/dev/*'
   AssistantPage ──► client.assistantView()            (SDK widget; pushes its own routes on the host Navigator)
   DeviceAssistant ──► nexa_assistant plugin           (activations → voiceRequests stream; panel overlay; lock gate)
   HostAuthProvider / DevTokenAuthProvider / HostPermissionHandler / LabeebThemeController / QaRecorder (dev)

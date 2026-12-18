@@ -47,7 +47,7 @@ AGENT = "nexa-agent-aeclab"
 PHONE = "phone"
 SR = 48000
 FRAME = 480  # 10 ms
-PKG = "com.nexa.nexa_example"
+PKG = "com.starsphere.ameer"
 TAP_PORT = 7890
 
 

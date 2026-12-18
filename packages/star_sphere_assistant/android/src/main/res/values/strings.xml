@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nexa_assistant_channel_call">Live call</string>
+    <string name="nexa_assistant_call_title">Live call</string>
+    <string name="nexa_assistant_call_end">End call</string>
+    <string name="nexa_incoming_channel">Incoming calls</string>
+    <string name="nexa_incoming_title">Incoming call</string>
+    <string name="nexa_incoming_answer">Answer</string>
+    <string name="nexa_incoming_decline">Decline</string>
+    <string name="nexa_incoming_default_caller">Assistant</string>
+</resources>

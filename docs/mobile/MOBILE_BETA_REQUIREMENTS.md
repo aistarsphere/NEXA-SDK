@@ -1,6 +1,6 @@
 # LABEEB Beta Mobile — Requirements (authoritative)
 
-Status: v1.0, 2026-11-03. Audit baseline: branch `feature/phase5-3b-voice-contract-v1` @ `46c6c7f` plus the uncommitted wake-word benchmark (`apps/nexa_example/lib/dev/wake_benchmark_page.dart`, `NexaAssistantPlugin.kt` bench methods).
+Status: v1.0, 2026-11-03. Audit baseline: branch `feature/phase5-3b-voice-contract-v1` @ `46c6c7f` plus the uncommitted wake-word benchmark (`apps/ameer-assistance-app/lib/dev/wake_benchmark_page.dart`, `NexaAssistantPlugin.kt` bench methods).
 
 Companion documents: `MOBILE_ARCHITECTURE_AUDIT.md` (evidence), `MOBILE_MASTER_IMPLEMENTATION_PLAN.md` (tasks), `MOBILE_QA_MASTER_PLAN.md` (tests), `MOBILE_IMPLEMENTATION_STATUS.md` (checklist), `.ai/mobile.md` (memory).
 
@@ -53,7 +53,7 @@ LABEEB (لبيب) is an Arabic-first assistant app, built on the NEXA Flutter SD
 | Field | Value |
 |---|---|
 | Status | `PARTIAL` (`VERIFIED DEFECT` for double-push and for "land on chat after a root call") |
-| Evidence | Navigation graph: `apps/nexa_example/lib/main.dart:214-271` (go_router `/`, `/settings`, `/settings/assistant`, dev `/dev/*`) plus SDK-internal `Navigator.push` for voice/history/chat (`nexa_assistant_view.dart:76-87,185-204,448-475`) plus the system-panel overlay (`apps/nexa_example/lib/assistant/device_assistant.dart:174-225`); the header voice button has no re-entrancy guard (`nexa_assistant_view.dart:267-273`, guard exists only for `voiceRequests` at `:398,420-434`); leaving the voice page always ends the call (`:522-534`); voice from the home splash lands back on the splash (`:365`); panel cold start creates the conversation inside the voice controller (`nexa_voice_controller.dart:336-351`, device-verified 2026-10-30 `vs_MEcpxnlKfzOQ-aaAFslRKg`); no app-lifecycle handling for calls (grep `didChangeAppLifecycleState` → only camera, QA recorder, settings page) |
+| Evidence | Navigation graph: `apps/ameer-assistance-app/lib/main.dart:214-271` (go_router `/`, `/settings`, `/settings/assistant`, dev `/dev/*`) plus SDK-internal `Navigator.push` for voice/history/chat (`nexa_assistant_view.dart:76-87,185-204,448-475`) plus the system-panel overlay (`apps/ameer-assistance-app/lib/assistant/device_assistant.dart:174-225`); the header voice button has no re-entrancy guard (`nexa_assistant_view.dart:267-273`, guard exists only for `voiceRequests` at `:398,420-434`); leaving the voice page always ends the call (`:522-534`); voice from the home splash lands back on the splash (`:365`); panel cold start creates the conversation inside the voice controller (`nexa_voice_controller.dart:336-351`, device-verified 2026-10-30 `vs_MEcpxnlKfzOQ-aaAFslRKg`); no app-lifecycle handling for calls (grep `didChangeAppLifecycleState` → only camera, QA recorder, settings page) |
 | Backend dependency | `nexa.voice.v1` §8 reconnect (implemented); none new |
 | Acceptance criteria | AC1 one call page max (rapid double tap pushes one route); AC2 root call → chat of the new conversation on close; AC3 call from assistant panel with no chat → new conversation, visible in list afterwards; AC4 back from call returns to the same chat with the same `conversationId`; AC5 reconnect banner and Retry per state machine; AC6 process kill → list → conversation intact |
 | QA | `T-M02-*` (widget back-stack tests; integration resume; device kill/restore; device background 2 min) |
@@ -115,7 +115,7 @@ LABEEB (لبيب) is an Arabic-first assistant app, built on the NEXA Flutter SD
 | Field | Value |
 |---|---|
 | Status | `VERIFIED WORKING` (contract parse, render, selection, theme flow on device with fixture events) / `PARTIAL` (ordinals-by-voice, stale handling and RTL on every component not device-verified; "live" theme flow against the real agent `NOT_TESTED`) |
-| Evidence | Parser: `packages/nexa_core/lib/src/labeeb/nexa_ui_document.dart`; renderer: `packages/nexa_sdk/lib/src/features/dynamic_ui/nexa_ui_view.dart` (952 lines) + `nexa_surface_view.dart`; selections: `labeeb_tool_calls.dart:696-713`, `chat_bloc.dart:118-145`; device test: `apps/nexa_example/integration_test/assistant_tools_device_test.dart` (PASS on 2ba15772, fixture events); unit: `dynamic_ui_test.dart`, `labeeb_tool_calls_test.dart` (31) |
+| Evidence | Parser: `packages/nexa_core/lib/src/labeeb/nexa_ui_document.dart`; renderer: `packages/nexa_sdk/lib/src/features/dynamic_ui/nexa_ui_view.dart` (952 lines) + `nexa_surface_view.dart`; selections: `labeeb_tool_calls.dart:696-713`, `chat_bloc.dart:118-145`; device test: `apps/ameer-assistance-app/integration_test/assistant_tools_device_test.dart` (PASS on 2ba15772, fixture events); unit: `dynamic_ui_test.dart`, `labeeb_tool_calls_test.dart` (31) |
 | Backend dependency | `labeeb.sdk/1` `ui`, `ui_event`; the real agent emitting `ui_presented` in a live call is `BLOCKED_BACKEND`/`NOT_TESTED` (QA log 2026-10-30) |
 | Acceptance criteria | AC1 every component type renders in `ar` RTL and `en` in a widget test; AC2 a stale `ui_event` shows the expired state and re-enables nothing; AC3 double-tap on a choice sends one `ui_event`; AC4 malformed doc → no card, no crash, diagnostic `ui.rejected`; AC5 live: "غيّرلي شكل التطبيق" shows palettes, a tap applies the theme, one `/result` |
 | QA | `T-M05-*` |
@@ -255,7 +255,7 @@ LABEEB (لبيب) is an Arabic-first assistant app, built on the NEXA Flutter SD
 | Field | Value |
 |---|---|
 | Status | `PARTIAL`: permissions 1 `VERIFIED WORKING` except Bluetooth (`MISSING` runtime request); 2 `MISSING` (no in-call foreground service; `flutter_webrtc`/`livekit_client` ship none); 3 `UNKNOWN / NEEDS TEST` (engine sets communication mode; focus/route handling not implemented in Dart); 4 `PARTIAL` (no connectivity listener; reconnect is reactive) |
-| Evidence | `apps/nexa_example/android/app/src/main/AndroidManifest.xml:3-11`; `host_permission_handler.dart`; `device_assistant_page.dart:72-77,467-476,635-673`; no FGS for calls (grep in `flutter_webrtc-1.6.2+hotfix.4/android`, `livekit_client-2.13.1/android`); Android docs on while-in-use FGS |
+| Evidence | `apps/ameer-assistance-app/android/app/src/main/AndroidManifest.xml:3-11`; `host_permission_handler.dart`; `device_assistant_page.dart:72-77,467-476,635-673`; no FGS for calls (grep in `flutter_webrtc-1.6.2+hotfix.4/android`, `livekit_client-2.13.1/android`); Android docs on while-in-use FGS |
 | Backend dependency | none |
 | Acceptance criteria | AC1 deny mic → capsule shows settings action; AC2 call survives 2 min in background on Android 16 with the notification visible; AC3 Bluetooth headset call: audio in/out via headset, route chip correct; AC4 incoming phone call → LABEEB call muted/ended with state shown; AC5 airplane mode 10 s → reconnect |
 | QA | `T-M12-*` |
@@ -306,7 +306,7 @@ Cold start to interactive list ≤ 2.0 s; chat list 60 fps with 200 messages; ca
 | Field | Value |
 |---|---|
 | Status | 1, 5 `VERIFIED WORKING`; 2 `VERIFIED DEFECT` (latent: local caches are not keyed by user/tenant; today there is one dev token so it is not exploitable, but Beta sign-in will make it one); 3 `VERIFIED WORKING`; 4 `PARTIAL` (dev provider cannot refresh by design) |
-| Evidence | `credential_manager.dart`, `session_credential.dart:34-36`, `dio_factory.dart:50-107,109-139`; cache path `apps/nexa_example/lib/main.dart:118-121` (`history.json` not account-scoped); `NexaClient.dispose` :483-504 |
+| Evidence | `credential_manager.dart`, `session_credential.dart:34-36`, `dio_factory.dart:50-107,109-139`; cache path `apps/ameer-assistance-app/lib/main.dart:118-121` (`history.json` not account-scoped); `NexaClient.dispose` :483-504 |
 | Backend dependency | host backend minting tokens (`POST /v1/server/session-tokens`, not public) — B2 open |
 | Acceptance criteria | AC1 integration test: no token in `MemoryNexaLogger` or QA records; AC2 sign in as A, chat, sign out, sign in as B → empty list, no A entries in cache file; AC3 401 mid-call → auth state within 5 s |
 | QA | `T-M15-*` |

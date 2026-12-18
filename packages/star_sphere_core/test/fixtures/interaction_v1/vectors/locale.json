@@ -1,0 +1,122 @@
+{
+  "cases": [
+    {
+      "ltext": {
+        "ar": "عربي",
+        "en": "English",
+        "en-GB": "British",
+        "fr": "Français"
+      },
+      "locale": "ar",
+      "picked": "عربي"
+    },
+    {
+      "ltext": {
+        "ar": "عربي",
+        "en": "English",
+        "en-GB": "British",
+        "fr": "Français"
+      },
+      "locale": "ar-IQ",
+      "picked": "عربي"
+    },
+    {
+      "ltext": {
+        "ar": "عربي",
+        "en": "English",
+        "en-GB": "British",
+        "fr": "Français"
+      },
+      "locale": "en",
+      "picked": "English"
+    },
+    {
+      "ltext": {
+        "ar": "عربي",
+        "en": "English",
+        "en-GB": "British",
+        "fr": "Français"
+      },
+      "locale": "en-gb",
+      "picked": "British"
+    },
+    {
+      "ltext": {
+        "ar": "عربي",
+        "en": "English",
+        "en-GB": "British",
+        "fr": "Français"
+      },
+      "locale": "en-US",
+      "picked": "English"
+    },
+    {
+      "ltext": {
+        "ar": "عربي",
+        "en": "English",
+        "en-GB": "British",
+        "fr": "Français"
+      },
+      "locale": "fr-CA",
+      "picked": "Français"
+    },
+    {
+      "ltext": {
+        "ar": "عربي",
+        "en": "English",
+        "en-GB": "British",
+        "fr": "Français"
+      },
+      "locale": "de",
+      "picked": "English"
+    },
+    {
+      "ltext": {
+        "ar": "عربي",
+        "en": "English",
+        "en-GB": "British",
+        "fr": "Français"
+      },
+      "locale": null,
+      "picked": "English"
+    },
+    {
+      "ltext": {
+        "ar": "عربي",
+        "en": "English",
+        "en-GB": "British",
+        "fr": "Français"
+      },
+      "locale": "ckb",
+      "picked": "English"
+    },
+    {
+      "ltext": {
+        "ku": "کوردی",
+        "tr": "Türkçe"
+      },
+      "locale": "de",
+      "picked": "کوردی"
+    },
+    {
+      "ltext": {
+        "ar": "عربي",
+        "ku": "کوردی"
+      },
+      "locale": "de",
+      "picked": "عربي"
+    }
+  ],
+  "speakable": [
+    {
+      "proposal": "fixtures/valid/proposal-order.json",
+      "locale": "ar-IQ",
+      "text": "طلب صنفين من متجر المثال بمبلغ 25,000 دينار. الدفع عند الاستلام. هل أتابع؟"
+    },
+    {
+      "proposal": "fixtures/valid/proposal-order.json",
+      "locale": "en",
+      "text": "Order 2 items from Example Store for 25,000 IQD. Payment on delivery. Should I go ahead?"
+    }
+  ]
+}

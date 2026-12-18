@@ -1,0 +1,19 @@
+{
+  "schema": "interaction/v1",
+  "kind": "proposal",
+  "title": {
+    "ar": "إلغاء ٣ طلبات",
+    "en": "Cancel 3 orders"
+  },
+  "summary": {
+    "ar": "إلغاء الطلبات ١٠١ و١٠٢ و١٠٣ واسترداد المبالغ إلى البطاقة.",
+    "en": "Cancel orders 101, 102 and 103 and refund them to the card."
+  },
+  "risk": "normal",
+  "bulk": true,
+  "lines": [
+    {"id": "o101", "label": {"ar": "الطلب ١٠١", "en": "Order 101"}},
+    {"id": "o102", "label": {"ar": "الطلب ١٠٢", "en": "Order 102"}},
+    {"id": "o103", "label": {"ar": "الطلب ١٠٣", "en": "Order 103"}}
+  ]
+}

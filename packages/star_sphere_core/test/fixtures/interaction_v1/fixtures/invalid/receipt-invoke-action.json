@@ -1,0 +1,24 @@
+{
+  "schema": "interaction/v1",
+  "kind": "receipt",
+  "title": {
+    "en": "Done"
+  },
+  "status": {
+    "code": "ok",
+    "label": {
+      "en": "OK"
+    },
+    "tone": "positive"
+  },
+  "actions": [
+    {
+      "id": "x",
+      "label": {
+        "en": "X"
+      },
+      "kind": "invoke",
+      "arguments": {}
+    }
+  ]
+}

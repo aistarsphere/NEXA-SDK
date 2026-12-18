@@ -5,4 +5,4 @@ check:     ; ./tool/check.sh
 format:    ; dart format packages tools apps/*/lib apps/*/test apps/*/integration_test
 gateway:   ; ./tool/gateway.sh
 e2e:       ; ./tool/e2e.sh
-example:   ; cd apps/nexa_example && flutter run
+example:   ; cd apps/star_sphere_example && flutter run

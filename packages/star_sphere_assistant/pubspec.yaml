@@ -1,0 +1,32 @@
+name: star_sphere_assistant
+description: Star Sphere SDK device call integration - the Android in-call foreground service (a live voice call survives the background) and native incoming calls (Android Telecom, iOS PushKit + CallKit).
+version: 0.2.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Incoming AI calls (StarSphereIncomingCallsFeature) use the client.
+  star_sphere_sdk:
+    path: ../star_sphere_sdk
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  star_sphere_core:
+    path: ../star_sphere_core
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.nexa.assistant
+        pluginClass: NexaAssistantPlugin
+      ios:
+        pluginClass: NexaAssistantPlugin
