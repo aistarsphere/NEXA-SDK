@@ -339,19 +339,38 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (f.title != null)
+        // Design "Form" header: icon tile, title, the description under it.
+        // (A review's form sits inside the review card: a plain title.)
+        if (f.title != null && !widget.submitPrimary)
           StarSphereBidiText(
             f.title!.pick(loc),
             style: theme.textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.w600,
             ),
           ),
-        if (f.description != null)
+        if (f.title != null && !widget.submitPrimary && f.description != null)
           Padding(
             padding: const EdgeInsets.only(top: 2),
             child: StarSphereBidiText(
               f.description!.pick(loc),
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: StarSphereSkin.of(context).muted,
+              ),
+            ),
+          ),
+        if (f.title != null && widget.submitPrimary)
+          StarSphereCardHeader(
+            icon: Icons.edit_outlined,
+            title: f.title!.pick(loc),
+            subtitle: f.description?.pick(loc),
+            subtitleMaxLines: 3,
+          )
+        else if (f.description != null)
+          StarSphereBidiText(
+            f.description!.pick(loc),
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontSize: 12.5,
+              color: StarSphereSkin.of(context).muted,
             ),
           ),
         for (final field in f.fields)
@@ -376,7 +395,23 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
               ),
             ),
           ),
-        if (widget.onSubmit != null || widget.secondary != null)
+        if (widget.onSubmit != null &&
+            widget.secondary == null &&
+            (_unsent || widget.submitPrimary))
+          // Design "Form": one full-width accent Submit.
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: FilledButton.icon(
+              key: const Key('ix_form_submit'),
+              style: starSpherePrimaryPillStyle(context).copyWith(
+                minimumSize: const WidgetStatePropertyAll(Size.fromHeight(46)),
+              ),
+              onPressed: enabled ? _submit : null,
+              icon: _submitIcon(),
+              label: Text(submitLabel),
+            ),
+          )
+        else if (widget.onSubmit != null || widget.secondary != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Align(
@@ -395,12 +430,14 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
                     _unsent || widget.submitPrimary
                         ? FilledButton.icon(
                             key: const Key('ix_form_submit'),
+                            style: starSpherePrimaryPillStyle(context),
                             onPressed: enabled ? _submit : null,
                             icon: _submitIcon(),
                             label: Text(submitLabel),
                           )
                         : OutlinedButton.icon(
                             key: const Key('ix_form_submit'),
+                            style: starSphereSecondaryPillStyle(context),
                             onPressed: enabled ? _submit : null,
                             icon: _submitIcon(),
                             label: Text(submitLabel),
@@ -426,7 +463,7 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
     if (path.contains('.') || !_edited(f)) return null;
     final l10n = NexaLocalizations.of(context);
     final theme = Theme.of(context);
-    final colors = NexaColors.of(context);
+    final skin = StarSphereSkin.of(context);
     final was = _baselineFields[f.id];
     final number =
         (f is InteractionQuantityField || f is InteractionNumberField) &&
@@ -435,13 +472,13 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
       key: Key('ix_edited_$path'),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: colors.warningContainer,
+        color: skin.warnSoft,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         number ? l10n.ixEditedWas('$was') : l10n.ixEdited,
         style: theme.textTheme.labelSmall?.copyWith(
-          color: colors.warning,
+          color: skin.warn,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -456,26 +493,26 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
     required bool enabled,
   }) {
     final theme = Theme.of(context);
+    final skin = StarSphereSkin.of(context);
     final l10n = NexaLocalizations.of(context);
     final loc = starSphereInteractionLocale(context);
     final issue = _issueFor(path, l10n, loc);
     final edited = _editedPill(context, f, path);
+    // Design "Form": a small muted label over the field; a quantity puts
+    // its label beside the stepper.
+    final labelStyle = theme.textTheme.labelLarge?.copyWith(
+      fontSize: 12.5,
+      fontWeight: FontWeight.w600,
+      color: skin.muted,
+    );
     final label = Row(
       children: [
         Flexible(
-          child: StarSphereBidiText(
-            f.label.pick(loc),
-            style: theme.textTheme.labelLarge,
-          ),
+          child: StarSphereBidiText(f.label.pick(loc), style: labelStyle),
         ),
         if (f.required) ...[
           const SizedBox(width: 2),
-          Text(
-            '*',
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: theme.colorScheme.error,
-            ),
-          ),
+          Text('*', style: labelStyle?.copyWith(color: skin.error)),
         ],
         if (edited != null) ...[const SizedBox(width: 8), edited],
       ],
@@ -487,7 +524,7 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (!toggle) ...[label, const SizedBox(height: 6)],
+        if (!toggle) ...[label, const SizedBox(height: 4)],
         control,
         if (f.help != null)
           Padding(
@@ -495,7 +532,8 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
             child: StarSphereBidiText(
               f.help!.pick(loc),
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                fontSize: 12,
+                color: skin.muted,
               ),
             ),
           ),
@@ -506,7 +544,9 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
               issue,
               key: Key('ix_issue_$path'),
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: skin.error,
               ),
             ),
           ),
@@ -552,11 +592,7 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
           inputFormatters: f.multiline
               ? null
               : [FilteringTextInputFormatter.deny(RegExp('[\r\n]'))],
-          decoration: const InputDecoration(
-            isDense: true,
-            border: OutlineInputBorder(),
-            counterText: '',
-          ),
+          decoration: _decoration(context, path).copyWith(counterText: ''),
           onChanged: (v) => _set(path, v),
         );
       case InteractionNumberField(:final scale, :final min):
@@ -635,18 +671,20 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
           onChanged: enabled ? (v) => _set(path, v) : null,
           title: StarSphereBidiText(
             f.label.pick(loc),
-            style: Theme.of(context).textTheme.labelLarge,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         );
       case InteractionCompositeField(:final fields, :final preset):
         final m = value is Map ? value : const <String, Object?>{};
-        final scheme = Theme.of(context).colorScheme;
         return Container(
           key: Key('ix_composite_${path}_$preset'),
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           decoration: BoxDecoration(
-            border: Border.all(color: scheme.outlineVariant),
-            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: StarSphereSkin.of(context).line),
+            borderRadius: BorderRadius.circular(14),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -666,6 +704,34 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
           ),
         );
     }
+  }
+
+  /// Design "Form" field: surface2, 14 radius, a hairline ring; an issue
+  /// rings it in the error colour (the words say it under the field).
+  InputDecoration _decoration(BuildContext context, String path) {
+    final skin = StarSphereSkin.of(context);
+    final bad =
+        _issueFor(
+          path,
+          NexaLocalizations.of(context),
+          starSphereInteractionLocale(context),
+        ) !=
+        null;
+    OutlineInputBorder ring(Color c, double w) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: c, width: w),
+    );
+    final rest = bad ? ring(skin.error, 2) : ring(skin.line, 1);
+    return InputDecoration(
+      isDense: true,
+      filled: true,
+      fillColor: skin.surface2,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      border: rest,
+      enabledBorder: rest,
+      disabledBorder: ring(skin.line, 1),
+      focusedBorder: bad ? rest : ring(skin.accentLine, 1.5),
+    );
   }
 
   Widget _decimalInput(
@@ -690,9 +756,7 @@ class _StarSphereInteractionFormState extends State<StarSphereInteractionForm> {
         signed: signed,
       ),
       inputFormatters: [_DecimalFormatter(scale: scale, signed: signed)],
-      decoration: InputDecoration(
-        isDense: true,
-        border: const OutlineInputBorder(),
+      decoration: _decoration(context, path).copyWith(
         suffix: suffix == null
             ? null
             : Text(suffix, textDirection: TextDirection.ltr),
@@ -848,15 +912,15 @@ class _QuantityStepperState extends State<_QuantityStepper> {
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final skin = StarSphereSkin.of(context);
     final path = widget.path;
     final v = _value;
     final unit = _f.unit?.pick(starSphereInteractionLocale(context));
     final hasUnit = unit != null && unit.isNotEmpty;
     const visual = 40.0;
     final on = widget.enabled;
-    final fg = on ? scheme.onPrimary : scheme.onSurface.withValues(alpha: 0.38);
-    final bg = on ? scheme.primary : scheme.onSurface.withValues(alpha: 0.12);
+    // Design stepper: round surface2 buttons, the value in ink between.
+    final fg = on ? skin.ink : skin.muted;
     final valueText = v == null ? '–' : starSphereDigits(context, '$v');
     String say(int? n) => [if (n != null) '$n', if (hasUnit) unit].join(' ');
     final spoken = say(v);
@@ -886,10 +950,19 @@ class _QuantityStepperState extends State<_QuantityStepper> {
           width: 44,
           height: 44,
           child: Center(
-            child: Icon(
-              icon,
-              size: 18,
-              color: enabled ? fg : fg.withValues(alpha: on ? 0.45 : 1),
+            child: Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: skin.surface2,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                icon,
+                size: 18,
+                color: enabled ? skin.ink : skin.muted,
+              ),
             ),
           ),
         ),
@@ -922,7 +995,6 @@ class _QuantityStepperState extends State<_QuantityStepper> {
                   child: DecoratedBox(
                     key: Key('ix_qty_pill_$path'),
                     decoration: BoxDecoration(
-                      color: bg,
                       borderRadius: BorderRadius.circular(visual / 2),
                     ),
                   ),
@@ -941,7 +1013,7 @@ class _QuantityStepperState extends State<_QuantityStepper> {
                       up: false,
                     ),
                     ConstrainedBox(
-                      constraints: const BoxConstraints(minWidth: 20),
+                      constraints: const BoxConstraints(minWidth: 28),
                       child: ExcludeSemantics(
                         child: Text(
                           valueText,
@@ -1094,8 +1166,8 @@ class _ChoiceControl extends StatelessWidget {
                                     : Icons.radio_button_unchecked_rounded),
                           size: 20,
                           color: selected.contains(o.id)
-                              ? scheme.primary
-                              : scheme.onSurfaceVariant,
+                              ? StarSphereSkin.of(context).accent
+                              : StarSphereSkin.of(context).muted,
                         ),
                         const SizedBox(width: 10),
                         Expanded(child: _optionText(context, o)),
@@ -1111,20 +1183,45 @@ class _ChoiceControl extends StatelessWidget {
 
   Widget _chip(InteractionOption o, ThemeData theme) {
     final on = selected.contains(o.id);
-    final label = StarSphereBidiText(o.label.pick(locale));
+    final skin =
+        theme.extension<StarSphereSkin>() ??
+        StarSphereSkin.forStyle(StarSphereDesignStyle.glass, theme.brightness);
+    // Design chips: selected accent / onAccent, the others surface2 / ink.
+    final label = StarSphereBidiText(
+      o.label.pick(locale),
+      style: theme.textTheme.labelLarge?.copyWith(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w600,
+        color: on ? skin.onAccent : skin.ink,
+      ),
+    );
     final onSelected = _canPick(o) ? (bool _) => _toggle(o) : null;
+    const shape = StadiumBorder();
+    const pad = EdgeInsets.symmetric(horizontal: 6);
     return multi
         ? FilterChip(
             key: Key('ix_opt_${path}_${o.id}'),
             label: label,
             selected: on,
             onSelected: onSelected,
+            showCheckmark: false,
+            backgroundColor: skin.surface2,
+            selectedColor: skin.accent,
+            side: BorderSide.none,
+            shape: shape,
+            labelPadding: pad,
           )
         : ChoiceChip(
             key: Key('ix_opt_${path}_${o.id}'),
             label: label,
             selected: on,
             onSelected: onSelected,
+            showCheckmark: false,
+            backgroundColor: skin.surface2,
+            selectedColor: skin.accent,
+            side: BorderSide.none,
+            shape: shape,
+            labelPadding: pad,
           );
   }
 
@@ -1163,13 +1260,17 @@ class _ChoiceControl extends StatelessWidget {
     return Opacity(
       opacity: o.disabled ? 0.45 : 1,
       child: Material(
-        color: on ? scheme.primaryContainer : scheme.surface,
+        color: on
+            ? StarSphereSkin.of(context).accentSoft
+            : StarSphereSkin.of(context).surface2,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: on ? scheme.primary : scheme.outlineVariant,
-            width: on ? 2 : 1,
-          ),
+          borderRadius: BorderRadius.circular(14),
+          side: on
+              ? BorderSide(
+                  color: StarSphereSkin.of(context).accentLine,
+                  width: 2,
+                )
+              : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -1192,7 +1293,10 @@ class _ChoiceControl extends StatelessWidget {
                 Expanded(child: _optionText(context, o)),
                 if (on) ...[
                   const SizedBox(width: 6),
-                  Icon(Icons.check_circle_rounded, color: scheme.primary),
+                  Icon(
+                    Icons.check_circle_rounded,
+                    color: StarSphereSkin.of(context).accentLine,
+                  ),
                 ],
               ],
             ),

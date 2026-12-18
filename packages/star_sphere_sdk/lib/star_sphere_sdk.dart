@@ -64,7 +64,11 @@ export 'package:star_sphere_ui/star_sphere_ui.dart'
         StarSphereTone,
         StarSphereNotice,
         StarSphereEmptyState,
-        StarSphereSkeletonRows;
+        StarSphereSkeletonRows,
+        AgentBuddy,
+        AgentBuddyState,
+        AgentBuddyColors,
+        AgentBuddyDock;
 
 export 'src/compat/labeeb_names.dart';
 export 'src/compat/legacy_names.dart';

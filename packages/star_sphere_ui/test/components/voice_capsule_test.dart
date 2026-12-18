@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_ui/src/components/agent_buddy/agent_buddy.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 import '../helpers.dart';
@@ -407,62 +408,21 @@ void main() {
       },
     );
 
-    testWidgets(
-      'capsule bars move while speaking, still under reduced motion',
-      (tester) async {
-        double barHeight() => tester
-            .getSize(
-              find
-                  .descendant(
-                    of: find.byKey(const Key('nexa_voice_pill')),
-                    matching: find.byType(AnimatedContainer),
-                  )
-                  .at(2),
-            )
-            .height;
-
-        await tester.pumpWidget(capsule(state: VoiceState.aiSpeaking));
-        await tester.pump(const Duration(milliseconds: 600));
-        await tester.pump(const Duration(milliseconds: 130));
-        final a = barHeight();
-        await tester.pump(const Duration(milliseconds: 170));
-        final b = barHeight();
-        expect(a, isNot(equals(b)), reason: 'animating');
-
-        await tester.pumpWidget(
-          capsule(state: VoiceState.aiSpeaking, reducedMotion: true),
-        );
-        await tester.pump(const Duration(milliseconds: 600));
-        final s1 = barHeight();
-        await tester.pump(const Duration(milliseconds: 170));
-        expect(barHeight(), s1);
-      },
-    );
-
-    testWidgets('the orb look follows the state: listening is an open '
-        'ring, speaking a filled accent disc', (tester) async {
-      BoxDecoration disc() =>
-          tester
-                  .widget<AnimatedContainer>(
-                    find
-                        .descendant(
-                          of: find.byKey(const Key('nexa_voice_pill')),
-                          matching: find.byType(AnimatedContainer),
-                        )
-                        .first,
-                  )
-                  .decoration!
-              as BoxDecoration;
-      await tester.pumpWidget(capsule(state: VoiceState.listening));
-      await tester.pumpAndSettle();
-      final listening = disc();
-      expect(listening.border, isNotNull);
-      expect(find.byIcon(Icons.mic_none_rounded), findsWidgets);
+    testWidgets('the avatar follows the call: greet, speak, an interruption '
+        'listens at once', (tester) async {
+      AgentBuddyState shown() =>
+          tester.widget<AgentBuddy>(find.byType(AgentBuddy)).state;
       await tester.pumpWidget(capsule(state: VoiceState.aiSpeaking));
-      await tester.pump(const Duration(seconds: 1));
-      final speaking = disc();
-      expect(speaking.border, isNull);
-      expect(speaking.color, isNot(listening.color));
+      await tester.pump();
+      expect(shown(), AgentBuddyState.greet, reason: 'the call opens');
+      await tester.pump(const Duration(milliseconds: 2100));
+      expect(shown(), AgentBuddyState.speak);
+      await tester.pumpWidget(capsule(state: VoiceState.bargeIn));
+      await tester.pump();
+      expect(shown(), AgentBuddyState.listen, reason: 'no grace on barge-in');
+      await tester.pumpWidget(capsule(state: VoiceState.thinking));
+      await tester.pump();
+      expect(shown(), AgentBuddyState.think);
     });
 
     testWidgets('captions can be hidden and shown', (tester) async {

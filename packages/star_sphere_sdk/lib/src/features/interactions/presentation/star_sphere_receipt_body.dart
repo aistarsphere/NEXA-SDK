@@ -41,13 +41,14 @@ class _StarSphereReceiptBodyState extends State<StarSphereReceiptBody> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final skin = StarSphereSkin.of(context);
     final style = StarSphereInteractionTheme.of(context);
     final l10n = NexaLocalizations.of(context);
     final loc = starSphereInteractionLocale(context);
     final d = widget.document;
     final muted = theme.textTheme.bodySmall?.copyWith(
-      color: scheme.onSurfaceVariant,
+      fontSize: 12.5,
+      color: skin.muted,
     );
     const gap = SizedBox(height: 10);
     final ref = d.reference;
@@ -65,66 +66,61 @@ class _StarSphereReceiptBodyState extends State<StarSphereReceiptBody> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            StarSphereBidiText(
-              d.title.pick(loc),
-              key: const Key('ix_receipt_title'),
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            if (d.status != null) StarSphereStatusChip(d.status!),
-          ],
+        // Design "Order card" header: bag tile, title, the summary under
+        // it, the status pill at the end.
+        StarSphereCardHeader(
+          icon: Icons.shopping_bag_outlined,
+          title: d.title.pick(loc),
+          titleKey: const Key('ix_receipt_title'),
+          subtitle: d.summary?.pick(loc),
+          subtitleKey: const Key('ix_receipt_summary'),
+          subtitleMaxLines: 3,
+          trailing: d.status == null ? null : StarSphereStatusChip(d.status!),
         ),
-        if (d.summary != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: StarSphereBidiText(
-              d.summary!.pick(loc),
-              key: const Key('ix_receipt_summary'),
-              style: theme.textTheme.bodyMedium,
-            ),
-          ),
         if (ref != null) ...[
           gap,
+          // The reference: label, value (selectable) and copy on one line.
           Row(
             key: const Key('ix_receipt_reference'),
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    StarSphereBidiText(ref.label.pick(loc), style: muted),
-                    SelectableText(
-                      refValue,
-                      key: const Key('ix_receipt_reference_value'),
-                      textDirection:
-                          starSphereFirstStrongDirection(refValue) ??
-                          Directionality.of(context),
-                      textAlign: starSphereLayoutAlign(context),
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
+              Flexible(
+                child: StarSphereBidiText(
+                  ref.label.pick(loc),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: muted,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                flex: 2,
+                child: SelectableText(
+                  refValue,
+                  key: const Key('ix_receipt_reference_value'),
+                  maxLines: 1,
+                  textDirection:
+                      starSphereFirstStrongDirection(refValue) ??
+                      Directionality.of(context),
+                  textAlign: starSphereLayoutAlign(context),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: skin.ink,
+                  ),
                 ),
               ),
               IconButton(
                 key: const Key('ix_receipt_copy'),
                 tooltip: _copied ? l10n.messageCopied : l10n.messageCopy,
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                color: skin.muted,
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: refValue));
                   if (mounted) setState(() => _copied = true);
                 },
                 icon: Icon(
                   _copied ? Icons.check_rounded : Icons.copy_rounded,
-                  size: 18,
+                  size: 16,
                 ),
               ),
             ],
@@ -132,7 +128,7 @@ class _StarSphereReceiptBodyState extends State<StarSphereReceiptBody> {
         ],
         if (d.issuedAt != null)
           Padding(
-            padding: const EdgeInsets.only(top: 4),
+            padding: EdgeInsets.only(top: ref == null ? 6 : 0),
             child: StarSphereBidiText(
               l10n.ixIssuedOn(starSphereDateTimeLabel(context, d.issuedAt!)),
               key: const Key('ix_receipt_issued'),
@@ -179,9 +175,8 @@ class _StarSphereReceiptBodyState extends State<StarSphereReceiptBody> {
                 for (final a in links)
                   FilledButton.tonalIcon(
                     key: Key('ix_receipt_open_${a.id}'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(64, 44),
-                      shape: const StadiumBorder(),
+                    style: starSphereSecondaryPillStyle(context).copyWith(
+                      minimumSize: const WidgetStatePropertyAll(Size(64, 44)),
                     ),
                     onPressed: _https(a) == null
                         ? null

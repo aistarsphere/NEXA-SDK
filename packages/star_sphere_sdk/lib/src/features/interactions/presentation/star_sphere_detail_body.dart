@@ -63,13 +63,14 @@ class StarSphereDetailBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final skin = StarSphereSkin.of(context);
     final style = StarSphereInteractionTheme.of(context);
     final loc = starSphereInteractionLocale(context);
     final d = document;
     final values = StarSphereTypedValuesScope.of(context);
     final muted = theme.textTheme.bodyMedium?.copyWith(
-      color: scheme.onSurfaceVariant,
+      fontSize: 13.5,
+      color: skin.muted,
     );
     const gap = SizedBox(height: 10);
     final images = d.images.take(InteractionCaps.detailImages).toList();
@@ -79,10 +80,9 @@ class StarSphereDetailBody extends StatelessWidget {
       dimension: 16,
       child: CircularProgressIndicator(strokeWidth: 2, semanticsLabel: name),
     );
-    final shape = FilledButton.styleFrom(
-      minimumSize: const Size(64, 44),
-      shape: const StadiumBorder(),
-    );
+    // Design "Detail": the choice is the accent pill, the others surface2.
+    final primary = starSpherePrimaryPillStyle(context);
+    final shape = starSphereSecondaryPillStyle(context);
     final actions = <Widget>[];
     if (chosenActionId == null) {
       for (final a in d.actions.take(InteractionCaps.detailActions)) {
@@ -94,7 +94,7 @@ class StarSphereDetailBody extends StatelessWidget {
             actions.add(
               FilledButton(
                 key: Key('ix_detail_select_${a.id}'),
-                style: shape,
+                style: primary,
                 onPressed: selectEnabled && busyActionId == null
                     ? () => onSelect!(a)
                     : null,
@@ -148,6 +148,7 @@ class StarSphereDetailBody extends StatelessWidget {
               key: const Key('ix_detail_image_0'),
               height: style.headerImageHeight,
               width: double.infinity,
+              borderRadius: 14,
             ),
           )
         else if (images.length > 1)
@@ -165,6 +166,7 @@ class StarSphereDetailBody extends StatelessWidget {
                   key: Key('ix_detail_image_$i'),
                   width: style.headerImageHeight * 1.4,
                   height: style.headerImageHeight,
+                  borderRadius: 14,
                 ),
               ),
             ),
@@ -174,7 +176,10 @@ class StarSphereDetailBody extends StatelessWidget {
             d.title.pick(loc),
             key: const Key('ix_detail_title'),
             style: theme.textTheme.titleMedium?.copyWith(
+              fontSize: 17,
+              height: 24 / 17,
               fontWeight: FontWeight.w700,
+              color: skin.ink,
             ),
           ),
         if (d.subtitle != null)
@@ -200,14 +205,18 @@ class StarSphereDetailBody extends StatelessWidget {
                     key: const Key('ix_detail_price'),
                     original: d.originalPrice,
                     style: theme.textTheme.titleMedium?.copyWith(
+                      fontSize: 16,
                       fontWeight: FontWeight.w700,
+                      color: skin.ink,
                     ),
                   )
                 : StarSphereMoneyText(
                     d.price!,
                     key: const Key('ix_detail_price'),
                     style: theme.textTheme.titleMedium?.copyWith(
+                      fontSize: 16,
                       fontWeight: FontWeight.w700,
+                      color: skin.ink,
                     ),
                   ),
           ),
@@ -216,13 +225,28 @@ class StarSphereDetailBody extends StatelessWidget {
           StarSphereBidiText(
             d.body!.pick(loc),
             key: const Key('ix_detail_body'),
-            style: theme.textTheme.bodyMedium,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontSize: 14,
+              color: skin.muted,
+            ),
           ),
         ],
         if (d.facts.isNotEmpty) ...[
           gap,
+          // Design "Detail" facts: label and value rows, one hairline
+          // between.
           for (final (i, f) in d.facts.indexed)
-            StarSphereFactRow(f, key: Key('ix_detail_fact_$i')),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                border: i == 0
+                    ? null
+                    : Border(top: BorderSide(color: skin.line)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: StarSphereFactRow(f, key: Key('ix_detail_fact_$i')),
+              ),
+            ),
         ],
         for (final (n, s)
             in d.sections.take(InteractionCaps.detailSections).indexed)
@@ -262,12 +286,7 @@ class StarSphereDetailBody extends StatelessWidget {
                   ),
                 // Sub-items never have actions (contract §15.2).
                 for (final (k, i) in s.items.indexed) ...[
-                  if (k > 0)
-                    Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: scheme.outlineVariant.withValues(alpha: 0.5),
-                    ),
+                  if (k > 0) Divider(height: 1, thickness: 1, color: skin.line),
                   StarSphereCardItemRow(i),
                 ],
               ],
@@ -279,17 +298,13 @@ class StarSphereDetailBody extends StatelessWidget {
             child: Row(
               key: Key('ix_detail_chosen_${chosen.id}'),
               children: [
-                Icon(
-                  Icons.check_rounded,
-                  size: 18,
-                  color: NexaColors.of(context).success,
-                ),
+                Icon(Icons.check_rounded, size: 18, color: skin.ok),
                 const SizedBox(width: 6),
                 Expanded(
                   child: StarSphereBidiText(
                     chosen.label.pick(loc),
                     style: theme.textTheme.labelLarge?.copyWith(
-                      color: NexaColors.of(context).success,
+                      color: skin.ok,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -300,12 +315,27 @@ class StarSphereDetailBody extends StatelessWidget {
         if (actions.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 14),
-            child: Wrap(
-              key: const Key('ix_detail_actions'),
-              spacing: 8,
-              runSpacing: 8,
-              children: actions,
-            ),
+            // Two actions at an ordinary text size: the first one wide, the
+            // other beside it (design "Detail"); otherwise they wrap.
+            child:
+                actions.length <= 2 &&
+                    MediaQuery.textScalerOf(context).scale(10) <= 13
+                ? Row(
+                    key: const Key('ix_detail_actions'),
+                    children: [
+                      Expanded(child: actions.first),
+                      if (actions.length == 2) ...[
+                        const SizedBox(width: 8),
+                        actions.last,
+                      ],
+                    ],
+                  )
+                : Wrap(
+                    key: const Key('ix_detail_actions'),
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: actions,
+                  ),
           ),
       ],
     );

@@ -441,7 +441,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('labeeb_activity_tc_x')),
-          matching: find.byIcon(Icons.error_outline_rounded),
+          matching: find.byIcon(Icons.warning_amber_rounded),
         ),
         findsOneWidget,
       );

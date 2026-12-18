@@ -914,45 +914,71 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
                 icon: const Icon(Icons.close_rounded),
               ),
         titleSpacing: widget.root ? 16 : 0,
+        centerTitle: !widget.root,
+        // The design's call header: the name, and "Call · 02:14" under it
+        // (the dot carries the connection state).
         title: widget.root
             ? _BrandTitle(assistant: a)
-            : Row(
+            : Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  AnimatedContainer(
-                    duration: NexaMotion.of(context, NexaMotion.medium),
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: dot,
-                      shape: BoxShape.circle,
+                  Text(
+                    a.brand.nameFor(
+                      Localizations.localeOf(context).languageCode,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Flexible(
-                    child: Text(
-                      l10n.assistantLiveConversation,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AnimatedContainer(
+                        duration: NexaMotion.of(context, NexaMotion.medium),
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: dot,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          l10n.assistantLiveConversation,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      if (_since != null || _elapsed > Duration.zero) ...[
+                        Text(
+                          ' · ',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        Text(
+                          '$mm:$ss',
+                          key: const Key('live_voice_timer'),
+                          textDirection: TextDirection.ltr,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ],
               ),
         actions: [
-          if (_since != null || _elapsed > Duration.zero)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 16),
-              child: Center(
-                child: Text(
-                  '$mm:$ss',
-                  key: const Key('live_voice_timer'),
-                  textDirection: TextDirection.ltr,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-            ),
           // Showing something keeps the call running: the camera, picker
           // and location prompt open above this page.
           if (actions.anyEnabled)
@@ -971,11 +997,32 @@ class _LiveVoicePageState extends State<_LiveVoicePage> {
           if (!widget.root)
             // An icon (with its label as tooltip) so the title keeps its
             // room at large text sizes.
-            IconButton(
-              key: const Key('live_voice_to_chat'),
-              tooltip: l10n.assistantBackToChat,
-              onPressed: _toChat,
-              icon: const Icon(Icons.chat_bubble_outline_rounded),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: Tooltip(
+                message: l10n.assistantBackToChat,
+                child: Material(
+                  color: scheme.surfaceContainerHigh,
+                  shape: const StadiumBorder(),
+                  child: InkWell(
+                    key: const Key('live_voice_to_chat'),
+                    customBorder: const StadiumBorder(),
+                    onTap: _toChat,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Icon(
+                        Icons.forum_outlined,
+                        size: 20,
+                        color: scheme.onSurface,
+                        semanticLabel: l10n.assistantBackToChat,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ?settings,
           if (settings != null) const SizedBox(width: 4),

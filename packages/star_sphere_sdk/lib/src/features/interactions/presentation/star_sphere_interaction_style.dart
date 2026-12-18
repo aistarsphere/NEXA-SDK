@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_ui/star_sphere_ui.dart';
 
 /// Builds an interaction image. The default is a plain `Image.network`
 /// without cookies or authorization headers (handoff §5.5); a host may
@@ -180,4 +182,231 @@ BorderSide starSphereSurfaceSide(BuildContext context) {
   return BorderSide(
     color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
   );
+}
+
+/// The compact secondary pill of a list row's action (design "Item row":
+/// 36 px, surface2 / ink, 14.5 / 600, 48 px target). Taller with large
+/// text (never cut).
+ButtonStyle starSphereRowPillStyle(BuildContext context) {
+  final skin = StarSphereSkin.of(context);
+  return FilledButton.styleFrom(
+    backgroundColor: skin.surface2,
+    foregroundColor: skin.ink,
+    disabledBackgroundColor: skin.surface2,
+    disabledForegroundColor: skin.muted,
+    minimumSize: const Size(64, 36),
+    padding: const EdgeInsets.symmetric(horizontal: 18),
+    shape: const StadiumBorder(),
+    elevation: 0,
+    textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+      fontSize: 14.5,
+      fontWeight: FontWeight.w600,
+    ),
+    tapTargetSize: MaterialTapTargetSize.padded,
+  );
+}
+
+/// The card's primary pill (design: accent / onAccent, 48 px).
+ButtonStyle starSpherePrimaryPillStyle(BuildContext context) {
+  final skin = StarSphereSkin.of(context);
+  return FilledButton.styleFrom(
+    backgroundColor: skin.accent,
+    foregroundColor: skin.onAccent,
+    disabledBackgroundColor: skin.surface2,
+    disabledForegroundColor: skin.muted,
+    minimumSize: const Size(64, 48),
+    padding: const EdgeInsets.symmetric(horizontal: 18),
+    shape: const StadiumBorder(),
+    elevation: 0,
+    textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+      fontSize: 14.5,
+      fontWeight: FontWeight.w600,
+    ),
+  );
+}
+
+/// The card's secondary pill (design: surface2 / ink, 48 px).
+ButtonStyle starSphereSecondaryPillStyle(BuildContext context) {
+  final skin = StarSphereSkin.of(context);
+  return FilledButton.styleFrom(
+    backgroundColor: skin.surface2,
+    foregroundColor: skin.ink,
+    disabledBackgroundColor: skin.surface2,
+    disabledForegroundColor: skin.muted,
+    minimumSize: const Size(64, 48),
+    padding: const EdgeInsets.symmetric(horizontal: 18),
+    shape: const StadiumBorder(),
+    side: BorderSide.none,
+    elevation: 0,
+    textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+      fontSize: 14.5,
+      fontWeight: FontWeight.w600,
+    ),
+  );
+}
+
+/// The card's quiet text action (design "Reject": accent ink, no fill).
+ButtonStyle starSphereTextPillStyle(BuildContext context) {
+  final skin = StarSphereSkin.of(context);
+  return OutlinedButton.styleFrom(
+    backgroundColor: Colors.transparent,
+    side: BorderSide.none,
+    foregroundColor: skin.accentInk,
+    disabledForegroundColor: skin.muted,
+    minimumSize: const Size(48, 48),
+    padding: const EdgeInsets.symmetric(horizontal: 14),
+    shape: const StadiumBorder(),
+    textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+      fontSize: 14.5,
+      fontWeight: FontWeight.w600,
+    ),
+  );
+}
+
+/// The header of a card in the conversation (design "Card header"): a
+/// 32 px accent-soft icon tile, the title (15 / 700), an optional muted
+/// line under it (count, provider) and an optional pill at the end.
+class StarSphereCardHeader extends StatelessWidget {
+  const StarSphereCardHeader({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.titleKey,
+    this.subtitleKey,
+    this.subtitleMaxLines = 1,
+    super.key,
+  });
+
+  final int subtitleMaxLines;
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final Key? titleKey;
+  final Key? subtitleKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = StarSphereSkin.of(context);
+    final theme = Theme.of(context);
+    final sub = subtitle;
+    return Row(
+      children: [
+        ExcludeSemantics(
+          child: Container(
+            width: 32,
+            height: 32,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: skin.accentSoft,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 17, color: skin.accentInk),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              StarSphereBidiText(
+                title,
+                key: titleKey,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontSize: 15,
+                  height: 21 / 15,
+                  fontWeight: FontWeight.w700,
+                  color: skin.ink,
+                ),
+              ),
+              if (sub != null && sub.isNotEmpty)
+                StarSphereBidiText(
+                  sub,
+                  key: subtitleKey,
+                  maxLines: subtitleMaxLines,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 12.5,
+                    height: 17 / 12.5,
+                    color: skin.muted,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        // Never wider than the title's share (large text: it ellipsizes).
+        if (trailing != null) ...[
+          const SizedBox(width: 8),
+          Flexible(child: trailing!),
+        ],
+      ],
+    );
+  }
+}
+
+/// A small pill (design: 12 / 600, 3 × 9 padding) in [fill] / [ink].
+class StarSpherePill extends StatelessWidget {
+  const StarSpherePill({
+    required this.label,
+    required this.fill,
+    required this.ink,
+    this.icon,
+    super.key,
+  });
+
+  final String label;
+  final Color fill;
+  final Color ink;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: EdgeInsetsDirectional.fromSTEB(icon == null ? 9 : 7, 3, 9, 3),
+    decoration: BoxDecoration(
+      color: fill,
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 13, color: ink),
+          const SizedBox(width: 5),
+        ],
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              fontSize: 12,
+              height: 17 / 12,
+              color: ink,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Marks interaction cards drawn in a typed conversation (the inline card
+/// and its "Show all" sheet): their list rows take the compact look of the
+/// chat boards (48 px tile, surface2 actions, the other rows dim on a
+/// choice). Elsewhere (the call's surface) rows keep the surface look.
+class StarSphereInlineCardScope extends InheritedWidget {
+  const StarSphereInlineCardScope({required super.child, super.key});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<StarSphereInlineCardScope>() !=
+      null;
+
+  @override
+  bool updateShouldNotify(StarSphereInlineCardScope oldWidget) => false;
 }

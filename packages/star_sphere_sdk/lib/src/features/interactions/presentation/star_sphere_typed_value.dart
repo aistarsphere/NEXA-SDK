@@ -202,14 +202,13 @@ String starSphereDateTimeLabel(BuildContext context, DateTime instant) {
 
 /// The colour of [tone] from the host's theme (never from a status code).
 Color starSphereToneColor(BuildContext context, InteractionTone tone) {
-  final scheme = Theme.of(context).colorScheme;
-  final colors = NexaColors.of(context);
+  final skin = StarSphereSkin.of(context);
   return switch (tone) {
-    InteractionTone.neutral => scheme.outline,
-    InteractionTone.positive => colors.success,
-    InteractionTone.warning => colors.warning,
-    InteractionTone.negative => scheme.error,
-    InteractionTone.info => colors.info,
+    InteractionTone.neutral => skin.muted,
+    InteractionTone.positive => skin.ok,
+    InteractionTone.warning => skin.warn,
+    InteractionTone.negative => skin.error,
+    InteractionTone.info => skin.info,
   };
 }
 
@@ -217,16 +216,20 @@ Color starSphereToneColor(BuildContext context, InteractionTone tone) {
 /// surface. The label on it is `onSurface`, so it stays readable in light
 /// and dark whatever the host's tone colours are.
 Color starSphereToneFill(BuildContext context, InteractionTone tone) {
-  final theme = Theme.of(context);
-  final dark = theme.brightness == Brightness.dark;
-  return Color.alphaBlend(
-    starSphereToneColor(context, tone).withValues(alpha: dark ? 0.24 : 0.16),
-    theme.colorScheme.surface,
-  );
+  final skin = StarSphereSkin.of(context);
+  final soft = switch (tone) {
+    InteractionTone.neutral => skin.surface2,
+    InteractionTone.positive => skin.okSoft,
+    InteractionTone.warning => skin.warnSoft,
+    InteractionTone.negative => skin.errorSoft,
+    InteractionTone.info => skin.infoSoft,
+  };
+  // Solid, as it shows over the card (the skin's soft tones are tints).
+  return Color.alphaBlend(soft, Color.alphaBlend(skin.surface, skin.bg));
 }
 
 /// A status chip (`{code, label, tone}`): the provider's label, coloured
-/// by `tone` only (a dot of the tone colour on its tint).
+/// by `tone` only (the tone's colour on its tint).
 class StarSphereStatusChip extends StatelessWidget {
   const StarSphereStatusChip(this.status, {super.key});
 
@@ -241,38 +244,24 @@ class StarSphereStatusChip extends StatelessWidget {
       excludeSemantics: true,
       child: Container(
         key: Key('ix_status_${status.code}'),
-        padding: const EdgeInsetsDirectional.fromSTEB(8, 2, 10, 2),
+        // Design status badge: a pill tinted by its tone, the label in the
+        // tone's colour (the words carry the meaning, never colour alone).
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
         decoration: BoxDecoration(
           color: starSphereToneFill(context, status.tone),
           borderRadius: BorderRadius.circular(999),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              key: Key('ix_status_tone_${status.tone.name}'),
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                color: starSphereToneColor(context, status.tone),
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: StarSphereBidiText(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontSize: 12,
-                  height: 18 / 12,
-                  color: theme.colorScheme.onSurface,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
+        child: StarSphereBidiText(
+          label,
+          key: Key('ix_status_tone_${status.tone.name}'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.labelSmall?.copyWith(
+            fontSize: 12,
+            height: 17 / 12,
+            color: starSphereToneColor(context, status.tone),
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );

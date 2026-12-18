@@ -75,12 +75,18 @@ class StarSphereCallPill extends StatefulWidget {
 class _StarSphereCallPillState extends State<StarSphereCallPill> {
   Timer? _tick;
 
+  /// The agent's voice level for the small avatar (scaled to 0..1).
+  final _level = ValueNotifier<double>(0);
+  void _onLevels() =>
+      _level.value = (widget.voice.levels.value.agent * 3.5).clamp(0.0, 1.0);
+
   ValueListenable<bool>? _attention;
 
   @override
   void initState() {
     super.initState();
     widget.voice.state.addListener(_onState);
+    widget.voice.levels.addListener(_onLevels);
     _bindAttention();
     _onState();
   }
@@ -101,7 +107,9 @@ class _StarSphereCallPillState extends State<StarSphereCallPill> {
     super.didUpdateWidget(old);
     if (old.voice != widget.voice) {
       old.voice.state.removeListener(_onState);
+      old.voice.levels.removeListener(_onLevels);
       widget.voice.state.addListener(_onState);
+      widget.voice.levels.addListener(_onLevels);
       _onState();
     }
     _bindAttention();
@@ -110,6 +118,8 @@ class _StarSphereCallPillState extends State<StarSphereCallPill> {
   @override
   void dispose() {
     widget.voice.state.removeListener(_onState);
+    widget.voice.levels.removeListener(_onLevels);
+    _level.dispose();
     _attention?.removeListener(_onAttention);
     _tick?.cancel();
     super.dispose();
@@ -344,21 +354,50 @@ class _StarSphereCallPillState extends State<StarSphereCallPill> {
                                   color: tint,
                                   shape: BoxShape.circle,
                                 ),
-                                child: Icon(
-                                  failed
-                                      ? Icons.call_end_rounded
-                                      : attention
-                                      ? Icons.description_outlined
-                                      : s.hold != null
-                                      ? Icons.call_rounded
-                                      : weak
-                                      ? Icons.wifi_rounded
-                                      : s.muted
-                                      ? Icons.mic_off_rounded
-                                      : Icons.graphic_eq_rounded,
-                                  size: 20,
-                                  color: fg,
-                                ),
+                                // A live call: the agent itself, small (the
+                                // design's avatar inline in the call bar).
+                                child:
+                                    !failed &&
+                                        !attention &&
+                                        s.hold == null &&
+                                        !weak &&
+                                        !s.muted
+                                    ? ClipOval(
+                                        child: AgentBuddy(
+                                          key: const Key(
+                                            'star_sphere_call_pill_buddy',
+                                          ),
+                                          size: 40,
+                                          showShadow: false,
+                                          level: _level,
+                                          colors: AgentBuddyColors.fromMain(
+                                            skin.accent,
+                                          ),
+                                          state: switch (s.phase) {
+                                            VoiceState.aiSpeaking =>
+                                              AgentBuddyState.speak,
+                                            VoiceState.transcribing ||
+                                            VoiceState.thinking ||
+                                            VoiceState.modelBusy ||
+                                            VoiceState.connecting =>
+                                              AgentBuddyState.think,
+                                            _ => AgentBuddyState.listen,
+                                          },
+                                        ),
+                                      )
+                                    : Icon(
+                                        failed
+                                            ? Icons.call_end_rounded
+                                            : attention
+                                            ? Icons.description_outlined
+                                            : s.hold != null
+                                            ? Icons.call_rounded
+                                            : weak
+                                            ? Icons.wifi_rounded
+                                            : Icons.mic_off_rounded,
+                                        size: 20,
+                                        color: fg,
+                                      ),
                               ),
                               if (attention)
                                 PositionedDirectional(

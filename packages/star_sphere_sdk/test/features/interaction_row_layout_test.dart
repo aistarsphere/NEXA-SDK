@@ -84,10 +84,10 @@ void main() {
       find.descendant(of: item, matching: find.textContaining('5,000')),
     );
     // Order and the design's gaps: price, 8 + badge, 8 + badge, 10, facts.
-    // (A badge's text sits 8 px inside its pill.)
-    expect(of('New').left - price.right, 16);
-    expect(of('Top').left - of('New').right, 24);
-    expect(of('25 min').left - of('Top').right, 18);
+    // (A badge's text sits 9 px inside its pill: design "Item row".)
+    expect(of('New').left - price.right, 17);
+    expect(of('Top').left - of('New').right, 26);
+    expect(of('25 min').left - of('Top').right, 19);
     final newText = tester.renderObject<RenderBox>(
       find.descendant(of: item, matching: find.text('New')),
     );

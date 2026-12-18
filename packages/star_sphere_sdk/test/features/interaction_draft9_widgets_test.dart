@@ -357,11 +357,14 @@ void main() {
             home: Scaffold(
               body: Builder(
                 builder: (context) {
-                  final ink = Theme.of(context).colorScheme.onSurface;
                   for (final t in InteractionTone.values) {
                     dots[t] = starSphereToneColor(context, t);
+                    // The label is drawn in the tone's colour on its tint.
                     expect(
-                      _contrast(ink, starSphereToneFill(context, t)),
+                      _contrast(
+                        starSphereToneColor(context, t),
+                        starSphereToneFill(context, t),
+                      ),
                       greaterThanOrEqualTo(4.5),
                       reason: '${t.name} in ${brightness.name}',
                     );

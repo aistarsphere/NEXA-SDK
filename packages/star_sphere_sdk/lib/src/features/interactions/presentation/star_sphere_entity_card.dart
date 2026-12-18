@@ -106,7 +106,7 @@ class _StarSphereEntityCardState extends State<StarSphereEntityCard> {
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final skin = StarSphereSkin.of(context);
     final terminal = widget.place.ref.terminal;
     final id = widget.interactionId;
     final card = StarSphereInteractionCard(
@@ -117,17 +117,16 @@ class _StarSphereEntityCardState extends State<StarSphereEntityCard> {
     );
     final badge = Container(
       key: Key('ix_entity_badge_$id'),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
-        color: terminal
-            ? scheme.surfaceContainerHighest
-            : scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(12),
+        color: terminal ? skin.surface2 : skin.accentSoft,
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         terminal ? l10n.entityFinal : l10n.entityActive,
-        style: theme.textTheme.labelMedium?.copyWith(
-          color: terminal ? scheme.onSurfaceVariant : scheme.onPrimaryContainer,
+        style: theme.textTheme.labelSmall?.copyWith(
+          fontSize: 12,
+          color: terminal ? skin.muted : skin.accentInk,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -145,16 +144,12 @@ class _StarSphereEntityCardState extends State<StarSphereEntityCard> {
             Text(
               l10n.entityUpdated(when),
               key: Key('ix_entity_updated_$id'),
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+              style: theme.textTheme.labelMedium?.copyWith(color: skin.muted),
             ),
           if (!terminal)
             Text(
               '· ${l10n.entityNotLive}',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+              style: theme.textTheme.labelSmall?.copyWith(color: skin.muted),
             ),
         ],
       ),
@@ -228,7 +223,7 @@ class _StarSphereEntityHistoryLineState
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final skin = StarSphereSkin.of(context);
     final style = StarSphereInteractionTheme.of(context);
     final id = widget.interactionId;
     final loc = starSphereInteractionLocale(context);
@@ -252,7 +247,7 @@ class _StarSphereEntityHistoryLineState
       mainAxisSize: MainAxisSize.min,
       children: [
         Material(
-          color: style.chipColor ?? scheme.surfaceContainerHigh,
+          color: style.chipColor ?? skin.chip,
           borderRadius: BorderRadius.circular(style.chipRadius),
           child: InkWell(
             borderRadius: BorderRadius.circular(style.chipRadius),
@@ -261,11 +256,7 @@ class _StarSphereEntityHistoryLineState
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.history_rounded,
-                    size: 18,
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  Icon(Icons.history_rounded, size: 18, color: skin.muted),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -273,7 +264,7 @@ class _StarSphereEntityHistoryLineState
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                        color: skin.muted,
                       ),
                     ),
                   ),
@@ -282,7 +273,7 @@ class _StarSphereEntityHistoryLineState
                         ? Icons.expand_less_rounded
                         : Icons.expand_more_rounded,
                     size: 18,
-                    color: scheme.onSurfaceVariant,
+                    color: skin.muted,
                   ),
                 ],
               ),
@@ -314,7 +305,7 @@ class _Compact extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final skin = StarSphereSkin.of(context);
     final style = StarSphereInteractionTheme.of(context);
     final loc = starSphereInteractionLocale(context);
     final doc = controller.interaction(interactionId)?.view.document;
@@ -322,22 +313,20 @@ class _Compact extends StatelessWidget {
     if (receipt == null) return const SizedBox.shrink();
     final status = receipt.status?.label.pick(loc);
     final ref = receipt.reference;
-    return Container(
+    return StarSphereSkinSurface(
       key: Key('ix_entity_compact_$interactionId'),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: style.cardColor ?? scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(style.borderRadius),
-        border: Border.all(color: style.borderColor ?? scheme.outlineVariant),
-      ),
+      color: style.cardColor,
+      radius: BorderRadius.circular(style.borderRadius),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             receipt.title.pick(loc),
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
             ),
           ),
           if (status != null && status.isNotEmpty) ...[
@@ -348,9 +337,7 @@ class _Compact extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               '${ref.label.pick(loc)} ${ref.value.pick(loc)}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+              style: theme.textTheme.bodySmall?.copyWith(color: skin.muted),
             ),
           ],
         ],

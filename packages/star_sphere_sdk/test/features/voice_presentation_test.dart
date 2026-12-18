@@ -629,7 +629,7 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('orb 120 → 64 px while the panel is open, back when it is '
+    testWidgets('avatar 190 → 64 px while the panel is open, back when it is '
         'minimised; the controls never move', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -641,7 +641,7 @@ void main() {
       final orb = find.byKey(const Key('nexa_voice_orb_slot'));
       final end = find.byKey(const Key('nexa_voice_end'));
       final mute = find.byKey(const Key('nexa_voice_mute'));
-      expect(tester.getSize(orb).height, 120);
+      expect(tester.getSize(orb).height, 190);
       final endRect = tester.getRect(end);
       final muteRect = tester.getRect(mute);
       ix.ingest(_cards('itx_P1'));
@@ -655,7 +655,7 @@ void main() {
       expect(tester.getRect(end), endRect);
       await tester.tap(find.byKey(const Key('ix_surface_close')));
       await _settle(tester);
-      expect(tester.getSize(orb).height, 120);
+      expect(tester.getSize(orb).height, 190);
       expect(tester.getRect(end), endRect);
       expect(tester.takeException(), isNull);
       await finish(tester);

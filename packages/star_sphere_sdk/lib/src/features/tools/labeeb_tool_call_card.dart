@@ -336,7 +336,23 @@ class StarSphereToolCallCard extends StatelessWidget {
         final children = <Widget>[
           Row(
             children: [
-              Icon(_toolIcon(c.tool), color: scheme.primary, size: 22),
+              // Design card header: the tool's icon on an accent-soft tile.
+              ExcludeSemantics(
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: StarSphereSkin.of(context).accentSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    _toolIcon(c.tool),
+                    color: StarSphereSkin.of(context).accentInk,
+                    size: 17,
+                  ),
+                ),
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -345,7 +361,8 @@ class StarSphereToolCallCard extends StatelessWidget {
                     Text(
                       title,
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     Row(
@@ -480,6 +497,13 @@ class StarSphereToolCallCard extends StatelessWidget {
                 children: [
                   OutlinedButton(
                     key: Key('labeeb_tc_deny_${c.id}'),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: StarSphereSkin.of(context).surface2,
+                      foregroundColor: StarSphereSkin.of(context).ink,
+                      side: BorderSide.none,
+                      shape: const StadiumBorder(),
+                      minimumSize: const Size(64, 44),
+                    ),
                     onPressed: a.phase == StarSphereLocalPhase.approving
                         ? null
                         : () => controller.decide(c.id, allow: false),
@@ -487,6 +511,16 @@ class StarSphereToolCallCard extends StatelessWidget {
                   ),
                   FilledButton(
                     key: Key('labeeb_tc_allow_${c.id}'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: StarSphereSkin.of(context).accent,
+                      foregroundColor: StarSphereSkin.of(context).onAccent,
+                      disabledBackgroundColor: StarSphereSkin.of(
+                        context,
+                      ).surface2,
+                      disabledForegroundColor: StarSphereSkin.of(context).muted,
+                      shape: const StadiumBorder(),
+                      minimumSize: const Size(64, 44),
+                    ),
                     onPressed:
                         a.phase == StarSphereLocalPhase.approving ||
                             a.isArming()
@@ -519,18 +553,18 @@ class StarSphereToolCallCard extends StatelessWidget {
               ),
             ),
         ];
-        return Material(
+        // The design's card surface (Glass: translucent over a blur).
+        return StarSphereSkinSurface(
           key: Key('labeeb_tc_${c.id}'),
-          color: scheme.surfaceContainerLow,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: scheme.outlineVariant),
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(compact ? 10 : 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
+          radius: BorderRadius.circular(20),
+          child: Material(
+            type: MaterialType.transparency,
+            child: Padding(
+              padding: EdgeInsets.all(compact ? 10 : 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
+              ),
             ),
           ),
         );

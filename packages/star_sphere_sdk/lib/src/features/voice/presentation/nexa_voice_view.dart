@@ -147,10 +147,18 @@ class _VoiceBody extends StatefulWidget {
 class _VoiceBodyState extends State<_VoiceBody> {
   VoiceState? _lastPhase;
 
+  /// The agent's voice level for the avatar, scaled so speech reaches
+  /// about 0.6..0.9 (LiveKit's raw level sits near 0.05..0.3).
+  final _agentLevel = ValueNotifier<double>(0);
+
+  void _onLevels() => _agentLevel.value =
+      (widget.controller.levels.value.agent * 3.5).clamp(0.0, 1.0);
+
   @override
   void initState() {
     super.initState();
     widget.controller.state.addListener(_onState);
+    widget.controller.levels.addListener(_onLevels);
     if (widget.autoStart) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => widget.controller.start(),
@@ -161,6 +169,8 @@ class _VoiceBodyState extends State<_VoiceBody> {
   @override
   void dispose() {
     widget.controller.state.removeListener(_onState);
+    widget.controller.levels.removeListener(_onLevels);
+    _agentLevel.dispose();
     _announcementTimer?.cancel();
     super.dispose();
   }
@@ -234,6 +244,7 @@ class _VoiceBodyState extends State<_VoiceBody> {
             NexaVoiceIdentityNote(controller: widget.controller),
             Expanded(
               child: NexaVoiceCapsule(
+                agentLevel: _agentLevel,
                 state: s.phase,
                 transcript: s.transcript,
                 muted: s.muted,

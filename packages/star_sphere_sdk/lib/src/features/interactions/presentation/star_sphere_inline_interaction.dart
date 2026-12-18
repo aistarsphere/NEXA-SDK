@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_style.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_local_filter.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
@@ -35,38 +39,82 @@ class StarSphereInlineInteraction extends StatelessWidget {
           return const SizedBox.shrink();
         }
         final d = e.view.document;
+        if (d == null && !e.closedLocally) {
+          // Announced before its content (design "While a tool runs"): a
+          // card with a skeleton shaped like the kind, in its place.
+          return StarSphereSkinSurface(
+            key: Key('ix_inline_skeleton_$interactionId'),
+            padding: StarSphereInteractionTheme.of(context).padding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                StarSphereCardHeader(
+                  icon: e.view.kind == InteractionKind.proposal
+                      ? Icons.receipt_long_outlined
+                      : Icons.format_list_bulleted_rounded,
+                  title: NexaLocalizations.of(context).ixSurfaceLoading,
+                ),
+                const SizedBox(height: 12),
+                StarSphereInteractionSkeleton(kind: e.view.kind),
+              ],
+            ),
+          );
+        }
         final total = d is CardsDocument ? d.items.length : 0;
         final long = total > peekItems;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            StarSphereInteractionCard(
-              controller: controller,
-              interactionId: interactionId,
-              onOpenUrl: onOpenUrl,
-              cardsMaxItems: long ? peekItems : null,
-              collapseReviewLines: true,
-            ),
-            if (long)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  key: Key('ix_inline_all_$interactionId'),
-                  onPressed: () => _showAll(context),
-                  icon: const Icon(Icons.expand_more_rounded, size: 20),
-                  label: Text(
-                    NexaLocalizations.of(context).ixSurfaceShowAll(total),
-                  ),
-                ),
-              ),
-          ],
+        final skin = StarSphereSkin.of(context);
+        // Design "A list card in the conversation": "Show all (n)" is the
+        // card's last row, a full-width secondary pill with a chevron.
+        return StarSphereInlineCardScope(
+          child: StarSphereInteractionCard(
+            controller: controller,
+            interactionId: interactionId,
+            onOpenUrl: onOpenUrl,
+            cardsMaxItems: long ? peekItems : null,
+            collapseReviewLines: true,
+            cardsFooter: long
+                ? FilledButton(
+                    key: Key('ix_inline_all_$interactionId'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: skin.surface2,
+                      foregroundColor: skin.ink,
+                      minimumSize: const Size.fromHeight(44),
+                      shape: const StadiumBorder(),
+                      elevation: 0,
+                      textStyle: Theme.of(context).textTheme.labelLarge
+                          ?.copyWith(fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                    onPressed: () => _showAll(context),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            starSphereDigits(
+                              context,
+                              NexaLocalizations.of(
+                                context,
+                              ).ixSurfaceShowAll(total),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Icon(Icons.chevron_right_rounded, size: 18),
+                      ],
+                    ),
+                  )
+                : null,
+          ),
         );
       },
     );
   }
 
-  /// The whole list in a sheet the user opened (and closes).
+  /// The whole list in a sheet the user opened (and closes): a sticky
+  /// header (title, count, ✕), "Search in results" over the loaded items,
+  /// then the rows (design "Show all opens the full list"). A choice made
+  /// here closes the sheet; the card in the chat shows it.
   Future<void> _showAll(BuildContext context) => showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -76,24 +124,199 @@ class StarSphereInlineInteraction extends StatelessWidget {
     // the root navigator).
     builder: (_) => _Inherited(
       from: context,
-      child: DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.7,
-        maxChildSize: 0.95,
-        builder: (context, scroll) => SingleChildScrollView(
-          key: Key('ix_inline_sheet_$interactionId'),
-          controller: scroll,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          child: StarSphereInteractionCard(
+      child: StarSphereInlineCardScope(
+        child: FractionallySizedBox(
+          heightFactor: 0.85,
+          child: _AllSheet(
             controller: controller,
             interactionId: interactionId,
             onOpenUrl: onOpenUrl,
-            frameless: true,
           ),
         ),
       ),
     ),
   );
+}
+
+class _AllSheet extends StatefulWidget {
+  const _AllSheet({
+    required this.controller,
+    required this.interactionId,
+    required this.onOpenUrl,
+  });
+
+  final StarSphereInteractionController controller;
+  final String interactionId;
+  final StarSphereInteractionUrlOpener? onOpenUrl;
+
+  @override
+  State<_AllSheet> createState() => _AllSheetState();
+}
+
+class _AllSheetState extends State<_AllSheet> {
+  /// Whether a choice was already recorded when the sheet opened.
+  late final bool _chosenAtOpen = _chosen;
+  bool _closing = false;
+
+  bool get _chosen =>
+      widget.controller
+          .interaction(widget.interactionId)
+          ?.view
+          .outcome
+          ?.selected !=
+      null;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    // Picking a row closes the sheet (once): back to the same spot in the
+    // chat, where the card now marks the chosen row.
+    if (!mounted || _closing) return;
+    if (_chosenAtOpen || !_chosen) {
+      // The header's count follows the list ("Show more").
+      setState(() {});
+      return;
+    }
+    _closing = true;
+    Navigator.maybeOf(context)?.maybePop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = NexaLocalizations.of(context);
+    final theme = Theme.of(context);
+    final skin = StarSphereSkin.of(context);
+    final loc = starSphereInteractionLocale(context);
+    final e = widget.controller.interaction(widget.interactionId);
+    final d = e?.view.document;
+    final cards = d is CardsDocument ? d : null;
+    final title = cards?.title?.pick(loc);
+    final count = cards == null
+        ? null
+        : starSphereDigits(
+            context,
+            l10n.ixRefCount(cards.page?.total ?? cards.items.length),
+          );
+    return StarSphereLocalFilterHost(
+      enabled: cards != null,
+      builder: (context, query, text, focus) {
+        bool matches(InteractionCardItem i) =>
+            starSphereCardItemMatches(i, query);
+        final filtered = query.isEmpty || cards == null
+            ? null
+            : cards.items.where(matches).toList();
+        final lazy = cards?.layout == InteractionCardsLayout.list;
+        final card = StarSphereInteractionCard(
+          controller: widget.controller,
+          interactionId: widget.interactionId,
+          onOpenUrl: widget.onOpenUrl,
+          frameless: true,
+          showCardsTitle: cards == null,
+          cardsFilter: filtered == null ? null : matches,
+          cardsLazy: lazy,
+        );
+        return Column(
+          key: Key('ix_inline_sheet_${widget.interactionId}'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 12, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (title != null)
+                          StarSphereBidiText(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontSize: 17,
+                              height: 24 / 17,
+                              fontWeight: FontWeight.w700,
+                              color: skin.ink,
+                            ),
+                          ),
+                        if (count != null)
+                          Text(
+                            count,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 12.5,
+                              color: skin.muted,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    key: Key('ix_inline_sheet_close_${widget.interactionId}'),
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).closeButtonTooltip,
+                    style: IconButton.styleFrom(
+                      backgroundColor: skin.surface2,
+                      foregroundColor: skin.ink,
+                      fixedSize: const Size(40, 40),
+                      minimumSize: const Size(40, 40),
+                    ),
+                    onPressed: () => Navigator.maybeOf(context)?.maybePop(),
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                  ),
+                ],
+              ),
+            ),
+            if (cards != null)
+              StarSphereLocalFilterField(
+                controller: text,
+                focusNode: focus,
+                matches: [
+                  for (final i in filtered ?? const <InteractionCardItem>[])
+                    i.title.pick(loc),
+                ],
+              ),
+            if (filtered != null && filtered.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: StarSphereBidiText(
+                  l10n.ixFilterEmpty(query),
+                  key: const Key('ix_filter_empty'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: skin.muted,
+                  ),
+                ),
+              ),
+            Expanded(
+              child: lazy
+                  // A list: its rows scroll, the selection bar (Send
+                  // selection, the count) stays pinned at the bottom.
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      child: card,
+                    )
+                  : SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                      child: card,
+                    ),
+            ),
+          ],
+        );
+      },
+    );
+  }
 }
 
 /// Carries [from]'s theme, localisations and text direction into a route

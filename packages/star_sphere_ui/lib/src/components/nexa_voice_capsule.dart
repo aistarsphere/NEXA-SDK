@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_ui/l10n/generated/nexa_localizations.dart';
+import 'package:star_sphere_ui/src/components/agent_buddy/agent_buddy.dart';
 import 'package:star_sphere_ui/src/components/nexa_rich_text.dart';
 import 'package:star_sphere_ui/src/components/nexa_status_banner.dart';
 import 'package:star_sphere_ui/src/theme/nexa_motion.dart';
@@ -59,6 +61,7 @@ class NexaVoiceCapsule extends StatefulWidget {
     this.onResume,
     this.notice,
     this.interaction,
+    this.agentLevel,
     this.compact = false,
     this.progress,
     super.key,
@@ -74,13 +77,17 @@ class NexaVoiceCapsule extends StatefulWidget {
   /// The orb's size without a panel; it scales to [orbCompactSize] when
   /// [compact] (design "Transitions · Voice", 300 ms; instant under reduced
   /// motion). The call controls never move.
-  static const double orbSize = 120;
+  static const double orbSize = 190;
   static const double orbCompactSize = 64;
 
   /// A host panel docked directly above the call controls (the SDK's Active
   /// Interaction Surface). It never covers the controls: it takes at most
   /// the area above them less a strip for the captions, and scrolls inside.
   final Widget? interaction;
+
+  /// The agent's voice level (0..1) for the avatar's sound bars; null: a
+  /// built-in simulated level.
+  final ValueListenable<double>? agentLevel;
 
   /// Something is shown in [interaction]: the state area shrinks (no hint
   /// line, tighter spacing) so the panel and the captions get the room.
@@ -324,6 +331,7 @@ class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule> {
                           onResume: widget.onResume,
                           progress: progress,
                           compact: widget.compact,
+                          agentLevel: widget.agentLevel,
                           // With a panel open the captions card makes room:
                           // the newest line is read under the label.
                           caption: widget.compact && _captions
@@ -450,8 +458,10 @@ class _Stage extends StatelessWidget {
     this.onResume,
     this.progress,
     this.caption,
+    this.agentLevel,
   });
 
+  final ValueListenable<double>? agentLevel;
   final VoiceState state;
   final bool muted;
   final bool inCall;
@@ -517,11 +527,17 @@ class _Stage extends StatelessWidget {
                   ? NexaVoiceCapsule.orbCompactSize
                   : NexaVoiceCapsule.orbSize,
               alignment: Alignment.center,
-              child: FittedBox(
-                child: StarSphereCallOrb(
-                  key: const Key('nexa_voice_pill'),
-                  look: look,
-                ),
+              // The agent's avatar (AgentBuddy): large alone, small while a
+              // panel is open (it never covers the panel or the controls).
+              child: _Buddy(
+                key: const Key('nexa_voice_pill'),
+                state: state,
+                look: look,
+                inCall: inCall,
+                level: agentLevel,
+                size: compact
+                    ? NexaVoiceCapsule.orbCompactSize
+                    : NexaVoiceCapsule.orbSize,
               ),
             ),
           ),
@@ -1355,6 +1371,104 @@ class _ProgressPill extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The avatar's state from the call: greet for 2 s when the call opens,
+/// then listen / think / speak; speak is held 300 ms so a pause between
+/// sentences does not flicker; an interruption goes to listen at once.
+class _Buddy extends StatefulWidget {
+  const _Buddy({
+    required this.state,
+    required this.look,
+    required this.inCall,
+    required this.size,
+    this.level,
+    super.key,
+  });
+
+  final VoiceState state;
+  final StarSphereOrbLook look;
+  final bool inCall;
+  final double size;
+  final ValueListenable<double>? level;
+
+  @override
+  State<_Buddy> createState() => _BuddyState();
+}
+
+class _BuddyState extends State<_Buddy> {
+  bool _greeting = true;
+  Timer? _greet;
+  Timer? _speakGrace;
+  AgentBuddyState _shown = AgentBuddyState.greet;
+
+  @override
+  void initState() {
+    super.initState();
+    _greet = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _greeting = false);
+    });
+    _shown = _target();
+  }
+
+  @override
+  void dispose() {
+    _greet?.cancel();
+    _speakGrace?.cancel();
+    super.dispose();
+  }
+
+  AgentBuddyState _target() {
+    if (_greeting && widget.inCall) return AgentBuddyState.greet;
+    return switch (widget.state) {
+      VoiceState.aiSpeaking => AgentBuddyState.speak,
+      VoiceState.transcribing ||
+      VoiceState.thinking ||
+      VoiceState.modelBusy ||
+      VoiceState.connecting ||
+      VoiceState.reconnecting => AgentBuddyState.think,
+      _ => AgentBuddyState.listen,
+    };
+  }
+
+  @override
+  void didUpdateWidget(_Buddy old) {
+    super.didUpdateWidget(old);
+    // An interruption ends the greeting and the speech at once.
+    if (widget.state == VoiceState.bargeIn ||
+        widget.state == VoiceState.userSpeaking) {
+      _greeting = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final next = _target();
+    final interrupted =
+        widget.state == VoiceState.bargeIn ||
+        widget.state == VoiceState.userSpeaking;
+    if (_shown == AgentBuddyState.speak &&
+        next != AgentBuddyState.speak &&
+        !interrupted) {
+      // Hold speak briefly: the reply may continue after a pause.
+      _speakGrace ??= Timer(const Duration(milliseconds: 300), () {
+        _speakGrace = null;
+        if (mounted) setState(() => _shown = _target());
+      });
+    } else {
+      _speakGrace?.cancel();
+      _speakGrace = null;
+      _shown = next;
+    }
+    final skin = StarSphereSkin.of(context);
+    return AgentBuddy(
+      state: _shown,
+      size: widget.size,
+      level: widget.level,
+      showShadow: widget.size > 100,
+      colors: AgentBuddyColors.fromMain(skin.accent),
     );
   }
 }

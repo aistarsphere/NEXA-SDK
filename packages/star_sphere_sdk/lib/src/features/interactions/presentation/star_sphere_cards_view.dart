@@ -153,7 +153,6 @@ class StarSphereCardsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final loc = starSphereInteractionLocale(context);
     final d = document;
     final filter = itemFilter;
@@ -180,6 +179,7 @@ class StarSphereCardsView extends StatelessWidget {
       hideActions: hideActions,
       viewOnly: _viewOnly,
       chosen: selected?.itemIds.contains(i.id) ?? false,
+      dimmed: selected != null && !selected!.itemIds.contains(i.id),
       selectEnabled: enabled,
       sending: sendingItemId == i.id,
       onSelect: onSelect,
@@ -201,10 +201,29 @@ class StarSphereCardsView extends StatelessWidget {
     final divider = Divider(
       height: 1,
       thickness: 1,
-      color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+      color: StarSphereSkin.of(context).line,
     );
     final layout = horizontalTiles ? InteractionCardsLayout.carousel : d.layout;
     final note = itemNotice;
+    // Design "Card header": icon tile, title, the count under it.
+    Widget header() => Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: StarSphereCardHeader(
+        icon: switch (d.layout) {
+          InteractionCardsLayout.grid => Icons.grid_view_rounded,
+          InteractionCardsLayout.carousel => Icons.view_carousel_outlined,
+          InteractionCardsLayout.list => Icons.format_list_bulleted_rounded,
+        },
+        title: d.title!.pick(loc),
+        titleKey: const Key('ix_cards_title'),
+        subtitle: starSphereDigits(
+          context,
+          NexaLocalizations.of(
+            context,
+          ).ixRefCount(d.page?.total ?? d.items.length),
+        ),
+      ),
+    );
     // Under its row in a list; under the whole list for tiles (too narrow
     // for the message and its retry) or a row that is not shown.
     final rows = layout == InteractionCardsLayout.list;
@@ -246,17 +265,7 @@ class StarSphereCardsView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (showTitle && d.title != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: StarSphereBidiText(
-                d.title!.pick(loc),
-                key: const Key('ix_cards_title'),
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
+          if (showTitle && d.title != null) header(),
           if (lazyShrinkWrap) list else Flexible(child: list),
         ],
       );
@@ -320,17 +329,7 @@ class StarSphereCardsView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (showTitle && d.title != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: StarSphereBidiText(
-              d.title!.pick(loc),
-              key: const Key('ix_cards_title'),
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
+        if (showTitle && d.title != null) header(),
         items,
         ?strayNotice,
         ?trailing,
@@ -356,41 +355,35 @@ class _Thumb extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final image = item.image;
+    final compact = StarSphereInlineCardScope.of(context);
+    final radius = compact || height <= 48 ? 12.0 : 14.0;
     if (image != null) {
       return StarSphereInteractionImage(
         image,
         width: width,
         height: height,
-        borderRadius: 14,
+        borderRadius: radius,
       );
     }
-    final scheme = Theme.of(context).colorScheme;
+    // No picture is ever invented: the item's initial on a tile. In the
+    // chat a quiet surface2 tile in muted ink (design "Item row"); in the
+    // surface an accent-soft tile in accent ink (design "Result states").
+    final skin = StarSphereSkin.of(context);
     final title = item.title.pick(locale).trim();
-    // A quiet tint per item (stable for its id) so a list of placeholders
-    // stays scannable; all from the host's colour scheme.
-    final tints = [scheme.primary, scheme.tertiary, scheme.secondary];
-    final tint = tints[item.id.hashCode.abs() % tints.length];
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       width: width,
       height: height,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          tint.withValues(alpha: dark ? 0.22 : 0.16),
-          scheme.surface,
-        ),
-        borderRadius: BorderRadius.circular(height <= 48 ? 12 : 14),
+        color: compact ? skin.surface2 : skin.accentSoft,
+        borderRadius: BorderRadius.circular(radius),
       ),
       child: ExcludeSemantics(
         child: Text(
           title.isEmpty ? '•' : title.characters.first,
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
             fontSize: height <= 48 ? 16 : 18,
-            color: Color.alphaBlend(
-              tint.withValues(alpha: 0.9),
-              scheme.onSurface,
-            ),
+            color: compact ? skin.muted : skin.accentInk,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -418,7 +411,7 @@ class _Badges extends StatelessWidget {
         if (status != null) StarSphereStatusChip(status!),
         for (final b in badges)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
             decoration: BoxDecoration(
               color: starSphereAccentSoft(context),
               borderRadius: BorderRadius.circular(999),
@@ -429,7 +422,7 @@ class _Badges extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelSmall?.copyWith(
                 fontSize: 12,
-                height: 18 / 12,
+                height: 17 / 12,
                 color: starSphereAccentInk(context),
                 fontWeight: FontWeight.w600,
               ),
@@ -447,22 +440,41 @@ class _ChosenMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = NexaColors.of(context);
-    return Row(
+    final skin = StarSphereSkin.of(context);
+    final compact = StarSphereInlineCardScope.of(context);
+    // Design "Selected": a success pill with ✓ (never colour alone); in
+    // the surface it is as tall as the action it replaces.
+    return Container(
       key: Key('ix_chosen_$itemId'),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.check_rounded, size: 18, color: colors.success),
-        const SizedBox(width: 4),
-        Text(
-          NexaLocalizations.of(context).ixChosen,
-          style: theme.textTheme.labelLarge?.copyWith(
-            fontSize: 14,
-            color: colors.success,
-            fontWeight: FontWeight.w600,
+      constraints: BoxConstraints(minHeight: compact ? 0 : 36),
+      padding: compact
+          ? const EdgeInsetsDirectional.fromSTEB(8, 3, 10, 3)
+          : const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: skin.okSoft,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(Icons.check_rounded, size: compact ? 14 : 16, color: skin.ok),
+          SizedBox(width: compact ? 5 : 4),
+          Flexible(
+            child: Text(
+              NexaLocalizations.of(context).ixChosen,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontSize: compact ? 12 : 14,
+                height: compact ? 17 / 12 : 18 / 14,
+                color: skin.ok,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -512,6 +524,8 @@ final class _Draft9 {
       value: on,
       semanticLabel: title,
       materialTapTargetSize: MaterialTapTargetSize.padded,
+      // Design "Pick everything": a 24 px rounded square, accent when on.
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       onChanged: pickEnabled && (on || canPickMore) && onTogglePick != null
           ? (_) => onTogglePick!(i)
           : null,
@@ -584,7 +598,7 @@ List<Widget> _actions(
   final rest = entries.skip(1).toList();
   return [
     if (first == null)
-      _viewOnlyButton(item, viewOnly!)
+      _viewOnlyButton(context, item, viewOnly!)
     else
       _action(
         context,
@@ -612,6 +626,7 @@ List<Widget> _actions(
 }
 
 Widget _viewOnlyButton(
+  BuildContext context,
   InteractionCardItem item,
   ({String label, String reason}) viewOnly,
 ) => Tooltip(
@@ -623,9 +638,12 @@ Widget _viewOnlyButton(
       style: FilledButton.styleFrom(
         // At least 36 px; taller with large text (never cut).
         minimumSize: const Size(64, 36),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 18),
         shape: const StadiumBorder(),
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+          fontSize: 14.5,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       onPressed: null,
       child: Text(viewOnly.label),
@@ -654,17 +672,25 @@ Widget _action(
 }) {
   final name = a.label.pick(locale);
   final label = StarSphereBidiText(name);
-  // Design: one compact tonal pill (36 px, accent tint, 48 px target);
-  // taller with large text (never cut).
-  final pill = FilledButton.styleFrom(
-    backgroundColor: starSphereAccentSoft(context),
-    foregroundColor: starSphereAccentInk(context),
-    minimumSize: const Size(64, 36),
-    padding: const EdgeInsets.symmetric(horizontal: 16),
-    shape: const StadiumBorder(),
-    textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-    tapTargetSize: MaterialTapTargetSize.padded,
-  );
+  // Design "Item row": one compact pill (36 px, 48 px target); taller
+  // with large text (never cut). In the chat a secondary surface2 / ink
+  // pill; in the surface an accent-soft one (design "Result states").
+  final pill = StarSphereInlineCardScope.of(context)
+      ? starSphereRowPillStyle(context)
+      : FilledButton.styleFrom(
+          backgroundColor: starSphereAccentSoft(context),
+          foregroundColor: starSphereAccentInk(context),
+          disabledBackgroundColor: StarSphereSkin.of(context).surface2,
+          disabledForegroundColor: StarSphereSkin.of(context).muted,
+          minimumSize: const Size(64, 36),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          shape: const StadiumBorder(),
+          textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+          tapTargetSize: MaterialTapTargetSize.padded,
+        );
   switch (a.kind) {
     case InteractionCardActionKind.invoke:
       // Draft 9 (`interactions.cards/2`): the platform runs the provider's
@@ -840,7 +866,12 @@ class _ItemRow extends StatelessWidget {
     this.onOpenUrl,
     this.d9 = _Draft9.none,
     this.factLines = 1,
+    this.dimmed = false,
   });
+
+  /// Another row of the list was chosen: this one steps back (design
+  /// "Selected": the other rows dim).
+  final bool dimmed;
 
   final InteractionCardItem item;
   final _Draft9 d9;
@@ -864,14 +895,16 @@ class _ItemRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final colors = NexaColors.of(context);
     final style = StarSphereInteractionTheme.of(context);
+    final skin = StarSphereSkin.of(context);
+    // The chat's compact row (design "A list card in the conversation")
+    // or the surface's (design "Result states").
+    final compact = StarSphereInlineCardScope.of(context);
     final i = item;
     final muted = theme.textTheme.bodySmall?.copyWith(
       fontSize: 12.5,
       height: 18 / 12.5,
-      color: scheme.onSurfaceVariant,
+      color: skin.muted,
     );
     final facts = [
       for (final f in i.facts)
@@ -888,12 +921,17 @@ class _ItemRow extends StatelessWidget {
         i.price != null ||
         facts.isNotEmpty ||
         (inline && (i.badges.isNotEmpty || status != null));
-    final thumb = readOnly ? 44.0 : style.rowThumbSize;
+    final thumb = readOnly
+        ? 44.0
+        : compact
+        ? 48.0
+        : style.rowThumbSize;
     final pick = readOnly || hideActions
         ? null
         : d9.pickBox(i, i.title.pick(locale));
-    final picked = pick != null && (d9.picked?.contains(i.id) ?? false);
-    final actions = chosen || readOnly || hideActions
+    // In the chat the other rows of a choice lose their actions (design
+    // "Selected": they dim and their actions go away).
+    final actions = chosen || readOnly || hideActions || (dimmed && compact)
         ? const <Widget>[]
         : _actions(
             context,
@@ -916,17 +954,16 @@ class _ItemRow extends StatelessWidget {
         (d9.onInvoke != null &&
             actions.length > 1 &&
             MediaQuery.textScalerOf(context).scale(100) > 130);
-    // Select: the chosen row takes the success tint in 120 ms (design
-    // "Select → collapse").
-    return AnimatedContainer(
+    // Select (design "Selected"): the chosen row carries a success pill
+    // with ✓ and the other rows dim; a picked row of a multi-selection is
+    // marked by its checkbox. Rows are flat: no fill, no border.
+    final row = AnimatedContainer(
       duration: const Duration(milliseconds: 120),
       key: Key('ix_item_${i.id}'),
-      color: chosen
-          ? colors.success.withValues(alpha: 0.10)
-          : picked
-          ? scheme.primary.withValues(alpha: 0.08)
-          : colors.success.withValues(alpha: 0),
-      padding: EdgeInsets.symmetric(vertical: readOnly ? 10 : 12),
+      // The surface tints the chosen row; in the chat it stays clear (the
+      // whole row still takes hits, a tap between its texts).
+      color: chosen && !compact ? skin.okSoft : Colors.transparent,
+      padding: EdgeInsets.symmetric(vertical: compact || readOnly ? 10 : 12),
       child: Row(
         children: [
           ?pick,
@@ -953,9 +990,10 @@ class _ItemRow extends StatelessWidget {
                       : 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall?.copyWith(
-                    fontSize: 15,
-                    height: 21 / 15,
+                    fontSize: compact ? 14.5 : 15,
+                    height: compact ? 20 / 14.5 : 21 / 15,
                     fontWeight: FontWeight.w600,
+                    color: skin.ink,
                   ),
                 ),
                 if (i.subtitle != null && !readOnly)
@@ -965,7 +1003,7 @@ class _ItemRow extends StatelessWidget {
                       i.subtitle!.pick(locale),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: muted?.copyWith(fontSize: 13),
+                      style: compact ? muted : muted?.copyWith(fontSize: 13),
                     ),
                   ),
                 if (hasMeta)
@@ -1005,6 +1043,7 @@ class _ItemRow extends StatelessWidget {
                                             fontSize: 14,
                                             height: 18 / 14,
                                             fontWeight: FontWeight.w700,
+                                            color: skin.ink,
                                           ),
                                           inline: true,
                                         ),
@@ -1093,6 +1132,12 @@ class _ItemRow extends StatelessWidget {
         ],
       ),
     );
+    return AnimatedOpacity(
+      // The chat dims the other rows of a choice (design "Selected").
+      opacity: dimmed && compact ? 0.5 : 1,
+      duration: const Duration(milliseconds: 120),
+      child: row,
+    );
   }
 }
 
@@ -1109,7 +1154,7 @@ class _Ordinal extends StatelessWidget {
       // 28 px round at the design size; grows with large text.
       constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
+        color: StarSphereSkin.of(context).surface2,
         borderRadius: BorderRadius.circular(999),
       ),
       // The host's digit setting (١، ٢، ٣ or 1, 2, 3).
@@ -1158,11 +1203,10 @@ class _ItemTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final style = StarSphereInteractionTheme.of(context);
     final i = item;
     final muted = theme.textTheme.bodySmall?.copyWith(
-      color: scheme.onSurfaceVariant,
+      color: StarSphereSkin.of(context).muted,
     );
     final status = _status(context, i);
     final pick = hideActions ? null : d9.pickBox(i, i.title.pick(locale));
@@ -1235,24 +1279,12 @@ class _ItemTile extends StatelessWidget {
 
 /// The design's `--acS`: a soft accent fill (tonal actions, badges, kind
 /// badges) derived from the host's primary colour.
-Color starSphereAccentSoft(BuildContext context) {
-  final scheme = Theme.of(context).colorScheme;
-  final dark = Theme.of(context).brightness == Brightness.dark;
-  return Color.alphaBlend(
-    scheme.primary.withValues(alpha: dark ? 0.20 : 0.13),
-    scheme.surface,
-  );
-}
+Color starSphereAccentSoft(BuildContext context) =>
+    StarSphereSkin.of(context).accentSoft;
 
 /// The design's `--acI`: accent ink on [starSphereAccentSoft].
-Color starSphereAccentInk(BuildContext context) {
-  final scheme = Theme.of(context).colorScheme;
-  final dark = Theme.of(context).brightness == Brightness.dark;
-  return Color.alphaBlend(
-    scheme.primary.withValues(alpha: dark ? 0.85 : 0.9),
-    dark ? Colors.white : Colors.black,
-  );
-}
+Color starSphereAccentInk(BuildContext context) =>
+    StarSphereSkin.of(context).accentInk;
 
 /// One item as a list row without actions: the sub-items of a detail's
 /// section (contract §15.2: items without actions).

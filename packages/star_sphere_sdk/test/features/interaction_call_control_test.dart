@@ -537,8 +537,9 @@ void _suite(StarSphereSurfaceLayout layout) {
         final above = tester.getRect(mute).top;
         expect(long.height, greaterThan(_height * 0.42 + 40));
         expect(long.bottom, lessThanOrEqualTo(above));
-        // All the space the call screen has above its controls.
-        expect(long.top, lessThan(60));
+        // Nearly all the space the call screen has above its controls (the
+        // design's call screen keeps only its top for the orb).
+        expect(long.top, lessThan(_height * 0.2));
         expect(vpHittable(vpKey('ix_confirm_itx_H')), isTrue);
         // Every line shown: the review scrolls inside, Confirm stays.
         if (tester.any(vpKey('ix_lines_more'))) {
@@ -576,7 +577,7 @@ void _suite(StarSphereSurfaceLayout layout) {
         await settle(tester);
         final full = tester.getRect(find.byKey(_surface));
         expect(full.height, greaterThan(_height * 0.42 + 40));
-        expect(full.top, lessThan(60));
+        expect(full.top, lessThan(_height * 0.2));
         expect(full.bottom, lessThanOrEqualTo(tester.getRect(mute).top));
         await tester.tap(vpKey('ix_surface_collapse'));
         await settle(tester);

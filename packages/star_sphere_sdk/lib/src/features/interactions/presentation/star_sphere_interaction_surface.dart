@@ -726,8 +726,6 @@ class StarSphereActivityLine extends StatelessWidget {
         if (acts.isEmpty) return const SizedBox.shrink();
         final l10n = NexaLocalizations.of(context);
         final theme = Theme.of(context);
-        final scheme = theme.colorScheme;
-        final colors = NexaColors.of(context);
         final loc = starSphereInteractionLocale(context);
         final ix = interactions;
         final running = acts.where((a) => !a.call.status.terminal).toList();
@@ -785,15 +783,21 @@ class StarSphereActivityLine extends StatelessWidget {
               starSphereToolTitle(l10n, last.tool);
         }
         final done = running.isEmpty && !failed;
+        final skin = StarSphereSkin.of(context);
+        // Design "While a tool runs": a spinner in the accent's line colour,
+        // then ✓ (ok) or ⚠ (error) with the words.
         final Widget glyph = running.isNotEmpty && !failed
-            ? const SizedBox.square(
+            ? SizedBox.square(
                 dimension: 14,
-                child: CircularProgressIndicator(strokeWidth: 1.8),
+                child: CircularProgressIndicator(
+                  strokeWidth: 1.8,
+                  color: skin.accentLine,
+                ),
               )
             : Icon(
-                failed ? Icons.error_outline_rounded : Icons.check_rounded,
+                failed ? Icons.warning_amber_rounded : Icons.check_rounded,
                 size: 16,
-                color: failed ? scheme.error : colors.success,
+                color: failed ? skin.error : skin.ok,
               );
         final meta = done && count != null
             ? (count == 0 ? l10n.ixActivityNoResults : l10n.ixRefCount(count))
@@ -814,8 +818,10 @@ class StarSphereActivityLine extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: failed ? scheme.error : scheme.onSurface,
-                      fontWeight: FontWeight.w500,
+                      fontSize: 13,
+                      height: 18 / 13,
+                      color: failed ? skin.error : skin.ink,
+                      fontWeight: failed ? FontWeight.w600 : FontWeight.w500,
                     ),
                   ),
                 ),
@@ -824,7 +830,9 @@ class StarSphereActivityLine extends StatelessWidget {
                     ' · $meta',
                     key: Key('labeeb_activity_meta_$toolCallId'),
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                      fontSize: 13,
+                      height: 18 / 13,
+                      color: skin.muted,
                     ),
                   ),
                 // Retry only for a failure (design "Tool error"), never for
@@ -832,10 +840,24 @@ class StarSphereActivityLine extends StatelessWidget {
                 if (failedAct?.call.status == NexaToolCallStatus.failed &&
                     onRetry != null) ...[
                   const SizedBox(width: 8),
+                  // Design "Tool error": an accent-soft retry pill.
                   ActionChip(
                     key: Key('labeeb_activity_retry_$toolCallId'),
-                    avatar: const Icon(Icons.refresh_rounded, size: 16),
-                    label: Text(l10n.ixActivityRetry),
+                    avatar: Icon(
+                      Icons.refresh_rounded,
+                      size: 16,
+                      color: skin.accentInk,
+                    ),
+                    label: Text(
+                      l10n.ixActivityRetry,
+                      style: TextStyle(
+                        color: skin.accentInk,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    backgroundColor: skin.accentSoft,
+                    side: BorderSide.none,
+                    shape: const StadiumBorder(),
                     visualDensity: VisualDensity.compact,
                     onPressed: onRetry,
                   ),
@@ -1974,9 +1996,8 @@ class _StarSphereInteractionSkeletonState
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final style = StarSphereInteractionTheme.of(context);
-    final base = scheme.surfaceContainerHighest;
+    final base = StarSphereSkin.of(context).skeleton;
     Widget bar(double w, double h, {double r = 6}) => Container(
       width: w,
       height: h,

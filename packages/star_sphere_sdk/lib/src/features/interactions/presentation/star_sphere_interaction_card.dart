@@ -29,9 +29,8 @@ typedef StarSphereInteractionUrlOpener = FutureOr<void> Function(Uri url);
   bool compact = false,
 }) {
   final l10n = NexaLocalizations.of(context);
-  final scheme = Theme.of(context).colorScheme;
-  final colors = NexaColors.of(context);
-  final muted = scheme.onSurfaceVariant;
+  final skin = StarSphereSkin.of(context);
+  final muted = skin.muted;
   return switch (view.state) {
     InteractionState.pending ||
     InteractionState.presented ||
@@ -44,27 +43,27 @@ typedef StarSphereInteractionUrlOpener = FutureOr<void> Function(Uri url);
       view.approvedVia == 'voice'
           ? l10n.ixStateApprovedVoice
           : l10n.ixStateApproved,
-      colors.success,
+      skin.ok,
       Icons.check_circle_outline_rounded,
     ),
     InteractionState.executing => (
       l10n.ixStateInProgress,
-      colors.info,
+      skin.info,
       Icons.hourglass_top_rounded,
     ),
     InteractionState.succeeded => (
       l10n.ixStateSucceeded,
-      colors.success,
+      skin.ok,
       Icons.check_circle_rounded,
     ),
     InteractionState.failed => (
       l10n.ixStateFailed,
-      scheme.error,
+      skin.error,
       Icons.error_outline_rounded,
     ),
     InteractionState.outcomeUnknown => (
       l10n.ixStateOutcomeUnknown,
-      colors.warning,
+      skin.warn,
       Icons.help_outline_rounded,
     ),
     InteractionState.rejected => (
@@ -90,6 +89,22 @@ typedef StarSphereInteractionUrlOpener = FutureOr<void> Function(Uri url);
   };
 }
 
+/// The soft fill behind a state of [color] (one of the skin's status or
+/// muted colours): its own soft token, else a neutral surface2.
+Color starSphereStateFill(BuildContext context, Color color) {
+  final skin = StarSphereSkin.of(context);
+  final soft = color == skin.ok
+      ? skin.okSoft
+      : color == skin.warn
+      ? skin.warnSoft
+      : color == skin.error
+      ? skin.errorSoft
+      : color == skin.info
+      ? skin.infoSoft
+      : skin.surface2;
+  return Color.alphaBlend(soft, Color.alphaBlend(skin.surface, skin.bg));
+}
+
 /// The prominent "This review was updated" notice of a revision that
 /// replaced one the user had already answered (a stale revision, or an
 /// approval that came back superseded). Shared by the voice call UI.
@@ -99,25 +114,28 @@ class StarSphereReviewUpdatedNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = NexaColors.of(context);
+    final skin = StarSphereSkin.of(context);
+    // Design "Updated": an info strip with its icon and words.
     return Semantics(
       liveRegion: true,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: colors.warningContainer,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: colors.warning),
+          color: skin.infoSoft,
+          borderRadius: BorderRadius.circular(14),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.update_rounded, size: 18, color: colors.warning),
-            const SizedBox(width: 8),
+            Icon(Icons.refresh_rounded, size: 18, color: skin.info),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
                 NexaLocalizations.of(context).ixReviewUpdated,
                 style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 13.5,
+                  height: 19 / 13.5,
+                  color: skin.info,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -139,23 +157,26 @@ class StarSphereValuesChangedNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = NexaColors.of(context);
+    final skin = StarSphereSkin.of(context);
     return Semantics(
       liveRegion: true,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: colors.infoContainer,
-          borderRadius: BorderRadius.circular(10),
+          color: skin.infoSoft,
+          borderRadius: BorderRadius.circular(14),
         ),
         child: Row(
           children: [
-            Icon(Icons.info_outline_rounded, size: 16, color: colors.info),
-            const SizedBox(width: 8),
+            Icon(Icons.info_outline_rounded, size: 16, color: skin.info),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
                 NexaLocalizations.of(context).ixValuesChanged,
-                style: theme.textTheme.bodySmall?.copyWith(color: colors.info),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 13,
+                  color: skin.info,
+                ),
               ),
             ),
           ],
@@ -193,21 +214,35 @@ class StarSphereInteractionStateChip extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Design state pill: icon and words in the state's colour on its
+        // tint (never colour alone).
         Semantics(
           liveRegion: true,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 16, color: color),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  key: Key('ix_state_label_${view.interactionId}'),
-                  style: theme.textTheme.labelLarge?.copyWith(color: color),
+          child: Container(
+            padding: const EdgeInsetsDirectional.fromSTEB(8, 3, 10, 3),
+            decoration: BoxDecoration(
+              color: starSphereStateFill(context, color),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 14, color: color),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    label,
+                    key: Key('ix_state_label_${view.interactionId}'),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 12,
+                      height: 17 / 12,
+                      color: color,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         if (message != null && message.isNotEmpty)
@@ -216,7 +251,9 @@ class StarSphereInteractionStateChip extends StatelessWidget {
             child: StarSphereBidiText(
               message,
               key: Key('ix_outcome_${view.interactionId}'),
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: StarSphereSkin.of(context).muted,
+              ),
             ),
           ),
       ],
@@ -346,8 +383,13 @@ class StarSphereInteractionCard extends StatefulWidget {
     this.inCall = false,
     this.formReadOnly = false,
     this.onEditForm,
+    this.cardsFooter,
     super.key,
   });
+
+  /// Cards: a control at the foot of the card, inside its frame (the
+  /// inline card's "Show all (n)").
+  final Widget? cardsFooter;
 
   final StarSphereInteractionController controller;
   final String interactionId;
@@ -806,34 +848,53 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
           };
     if (text == null) return null;
     final retry = _retry;
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              text,
-              key: Key('ix_notice_${e.id}'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color:
-                    _notice == _Notice.busy ||
-                        _notice == _Notice.nothingToShow ||
-                        e.awaitingOutcome
-                    ? theme.colorScheme.onSurfaceVariant
-                    : theme.colorScheme.error,
-              ),
+    final quiet =
+        _notice == _Notice.busy ||
+        _notice == _Notice.nothingToShow ||
+        e.awaitingOutcome;
+    final skin = StarSphereSkin.of(context);
+    final line = Row(
+      children: [
+        if (!quiet) ...[
+          Icon(Icons.warning_amber_rounded, size: 16, color: skin.error),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          child: Text(
+            text,
+            key: Key('ix_notice_${e.id}'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontWeight: quiet ? null : FontWeight.w600,
+              color: quiet
+                  ? theme.colorScheme.onSurfaceVariant
+                  : theme.colorScheme.error,
             ),
           ),
-          if (_notice == _Notice.busy && retry != null)
-            TextButton(
-              key: Key('ix_retry_${e.id}'),
-              onPressed: e.answering == null && _c.answersAvailable
-                  ? () => _select(retry.item, retry.action)
-                  : null,
-              child: Text(l10n.ixRetry),
+        ),
+        if (_notice == _Notice.busy && retry != null)
+          TextButton(
+            key: Key('ix_retry_${e.id}'),
+            onPressed: e.answering == null && _c.answersAvailable
+                ? () => _select(retry.item, retry.action)
+                : null,
+            child: Text(l10n.ixRetry),
+          ),
+      ],
+    );
+    // Design "Select failed": an error strip with its icon and words; a
+    // quiet note ("Checking…", busy) stays a plain line.
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: quiet
+          ? line
+          : Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: skin.errorSoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: line,
             ),
-        ],
-      ),
     );
   }
 
@@ -844,7 +905,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
   ) {
     final l10n = NexaLocalizations.of(context);
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final skin = StarSphereSkin.of(context);
     final loc = starSphereInteractionLocale(context);
     final view = e.view;
     final open =
@@ -878,8 +939,11 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
             key: Key('ix_arming_${view.interactionId}'),
             armedAt: armedAt,
             from: e.confirmArmStartedAt,
-            color: (high ? scheme.error : scheme.primary).withValues(
-              alpha: 0.32,
+            // Design "Arming": the accent grows across the disabled
+            // Confirm over 1.5 s (stronger over the chat card's surface2
+            // than over the sheet's accent-soft).
+            color: skin.accent.withValues(
+              alpha: widget.stickyActions ? 0.35 : 0.55,
             ),
             child: button,
           )
@@ -940,6 +1004,11 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
       StarSphereProposalBody(
         document: p,
         showTitle: !widget.frameless,
+        headerTrailing: StarSpherePill(
+          label: starSphereDigits(context, l10n.ixRefRevision(view.revision)),
+          fill: skin.surface2,
+          ink: skin.muted,
+        ),
         changed: e.valuesChanged && open && !expired
             ? e.changedValues
             : const {},
@@ -999,9 +1068,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
           child: Text(
             l10n.ixSendChangesFirst,
             key: Key('ix_unsent_${view.interactionId}'),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: NexaColors.of(context).warning,
-            ),
+            style: theme.textTheme.bodySmall?.copyWith(color: skin.warn),
           ),
         ),
       if (open && !expired) ...[
@@ -1023,9 +1090,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
                 builder: (context, box) {
                   // Under a minute: warning tone (design "Expiring").
                   final soon = left < const Duration(minutes: 1);
-                  final tone = soon
-                      ? NexaColors.of(context).warning
-                      : scheme.onSurfaceVariant;
+                  final tone = soon ? skin.warn : skin.muted;
                   final style = theme.textTheme.bodySmall?.copyWith(
                     color: tone,
                     fontWeight: soon ? FontWeight.w600 : null,
@@ -1083,19 +1148,26 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
         if (failed)
           OutlinedButton(
             key: Key('ix_back_${view.interactionId}'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-              shape: const StadiumBorder(),
+            style: starSphereSecondaryPillStyle(context).copyWith(
+              minimumSize: const WidgetStatePropertyAll(Size.fromHeight(48)),
             ),
             onPressed: widget.onDone,
             child: Text(widget.doneLabel ?? l10n.ixBackToChat),
           )
         else
+          // Design "Outcome unknown": "Got it" in the warning tone.
           FilledButton(
             key: Key('ix_ack_${view.interactionId}'),
             style: FilledButton.styleFrom(
+              backgroundColor: skin.warnSoft,
+              foregroundColor: skin.warn,
               minimumSize: const Size.fromHeight(48),
               shape: const StadiumBorder(),
+              elevation: 0,
+              textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             onPressed: widget.onDone,
             child: Text(l10n.ixUnknownAcknowledge),
@@ -1103,14 +1175,18 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
       ],
       if (open && widget.stickyActions) ...[
         const SizedBox(height: 10),
-        // Design footer: a compact Reject and a wide Confirm.
-        Row(
+        // Design "Review states" footer: a compact Reject (surface2), then
+        // a wide Confirm (accent, ✓). While it arms, Confirm is accent-soft
+        // with the accent growing across it. High risk is said by the band
+        // and the banner, never by colour alone.
+        _confirmRow(
+          context,
+          rejectText: rejectText,
           children: [
-            FilledButton.tonal(
+            FilledButton(
               key: Key('ix_reject_${view.interactionId}'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(88, 52),
-                shape: const StadiumBorder(),
+              style: starSphereSecondaryPillStyle(context).copyWith(
+                minimumSize: const WidgetStatePropertyAll(Size(72, 48)),
               ),
               onPressed: canReject
                   ? () => _answer(InteractionAction.reject)
@@ -1126,12 +1202,54 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
               child: armingFill(
                 FilledButton(
                   key: Key('ix_confirm_${view.interactionId}'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(52),
-                    shape: const StadiumBorder(),
-                    backgroundColor: high ? scheme.error : null,
-                    foregroundColor: high ? scheme.onError : null,
+                  style: starSpherePrimaryPillStyle(context).copyWith(
+                    minimumSize: const WidgetStatePropertyAll(
+                      Size.fromHeight(48),
+                    ),
+                    backgroundColor: WidgetStateProperty.resolveWith(
+                      (st) => st.contains(WidgetState.disabled)
+                          ? (arming ? skin.accentSoft : skin.surface2)
+                          : skin.accent,
+                    ),
+                    foregroundColor: WidgetStateProperty.resolveWith(
+                      (st) => st.contains(WidgetState.disabled)
+                          ? (arming ? skin.accentInk : skin.muted)
+                          : skin.onAccent,
+                    ),
                   ),
+                  onPressed: canApprove
+                      ? () => _answer(InteractionAction.approve)
+                      : null,
+                  child: _busyLabel(
+                    e.answering == InteractionAction.approve,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.check_rounded, size: 18),
+                        const SizedBox(width: 8),
+                        Flexible(child: StarSphereBidiText(confirmText)),
+                      ],
+                    ),
+                    confirmText,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ] else if (open) ...[
+        const SizedBox(height: 12),
+        // Design "Review, then a normal tap on Confirm": a wide accent
+        // Confirm, then Reject as a quiet text action.
+        _confirmRow(
+          context,
+          rejectText: rejectText,
+          children: [
+            Expanded(
+              child: armingFill(
+                FilledButton(
+                  key: Key('ix_confirm_${view.interactionId}'),
+                  style: starSpherePrimaryPillStyle(context),
                   onPressed: canApprove
                       ? () => _answer(InteractionAction.approve)
                       : null,
@@ -1143,17 +1261,10 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
                 ),
               ),
             ),
-          ],
-        ),
-      ] else if (open) ...[
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          alignment: WrapAlignment.end,
-          children: [
+            const SizedBox(width: 8),
             OutlinedButton(
               key: Key('ix_reject_${view.interactionId}'),
+              style: starSphereTextPillStyle(context),
               onPressed: canReject
                   ? () => _answer(InteractionAction.reject)
                   : null,
@@ -1161,25 +1272,6 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
                 e.answering == InteractionAction.reject,
                 StarSphereBidiText(rejectText),
                 rejectText,
-              ),
-            ),
-            armingFill(
-              FilledButton(
-                key: Key('ix_confirm_${view.interactionId}'),
-                style: high
-                    ? FilledButton.styleFrom(
-                        backgroundColor: scheme.error,
-                        foregroundColor: scheme.onError,
-                      )
-                    : null,
-                onPressed: canApprove
-                    ? () => _answer(InteractionAction.approve)
-                    : null,
-                child: _busyLabel(
-                  e.answering == InteractionAction.approve,
-                  StarSphereBidiText(confirmText),
-                  confirmText,
-                ),
               ),
             ),
           ],
@@ -1226,11 +1318,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
             DecoratedBox(
               key: Key('ix_sticky_footer_${view.interactionId}'),
               decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(
-                    color: scheme.outlineVariant.withValues(alpha: 0.6),
-                  ),
-                ),
+                border: Border(top: BorderSide(color: skin.line)),
               ),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
@@ -1448,6 +1536,10 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
           ?bar,
         ],
         if (rowNotice == null) ?notice,
+        if (widget.cardsFooter != null) ...[
+          const SizedBox(height: 8),
+          widget.cardsFooter!,
+        ],
       ],
     );
   }
@@ -1506,7 +1598,10 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
                 Text(
                   count,
                   key: Key('ix_selection_count_${e.id}'),
-                  style: theme.textTheme.labelLarge,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontSize: 13,
+                    color: StarSphereSkin.of(context).muted,
+                  ),
                 ),
                 if (n < min)
                   Text(
@@ -1521,10 +1616,9 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
           ),
           FilledButton(
             key: Key('ix_selection_submit_${e.id}'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(64, 44),
-              shape: const StadiumBorder(),
-            ),
+            style: starSpherePrimaryPillStyle(
+              context,
+            ).copyWith(minimumSize: const WidgetStatePropertyAll(Size(64, 44))),
             onPressed: ready
                 ? () => unawaited(
                     _run(
@@ -1561,10 +1655,9 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
     final on = _c.answersAvailable && e.canAnswer(InteractionAction.more);
     final button = FilledButton.tonal(
       key: Key('ix_page_more_${e.id}'),
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(64, 44),
-        shape: const StadiumBorder(),
-      ),
+      style: starSphereSecondaryPillStyle(
+        context,
+      ).copyWith(minimumSize: const WidgetStatePropertyAll(Size(64, 44))),
       onPressed: on
           ? () => unawaited(_run(() => _c.more(widget.interactionId)))
           : null,
@@ -1747,14 +1840,14 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
                   Icon(
                     Icons.check_rounded,
                     size: 18,
-                    color: NexaColors.of(context).success,
+                    color: StarSphereSkin.of(context).ok,
                   ),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
                       l10n.ixSent,
                       style: theme.textTheme.labelLarge?.copyWith(
-                        color: NexaColors.of(context).success,
+                        color: StarSphereSkin.of(context).ok,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1797,33 +1890,46 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
   /// runs. Static under reduced motion.
   Widget _runningRow(BuildContext context, InteractionView view) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final skin = StarSphereSkin.of(context);
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    // Design "In progress": one surface2 row with a spinner in place of the
+    // buttons.
     return Semantics(
       liveRegion: true,
       child: Container(
         key: Key('ix_running_${view.interactionId}'),
         constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
-          color: scheme.surfaceContainerHigh,
+          color: skin.surface2,
           borderRadius: BorderRadius.circular(999),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (reduce)
-              Icon(Icons.hourglass_top_rounded, size: 16, color: scheme.primary)
+              Icon(
+                Icons.hourglass_top_rounded,
+                size: 16,
+                color: skin.accentLine,
+              )
             else
-              const SizedBox.square(
+              SizedBox.square(
                 dimension: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: skin.accentLine,
+                ),
               ),
             const SizedBox(width: 10),
             Flexible(
               child: Text(
                 NexaLocalizations.of(context).ixExecuting,
-                style: theme.textTheme.labelLarge,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                  color: skin.ink,
+                ),
               ),
             ),
           ],
@@ -1837,23 +1943,23 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
   /// its own; "Got it" is in the footer.
   Widget _unknownCard(BuildContext context, InteractionView view, String? m) {
     final theme = Theme.of(context);
-    final colors = NexaColors.of(context);
+    final skin = StarSphereSkin.of(context);
     final l10n = NexaLocalizations.of(context);
+    // Design "Outcome unknown": a warning strip, icon and words.
     return Semantics(
       liveRegion: true,
       child: Container(
         key: Key('ix_unknown_${view.interactionId}'),
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: colors.warningContainer,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: colors.warning),
+          color: skin.warnSoft,
+          borderRadius: BorderRadius.circular(14),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.help_outline_rounded, size: 18, color: colors.warning),
-            const SizedBox(width: 8),
+            Icon(Icons.help_outline_rounded, size: 18, color: skin.warn),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1864,13 +1970,18 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
                     key: Key('ix_state_label_${view.interactionId}'),
                     style: theme.textTheme.labelLarge?.copyWith(
                       fontWeight: FontWeight.w700,
+                      color: skin.warn,
                     ),
                   ),
                   const SizedBox(height: 2),
                   StarSphereBidiText(
                     m != null && m.isNotEmpty ? m : l10n.ixUnknownBody,
                     key: Key('ix_outcome_${view.interactionId}'),
-                    style: theme.textTheme.bodySmall,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 13.5,
+                      height: 19 / 13.5,
+                      color: skin.warn,
+                    ),
                   ),
                 ],
               ),
@@ -1880,6 +1991,48 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
       ),
     );
   }
+
+  /// Confirm and Reject side by side (design footer: a wide Confirm, then
+  /// Reject); where Reject's words leave Confirm too little room (a narrow
+  /// card at a large text size) they stack, Confirm first, never cut.
+  /// [children] holds the Confirm as its one [Expanded], a gap and Reject.
+  static Widget _confirmRow(
+    BuildContext context, {
+    required String rejectText,
+    required List<Widget> children,
+  }) => LayoutBuilder(
+    builder: (context, box) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: rejectText,
+          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final reject = painter.width + 2 * 18;
+      painter.dispose();
+      final minConfirm = MediaQuery.textScalerOf(context).scale(96);
+      if (!box.maxWidth.isFinite || reject + 8 + minConfirm <= box.maxWidth) {
+        return Row(children: children);
+      }
+      // Stacked: Confirm (the Expanded one) first, then the rest.
+      final confirm = children.whereType<Expanded>().first;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          confirm.child,
+          for (final c in children)
+            if (c is! Expanded && c is! SizedBox) ...[
+              const SizedBox(height: 8),
+              c,
+            ],
+        ],
+      );
+    },
+  );
 
   /// [label], or while the answer is on its way a spinner that keeps the
   /// button's accessible [name].
