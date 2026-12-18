@@ -635,5 +635,18 @@
   "listEmptyTitle": "لا توجد محادثات بعد",
   "composerTalk": "تكلّم",
   "headerOffline": "غير متصل",
-  "headerEnded": "انتهت الجلسة"
+  "headerEnded": "انتهت الجلسة",
+  "attachTakePhotoSub": "الكاميرا",
+  "attachChooseImageSub": "صور من جهازك",
+  "attachChooseFileSub": "PDF أو مستند",
+  "attachShareLocationSub": "حتى يعرف المساعد مكان التوصيل",
+  "permissionLocationTitle": "نحتاج موقعك للتوصيل",
+  "permissionLocationBody": "نستخدم موقعك فقط لإيجاد مطاعم قريبة وتحديد عنوان التوصيل.",
+  "permissionCameraTitle": "السماح بالكاميرا",
+  "permissionCameraBody": "نستخدمها فقط لالتقاط صورة ترسلها في المحادثة.",
+  "permissionNotificationsTitle": "السماح بالإشعارات",
+  "permissionNotificationsBody": "تحديثات طلباتك حتى عندما يكون التطبيق مغلقًا.",
+  "permissionBluetoothTitle": "السماح بصوت البلوتوث",
+  "permissionBluetoothBody": "لتتحدث عبر سماعتك أثناء المكالمة.",
+  "chatTodayAt": "اليوم · {time}"
 }

@@ -2130,4 +2130,48 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get headerEnded => 'انتهت الجلسة';
+
+  @override
+  String get attachTakePhotoSub => 'الكاميرا';
+
+  @override
+  String get attachChooseImageSub => 'صور من جهازك';
+
+  @override
+  String get attachChooseFileSub => 'PDF أو مستند';
+
+  @override
+  String get attachShareLocationSub => 'حتى يعرف المساعد مكان التوصيل';
+
+  @override
+  String get permissionLocationTitle => 'نحتاج موقعك للتوصيل';
+
+  @override
+  String get permissionLocationBody =>
+      'نستخدم موقعك فقط لإيجاد مطاعم قريبة وتحديد عنوان التوصيل.';
+
+  @override
+  String get permissionCameraTitle => 'السماح بالكاميرا';
+
+  @override
+  String get permissionCameraBody =>
+      'نستخدمها فقط لالتقاط صورة ترسلها في المحادثة.';
+
+  @override
+  String get permissionNotificationsTitle => 'السماح بالإشعارات';
+
+  @override
+  String get permissionNotificationsBody =>
+      'تحديثات طلباتك حتى عندما يكون التطبيق مغلقًا.';
+
+  @override
+  String get permissionBluetoothTitle => 'السماح بصوت البلوتوث';
+
+  @override
+  String get permissionBluetoothBody => 'لتتحدث عبر سماعتك أثناء المكالمة.';
+
+  @override
+  String chatTodayAt(String time) {
+    return 'اليوم · $time';
+  }
 }

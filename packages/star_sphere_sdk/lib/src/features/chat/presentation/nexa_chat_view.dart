@@ -950,14 +950,37 @@ class _ChatBodyState extends State<_ChatBody> {
         ..._callLoose(cards),
       ], _sessionEnds),
     );
-    if (!_hasLooseInteractions(cards)) return base;
+    if (!_hasLooseInteractions(cards)) return _withDays(base);
     // The interactions without a tool card belong before a trailing
     // session-end divider (they are that session's).
     var at = base.length;
     while (at > 0 && base[at - 1] is _SessionEnd) {
       at--;
     }
-    return [...base.take(at), _LooseInteractions(cards), ...base.skip(at)];
+    return _withDays([
+      ...base.take(at),
+      _LooseInteractions(cards),
+      ...base.skip(at),
+    ]);
+  }
+
+  /// A day chip before the first message of each day (the design's
+  /// "Today · 11:40").
+  static List<Object> _withDays(List<Object> items) {
+    final out = <Object>[];
+    DateTime? last;
+    for (final item in items) {
+      if (item is ChatMessage) {
+        final l = item.createdAt.toLocal();
+        final day = DateTime(l.year, l.month, l.day);
+        if (day != last) {
+          out.add(_DayChip(item.createdAt));
+          last = day;
+        }
+      }
+      out.add(item);
+    }
+    return out;
   }
 
   /// Where sessions of this conversation ended (design "Session recovery &
@@ -1686,6 +1709,7 @@ class _ChatBodyState extends State<_ChatBody> {
                                       ..._references([e]),
                                   ],
                                 ),
+                                final _DayChip d => _DayChipView(at: d.at),
                                 _ => const SizedBox.shrink(),
                               },
                             ),
@@ -1864,6 +1888,57 @@ final class _StoredInteraction {
 }
 
 /// Timeline entry: a session of this conversation ended here.
+final class _DayChip {
+  const _DayChip(this.at);
+  final DateTime at;
+}
+
+/// "Today · 11:40", "Yesterday 9:02", or a date: a small pill, centred.
+class _DayChipView extends StatelessWidget {
+  const _DayChipView({required this.at});
+  final DateTime at;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = StarSphereSkin.of(context);
+    final l10n = NexaLocalizations.of(context);
+    final ml = MaterialLocalizations.of(context);
+    final local = at.toLocal();
+    final time = ml.formatTimeOfDay(
+      TimeOfDay.fromDateTime(local),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    final now = clock.now().toLocal();
+    final days = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).difference(DateTime(local.year, local.month, local.day)).inDays;
+    final text = days == 0
+        ? l10n.chatTodayAt(time)
+        : days == 1
+        ? l10n.ixYesterdayAt(time)
+        : '${ml.formatMediumDate(local)} · $time';
+    return Padding(
+      key: Key('nexa_day_${local.year}_${local.month}_${local.day}'),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          decoration: BoxDecoration(
+            color: skin.chip,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            starSphereDigits(context, text),
+            style: TextStyle(fontSize: 11.5, color: skin.muted),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 final class _SessionEnd {
   const _SessionEnd(this.anchor, this.at);
 

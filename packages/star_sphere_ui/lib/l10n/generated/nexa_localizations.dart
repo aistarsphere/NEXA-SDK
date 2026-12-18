@@ -3913,6 +3913,84 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Session ended'**
   String get headerEnded;
+
+  /// No description provided for @attachTakePhotoSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get attachTakePhotoSub;
+
+  /// No description provided for @attachChooseImageSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos on your device'**
+  String get attachChooseImageSub;
+
+  /// No description provided for @attachChooseFileSub.
+  ///
+  /// In en, this message translates to:
+  /// **'PDF or a document'**
+  String get attachChooseFileSub;
+
+  /// No description provided for @attachShareLocationSub.
+  ///
+  /// In en, this message translates to:
+  /// **'So the assistant knows where to deliver'**
+  String get attachShareLocationSub;
+
+  /// No description provided for @permissionLocationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We need your location for delivery'**
+  String get permissionLocationTitle;
+
+  /// No description provided for @permissionLocationBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Used only to find nearby restaurants and set the delivery address.'**
+  String get permissionLocationBody;
+
+  /// No description provided for @permissionCameraTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow the camera'**
+  String get permissionCameraTitle;
+
+  /// No description provided for @permissionCameraBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Used only to take a photo you send in the conversation.'**
+  String get permissionCameraBody;
+
+  /// No description provided for @permissionNotificationsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow notifications'**
+  String get permissionNotificationsTitle;
+
+  /// No description provided for @permissionNotificationsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Updates about your orders, even when the app is closed.'**
+  String get permissionNotificationsBody;
+
+  /// No description provided for @permissionBluetoothTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow Bluetooth audio'**
+  String get permissionBluetoothTitle;
+
+  /// No description provided for @permissionBluetoothBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Used to talk through your headset during a call.'**
+  String get permissionBluetoothBody;
+
+  /// No description provided for @chatTodayAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Today · {time}'**
+  String chatTodayAt(String time);
 }
 
 class _NexaLocalizationsDelegate

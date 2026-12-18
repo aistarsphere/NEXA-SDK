@@ -593,8 +593,8 @@ class _DeletionSheetState extends State<_DeletionSheet> {
           FilledButton(
             key: const Key('nexa_deletion_confirm'),
             style: FilledButton.styleFrom(
-              backgroundColor: scheme.error,
-              foregroundColor: scheme.onError,
+              backgroundColor: scheme.errorContainer,
+              foregroundColor: scheme.error,
             ),
             onPressed: _run,
             child: Text(l10n.deleteAction),
@@ -646,28 +646,25 @@ class _DeletionSheetState extends State<_DeletionSheet> {
               (receipt.state == NexaDeletionState.partial ||
                   receipt.state == NexaDeletionState.failed);
         }
+        final serverTone = serverColor == colors.success
+            ? StarSphereTone.ok
+            : serverColor == scheme.error
+            ? StarSphereTone.error
+            : serverColor == colors.warning
+            ? StarSphereTone.warn
+            : StarSphereTone.neutral;
         body = [
-          Row(
-            children: [
-              Icon(Icons.check_circle_outline, color: colors.success),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  l10n.deletionLocalDone,
-                  key: const Key('nexa_deletion_local'),
-                ),
-              ),
-            ],
+          StarSphereNotice(
+            key: const Key('nexa_deletion_local'),
+            tone: StarSphereTone.ok,
+            text: l10n.deletionLocalDone,
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Icon(Icons.cloud_outlined, color: serverColor),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(serverLine, key: const Key('nexa_deletion_server')),
-              ),
-            ],
+          StarSphereNotice(
+            key: const Key('nexa_deletion_server'),
+            tone: serverTone,
+            icon: Icons.cloud_outlined,
+            text: serverLine,
           ),
           if (receipt?.requestId case final id?) ...[
             const SizedBox(height: 8),
@@ -704,22 +701,13 @@ class _DeletionSheetState extends State<_DeletionSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.warning_amber_rounded,
-                  color: scheme.error,
-                  size: 28,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    l10n.deletionQuestion(title),
-                    key: const Key('nexa_deletion_title'),
-                    style: theme.textTheme.titleLarge,
-                  ),
-                ),
-              ],
+            Text(
+              l10n.deletionQuestion(title),
+              key: const Key('nexa_deletion_title'),
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             const SizedBox(height: 12),
             ...body,

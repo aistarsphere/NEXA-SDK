@@ -2126,4 +2126,50 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get headerEnded => 'Session ended';
+
+  @override
+  String get attachTakePhotoSub => 'Camera';
+
+  @override
+  String get attachChooseImageSub => 'Photos on your device';
+
+  @override
+  String get attachChooseFileSub => 'PDF or a document';
+
+  @override
+  String get attachShareLocationSub =>
+      'So the assistant knows where to deliver';
+
+  @override
+  String get permissionLocationTitle => 'We need your location for delivery';
+
+  @override
+  String get permissionLocationBody =>
+      'Used only to find nearby restaurants and set the delivery address.';
+
+  @override
+  String get permissionCameraTitle => 'Allow the camera';
+
+  @override
+  String get permissionCameraBody =>
+      'Used only to take a photo you send in the conversation.';
+
+  @override
+  String get permissionNotificationsTitle => 'Allow notifications';
+
+  @override
+  String get permissionNotificationsBody =>
+      'Updates about your orders, even when the app is closed.';
+
+  @override
+  String get permissionBluetoothTitle => 'Allow Bluetooth audio';
+
+  @override
+  String get permissionBluetoothBody =>
+      'Used to talk through your headset during a call.';
+
+  @override
+  String chatTodayAt(String time) {
+    return 'Today · $time';
+  }
 }

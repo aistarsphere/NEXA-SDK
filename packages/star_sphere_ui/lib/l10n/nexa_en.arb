@@ -1181,5 +1181,25 @@
   "listEmptyTitle": "No conversations yet",
   "composerTalk": "Talk live",
   "headerOffline": "Offline",
-  "headerEnded": "Session ended"
+  "headerEnded": "Session ended",
+  "attachTakePhotoSub": "Camera",
+  "attachChooseImageSub": "Photos on your device",
+  "attachChooseFileSub": "PDF or a document",
+  "attachShareLocationSub": "So the assistant knows where to deliver",
+  "permissionLocationTitle": "We need your location for delivery",
+  "permissionLocationBody": "Used only to find nearby restaurants and set the delivery address.",
+  "permissionCameraTitle": "Allow the camera",
+  "permissionCameraBody": "Used only to take a photo you send in the conversation.",
+  "permissionNotificationsTitle": "Allow notifications",
+  "permissionNotificationsBody": "Updates about your orders, even when the app is closed.",
+  "permissionBluetoothTitle": "Allow Bluetooth audio",
+  "permissionBluetoothBody": "Used to talk through your headset during a call.",
+  "chatTodayAt": "Today · {time}",
+  "@chatTodayAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  }
 }

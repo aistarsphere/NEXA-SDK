@@ -15,51 +15,134 @@ Future<void> showNexaAttachSheet(
   NexaItemSurface surface = NexaItemSurface.chat,
 }) async {
   final l10n = NexaLocalizations.of(context);
+  Widget row(
+    BuildContext sheetContext,
+    String key,
+    String value,
+    IconData icon,
+    String title,
+    String subtitle,
+  ) {
+    final skin = StarSphereSkin.of(sheetContext);
+    return InkWell(
+      key: Key(key),
+      onTap: () => Navigator.pop(sheetContext, value),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: skin.accentSoft,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 22, color: skin.accentInk),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: skin.ink,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: TextStyle(fontSize: 12.5, color: skin.muted),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   final choice = await showModalBottomSheet<String>(
     context: context,
+    showDragHandle: true,
     builder: (sheetContext) => nexaScoped(
       context,
       SafeArea(
-        child: Column(
-          key: const Key('nexa_attach_sheet'),
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text(
-                l10n.attachTitle,
-                style: Theme.of(sheetContext).textTheme.titleMedium,
-              ),
-            ),
-            if (actions.canTakePhoto)
-              ListTile(
-                key: const Key('nexa_attach_camera'),
-                leading: const Icon(Icons.photo_camera_outlined),
-                title: Text(l10n.attachTakePhoto),
-                onTap: () => Navigator.pop(sheetContext, 'camera'),
-              ),
-            if (actions.canChooseImage)
-              ListTile(
-                key: const Key('nexa_attach_library'),
-                leading: const Icon(Icons.photo_library_outlined),
-                title: Text(l10n.attachChooseImage),
-                onTap: () => Navigator.pop(sheetContext, 'library'),
-              ),
-            if (actions.canChooseFile)
-              ListTile(
-                key: const Key('nexa_attach_file'),
-                leading: const Icon(Icons.attach_file_rounded),
-                title: Text(l10n.attachChooseFile),
-                onTap: () => Navigator.pop(sheetContext, 'file'),
-              ),
-            if (actions.canShareLocation)
-              ListTile(
-                key: const Key('nexa_attach_location'),
-                leading: const Icon(Icons.my_location_rounded),
-                title: Text(l10n.attachShareLocation),
-                onTap: () => Navigator.pop(sheetContext, 'location'),
-              ),
-            const SizedBox(height: 8),
-          ],
+        child: Builder(
+          builder: (sheetContext) {
+            final skin = StarSphereSkin.of(sheetContext);
+            final rows = [
+              if (actions.canTakePhoto)
+                row(
+                  sheetContext,
+                  'nexa_attach_camera',
+                  'camera',
+                  Icons.photo_camera_outlined,
+                  l10n.attachTakePhoto,
+                  l10n.attachTakePhotoSub,
+                ),
+              if (actions.canChooseImage)
+                row(
+                  sheetContext,
+                  'nexa_attach_library',
+                  'library',
+                  Icons.image_outlined,
+                  l10n.attachChooseImage,
+                  l10n.attachChooseImageSub,
+                ),
+              if (actions.canChooseFile)
+                row(
+                  sheetContext,
+                  'nexa_attach_file',
+                  'file',
+                  Icons.insert_drive_file_outlined,
+                  l10n.attachChooseFile,
+                  l10n.attachChooseFileSub,
+                ),
+              if (actions.canShareLocation)
+                row(
+                  sheetContext,
+                  'nexa_attach_location',
+                  'location',
+                  Icons.location_on_outlined,
+                  l10n.attachShareLocation,
+                  l10n.attachShareLocationSub,
+                ),
+            ];
+            return Column(
+              key: const Key('nexa_attach_sheet'),
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                  child: Text(
+                    l10n.attachButton,
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: skin.ink,
+                    ),
+                  ),
+                ),
+                for (final (i, r) in rows.indexed) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 1,
+                      indent: 20,
+                      endIndent: 20,
+                      color: skin.line,
+                    ),
+                  r,
+                ],
+                const SizedBox(height: 12),
+              ],
+            );
+          },
         ),
       ),
     ),
