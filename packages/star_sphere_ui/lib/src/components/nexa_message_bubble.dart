@@ -9,6 +9,7 @@ import 'package:star_sphere_ui/src/components/nexa_streaming_caret.dart';
 import 'package:star_sphere_ui/src/components/nexa_typing_indicator.dart';
 import 'package:star_sphere_ui/src/theme/nexa_colors.dart';
 import 'package:star_sphere_ui/src/theme/nexa_motion.dart';
+import 'package:star_sphere_ui/src/theme/star_sphere_skin.dart';
 
 /// One [ChatMessage]. Tool results are rendered separately by
 /// `NexaToolResultCard`; this widget only shows text and status.
@@ -123,43 +124,43 @@ class _StatusRow extends StatelessWidget {
 
     switch (message.status) {
       case MessageStatus.failed:
+        // The design: one quiet red line under the bubble, "⚠ not sent ·
+        // Retry".
+        final skin = StarSphereSkin.of(context);
         return Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Container(
-            padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 4, 4),
-            decoration: BoxDecoration(
-              color: scheme.errorContainer,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.error_rounded, size: 18, color: scheme.error),
-                const SizedBox(width: 8),
-                Flexible(
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.warning_amber_rounded, size: 15, color: skin.error),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  isUser ? l10n.messageFailed : l10n.sessionError,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: skin.error,
+                  ),
+                ),
+              ),
+              if (message.retryable && onRetry != null)
+                TextButton(
+                  onPressed: onRetry,
+                  style: TextButton.styleFrom(
+                    foregroundColor: skin.error,
+                    minimumSize: const Size(48, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
                   child: Text(
-                    isUser ? l10n.messageFailed : l10n.sessionError,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: scheme.onErrorContainer,
+                    l10n.retry,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-                if (message.retryable && onRetry != null) ...[
-                  const SizedBox(width: 4),
-                  FilledButton(
-                    onPressed: onRetry,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: scheme.error,
-                      foregroundColor: scheme.onError,
-                      minimumSize: const Size(48, 36),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                    ),
-                    child: Text(l10n.retry),
-                  ),
-                ] else
-                  const SizedBox(width: 8),
-              ],
-            ),
+            ],
           ),
         );
       case MessageStatus.cancelled:
