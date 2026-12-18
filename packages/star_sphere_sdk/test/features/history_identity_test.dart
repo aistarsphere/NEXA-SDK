@@ -211,8 +211,8 @@ void main() {
     await tester.tap(find.byKey(const Key('nexa_deletion_confirm')));
     await tester.pumpAndSettle();
     String server() => tester
-        .widget<Text>(find.byKey(const Key('nexa_deletion_server')))
-        .data!;
+        .widget<StarSphereNotice>(find.byKey(const Key('nexa_deletion_server')))
+        .text;
     expect(server(), "Partly deleted: 2 items couldn't be removed.");
     expect(find.text('Request del_2043'), findsOneWidget);
     await tester.tap(find.byKey(const Key('nexa_deletion_retry')));

@@ -462,8 +462,43 @@ void main() {
     });
   }
 
-  testWidgets('dark theme: the control takes the theme\'s inverse surface '
-      'and error colours', (tester) async {
+  testWidgets('the call top bar: name, the call time, "Chat" opens the '
+      'conversation and the call goes on', (tester) async {
+    await init(tester);
+    var chats = 0;
+    await tester.pumpWidget(
+      app(
+        home: Scaffold(
+          appBar: StarSphereCallTopBar(
+            voice: host.voice,
+            title: 'AMEER',
+            onOpenChat: () => chats++,
+          ),
+          body: const SizedBox.expand(),
+        ),
+      ),
+    );
+    await start(tester);
+    expect(find.text('AMEER'), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const Key('star_sphere_call_top_bar_time')))
+          .data,
+      startsWith('Call · 00:0'),
+    );
+    expect(
+      find.byKey(const Key('star_sphere_call_top_bar_locked')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const Key('star_sphere_call_top_bar_chat')));
+    expect(chats, 1);
+    expect(host.voice.state.value.isActive, isTrue);
+    expect(tester.takeException(), isNull);
+    await host.finish(tester);
+  });
+
+  testWidgets('dark theme: the control takes the accent and the hang-up '
+      'red', (tester) async {
     await init(tester);
     final theme = ThemeData(
       colorScheme: ColorScheme.fromSeed(
@@ -473,14 +508,17 @@ void main() {
     );
     await tester.pumpWidget(app(theme: theme));
     await start(tester);
-    final scheme = Theme.of(tester.element(find.byKey(_pill))).colorScheme;
-    expect(scheme.brightness, Brightness.dark);
+    final context = tester.element(find.byKey(_pill));
+    expect(Theme.of(context).colorScheme.brightness, Brightness.dark);
     expect(
       tester.widget<Material>(find.byKey(_pill)).color,
-      scheme.inverseSurface,
+      StarSphereSkin.of(context).accent,
     );
     final end = tester.widget<IconButton>(find.byKey(_end));
-    expect(end.style!.backgroundColor!.resolve({}), scheme.error);
+    expect(
+      end.style!.backgroundColor!.resolve({}),
+      StarSphereCallColors.endCall,
+    );
     await host.finish(tester);
   });
 

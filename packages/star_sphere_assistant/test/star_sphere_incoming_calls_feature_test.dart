@@ -260,8 +260,23 @@ void main() {
     expect(find.byKey(const Key('star_sphere_locked_call')), findsOneWidget);
     expect(find.text('private chat'), findsNothing);
     expect(client.voice.deviceLocked, isTrue);
+    // Design "Locked call": the call's top bar with a "Locked" badge (no
+    // way back to the chat) and the call's time.
+    expect(
+      find.byKey(const Key('star_sphere_call_top_bar_locked')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('star_sphere_call_top_bar_chat')),
+      findsNothing,
+    );
+    expect(find.textContaining('Call · '), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('star_sphere_locked_call_unlock')));
+    expect(calls.map((c) => c.method), contains('callScreen.requestUnlock'));
+    calls.clear();
+    // The badge asks for the unlock too.
+    await tester.tap(find.byKey(const Key('star_sphere_call_top_bar_locked')));
     expect(calls.map((c) => c.method), contains('callScreen.requestUnlock'));
 
     // Unlocked: the system reports it, the app is shown again.

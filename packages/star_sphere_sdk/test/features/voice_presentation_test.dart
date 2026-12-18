@@ -974,8 +974,8 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('UI-14: the pill ends the call in the theme error colour, '
-        'like the call screen', (tester) async {
+    testWidgets('UI-14: the pill ends the call in the hang-up red, like '
+        'the call screen', (tester) async {
       await init(tester);
       final theme = ThemeData(
         colorScheme: ColorScheme.fromSeed(
@@ -998,11 +998,11 @@ void main() {
       );
       expect(
         end.style!.backgroundColor!.resolve(const {}),
-        theme.colorScheme.error,
+        StarSphereCallColors.endCall,
       );
       expect(
         end.style!.foregroundColor!.resolve(const {}),
-        theme.colorScheme.onError,
+        StarSphereCallColors.onEndCall,
       );
       await tester.tap(find.byKey(const Key('star_sphere_call_pill_end')));
       await _settle(tester);

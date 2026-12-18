@@ -508,7 +508,7 @@ class _NexaCompactVoicePanelState extends State<NexaCompactVoicePanel> {
       color: scheme.surfaceContainerHigh,
       surfaceTintColor: scheme.surfaceTint,
       elevation: 6,
-      shadowColor: Colors.black45,
+      shadowColor: StarSphereSkin.of(context).shadow,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
       clipBehavior: Clip.antiAlias,
       child: Padding(

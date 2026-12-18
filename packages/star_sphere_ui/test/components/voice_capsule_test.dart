@@ -439,15 +439,30 @@ void main() {
       },
     );
 
-    testWidgets('capsule width follows the state', (tester) async {
-      double width() =>
-          tester.getSize(find.byKey(const Key('nexa_voice_pill'))).width;
+    testWidgets('the orb look follows the state: listening is an open '
+        'ring, speaking a filled accent disc', (tester) async {
+      BoxDecoration disc() =>
+          tester
+                  .widget<AnimatedContainer>(
+                    find
+                        .descendant(
+                          of: find.byKey(const Key('nexa_voice_pill')),
+                          matching: find.byType(AnimatedContainer),
+                        )
+                        .first,
+                  )
+                  .decoration!
+              as BoxDecoration;
       await tester.pumpWidget(capsule(state: VoiceState.listening));
       await tester.pumpAndSettle();
-      final listening = width();
-      await tester.pumpWidget(capsule(state: VoiceState.userSpeaking));
+      final listening = disc();
+      expect(listening.border, isNotNull);
+      expect(find.byIcon(Icons.mic_none_rounded), findsWidgets);
+      await tester.pumpWidget(capsule(state: VoiceState.aiSpeaking));
       await tester.pump(const Duration(seconds: 1));
-      expect(width(), greaterThan(listening));
+      final speaking = disc();
+      expect(speaking.border, isNull);
+      expect(speaking.color, isNot(listening.color));
     });
 
     testWidgets('captions can be hidden and shown', (tester) async {

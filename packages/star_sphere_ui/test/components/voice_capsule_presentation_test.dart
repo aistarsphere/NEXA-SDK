@@ -1,6 +1,6 @@
-// Design "04 · Voice": the provider phrase under the caption (also while
-// the assistant speaks) and the orb 120 → 64 px when a panel opens, with
-// the call controls never moving.
+// Design "05 · Calls": the provider phrase under the state label (also
+// while the assistant speaks) and the orb 120 → 64 px when a panel opens,
+// with the call controls never moving.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
@@ -16,6 +16,8 @@ void main() {
     bool compact = false,
     Widget? interaction,
     bool reducedMotion = false,
+    String caption = 'Looking for places that are open now…',
+    NexaVoiceHold? hold,
   }) => harness(
     SizedBox(
       width: 360,
@@ -25,7 +27,7 @@ void main() {
         transcript: [
           VoiceTranscriptEntry(
             speaker: VoiceSpeaker.assistant,
-            text: 'Looking for places that are open now…',
+            text: caption,
             isFinal: false,
             at: DateTime(2026),
           ),
@@ -36,6 +38,8 @@ void main() {
         toolLabel: toolLabel,
         compact: compact,
         interaction: interaction,
+        hold: hold,
+        onResume: () {},
         onEnd: () {},
         onToggleMute: () {},
       ),
@@ -55,7 +59,11 @@ void main() {
       expect(find.text('Searching nearby'), findsOneWidget);
       // The state label stays the speaking state.
       expect(find.text('Speaking'), findsOneWidget);
-      // Under the caption, above the controls.
+      // Design "The call screen": under the state label and hint, above
+      // the captions card and the controls.
+      final hint = tester.getRect(
+        find.byKey(const Key('nexa_voice_state_hint')),
+      );
       final caption = tester.getRect(
         find.textContaining(
           'Looking for places that are open now…',
@@ -64,7 +72,8 @@ void main() {
       );
       final pill = tester.getRect(find.byKey(const Key('nexa_voice_progress')));
       final controls = tester.getRect(find.byKey(const Key('nexa_voice_end')));
-      expect(pill.top, greaterThanOrEqualTo(caption.bottom));
+      expect(pill.top, greaterThanOrEqualTo(hint.bottom));
+      expect(pill.bottom, lessThanOrEqualTo(caption.top));
       expect(pill.bottom, lessThanOrEqualTo(controls.top));
     });
 
@@ -116,11 +125,9 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the pill scales inside the slot without overflowing', (
+    testWidgets('the orb fits inside the slot without overflowing', (
       tester,
     ) async {
-      // The widest pill (speaking) at 120 px would be 390 px wide: it is
-      // scaled down to fit the width.
       await tester.pumpWidget(capsule(state: VoiceState.aiSpeaking));
       await tester.pump(const Duration(milliseconds: 600));
       final pill = tester.getRect(find.byKey(const Key('nexa_voice_pill')));
@@ -163,7 +170,17 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       final controls = tester.getRect(end);
       final tall = tester.getRect(panel);
-      expect(tall.top, moreOrLessEquals(0, epsilon: 1));
+      // All the space above the controls but the compact orb and its
+      // label, which stay readable above it.
+      expect(tall.top, lessThanOrEqualTo(120));
+      expect(
+        tester.getRect(find.byKey(const Key('nexa_voice_orb_slot'))).height,
+        moreOrLessEquals(NexaVoiceCapsule.orbCompactSize, epsilon: 1),
+      );
+      expect(
+        tester.getRect(find.byKey(const Key('nexa_voice_state_label'))).bottom,
+        lessThanOrEqualTo(tall.top),
+      );
       expect(tall.bottom, lessThanOrEqualTo(controls.top));
       expect(tall.height, greaterThan(640 * 0.5));
       expect(end.hitTestable(), findsOneWidget);
@@ -190,6 +207,43 @@ void main() {
             )
             .bottom,
         lessThanOrEqualTo(short.top),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a long caption wraps under the label; the orb keeps its '
+        'size', (tester) async {
+      await tester.pumpWidget(
+        capsule(
+          compact: true,
+          caption: 'Here are the places that are open now near you. ' * 5,
+          interaction: const SizedBox(key: Key('panel'), height: 300),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(
+        tester.getRect(find.byKey(const Key('nexa_voice_orb_slot'))).height,
+        moreOrLessEquals(NexaVoiceCapsule.orbCompactSize, epsilon: 1),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('on hold by another app, Resume stays reachable above a '
+        'tall panel', (tester) async {
+      await tester.pumpWidget(
+        capsule(
+          compact: true,
+          hold: NexaVoiceHold.otherApp,
+          interaction: const SingleChildScrollView(
+            key: Key('panel'),
+            child: SizedBox(height: 2000),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(
+        find.byKey(const Key('nexa_voice_resume')).hitTestable(),
+        findsOneWidget,
       );
       expect(tester.takeException(), isNull);
     });

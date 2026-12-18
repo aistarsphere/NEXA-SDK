@@ -644,6 +644,12 @@ abstract class NexaLocalizations {
   /// **'Unlock to open the app'**
   String get callUnlockToOpenApp;
 
+  /// No description provided for @callLockedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Locked'**
+  String get callLockedBadge;
+
   /// No description provided for @incomingCallTitle.
   ///
   /// In en, this message translates to:
@@ -811,6 +817,24 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Captions are hidden'**
   String get voiceCaptionsHidden;
+
+  /// No description provided for @voiceCaptionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Live captions'**
+  String get voiceCaptionsTitle;
+
+  /// No description provided for @voiceCaptionsHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get voiceCaptionsHide;
+
+  /// No description provided for @voiceCaptionsShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get voiceCaptionsShow;
 
   /// No description provided for @voicePartial.
   ///

@@ -385,7 +385,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('nexa_deletion_local')), findsOneWidget);
     expect(
-      tester.widget<Text>(find.byKey(const Key('nexa_deletion_server'))).data,
+      tester
+          .widget<StarSphereNotice>(
+            find.byKey(const Key('nexa_deletion_server')),
+          )
+          .text,
       "Server deletion isn't available yet, so nothing was deleted on the "
       'server.',
     );

@@ -29,12 +29,37 @@ class NexaVoiceIdentityNote extends StatelessWidget {
       builder: (context, s, _) {
         final text = textFor(l10n, s);
         if (text == null) return const SizedBox.shrink();
-        return NexaStatusBanner(
+        // Design: one quiet centred line under the call's top bar.
+        final skin = StarSphereSkin.of(context);
+        final applied = s.voiceIdentity?.applied ?? false;
+        return Padding(
           key: const Key('nexa_voice_identity_note'),
-          tone: s.voiceIdentity?.applied ?? false
-              ? NexaBannerTone.success
-              : NexaBannerTone.info,
-          message: text,
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+          child: Semantics(
+            liveRegion: true,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  s.switchingVoice
+                      ? Icons.sync_rounded
+                      : applied
+                      ? Icons.record_voice_over_outlined
+                      : Icons.info_outline_rounded,
+                  size: 14,
+                  color: skin.muted,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    text,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12, color: skin.muted),
+                  ),
+                ),
+              ],
+            ),
+          ),
         );
       },
     );

@@ -309,6 +309,9 @@ class NexaLocalizationsEn extends NexaLocalizations {
   String get callUnlockToOpenApp => 'Unlock to open the app';
 
   @override
+  String get callLockedBadge => 'Locked';
+
+  @override
   String get incomingCallTitle => 'Incoming call';
 
   @override
@@ -392,6 +395,15 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get voiceCaptionsHidden => 'Captions are hidden';
+
+  @override
+  String get voiceCaptionsTitle => 'Live captions';
+
+  @override
+  String get voiceCaptionsHide => 'Hide';
+
+  @override
+  String get voiceCaptionsShow => 'Show';
 
   @override
   String get voicePartial => 'Partial';

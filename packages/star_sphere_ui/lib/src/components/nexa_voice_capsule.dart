@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -5,22 +6,9 @@ import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_ui/l10n/generated/nexa_localizations.dart';
 import 'package:star_sphere_ui/src/components/nexa_rich_text.dart';
 import 'package:star_sphere_ui/src/components/nexa_status_banner.dart';
-import 'package:star_sphere_ui/src/theme/nexa_colors.dart';
 import 'package:star_sphere_ui/src/theme/nexa_motion.dart';
 import 'package:star_sphere_ui/src/theme/star_sphere_skin.dart';
 
-/// Live Voice Capsule: the approved Mocha voice surface (design L1, "Live
-/// conversation"). Captions of both sides fill the screen; a bottom panel
-/// holds the voice capsule, whose width, colour and content change with the
-/// state (mocha bars while the user speaks, slate-blue bars while the
-/// assistant speaks, dots while thinking), the state label and hint, status
-/// flags and the call controls.
-///
-/// Pure presentation: it renders a [VoiceState] plus transcript and raises
-/// callbacks. State changes come from the voice controller (real connection
-/// and agent events), never from timers inside this widget. Bars move only
-/// in speaking states and stay still under reduced motion, where the text
-/// label carries the state.
 /// Where the call is heard, for the output button: the user's choice
 /// (loudspeaker / earpiece) or a connected headset, which takes priority.
 enum NexaVoiceOutput { speaker, earpiece, headset }
@@ -35,6 +23,20 @@ enum NexaVoiceHold {
   otherApp,
 }
 
+/// The call screen's body (design "The call screen, top to bottom"):
+/// banners at the top, the orb with its state label and one-line hint in
+/// the middle (the progress pill under them while a tool runs), the live
+/// captions on one card above the controls, and the round controls (audio
+/// route, mute, hang-up) on the page. A panel ([interaction]) rises over
+/// the area above the controls; the orb then shrinks and the newest
+/// caption line is read under its label.
+///
+/// Pure presentation: it renders a [VoiceState] plus transcript and raises
+/// callbacks. State changes come from the voice controller (real connection
+/// and agent events), never from timers inside this widget. The orb moves
+/// only in live states and stays still under reduced motion, where its
+/// shape and the text label carry the state. Every colour comes from the
+/// skin (the user's accent), except the hang-up red.
 class NexaVoiceCapsule extends StatefulWidget {
   const NexaVoiceCapsule({
     required this.state,
@@ -219,227 +221,528 @@ class _NexaVoiceCapsuleState extends State<NexaVoiceCapsule> {
   @override
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final state = widget.state;
     final error = widget.error;
-    return ColoredBox(
-      color: scheme.surface,
-      child: Column(
-        children: [
-          // The controls keep their natural height at the bottom. The area
-          // above them is shared: banners take their own height (at most
-          // half of it, scrolling inside; they can be tall at large text) and
-          // the captions get the rest. A Flexible banner area would take half
-          // of the free space even when empty and lift the controls.
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, area) => Column(
-                children: [
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: area.maxHeight * 0.5,
-                    ),
-                    child: SingleChildScrollView(
-                      child: Column(
-                        children: [
-                          if (!widget.eventsVerified && _inCall)
-                            NexaStatusBanner(
-                              key: const Key('nexa_voice_unverified_banner'),
-                              tone: NexaBannerTone.warning,
-                              message: l10n.voiceUnverifiedEvents,
-                            ),
-                          if (error != null)
-                            NexaStatusBanner(
-                              key: const Key('nexa_voice_error_banner'),
-                              tone: NexaBannerTone.error,
-                              message: NexaVoiceCapsule.voiceErrorText(
-                                l10n,
-                                error,
-                              ),
-                              actionLabel: state == VoiceState.microphoneDenied
-                                  ? (widget.onOpenSettings == null
-                                        ? null
-                                        : l10n.voiceOpenSettings)
-                                  : (widget.onRetry == null
-                                        ? null
-                                        : l10n.voiceRetry),
-                              onAction: state == VoiceState.microphoneDenied
-                                  ? widget.onOpenSettings
-                                  : widget.onRetry,
-                            )
-                          else if (state == VoiceState.weakNetwork ||
-                              state == VoiceState.reconnecting)
-                            // One notice for connection trouble, weak or lost.
-                            NexaStatusBanner(
-                              key: const Key('nexa_voice_connection_banner'),
-                              tone: NexaBannerTone.warning,
-                              message: state == VoiceState.weakNetwork
-                                  ? l10n.voiceHintWeakNetwork
-                                  : l10n.voiceHintReconnecting,
-                            )
-                          else if (widget.notice != null)
-                            NexaStatusBanner(
-                              key: const Key('nexa_voice_agent_issue'),
-                              tone: NexaBannerTone.warning,
-                              message: widget.notice!,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  // The rest is the call's own content. A panel (a review,
-                  // a list, a detail, a form) takes what it needs, up to
-                  // all of it, and scrolls inside beyond that; the captions
-                  // get what is left above it. The controls below keep
-                  // their place whatever the panel's size.
-                  Expanded(
-                    child: CustomMultiChildLayout(
-                      delegate: _CallBodyLayout(),
+    final phrase = widget.progress;
+    final progress = _inCall && phrase != null && phrase.trim().isNotEmpty
+        ? phrase
+        : null;
+    // The design: the page itself (the style's backdrop shows through),
+    // banners at the top, the orb with its label in the middle, the
+    // captions card above the controls, the controls on the page.
+    return Column(
+      children: [
+        // The controls keep their natural height at the bottom. The area
+        // above them is shared: banners take their own height (at most
+        // half of it, scrolling inside; they can be tall at large text) and
+        // the call's content gets the rest.
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, area) => Column(
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: area.maxHeight * 0.5),
+                  child: SingleChildScrollView(
+                    child: Column(
                       children: [
-                        LayoutId(
-                          id: _CallBodySlot.captions,
-                          child: ClipRect(
-                            child: _captions
-                                ? _Captions(entries: widget.transcript)
-                                : Center(
-                                    child: Text(
-                                      l10n.voiceCaptionsHidden,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium
-                                          ?.copyWith(
-                                            color: scheme.onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ),
+                        if (!widget.eventsVerified && _inCall)
+                          NexaStatusBanner(
+                            key: const Key('nexa_voice_unverified_banner'),
+                            tone: NexaBannerTone.warning,
+                            message: l10n.voiceUnverifiedEvents,
                           ),
-                        ),
-                        if (widget.progress case final phrase?
-                            when _inCall && phrase.trim().isNotEmpty)
-                          LayoutId(
-                            id: _CallBodySlot.progress,
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                              child: _ProgressPill(text: phrase),
+                        if (error != null)
+                          NexaStatusBanner(
+                            key: const Key('nexa_voice_error_banner'),
+                            tone: NexaBannerTone.error,
+                            message: NexaVoiceCapsule.voiceErrorText(
+                              l10n,
+                              error,
                             ),
+                            actionLabel: state == VoiceState.microphoneDenied
+                                ? (widget.onOpenSettings == null
+                                      ? null
+                                      : l10n.voiceOpenSettings)
+                                : (widget.onRetry == null
+                                      ? null
+                                      : l10n.voiceRetry),
+                            onAction: state == VoiceState.microphoneDenied
+                                ? widget.onOpenSettings
+                                : widget.onRetry,
+                          )
+                        else if (state == VoiceState.weakNetwork ||
+                            state == VoiceState.reconnecting)
+                          // One notice for connection trouble, weak or lost.
+                          NexaStatusBanner(
+                            key: const Key('nexa_voice_connection_banner'),
+                            tone: NexaBannerTone.warning,
+                            message: state == VoiceState.weakNetwork
+                                ? l10n.voiceHintWeakNetwork
+                                : l10n.voiceHintReconnecting,
+                          )
+                        else if (widget.notice != null)
+                          NexaStatusBanner(
+                            key: const Key('nexa_voice_agent_issue'),
+                            tone: NexaBannerTone.warning,
+                            message: widget.notice!,
                           ),
-                        if (widget.interaction case final panel?)
-                          LayoutId(id: _CallBodySlot.panel, child: panel),
                       ],
                     ),
                   ),
-                ],
-              ),
+                ),
+                // The rest is the call's own content. A panel (a review,
+                // a list, a detail, a form) rises from the bottom and takes
+                // what it needs, up to all of it, scrolling inside beyond
+                // that; the orb, its label and the live caption get what
+                // is left above it. The controls below keep their place
+                // whatever the panel's size.
+                Expanded(
+                  child: CustomMultiChildLayout(
+                    delegate: _CallBodyLayout(
+                      // The orb (compact), its label and, on hold by
+                      // another app, Resume always stay above a panel.
+                      stageMin:
+                          NexaVoiceCapsule.orbCompactSize +
+                          40 +
+                          (_inCall &&
+                                  widget.hold == NexaVoiceHold.otherApp &&
+                                  widget.onResume != null
+                              ? 54
+                              : 0),
+                    ),
+                    children: [
+                      LayoutId(
+                        id: _CallBodySlot.stage,
+                        child: _Stage(
+                          state: state,
+                          muted: widget.muted,
+                          inCall: _inCall,
+                          agentPresent: widget.agentPresent,
+                          toolLabel: widget.toolLabel,
+                          interruptConfirmed: widget.interruptConfirmed,
+                          hold: widget.hold,
+                          onResume: widget.onResume,
+                          progress: progress,
+                          compact: widget.compact,
+                          // With a panel open the captions card makes room:
+                          // the newest line is read under the label.
+                          caption: widget.compact && _captions
+                              ? widget.transcript.lastOrNull
+                              : null,
+                        ),
+                      ),
+                      if (!widget.compact)
+                        LayoutId(
+                          id: _CallBodySlot.captions,
+                          child: _CaptionsCard(
+                            entries: widget.transcript,
+                            shown: _captions,
+                            onToggle: () =>
+                                setState(() => _captions = !_captions),
+                          ),
+                        ),
+                      if (widget.interaction case final panel?)
+                        LayoutId(id: _CallBodySlot.panel, child: panel),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-          _Panel(
-            state: state,
-            muted: widget.muted,
-            inCall: _inCall,
-            agentPresent: widget.agentPresent,
-            toolLabel: widget.toolLabel,
-            interruptConfirmed: widget.interruptConfirmed,
-            captions: _captions,
-            // The error banner already offers "Try again"; avoid two.
-            retryLabel: error == null,
-            onStart: widget.onStart,
-            onEnd: widget.onEnd,
-            onToggleMute: widget.onToggleMute,
-            onToggleCaptions: () => setState(() => _captions = !_captions),
-            output: widget.output,
-            onToggleOutput: widget.onToggleOutput,
-            hold: widget.hold,
-            onResume: widget.onResume,
-            compact: widget.compact,
-          ),
-        ],
-      ),
+        ),
+        _Controls(
+          inCall: _inCall,
+          canMute:
+              _inCall &&
+              state != VoiceState.connecting &&
+              state != VoiceState.reconnecting,
+          muted: widget.muted,
+          // The error banner already offers "Try again"; avoid two.
+          startLabel:
+              error == null &&
+                  (state == VoiceState.disconnected ||
+                      state == VoiceState.ended)
+              ? l10n.voiceRetry
+              : l10n.voiceStart,
+          onStart: widget.onStart,
+          onEnd: widget.onEnd,
+          onToggleMute: widget.onToggleMute,
+          output: widget.output,
+          onToggleOutput: widget.onToggleOutput,
+        ),
+      ],
     );
   }
 }
 
-enum _CallBodySlot { captions, progress, panel }
+enum _CallBodySlot { stage, captions, panel }
 
 /// The call's content above the controls: the panel at the bottom with
-/// the height it asks for (at most what is there), the progress phrase
-/// above it, the captions in what is left.
+/// the height it asks for (at most what is there less [stageMin]), the
+/// captions card above the controls with its own height (at most 40 % of
+/// the area), the orb and its label centred in what is left.
 class _CallBodyLayout extends MultiChildLayoutDelegate {
+  _CallBodyLayout({required this.stageMin});
+
+  /// Kept for the orb and its label whatever the panel's size.
+  final double stageMin;
+
   @override
   void performLayout(Size size) {
-    final width = BoxConstraints.tightFor(width: size.width);
-    var progress = Size.zero;
-    if (hasChild(_CallBodySlot.progress)) {
-      // Its own height, as in a column (it centres itself in the width).
-      progress = layoutChild(_CallBodySlot.progress, width);
-    }
     var panel = Size.zero;
     if (hasChild(_CallBodySlot.panel)) {
       panel = layoutChild(
         _CallBodySlot.panel,
-        width.copyWith(
-          maxHeight: (size.height - progress.height).clamp(0.0, size.height),
+        BoxConstraints(
+          minWidth: size.width,
+          maxWidth: size.width,
+          maxHeight: math.max(0, size.height - stageMin),
         ),
       );
+      positionChild(_CallBodySlot.panel, Offset(0, size.height - panel.height));
     }
-    final rest = (size.height - progress.height - panel.height).clamp(
+    var captions = Size.zero;
+    if (hasChild(_CallBodySlot.captions)) {
+      final room = (size.height - panel.height).clamp(0.0, size.height);
+      captions = layoutChild(
+        _CallBodySlot.captions,
+        BoxConstraints(
+          minWidth: size.width,
+          maxWidth: size.width,
+          maxHeight: math.min(room, size.height * 0.4),
+        ),
+      );
+      positionChild(
+        _CallBodySlot.captions,
+        Offset(0, size.height - panel.height - captions.height),
+      );
+    }
+    final rest = (size.height - panel.height - captions.height).clamp(
       0.0,
       size.height,
     );
     layoutChild(
-      _CallBodySlot.captions,
+      _CallBodySlot.stage,
       BoxConstraints.tight(Size(size.width, rest)),
     );
-    positionChild(_CallBodySlot.captions, Offset.zero);
-    if (hasChild(_CallBodySlot.progress)) {
-      positionChild(_CallBodySlot.progress, Offset(0, rest));
-    }
-    if (hasChild(_CallBodySlot.panel)) {
-      positionChild(_CallBodySlot.panel, Offset(0, size.height - panel.height));
-    }
+    positionChild(_CallBodySlot.stage, Offset.zero);
   }
 
   @override
-  bool shouldRelayout(_CallBodyLayout oldDelegate) => false;
+  bool shouldRelayout(_CallBodyLayout oldDelegate) =>
+      oldDelegate.stageMin != stageMin;
 }
 
-class _Captions extends StatelessWidget {
-  const _Captions({required this.entries});
-  final List<VoiceTranscriptEntry> entries;
+/// The orb, the state label and its one-line hint, centred; under them the
+/// provider's progress phrase and, on hold by another app, Resume. With a
+/// panel open ([compact]) the orb shrinks and the newest caption line is
+/// read here instead of the captions card.
+class _Stage extends StatelessWidget {
+  const _Stage({
+    required this.state,
+    required this.muted,
+    required this.inCall,
+    required this.agentPresent,
+    required this.compact,
+    this.toolLabel,
+    this.interruptConfirmed = false,
+    this.hold,
+    this.onResume,
+    this.progress,
+    this.caption,
+  });
+
+  final VoiceState state;
+  final bool muted;
+  final bool inCall;
+  final bool agentPresent;
+  final bool compact;
+  final String? toolLabel;
+  final bool interruptConfirmed;
+  final NexaVoiceHold? hold;
+  final VoidCallback? onResume;
+  final String? progress;
+  final VoiceTranscriptEntry? caption;
 
   @override
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    if (entries.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Text(
-            l10n.voiceCaptionsEmpty,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: scheme.onSurfaceVariant,
+    final skin = StarSphereSkin.of(context);
+    final showTool =
+        toolLabel != null &&
+        inCall &&
+        state != VoiceState.aiSpeaking &&
+        state != VoiceState.userSpeaking &&
+        state != VoiceState.bargeIn;
+    final held = inCall ? hold : null;
+    final mutedNow =
+        inCall &&
+        muted &&
+        (state == VoiceState.listening ||
+            state == VoiceState.userSpeaking ||
+            state == VoiceState.muted);
+    final label = held != null
+        ? nexaVoiceHoldLabel(l10n, held)
+        : showTool
+        ? toolLabel!
+        : mutedNow
+        ? l10n.voiceStateMuted
+        : NexaVoiceCapsule.voiceStateLabel(
+            l10n,
+            state,
+            interruptConfirmed: interruptConfirmed,
+          );
+    final waiting = inCall && !agentPresent;
+    final hint = mutedNow
+        ? l10n.voiceHintMuted
+        : NexaVoiceCapsule.voiceStateHint(l10n, state);
+    final look = held != null || mutedNow
+        ? StarSphereOrbLook.muted
+        : showTool
+        ? StarSphereOrbLook.tool
+        : StarSphereCallOrb.lookFor(state);
+    Widget content(VoiceTranscriptEntry? line) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          label: l10n.semanticsVoiceOrb(label),
+          child: ExcludeSemantics(
+            // 120 px alone, 64 px while a panel is open; the orb scales
+            // uniformly inside the slot, the controls below stay put.
+            child: AnimatedContainer(
+              key: const Key('nexa_voice_orb_slot'),
+              duration: NexaMotion.of(context, NexaMotion.medium),
+              curve: NexaMotion.emphasized,
+              height: compact
+                  ? NexaVoiceCapsule.orbCompactSize
+                  : NexaVoiceCapsule.orbSize,
+              alignment: Alignment.center,
+              child: FittedBox(
+                child: StarSphereCallOrb(
+                  key: const Key('nexa_voice_pill'),
+                  look: look,
+                ),
+              ),
             ),
           ),
         ),
-      );
-    }
-    // The design: the captions sit on one card at the bottom of the call.
+        SizedBox(height: compact ? 8 : 14),
+        Semantics(
+          liveRegion: true,
+          child: AnimatedSwitcher(
+            duration: NexaMotion.of(context, NexaMotion.medium),
+            switchInCurve: NexaMotion.emphasizedDecelerate,
+            transitionBuilder: (child, a) => FadeTransition(
+              opacity: a,
+              child: SlideTransition(
+                position: Tween(
+                  begin: const Offset(0, 0.25),
+                  end: Offset.zero,
+                ).animate(a),
+                child: child,
+              ),
+            ),
+            child: Text(
+              label,
+              key: const Key('nexa_voice_state_label'),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: compact ? 13.5 : 17,
+                height: 1.35,
+                fontWeight: FontWeight.w700,
+                color: compact ? skin.accentInk : _labelColor(skin),
+              ),
+            ),
+          ),
+        ),
+        if (!compact || waiting) ...[
+          const SizedBox(height: 6),
+          Text(
+            waiting ? l10n.voiceAgentWaiting : hint,
+            key: waiting
+                ? const Key('nexa_voice_agent_waiting')
+                : const Key('nexa_voice_state_hint'),
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13.5, height: 1.48, color: skin.muted),
+          ),
+        ],
+        if (line != null) ...[
+          const SizedBox(height: 6),
+          Text.rich(
+            TextSpan(text: line.text),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            textDirection: nexaTextDirectionOf(line.text),
+            style: TextStyle(
+              fontSize: 15,
+              height: 1.6,
+              fontWeight: FontWeight.w500,
+              color: line.isFinal ? skin.ink : skin.muted,
+            ),
+          ),
+        ],
+        if (progress case final phrase?) ...[
+          const SizedBox(height: 12),
+          _ProgressPill(text: phrase),
+        ],
+        if (held == NexaVoiceHold.otherApp && onResume != null) ...[
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            key: const Key('nexa_voice_resume'),
+            onPressed: onResume,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              backgroundColor: skin.accent,
+              foregroundColor: skin.onAccent,
+              shape: const StadiumBorder(),
+              textStyle: const TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            icon: const Icon(Icons.play_arrow_rounded, size: 20),
+            label: Text(l10n.voiceResume),
+          ),
+        ],
+      ],
+    );
+    // Whatever room is left: centred, scaled down (never overflowing) when
+    // a tall panel or large text leaves little.
+    // Text wraps at the stage's width; only the height is scaled.
+    return ClipRect(
+      child: LayoutBuilder(
+        builder: (context, box) => Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: SizedBox(
+              width: box.maxWidth,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                // The caption line goes first when the room is small: the
+                // orb and its label never shrink for it.
+                child: content(box.maxHeight >= 200 ? caption : null),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Color _labelColor(StarSphereSkin skin) => switch (state) {
+    VoiceState.bargeIn ||
+    VoiceState.reconnecting ||
+    VoiceState.weakNetwork => skin.warn,
+    VoiceState.microphoneDenied ||
+    VoiceState.quotaExceeded ||
+    VoiceState.disconnected => skin.error,
+    _ => skin.ink,
+  };
+}
+
+/// The captions of both sides on one card above the controls: a header
+/// ("Live captions" and Hide / Show) and the turns, the newest at the
+/// bottom.
+class _CaptionsCard extends StatelessWidget {
+  const _CaptionsCard({
+    required this.entries,
+    required this.shown,
+    required this.onToggle,
+  });
+
+  final List<VoiceTranscriptEntry> entries;
+  final bool shown;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = NexaLocalizations.of(context);
+    final skin = StarSphereSkin.of(context);
+    final empty = Text(
+      shown ? l10n.voiceCaptionsEmpty : l10n.voiceCaptionsHidden,
+      style: TextStyle(fontSize: 13.5, height: 1.5, color: skin.muted),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: StarSphereSkinSurface(
         radius: BorderRadius.circular(18),
-        child: ListView.separated(
-          key: const Key('nexa_voice_transcript'),
-          reverse: true,
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          itemCount: entries.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 10),
-          itemBuilder: (context, i) {
-            final e = entries[entries.length - 1 - i];
-            return _Turn(entry: e, key: ValueKey('turn_${e.at}_${e.speaker}'));
-          },
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 4, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.voiceCaptionsTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: skin.muted,
+                      ),
+                    ),
+                  ),
+                  Semantics(
+                    button: true,
+                    label: shown
+                        ? l10n.voiceHideCaptions
+                        : l10n.voiceShowCaptions,
+                    excludeSemantics: true,
+                    child: TextButton(
+                      key: const Key('nexa_voice_captions'),
+                      onPressed: onToggle,
+                      style: TextButton.styleFrom(
+                        foregroundColor: skin.accentInk,
+                        minimumSize: const Size(48, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        textStyle: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      child: Text(
+                        shown ? l10n.voiceCaptionsHide : l10n.voiceCaptionsShow,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (!shown || entries.isEmpty)
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsetsDirectional.only(end: 10),
+                    child: empty,
+                  ),
+                )
+              else
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 10),
+                    child: ListView.separated(
+                      key: const Key('nexa_voice_transcript'),
+                      reverse: true,
+                      shrinkWrap: true,
+                      padding: EdgeInsets.zero,
+                      itemCount: entries.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (context, i) {
+                        final e = entries[entries.length - 1 - i];
+                        return _Turn(
+                          entry: e,
+                          key: ValueKey('turn_${e.at}_${e.speaker}'),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -460,15 +763,18 @@ class _Turn extends StatelessWidget {
       children: [
         SizedBox(
           width: 44,
-          child: Text(
-            isUser ? l10n.voiceTranscriptYou : l10n.voiceTranscriptAssistant,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12.5,
-              height: 1.6,
-              fontWeight: FontWeight.w700,
-              color: isUser ? skin.muted : skin.accentInk,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              isUser ? l10n.voiceTranscriptYou : l10n.voiceTranscriptAssistant,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.5,
+                fontWeight: FontWeight.w700,
+                color: isUser ? skin.muted : skin.accentInk,
+              ),
             ),
           ),
         ),
@@ -487,8 +793,9 @@ class _Turn extends StatelessWidget {
             ),
             textDirection: nexaTextDirectionOf(entry.text),
             style: TextStyle(
-              fontSize: 14.5,
+              fontSize: 14,
               height: 1.5,
+              fontWeight: isUser ? FontWeight.w400 : FontWeight.w500,
               color: entry.isFinal ? skin.ink : skin.muted,
             ),
           ),
@@ -498,273 +805,12 @@ class _Turn extends StatelessWidget {
   }
 }
 
-class _Panel extends StatelessWidget {
-  const _Panel({
-    required this.state,
-    required this.muted,
-    required this.inCall,
-    required this.agentPresent,
-    required this.captions,
-    required this.retryLabel,
-    required this.onToggleCaptions,
-    this.toolLabel,
-    this.interruptConfirmed = false,
-    this.onStart,
-    this.onEnd,
-    this.onToggleMute,
-    this.output,
-    this.onToggleOutput,
-    this.hold,
-    this.onResume,
-    this.compact = false,
-  });
-
-  final bool compact;
-
-  final NexaVoiceOutput? output;
-  final VoidCallback? onToggleOutput;
-  final NexaVoiceHold? hold;
-  final VoidCallback? onResume;
-  final bool interruptConfirmed;
-  final String? toolLabel;
-  final VoiceState state;
-  final bool muted;
-  final bool inCall;
-  final bool agentPresent;
-  final bool captions;
-  final bool retryLabel;
-  final VoidCallback onToggleCaptions;
-  final VoidCallback? onStart;
-  final VoidCallback? onEnd;
-  final VoidCallback? onToggleMute;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = NexaLocalizations.of(context);
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final colors = NexaColors.of(context);
-    final showTool =
-        toolLabel != null &&
-        inCall &&
-        state != VoiceState.aiSpeaking &&
-        state != VoiceState.userSpeaking &&
-        state != VoiceState.bargeIn;
-    final held = inCall ? hold : null;
-    final label = held != null
-        ? nexaVoiceHoldLabel(l10n, held)
-        : showTool
-        ? toolLabel!
-        : NexaVoiceCapsule.voiceStateLabel(
-            l10n,
-            state,
-            interruptConfirmed: interruptConfirmed,
-          );
-    final waiting = inCall && !agentPresent;
-    final hint = NexaVoiceCapsule.voiceStateHint(l10n, state);
-    final canMute =
-        inCall &&
-        state != VoiceState.connecting &&
-        state != VoiceState.reconnecting;
-    final weak = state == VoiceState.weakNetwork;
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(36)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(16, compact ? 12 : 20, 16, 10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Semantics(
-                label: l10n.semanticsVoiceOrb(label),
-                child: ExcludeSemantics(
-                  // 120 px alone, 64 px while a panel is open (the pill
-                  // scales uniformly and never overflows the width); it
-                  // grows upwards, so the controls below stay put.
-                  child: AnimatedContainer(
-                    key: const Key('nexa_voice_orb_slot'),
-                    duration: NexaMotion.of(context, NexaMotion.medium),
-                    curve: NexaMotion.emphasized,
-                    height: compact
-                        ? NexaVoiceCapsule.orbCompactSize
-                        : NexaVoiceCapsule.orbSize,
-                    alignment: Alignment.center,
-                    child: FittedBox(
-                      child: _VoicePill(mode: _PillMode.of(state, muted)),
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(height: compact ? 6 : 12),
-              ConstrainedBox(
-                constraints: BoxConstraints(minHeight: compact ? 0 : 48),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Semantics(
-                      liveRegion: true,
-                      child: AnimatedSwitcher(
-                        duration: NexaMotion.of(context, NexaMotion.medium),
-                        switchInCurve: NexaMotion.emphasizedDecelerate,
-                        transitionBuilder: (child, a) => FadeTransition(
-                          opacity: a,
-                          child: SlideTransition(
-                            position: Tween(
-                              begin: const Offset(0, 0.25),
-                              end: Offset.zero,
-                            ).animate(a),
-                            child: child,
-                          ),
-                        ),
-                        child: Text(
-                          label,
-                          key: const Key('nexa_voice_state_label'),
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            color: _labelColor(state, scheme, colors),
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (!compact || waiting) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        waiting ? l10n.voiceAgentWaiting : hint,
-                        key: waiting
-                            ? const Key('nexa_voice_agent_waiting')
-                            : const Key('nexa_voice_state_hint'),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              SizedBox(height: compact ? 4 : 8),
-              if (!compact || muted || weak)
-                SizedBox(
-                  height: 26,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (inCall && muted)
-                        _Flag(
-                          icon: Icons.mic_off_rounded,
-                          text: l10n.voiceFlagMuted,
-                          bg: scheme.errorContainer,
-                          fg: scheme.onErrorContainer,
-                        ),
-                      if (inCall && muted && weak) const SizedBox(width: 6),
-                      if (weak)
-                        _Flag(
-                          icon: Icons.network_check_rounded,
-                          text: l10n.voiceFlagWeakNetwork,
-                          bg: colors.warningContainer,
-                          fg: colors.warning,
-                        ),
-                    ],
-                  ),
-                ),
-              if (held == NexaVoiceHold.otherApp && onResume != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: FilledButton.tonalIcon(
-                    key: const Key('nexa_voice_resume'),
-                    onPressed: onResume,
-                    icon: const Icon(Icons.play_arrow_rounded),
-                    label: Text(l10n.voiceResume),
-                  ),
-                ),
-              const SizedBox(height: 6),
-              _Controls(
-                inCall: inCall,
-                canMute: canMute,
-                muted: muted,
-                captions: captions,
-                startLabel:
-                    retryLabel &&
-                        (state == VoiceState.disconnected ||
-                            state == VoiceState.ended)
-                    ? l10n.voiceRetry
-                    : l10n.voiceStart,
-                onStart: onStart,
-                onEnd: onEnd,
-                onToggleMute: onToggleMute,
-                onToggleCaptions: onToggleCaptions,
-                output: output,
-                onToggleOutput: onToggleOutput,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  static Color _labelColor(VoiceState s, ColorScheme scheme, NexaColors c) =>
-      switch (s) {
-        VoiceState.userSpeaking => scheme.primary,
-        VoiceState.aiSpeaking => c.info,
-        VoiceState.bargeIn ||
-        VoiceState.reconnecting ||
-        VoiceState.weakNetwork ||
-        VoiceState.modelBusy => c.warning,
-        VoiceState.microphoneDenied ||
-        VoiceState.quotaExceeded ||
-        VoiceState.disconnected => scheme.error,
-        _ => scheme.onSurface,
-      };
-}
-
-class _Flag extends StatelessWidget {
-  const _Flag({
-    required this.icon,
-    required this.text,
-    required this.bg,
-    required this.fg,
-  });
-  final IconData icon;
-  final String text;
-  final Color bg;
-  final Color fg;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    decoration: BoxDecoration(
-      color: bg,
-      borderRadius: BorderRadius.circular(6),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 14, color: fg),
-        const SizedBox(width: 4),
-        Text(
-          text,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: fg),
-        ),
-      ],
-    ),
-  );
-}
-
 class _Controls extends StatelessWidget {
   const _Controls({
     required this.inCall,
     required this.canMute,
     required this.muted,
-    required this.captions,
     required this.startLabel,
-    required this.onToggleCaptions,
     this.onStart,
     this.onEnd,
     this.onToggleMute,
@@ -776,9 +822,7 @@ class _Controls extends StatelessWidget {
   final bool inCall;
   final bool canMute;
   final bool muted;
-  final bool captions;
   final String startLabel;
-  final VoidCallback onToggleCaptions;
   final VoidCallback? onStart;
   final VoidCallback? onEnd;
   final VoidCallback? onToggleMute;
@@ -788,24 +832,34 @@ class _Controls extends StatelessWidget {
     final l10n = NexaLocalizations.of(context);
     final skin = StarSphereSkin.of(context);
     if (!inCall) {
-      return SizedBox(
-        height: 64,
-        width: double.infinity,
-        child: FilledButton.icon(
-          key: const Key('nexa_voice_start'),
-          onPressed: onStart,
-          style: FilledButton.styleFrom(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(32),
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
+          child: SizedBox(
+            height: 56,
+            width: double.infinity,
+            child: FilledButton.icon(
+              key: const Key('nexa_voice_start'),
+              onPressed: onStart,
+              style: FilledButton.styleFrom(
+                backgroundColor: skin.accent,
+                foregroundColor: skin.onAccent,
+                shape: const StadiumBorder(),
+                textStyle: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              icon: const Icon(Icons.mic_rounded, size: 24),
+              label: Text(startLabel),
             ),
-            textStyle: Theme.of(context).textTheme.titleSmall,
           ),
-          icon: const Icon(Icons.mic_rounded, size: 26),
-          label: Text(startLabel),
         ),
       );
     }
-    // The design: round controls spread across the bottom, End first.
+    // The design: three 64 px round buttons on the page, the audio route
+    // at the start, mute in the middle, hang-up at the end.
     Widget round({
       required Key key,
       required String tooltip,
@@ -825,232 +879,161 @@ class _Controls extends StatelessWidget {
         fixedSize: const Size(64, 64),
         backgroundColor: bg,
         foregroundColor: fg,
-        disabledBackgroundColor: bg.withValues(alpha: 0.5),
+        disabledBackgroundColor: bg.withValues(alpha: bg.a * 0.5),
         disabledForegroundColor: fg.withValues(alpha: 0.5),
         shape: const CircleBorder(),
       ),
       icon: Icon(icon, semanticLabel: semanticLabel),
     );
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: [
+    final buttons = [
+      if (output case final out?)
         round(
-          key: const Key('nexa_voice_end'),
-          tooltip: l10n.semanticsEndCallButton,
-          icon: Icons.call_end_rounded,
-          onPressed: onEnd,
-          bg: const Color(0xFFD93A2F),
-          fg: Colors.white,
-          semanticLabel: l10n.voiceEnd,
+          key: const Key('nexa_voice_output'),
+          tooltip: nexaVoiceOutputTooltip(l10n, out),
+          icon: nexaVoiceOutputIcon(out),
+          onPressed: onToggleOutput,
+          selected: out == NexaVoiceOutput.speaker,
+          bg: out == NexaVoiceOutput.speaker ? skin.accentSoft : skin.surface2,
+          fg: out == NexaVoiceOutput.speaker ? skin.accentInk : skin.ink,
         ),
-        round(
-          key: const Key('nexa_voice_mute'),
-          tooltip: muted
-              ? l10n.semanticsUnmuteButton
-              : l10n.semanticsMuteButton,
-          icon: muted ? Icons.mic_off_rounded : Icons.mic_none_rounded,
-          onPressed: canMute ? onToggleMute : null,
-          selected: muted,
-          bg: muted ? skin.errorSoft : skin.surface2,
-          fg: muted ? skin.error : skin.ink,
+      round(
+        key: const Key('nexa_voice_mute'),
+        tooltip: muted ? l10n.semanticsUnmuteButton : l10n.semanticsMuteButton,
+        icon: muted ? Icons.mic_off_rounded : Icons.mic_none_rounded,
+        onPressed: canMute ? onToggleMute : null,
+        selected: muted,
+        bg: muted ? skin.ink : skin.surface2,
+        fg: muted ? skin.bg : skin.ink,
+      ),
+      round(
+        key: const Key('nexa_voice_end'),
+        tooltip: l10n.semanticsEndCallButton,
+        icon: Icons.call_end_rounded,
+        onPressed: onEnd,
+        bg: StarSphereCallColors.endCall,
+        fg: StarSphereCallColors.onEndCall,
+        semanticLabel: l10n.voiceEnd,
+      ),
+    ];
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(32, 14, 32, 24),
+        child: Row(
+          mainAxisAlignment: buttons.length > 2
+              ? MainAxisAlignment.spaceBetween
+              : MainAxisAlignment.spaceEvenly,
+          children: buttons,
         ),
-        if (output case final out?)
-          round(
-            key: const Key('nexa_voice_output'),
-            tooltip: nexaVoiceOutputTooltip(l10n, out),
-            icon: nexaVoiceOutputIcon(out),
-            onPressed: onToggleOutput,
-            selected: out == NexaVoiceOutput.speaker,
-            bg: out == NexaVoiceOutput.speaker
-                ? skin.accentSoft
-                : skin.surface2,
-            fg: out == NexaVoiceOutput.speaker ? skin.accentInk : skin.ink,
-          ),
-        round(
-          key: const Key('nexa_voice_captions'),
-          tooltip: captions ? l10n.voiceHideCaptions : l10n.voiceShowCaptions,
-          icon: captions
-              ? Icons.closed_caption_rounded
-              : Icons.closed_caption_off_rounded,
-          onPressed: onToggleCaptions,
-          selected: captions,
-          bg: captions ? skin.accentSoft : skin.surface2,
-          fg: captions ? skin.accentInk : skin.ink,
-        ),
-      ],
+      ),
     );
   }
 }
 
-enum _PillKind { rest, bars, frozen, dots, icon }
+/// The colours of call meanings that stay the same in every style and
+/// accent.
+abstract final class StarSphereCallColors {
+  /// Hang up / decline.
+  static const Color endCall = Color(0xFFD93A2F);
 
-/// Visual spec of the capsule per state (design `CAPS` table).
-final class _PillMode {
-  const _PillMode(
-    this.width,
-    this.kind, {
-    required this.bg,
-    required this.fg,
-    this.radius = 32,
-    this.icon,
-    this.ring,
-    this.sweep = false,
+  /// The icon on [endCall].
+  static const Color onEndCall = Color(0xFFFFFFFF);
+}
+
+/// The orb's looks (design "Voice states and the orb"): each is distinct
+/// by shape as well as colour, so a still frame (reduced motion) still
+/// reads.
+enum StarSphereOrbLook {
+  /// Before a call and after it: a quiet disc.
+  idle,
+
+  /// Ringing: the accent's soft disc with two halos and a phone.
+  wake,
+
+  /// Setting up: a dashed accent ring.
+  connecting,
+
+  /// The microphone is open: an accent ring with a microphone.
+  listening,
+
+  /// The user speaks: the ring with bars and a halo.
+  userSpeaking,
+
+  /// Thinking or busy: a soft disc with dots.
+  thinking,
+
+  /// A tool runs: a turning accent arc and a search glass.
+  tool,
+
+  /// The assistant speaks: a filled accent disc with bars and a halo.
+  speaking,
+
+  /// Muted or on hold: a quiet ring with a crossed microphone.
+  muted,
+
+  /// Weak network or reconnecting: a dashed warning ring.
+  weak,
+
+  /// Microphone denied, quota reached or failed: an error ring.
+  error,
+}
+
+/// The assistant's presence on the call screen, the ringing screen and the
+/// compact call: a disc whose look follows a real state. Every colour
+/// comes from the skin (the user's accent).
+class StarSphereCallOrb extends StatefulWidget {
+  const StarSphereCallOrb({
+    required this.look,
+    this.size = 120,
+    this.animate = true,
+    super.key,
   });
 
-  final double width;
-  final _PillKind kind;
-  final Color Function(ColorScheme, NexaColors) bg;
-  final Color Function(ColorScheme, NexaColors) fg;
-  final double radius;
-  final IconData? icon;
-  final Color Function(ColorScheme, NexaColors)? ring;
-  final bool sweep;
+  final StarSphereOrbLook look;
+  final double size;
 
-  static _PillMode of(VoiceState s, bool muted) {
-    if (muted &&
-        (s == VoiceState.listening ||
-            s == VoiceState.userSpeaking ||
-            s == VoiceState.muted)) {
-      return _muted;
-    }
-    return switch (s) {
-      VoiceState.idle => _PillMode(
-        80,
-        _PillKind.rest,
-        bg: (c, _) => c.surfaceContainerHigh,
-        fg: (c, _) => c.onSurfaceVariant,
-      ),
-      VoiceState.connecting => _PillMode(
-        124,
-        _PillKind.dots,
-        bg: (c, _) => c.surfaceContainerHigh,
-        fg: (c, _) => c.primary,
-        sweep: true,
-      ),
-      VoiceState.listening => _PillMode(
-        112,
-        _PillKind.rest,
-        bg: (c, _) => c.surfaceContainerLowest,
-        fg: (c, _) => c.primary,
-        ring: (c, _) => c.primary,
-      ),
-      VoiceState.weakNetwork => _PillMode(
-        112,
-        _PillKind.rest,
-        bg: (c, _) => c.surfaceContainerLowest,
-        fg: (_, n) => n.warning,
-        ring: (_, n) => n.warning,
-      ),
-      VoiceState.userSpeaking => _PillMode(
-        208,
-        _PillKind.bars,
-        bg: (c, _) => c.primary,
-        fg: (c, _) => c.onPrimary,
-      ),
-      VoiceState.transcribing => _PillMode(
-        152,
-        _PillKind.frozen,
-        bg: (c, _) => c.primaryContainer,
-        fg: (c, _) => c.onPrimaryContainer,
-        sweep: true,
-      ),
-      VoiceState.thinking => _PillMode(
-        128,
-        _PillKind.dots,
-        bg: (c, _) => c.surfaceContainerHighest,
-        fg: (c, _) => c.onSurfaceVariant,
-      ),
-      VoiceState.aiSpeaking => _PillMode(
-        208,
-        _PillKind.bars,
-        bg: (_, n) => n.infoContainer,
-        fg: (_, n) => n.info,
-      ),
-      VoiceState.bargeIn => _PillMode(
-        164,
-        _PillKind.icon,
-        bg: (_, n) => n.warningContainer,
-        fg: (_, n) => n.warning,
-        radius: 22,
-        icon: Icons.front_hand_rounded,
-      ),
-      VoiceState.muted => _muted,
-      VoiceState.reconnecting => _PillMode(
-        152,
-        _PillKind.dots,
-        bg: (_, n) => n.warningContainer,
-        fg: (_, n) => n.warning,
-        ring: (_, n) => n.warning,
-      ),
-      VoiceState.disconnected => _PillMode(
-        80,
-        _PillKind.icon,
-        bg: (c, _) => c.errorContainer,
-        fg: (c, _) => c.error,
-        radius: 20,
-        icon: Icons.wifi_off_rounded,
-      ),
-      VoiceState.modelBusy => _PillMode(
-        128,
-        _PillKind.icon,
-        bg: (c, _) => c.secondaryContainer,
-        fg: (c, _) => c.onSecondaryContainer,
-        icon: Icons.hourglass_top_rounded,
-      ),
-      VoiceState.microphoneDenied => _PillMode(
-        80,
-        _PillKind.icon,
-        bg: (c, _) => c.errorContainer,
-        fg: (c, _) => c.error,
-        radius: 20,
-        icon: Icons.mic_off_rounded,
-      ),
-      VoiceState.quotaExceeded => _PillMode(
-        80,
-        _PillKind.icon,
-        bg: (c, _) => c.errorContainer,
-        fg: (c, _) => c.error,
-        radius: 20,
-        icon: Icons.hourglass_disabled_rounded,
-      ),
-      VoiceState.ended => _PillMode(
-        64,
-        _PillKind.icon,
-        bg: (_, n) => n.successContainer,
-        fg: (_, n) => n.success,
-        icon: Icons.call_end_rounded,
-      ),
-    };
-  }
+  /// False: a still frame (also under reduced motion).
+  final bool animate;
 
-  static final _muted = _PillMode(
-    112,
-    _PillKind.icon,
-    bg: (c, _) => c.errorContainer,
-    fg: (c, _) => c.error,
-    icon: Icons.mic_off_rounded,
-  );
-}
-
-class _VoicePill extends StatefulWidget {
-  const _VoicePill({required this.mode});
-  final _PillMode mode;
+  /// The look for a voice phase.
+  static StarSphereOrbLook lookFor(VoiceState state) => switch (state) {
+    VoiceState.idle || VoiceState.ended => StarSphereOrbLook.idle,
+    VoiceState.connecting => StarSphereOrbLook.connecting,
+    VoiceState.listening => StarSphereOrbLook.listening,
+    VoiceState.userSpeaking ||
+    VoiceState.bargeIn => StarSphereOrbLook.userSpeaking,
+    VoiceState.transcribing ||
+    VoiceState.thinking ||
+    VoiceState.modelBusy => StarSphereOrbLook.thinking,
+    VoiceState.aiSpeaking => StarSphereOrbLook.speaking,
+    VoiceState.muted => StarSphereOrbLook.muted,
+    VoiceState.weakNetwork || VoiceState.reconnecting => StarSphereOrbLook.weak,
+    VoiceState.disconnected ||
+    VoiceState.microphoneDenied ||
+    VoiceState.quotaExceeded => StarSphereOrbLook.error,
+  };
 
   @override
-  State<_VoicePill> createState() => _VoicePillState();
+  State<StarSphereCallOrb> createState() => _StarSphereCallOrbState();
 }
 
-class _VoicePillState extends State<_VoicePill> with TickerProviderStateMixin {
-  // One shared clock drives bars, dots and the sweep.
+class _StarSphereCallOrbState extends State<StarSphereCallOrb>
+    with SingleTickerProviderStateMixin {
+  // One clock drives bars, dots, rings and the wake halo.
   late final AnimationController _clock = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 2400),
   );
 
-  bool get _animates {
-    final m = widget.mode;
-    return m.kind == _PillKind.bars || m.kind == _PillKind.dots || m.sweep;
-  }
+  bool get _moves => switch (widget.look) {
+    StarSphereOrbLook.idle ||
+    StarSphereOrbLook.listening ||
+    StarSphereOrbLook.muted ||
+    StarSphereOrbLook.error => false,
+    _ => true,
+  };
+
+  bool get _reduced => !widget.animate || NexaMotion.reduced(context);
 
   @override
   void didChangeDependencies() {
@@ -1059,18 +1042,18 @@ class _VoicePillState extends State<_VoicePill> with TickerProviderStateMixin {
   }
 
   @override
-  void didUpdateWidget(covariant _VoicePill oldWidget) {
+  void didUpdateWidget(covariant StarSphereCallOrb oldWidget) {
     super.didUpdateWidget(oldWidget);
     _sync();
   }
 
   void _sync() {
-    if (NexaMotion.reduced(context) || !_animates) {
+    if (_reduced || !_moves) {
       _clock
         ..stop()
         ..value = 0;
     } else if (!_clock.isAnimating) {
-      _clock.repeat();
+      unawaited(_clock.repeat());
     }
   }
 
@@ -1082,156 +1065,219 @@ class _VoicePillState extends State<_VoicePill> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final m = widget.mode;
-    final scheme = Theme.of(context).colorScheme;
-    final colors = NexaColors.of(context);
-    final bg = m.bg(scheme, colors);
-    final fg = m.fg(scheme, colors);
-    final ring = m.ring?.call(scheme, colors);
-    final reduced = NexaMotion.reduced(context);
-    final shadow = m.kind == _PillKind.bars
-        ? [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.10),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
+    final skin = StarSphereSkin.of(context);
+    final s = widget.size;
+    final look = widget.look;
+    final reduced = _reduced;
+    // Board sizes are for a 120 px orb.
+    final k = s / 120;
+    Color mix(Color c, double a) => c.withValues(alpha: c.a * a);
+    final (bg, fg) = switch (look) {
+      StarSphereOrbLook.idle => (skin.surface2, skin.muted),
+      StarSphereOrbLook.wake ||
+      StarSphereOrbLook.listening ||
+      StarSphereOrbLook.userSpeaking ||
+      StarSphereOrbLook.thinking => (skin.accentSoft, skin.accentInk),
+      StarSphereOrbLook.connecting => (skin.surface2, skin.muted),
+      StarSphereOrbLook.tool => (skin.surface2, skin.accentInk),
+      StarSphereOrbLook.speaking => (skin.accent, skin.onAccent),
+      StarSphereOrbLook.muted => (skin.surface2, skin.muted),
+      StarSphereOrbLook.weak => (skin.warnSoft, skin.warn),
+      StarSphereOrbLook.error => (skin.errorSoft, skin.error),
+    };
+    final ring = switch (look) {
+      StarSphereOrbLook.listening ||
+      StarSphereOrbLook.userSpeaking => skin.accent,
+      StarSphereOrbLook.muted => skin.line,
+      StarSphereOrbLook.error => skin.error,
+      _ => null,
+    };
+    return AnimatedBuilder(
+      animation: _clock,
+      builder: (context, _) {
+        final t = _clock.value;
+        final pulse = reduced ? 0.5 : 0.5 + 0.5 * math.sin(t * 2 * math.pi);
+        final halos = switch (look) {
+          StarSphereOrbLook.speaking => [(15 * k, mix(skin.accent, 0.22))],
+          StarSphereOrbLook.userSpeaking => [(14 * k, mix(skin.accent, 0.28))],
+          StarSphereOrbLook.thinking => [(13 * k, mix(skin.accentSoft, 0.55))],
+          StarSphereOrbLook.wake => [
+            ((27 + 5 * pulse) * k, mix(skin.accent, 0.10)),
+            (13 * k, mix(skin.accent, 0.22)),
+          ],
+          _ => const <(double, Color)>[],
+        };
+        final Widget mark = switch (look) {
+          StarSphereOrbLook.speaking ||
+          StarSphereOrbLook.userSpeaking => _bars(fg, k, t, reduced),
+          StarSphereOrbLook.thinking ||
+          StarSphereOrbLook.connecting => _dots(fg, k, t, reduced),
+          _ => Icon(
+            switch (look) {
+              StarSphereOrbLook.idle => Icons.graphic_eq_rounded,
+              StarSphereOrbLook.wake => Icons.call_rounded,
+              StarSphereOrbLook.listening => Icons.mic_none_rounded,
+              StarSphereOrbLook.tool => Icons.search_rounded,
+              StarSphereOrbLook.muted => Icons.mic_off_rounded,
+              StarSphereOrbLook.weak => Icons.wifi_rounded,
+              _ => Icons.warning_amber_rounded,
+            },
+            color: fg,
+            size: 34 * k,
+          ),
+        };
+        final arc = switch (look) {
+          StarSphereOrbLook.connecting => (skin.accent, true),
+          StarSphereOrbLook.weak => (skin.warn, true),
+          StarSphereOrbLook.tool => (skin.accentLine, false),
+          _ => null,
+        };
+        return SizedBox.square(
+          dimension: s,
+          child: AnimatedContainer(
+            duration: NexaMotion.of(context, NexaMotion.medium),
+            curve: NexaMotion.emphasized,
+            decoration: BoxDecoration(
+              color: bg,
+              shape: BoxShape.circle,
+              border: ring == null ? null : Border.all(color: ring, width: 3),
+              boxShadow: [
+                for (final (spread, color) in halos)
+                  BoxShadow(color: color, spreadRadius: spread),
+              ],
             ),
-          ]
-        : [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.06),
-              blurRadius: 3,
-              offset: const Offset(0, 1),
-            ),
-          ];
-    return AnimatedContainer(
-      key: const Key('nexa_voice_pill'),
-      duration: reduced ? Duration.zero : const Duration(milliseconds: 550),
-      curve: Curves.easeOutBack,
-      width: m.width,
-      height: 64,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(m.radius),
-        border: ring == null ? null : Border.all(color: ring, width: 2),
-        boxShadow: shadow,
-      ),
-      child: AnimatedBuilder(
-        animation: _clock,
-        builder: (context, _) {
-          final t = _clock.value;
-          return Stack(
             alignment: Alignment.center,
-            children: [
-              if (m.sweep && !reduced)
-                Positioned.fill(
-                  child: FractionalTranslation(
-                    translation: Offset(t * 2.4 % 2 - 1, 0),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            fg.withValues(alpha: 0),
-                            fg.withValues(alpha: 0.22),
-                            fg.withValues(alpha: 0),
-                          ],
-                        ),
-                      ),
+            child: arc == null
+                ? mark
+                : CustomPaint(
+                    size: Size.square(s),
+                    painter: _OrbRing(
+                      color: arc.$1,
+                      track: skin.line,
+                      dashed: arc.$2,
+                      turn: t,
                     ),
+                    child: Center(child: mark),
                   ),
-                ),
-              _content(m, fg, t),
-            ],
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 
-  Widget _content(_PillMode m, Color fg, double t) {
-    switch (m.kind) {
-      case _PillKind.icon:
-        return Icon(m.icon, color: fg, size: 28);
-      case _PillKind.dots:
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < 3; i++) ...[
-              if (i > 0) const SizedBox(width: 8),
-              Transform.translate(
-                offset: Offset(0, -3 * _dot(t * 2.18 - i * 0.16)),
-                child: Opacity(
-                  opacity: 0.35 + 0.65 * _dot(t * 2.18 - i * 0.16),
-                  child: Container(
-                    width: 9,
-                    height: 9,
-                    decoration: BoxDecoration(
-                      color: fg,
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        );
-      case _PillKind.bars:
-      case _PillKind.frozen:
-      case _PillKind.rest:
-        // 13 bars (100 dp) are laid out regardless of the pill width; the
-        // pill clips them in its narrow states, as in the design.
-        return OverflowBox(
-          maxWidth: double.infinity,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var i = 0; i < 13; i++) ...[
-                if (i > 0) const SizedBox(width: 4),
-                // Live bars follow the clock frame by frame; resting and
-                // frozen bars ease between their fixed heights.
-                AnimatedContainer(
-                  duration: m.kind == _PillKind.bars
-                      ? Duration.zero
-                      : NexaMotion.of(context, NexaMotion.medium),
-                  curve: NexaMotion.emphasized,
-                  width: 4,
-                  height: 32 * _barScale(m.kind, i, t),
-                  decoration: BoxDecoration(
-                    color: fg,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ],
-            ],
+  /// Six bars (design heights), moving while someone speaks.
+  Widget _bars(Color color, double k, double t, bool reduced) {
+    const heights = [15.0, 30.0, 40.0, 24.0, 30.0, 13.0];
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < heights.length; i++) ...[
+          if (i > 0) SizedBox(width: 4 * k),
+          AnimatedContainer(
+            // Live bars follow the clock frame by frame.
+            duration: Duration.zero,
+            width: 4 * k,
+            height: heights[i] * k * (reduced ? 1 : _barScale(i, t)),
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(2 * k),
+            ),
           ),
-        );
-    }
+        ],
+      ],
+    );
   }
 
-  /// 0→1→0 bump for the thinking dots.
+  static double _barScale(int i, double t) {
+    final period = 0.36 + ((i * 7) % 5) * 0.08; // seconds
+    final phase = (t * 2.4 / period) + i * 0.035 / period;
+    final f = phase - phase.floorToDouble();
+    final tri = f < 0.5 ? f * 2 : 2 - f * 2;
+    return 0.45 + 0.55 * Curves.easeInOut.transform(tri);
+  }
+
+  Widget _dots(Color color, double k, double t, bool reduced) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (var i = 0; i < 3; i++) ...[
+        if (i > 0) SizedBox(width: 6 * k),
+        Opacity(
+          opacity: reduced ? 1 : 0.4 + 0.6 * _dot(t * 2.18 - i * 0.16),
+          child: Container(
+            width: 8 * k,
+            height: 8 * k,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+        ),
+      ],
+    ],
+  );
+
+  /// 0→1→0 bump.
   static double _dot(double x) {
     final f = x - x.floorToDouble();
     return f < 0.5 ? math.sin(f * 2 * math.pi).abs() : 0;
   }
+}
 
-  static double _barScale(_PillKind kind, int i, double t) {
-    switch (kind) {
-      case _PillKind.rest:
-        return 0.14;
-      case _PillKind.frozen:
-        return 0.22 + 0.3 * math.sin(i * 1.3).abs();
-      case _PillKind.bars:
-        final period = 0.36 + ((i * 7) % 5) * 0.08; // seconds, per design
-        final phase = (t * 2.4 / period) + i * 0.035 / period;
-        final f = phase - phase.floorToDouble();
-        final tri = f < 0.5 ? f * 2 : 2 - f * 2; // alternate
-        return 0.2 + 0.8 * Curves.easeInOut.transform(tri);
-      case _PillKind.dots:
-      case _PillKind.icon:
-        return 0;
+/// A dashed ring (connecting, weak network) or a track with a turning arc
+/// (a tool runs), on the orb's edge.
+class _OrbRing extends CustomPainter {
+  _OrbRing({
+    required this.color,
+    required this.track,
+    required this.dashed,
+    required this.turn,
+  });
+
+  final Color color;
+  final Color track;
+  final bool dashed;
+  final double turn;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const w = 3.0;
+    final rect = (Offset.zero & size).deflate(w / 2);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w
+      ..color = color;
+    final start = turn * 2 * math.pi;
+    if (dashed) {
+      const dashes = 18;
+      const step = 2 * math.pi / dashes;
+      for (var i = 0; i < dashes; i++) {
+        canvas.drawArc(rect, start / 4 + i * step, step * 0.55, false, paint);
+      }
+      return;
     }
+    canvas
+      ..drawArc(
+        rect,
+        0,
+        2 * math.pi,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w
+          ..color = track,
+      )
+      ..drawArc(
+        rect,
+        start - math.pi / 2,
+        math.pi / 2,
+        false,
+        paint..strokeCap = StrokeCap.round,
+      );
   }
+
+  @override
+  bool shouldRepaint(_OrbRing old) =>
+      old.color != color ||
+      old.track != track ||
+      old.dashed != dashed ||
+      old.turn != turn;
 }
 
 /// Icon of the output button (also used by the compact panel).
@@ -1264,8 +1310,8 @@ String nexaVoiceHoldLabel(NexaLocalizations l10n, NexaVoiceHold hold) =>
       NexaVoiceHold.otherApp => l10n.voiceOtherAppHold,
     };
 
-/// The quiet progress pill under the caption: a small spinner (still under
-/// reduced motion) and the provider's phrase.
+/// The quiet progress pill under the label ("Working on it…" or the
+/// provider's phrase): a small accent spinner (still under reduced motion).
 class _ProgressPill extends StatelessWidget {
   const _ProgressPill({required this.text});
 
@@ -1273,46 +1319,40 @@ class _ProgressPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final skin = StarSphereSkin.of(context);
     final reduced = NexaMotion.reduced(context);
-    return Center(
-      child: Semantics(
-        liveRegion: true,
-        child: Container(
-          key: const Key('nexa_voice_progress'),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox.square(
-                dimension: 14,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  value: reduced ? 0.25 : null,
-                  color: scheme.primary,
-                  backgroundColor: scheme.outlineVariant,
-                ),
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        key: const Key('nexa_voice_progress'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: skin.surface2,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox.square(
+              dimension: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                value: reduced ? 0.25 : null,
+                color: skin.accentLine,
+                backgroundColor: skin.line,
               ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textDirection: nexaTextDirectionOf(text),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontSize: 13,
-                    color: scheme.onSurface,
-                  ),
-                ),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textDirection: nexaTextDirectionOf(text),
+                style: TextStyle(fontSize: 13, color: skin.ink),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
