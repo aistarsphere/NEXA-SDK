@@ -358,6 +358,37 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
     };
   }
 
+  /// The skin with the accent of [other] (another style's own colour:
+  /// Pastel pink inside Glass, Glass orange inside Pastel), drawn the way
+  /// this style draws an accent.
+  StarSphereSkin withAccentOf(StarSphereSkin other) {
+    final dark = brightness == Brightness.dark;
+    final c = other.accent;
+    return switch (style) {
+      StarSphereDesignStyle.glass => copyWith(
+        accent: c,
+        onAccent: other.onAccent,
+        accentSoft: c.withValues(alpha: dark ? 0.18 : 0.2),
+        accentInk: other.style == StarSphereDesignStyle.glass
+            ? other.accentInk
+            : (dark ? c : other.accentInk),
+        accentLine: other.accentLine,
+        userBubble: c.withValues(alpha: dark ? 0.22 : 0.3),
+      ),
+      StarSphereDesignStyle.pastel => copyWith(
+        accent: c,
+        onAccent: other.onAccent,
+        accentSoft: dark
+            ? Color.lerp(surface2, c, 0.16)!
+            : Color.lerp(Colors.white, c, 0.3)!,
+        accentInk: dark ? Color.lerp(c, Colors.white, 0.2)! : other.accentInk,
+        accentLine: other.accentLine,
+        userBubble: c,
+        onUserBubble: other.onAccent,
+      ),
+    };
+  }
+
   /// Corner radii read from the boards.
   static const double cardRadius = 20;
   static const double fieldRadius = 22;
