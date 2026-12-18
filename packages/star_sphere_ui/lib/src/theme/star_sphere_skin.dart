@@ -154,12 +154,13 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
     muted: Color(0xFFB9ABA1),
     line: Color(0x14FFFFFF),
     border: Color(0x0DFFFFFF),
-    accent: Color(0xFFE62F0A),
-    onAccent: Color(0xFFFFFFFF),
-    accentSoft: Color(0x33E62F0A),
-    accentInk: Color(0xFFFF8A6B),
-    accentLine: Color(0xFFFF5A33),
-    userBubble: Color(0x47E62F0A),
+    // AMEER's own colour: the logo's mocha bronze.
+    accent: Color(0xFFBD9075),
+    onAccent: Color(0xFF2A1A10),
+    accentSoft: Color(0x33BD9075),
+    accentInk: Color(0xFFE2BFA6),
+    accentLine: Color(0xFFCF9E80),
+    userBubble: Color(0x47BD9075),
     onUserBubble: Color(0xFFFFF7F0),
     ok: Color(0xFF8EDBAE),
     okSoft: Color(0x246ED296),
@@ -173,7 +174,7 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
     skeleton: Color(0x17FFFFFF),
     call: Color(0xFF1E8E3E),
     shadow: Color(0x80000000),
-    glow: [Color(0x99E62F0A), Color(0x5C7A1A08), Color(0x000D0A09)],
+    glow: [Color(0x80BD9075), Color(0x4D5A3E30), Color(0x000D0A09)],
     glowStops: [0.0, 0.42, 0.76],
     blurSigma: 12.0,
     fontFamily: 'Tajawal',
@@ -191,12 +192,12 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
     muted: Color(0xFF6B5D54),
     line: Color(0x1A3C2414),
     border: Color(0xB2FFFFFF),
-    accent: Color(0xFFE62F0A),
+    accent: Color(0xFF7B5A49),
     onAccent: Color(0xFFFFFFFF),
-    accentSoft: Color(0x24E62F0A),
-    accentInk: Color(0xFFB32408),
-    accentLine: Color(0xFFE62F0A),
-    userBubble: Color(0x29E62F0A),
+    accentSoft: Color(0x247B5A49),
+    accentInk: Color(0xFF65493C),
+    accentLine: Color(0xFF7B5A49),
+    userBubble: Color(0x297B5A49),
     onUserBubble: Color(0xFF241A14),
     ok: Color(0xFF1E6E45),
     okSoft: Color(0xFFE2F1E7),
@@ -210,7 +211,7 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
     skeleton: Color(0x143C2414),
     call: Color(0xFF1E8E3E),
     shadow: Color(0x243C2414),
-    glow: [Color(0x47E62F0A), Color(0x2EFF9A7A), Color(0x00FAF6F2)],
+    glow: [Color(0x47BD9075), Color(0x2EEAD9CF), Color(0x00FAF6F2)],
     glowStops: [0.0, 0.42, 0.76],
     blurSigma: 12.0,
     fontFamily: 'Tajawal',
@@ -343,6 +344,7 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
         accentInk: ink,
         accentLine: line,
         userBubble: c.withValues(alpha: dark ? 0.22 : 0.16),
+        glow: _glowOf(c),
       ),
       StarSphereDesignStyle.pastel => copyWith(
         accent: c,
@@ -374,6 +376,7 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
             : (dark ? c : other.accentInk),
         accentLine: other.accentLine,
         userBubble: c.withValues(alpha: dark ? 0.22 : 0.3),
+        glow: _glowOf(c),
       ),
       StarSphereDesignStyle.pastel => copyWith(
         accent: c,
@@ -387,6 +390,21 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
         onUserBubble: other.onAccent,
       ),
     };
+  }
+
+  /// The page glow in [c] (the chosen colour), with this style's strength:
+  /// the light at the bottom of the page is never another colour's. No
+  /// glow stays none.
+  List<Color> _glowOf(Color c) {
+    if (glow.isEmpty) return glow;
+    final dark = brightness == Brightness.dark;
+    return [
+      c.withValues(alpha: dark ? 0.5 : 0.28),
+      Color.lerp(c, dark ? bg : Colors.white, 0.5)!.withValues(
+        alpha: dark ? 0.3 : 0.18,
+      ),
+      bg.withValues(alpha: 0),
+    ];
   }
 
   /// Corner radii read from the boards.
@@ -739,6 +757,7 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
     Color? userBubble,
     Color? onUserBubble,
     double? blurSigma,
+    List<Color>? glow,
   }) => StarSphereSkin(
     style: style,
     brightness: brightness,
@@ -772,7 +791,7 @@ final class StarSphereSkin extends ThemeExtension<StarSphereSkin> {
     shadow: shadow,
     blurSigma: blurSigma ?? this.blurSigma,
     fontFamily: fontFamily,
-    glow: glow,
+    glow: glow ?? this.glow,
     glowStops: glowStops,
   );
 

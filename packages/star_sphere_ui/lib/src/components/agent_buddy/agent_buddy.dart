@@ -35,11 +35,11 @@ enum AgentBuddyState {
 @immutable
 class AgentBuddyColors {
   const AgentBuddyColors({
-    this.main = const Color(0xFFE62F0A),
-    this.accent = const Color(0xFFFF7A4D),
-    this.glow = const Color(0xFFFFC2A6),
-    this.deep = const Color(0xFFA81C03),
-    this.screen = const Color(0xFF170C09),
+    this.main = const Color(0xFFBD9075),
+    this.accent = const Color(0xFFD7B39C),
+    this.glow = const Color(0xFFF2DCCD),
+    this.deep = const Color(0xFF8E6450),
+    this.screen = const Color(0xFF140E0B),
     this.ink = const Color(0xFFFFF4EE),
   });
 
