@@ -4159,6 +4159,12 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Attached files'**
   String get draftFilesLabel;
+
+  /// No description provided for @draftPickFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open the picker. Try again.'**
+  String get draftPickFailed;
 }
 
 class _NexaLocalizationsDelegate

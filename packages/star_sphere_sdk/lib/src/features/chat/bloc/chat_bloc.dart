@@ -119,6 +119,9 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
   final NexaPermissionHandler _permissions;
   final NexaLogger _logger;
   final NexaDiagnostics _diagnostics;
+
+  /// The client's diagnostics (the chat view records its draft's steps).
+  NexaDiagnostics get diagnostics => _diagnostics;
   final StarSphereConfig _config;
   final EventSequencer _sequencer = EventSequencer();
   static const _uuid = Uuid();

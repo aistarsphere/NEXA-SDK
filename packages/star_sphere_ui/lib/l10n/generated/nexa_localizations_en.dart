@@ -2286,4 +2286,7 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get draftFilesLabel => 'Attached files';
+
+  @override
+  String get draftPickFailed => 'Couldn\'t open the picker. Try again.';
 }

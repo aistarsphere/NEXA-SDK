@@ -2288,4 +2288,7 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get draftFilesLabel => 'الملفات المرفقة';
+
+  @override
+  String get draftPickFailed => 'تعذّر فتح منتقي الملفات. حاول مرة أخرى.';
 }

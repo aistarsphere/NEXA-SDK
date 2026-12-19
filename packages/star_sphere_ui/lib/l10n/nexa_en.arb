@@ -1339,5 +1339,6 @@
       }
     }
   },
-  "draftFilesLabel": "Attached files"
+  "draftFilesLabel": "Attached files",
+  "draftPickFailed": "Couldn't open the picker. Try again."
 }

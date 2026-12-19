@@ -28,6 +28,17 @@ final _heic = Uint8List.fromList([
   ...List.filled(64, 0),
 ]);
 
+final class _Diag implements NexaDiagnostics {
+  final events = <(String, Map<String, Object?>)>[];
+  @override
+  bool get enabled => true;
+  @override
+  bool get captureContent => false;
+  @override
+  void record(String event, [Map<String, Object?> data = const {}]) =>
+      events.add((event, data));
+}
+
 typedef _Call = ({String conversation, String mime, String name, int bytes});
 
 final class _Uploads {
@@ -203,6 +214,33 @@ void main() {
     up.gate!.complete();
     expect(await run, isNull);
     expect(draft.files.map((f) => f.name), ['LAB-02.png']);
+  });
+
+  test('diagnostics carry counts, types and codes, never names', () async {
+    final diag = _Diag();
+    final d = StarSphereAttachmentDraft(
+      limits: const StarSphereAttachmentLimits(),
+      directory: Directory('${tmp.path}/diag'),
+      diagnostics: diag,
+    );
+    addTearDown(d.dispose);
+    await d.add([
+      file('LAB-01.pdf', _pdf),
+      file('notes.txt', Uint8List.fromList('x'.codeUnits)),
+    ]);
+    final up = _Uploads()..failNames.add('LAB-01.pdf');
+    await d.uploadAll('conv_1', up.call, errorCode: (_) => 'network');
+    await d.uploadAll('conv_1', up.call);
+    expect(diag.events.map((e) => e.$1), [
+      'chat.draft_add',
+      'chat.draft_upload',
+      'chat.draft_upload',
+    ]);
+    expect(diag.events.first.$2, containsPair('refused', 'unsupportedType'));
+    expect(diag.events[1].$2, containsPair('error', 'network'));
+    expect(diag.events.last.$2, containsPair('result', 'ok'));
+    expect('${diag.events}', isNot(contains('LAB-01')));
+    expect('${diag.events}', isNot(contains('notes')));
   });
 
   test('clear deletes the copies', () async {

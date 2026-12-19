@@ -703,5 +703,6 @@
   "draftTakePhotoSub": "صورة لصفحة أو تقرير",
   "draftDocumentsSub": "PDF أو PNG أو JPEG، حتى {count} ملفات",
   "draftPhotosSub": "اختر حتى {count} صور",
-  "draftFilesLabel": "الملفات المرفقة"
+  "draftFilesLabel": "الملفات المرفقة",
+  "draftPickFailed": "تعذّر فتح منتقي الملفات. حاول مرة أخرى."
 }

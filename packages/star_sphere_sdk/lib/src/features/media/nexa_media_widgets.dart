@@ -206,10 +206,23 @@ Future<void> _addToDraft(
       'library' => await picker.pickPhotos(limit: draft.remaining),
       _ => await picker.pickDocuments(extensions: limits.documentExtensions),
     };
-  } on Object {
-    messenger?.showSnackBar(SnackBar(content: Text(l10n.fileUnsupported)));
+  } on Object catch (e) {
+    draft.diagnostics?.record('chat.draft_pick_failed', {
+      'source': choice,
+      'error_type': e.runtimeType.toString(),
+    });
+    messenger?.showSnackBar(
+      SnackBar(
+        key: const Key('star_sphere_draft_pick_failed'),
+        content: Text(l10n.draftPickFailed),
+      ),
+    );
     return;
   }
+  draft.diagnostics?.record('chat.draft_pick', {
+    'source': choice,
+    'picked': picked.length,
+  });
   if (picked.isEmpty) return;
   // Only as many as still fit; the rest is refused as too many.
   final refused = await draft.add(picked);

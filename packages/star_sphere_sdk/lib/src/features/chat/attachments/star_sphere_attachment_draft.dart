@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:star_sphere_core/star_sphere_core.dart' show NexaDiagnostics;
 import 'package:star_sphere_device/star_sphere_device.dart';
 
 /// What one message may carry. The host sets the intersection of what the
@@ -155,8 +156,15 @@ typedef StarSphereAssetUploader =
 /// uploaded again: an asset never follows the user into a new
 /// conversation.
 final class StarSphereAttachmentDraft extends ChangeNotifier {
-  StarSphereAttachmentDraft({required this.limits, Directory? directory})
-    : _directory = directory;
+  StarSphereAttachmentDraft({
+    required this.limits,
+    Directory? directory,
+    this.diagnostics,
+  }) : _directory = directory;
+
+  /// Steps of the draft (counts, types and codes only: never names,
+  /// paths or contents).
+  final NexaDiagnostics? diagnostics;
 
   final StarSphereAttachmentLimits limits;
   final Directory? _directory;
@@ -188,6 +196,13 @@ final class StarSphereAttachmentDraft extends ChangeNotifier {
       if (problem != null) refused[p.name] = problem;
       await NexaMediaStore.discardOwnedTemporary(p.path);
     }
+    diagnostics?.record('chat.draft_add', {
+      'picked': picked.length,
+      'added': picked.length - refused.length,
+      'refused': refused.values.map((p) => p.name).join(','),
+      'files': _files.length,
+      'types': _files.map((f) => f.mimeType).join(','),
+    });
     _notify();
     return refused;
   }
@@ -302,7 +317,10 @@ final class StarSphereAttachmentDraft extends ChangeNotifier {
             ),
             cancel: cancel.future,
           );
-          if (cancel.isCompleted) return null; // removed meanwhile
+          if (cancel.isCompleted) {
+            diagnostics?.record('chat.draft_upload', {'result': 'removed'});
+            return null; // removed meanwhile
+          }
           _put(
             f._with(
               status: StarSphereDraftFileStatus.uploaded,
@@ -311,19 +329,27 @@ final class StarSphereAttachmentDraft extends ChangeNotifier {
             ),
           );
         } on Object catch (e) {
-          if (cancel.isCompleted) return null;
-          _put(
-            f._with(
-              status: StarSphereDraftFileStatus.failed,
-              error: errorCode?.call(e) ?? 'upload_failed',
-            ),
-          );
+          if (cancel.isCompleted) {
+            diagnostics?.record('chat.draft_upload', {'result': 'removed'});
+            return null;
+          }
+          final code = errorCode?.call(e) ?? 'upload_failed';
+          diagnostics?.record('chat.draft_upload', {
+            'result': 'failed',
+            'error': code,
+            'error_type': e.runtimeType.toString(),
+          });
+          _put(f._with(status: StarSphereDraftFileStatus.failed, error: code));
           return null;
         } finally {
           _cancels.remove(f.id);
         }
       }
       if (_files.any((f) => !f.uploadedTo(conversationId))) return null;
+      diagnostics?.record('chat.draft_upload', {
+        'result': 'ok',
+        'files': _files.length,
+      });
       return [for (final f in _files) f.assetId!];
     } finally {
       _uploading = false;

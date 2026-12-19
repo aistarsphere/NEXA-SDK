@@ -286,7 +286,10 @@ class _ChatBodyState extends State<_ChatBody> {
   late final StarSphereAttachmentDraft? _draft =
       widget.actions?.options.attachments == null || widget.toolCalls == null
       ? null
-      : StarSphereAttachmentDraft(limits: widget.actions!.options.attachments!);
+      : StarSphereAttachmentDraft(
+          limits: widget.actions!.options.attachments!,
+          diagnostics: context.read<ChatBloc>().diagnostics,
+        );
 
   /// The user started typing (focus gained, or the first character): an
   /// expanded list goes back to Peek. Edge-triggered so a chip the user
