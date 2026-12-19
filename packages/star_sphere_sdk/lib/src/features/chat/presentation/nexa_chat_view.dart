@@ -1591,6 +1591,36 @@ class _ChatBodyState extends State<_ChatBody> {
   /// The user's finger is on the list.
   bool _dragging = false;
 
+  /// The first seconds after the chat opens, until the user scrolls: the
+  /// list stays on the newest message while history arrives.
+  final DateTime _openedAt = DateTime.now();
+  bool get _opening =>
+      !_userScrolled &&
+      DateTime.now().difference(_openedAt) < const Duration(seconds: 4);
+  bool _userScrolled = false;
+  bool _settling = false;
+
+  /// Jumps to the end over a few frames (rows are measured lazily, so the
+  /// end moves as they lay out).
+  void _settleAtEnd([int frames = 4]) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients || _userScrolled) return;
+      if (_scroll.position.hasContentDimensions) {
+        _settling = true;
+        _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        _settling = false;
+        _seenMessages = _bloc?.state.conversation.messages.length ?? 0;
+        if (_unseen || !_atBottom) {
+          setState(() {
+            _unseen = false;
+            _atBottom = true;
+          });
+        }
+      }
+      if (frames > 1) _settleAtEnd(frames - 1);
+    });
+  }
+
   /// Content grew (a list card opening, a reply streaming in) while the
   /// reader was at the bottom: the bottom stays in view while it grows,
   /// instead of the new content sliding out below the screen.
@@ -1598,6 +1628,9 @@ class _ChatBodyState extends State<_ChatBody> {
     switch (n) {
       case ScrollStartNotification(:final dragDetails) when n.depth == 0:
         if (dragDetails != null) _dragging = true;
+        // Any scroll that is not the opening's own jump hands the list to
+        // the reader.
+        if (!_settling) _userScrolled = true;
       case ScrollEndNotification() when n.depth == 0:
         _dragging = false;
       case ScrollMetricsNotification(:final metrics) when n.depth == 0:
@@ -1711,7 +1744,12 @@ class _ChatBodyState extends State<_ChatBody> {
                   ChatConnection.connecting => NexaChatStatus.connecting,
                 };
         }
-        if (_prepended(prev, state)) {
+        if (_opening &&
+            prev.conversation.messages != state.conversation.messages) {
+          // Opening: the cached page, then the server's page merged into it,
+          // land on the newest message (not where the merge left it).
+          _settleAtEnd();
+        } else if (_prepended(prev, state)) {
           _keepPositionAfterPrepend();
         } else if (prev.conversation.messages != state.conversation.messages) {
           final last = state.conversation.messages.lastOrNull;
