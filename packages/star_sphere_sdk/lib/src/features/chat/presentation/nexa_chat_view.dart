@@ -1560,7 +1560,11 @@ class _ChatBodyState extends State<_ChatBody> {
     final oldPixels = _scroll.position.pixels;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
-      _scroll.jumpTo(oldPixels + (_scroll.position.maxScrollExtent - oldMax));
+      _own(
+        () => _scroll.jumpTo(
+          oldPixels + (_scroll.position.maxScrollExtent - oldMax),
+        ),
+      );
     });
   }
 
@@ -1600,15 +1604,24 @@ class _ChatBodyState extends State<_ChatBody> {
   bool _userScrolled = false;
   bool _settling = false;
 
+  /// Runs a scroll this view makes itself (its scroll-start is not the
+  /// reader's).
+  void _own(void Function() scroll) {
+    _settling = true;
+    try {
+      scroll();
+    } finally {
+      _settling = false;
+    }
+  }
+
   /// Jumps to the end over a few frames (rows are measured lazily, so the
   /// end moves as they lay out).
   void _settleAtEnd([int frames = 4]) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients || _userScrolled) return;
       if (_scroll.position.hasContentDimensions) {
-        _settling = true;
-        _scroll.jumpTo(_scroll.position.maxScrollExtent);
-        _settling = false;
+        _own(() => _scroll.jumpTo(_scroll.position.maxScrollExtent));
         _seenMessages = _bloc?.state.conversation.messages.length ?? 0;
         if (_unseen || !_atBottom) {
           setState(() {
@@ -1639,7 +1652,7 @@ class _ChatBodyState extends State<_ChatBody> {
             _scroll.hasClients &&
             metrics.extentAfter > 0 &&
             metrics.extentAfter <= 600) {
-          _scroll.jumpTo(_scroll.position.maxScrollExtent);
+          _own(() => _scroll.jumpTo(_scroll.position.maxScrollExtent));
         }
       default:
         break;
@@ -1662,15 +1675,19 @@ class _ChatBodyState extends State<_ChatBody> {
       }
       final target = _scroll.position.maxScrollExtent;
       final duration = NexaMotion.of(context, NexaMotion.medium);
-      if (duration == Duration.zero) {
-        _scroll.jumpTo(target);
-      } else {
-        _scroll.animateTo(
-          target,
-          duration: duration,
-          curve: NexaMotion.emphasizedDecelerate,
-        );
-      }
+      _own(() {
+        if (duration == Duration.zero) {
+          _scroll.jumpTo(target);
+        } else {
+          unawaited(
+            _scroll.animateTo(
+              target,
+              duration: duration,
+              curve: NexaMotion.emphasizedDecelerate,
+            ),
+          );
+        }
+      });
       _seenMessages = _bloc?.state.conversation.messages.length ?? 0;
       if (_unseen) setState(() => _unseen = false);
     });
