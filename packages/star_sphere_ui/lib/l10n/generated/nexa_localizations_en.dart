@@ -2211,4 +2211,79 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get ixListExpired => 'This list has expired';
+
+  @override
+  String draftRemove(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String draftUploading(int percent) {
+    return 'Uploading $percent%';
+  }
+
+  @override
+  String get draftReady => 'Ready to send';
+
+  @override
+  String get draftUploaded => 'Uploaded';
+
+  @override
+  String get draftFailed => 'Not uploaded';
+
+  @override
+  String draftTooMany(int count) {
+    return 'You can attach up to $count files to one message.';
+  }
+
+  @override
+  String draftTooLarge(String name, String size) {
+    return '$name is larger than $size.';
+  }
+
+  @override
+  String draftTotalTooLarge(String name, String size) {
+    return '$name wasn\'t added: the files together would exceed $size.';
+  }
+
+  @override
+  String draftUnsupported(String name) {
+    return '$name isn\'t a supported type. Choose a PDF, PNG or JPEG.';
+  }
+
+  @override
+  String draftHeic(String name) {
+    return '$name is a HEIC photo this phone can\'t convert. Choose a JPEG or PNG.';
+  }
+
+  @override
+  String draftUnreadable(String name) {
+    return '$name couldn\'t be read.';
+  }
+
+  @override
+  String get draftNeedsText => 'Write a message to send with the files.';
+
+  @override
+  String get draftSendFailed =>
+      'The files weren\'t sent. Your message is kept; tap Retry.';
+
+  @override
+  String get draftBusy => 'Wait until the files finish uploading.';
+
+  @override
+  String get draftTakePhotoSub => 'A photo of a page or a report';
+
+  @override
+  String draftDocumentsSub(int count) {
+    return 'PDF, PNG or JPEG, up to $count files';
+  }
+
+  @override
+  String draftPhotosSub(int count) {
+    return 'Choose up to $count photos';
+  }
+
+  @override
+  String get draftFilesLabel => 'Attached files';
 }

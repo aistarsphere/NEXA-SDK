@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_device/star_sphere_device.dart';
+import 'package:star_sphere_sdk/src/features/chat/attachments/star_sphere_attachment_draft.dart';
 import 'package:star_sphere_sdk/src/features/media/nexa_device_actions.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
@@ -13,8 +14,10 @@ Future<void> showNexaAttachSheet(
   BuildContext context,
   NexaDeviceActions actions, {
   NexaItemSurface surface = NexaItemSurface.chat,
+  StarSphereAttachmentDraft? draft,
 }) async {
   final l10n = NexaLocalizations.of(context);
+  final limits = draft?.limits;
   Widget row(
     BuildContext sheetContext,
     String key,
@@ -92,7 +95,9 @@ Future<void> showNexaAttachSheet(
                   'library',
                   Icons.image_outlined,
                   l10n.attachChooseImage,
-                  l10n.attachChooseImageSub,
+                  limits == null
+                      ? l10n.attachChooseImageSub
+                      : l10n.draftPhotosSub(draft!.remaining),
                 ),
               if (actions.canChooseFile)
                 row(
@@ -101,7 +106,9 @@ Future<void> showNexaAttachSheet(
                   'file',
                   Icons.insert_drive_file_outlined,
                   l10n.attachChooseFile,
-                  l10n.attachChooseFileSub,
+                  limits == null
+                      ? l10n.attachChooseFileSub
+                      : l10n.draftDocumentsSub(limits.maxCount),
                 ),
               if (actions.canShareLocation)
                 row(
@@ -148,6 +155,10 @@ Future<void> showNexaAttachSheet(
     ),
   );
   if (!context.mounted) return;
+  if (draft != null && choice != null && choice != 'location') {
+    await _addToDraft(context, actions, draft, choice);
+    return;
+  }
   switch (choice) {
     case 'camera':
       await actions.takePhoto(context, surface: surface);
@@ -168,6 +179,67 @@ Future<void> showNexaAttachSheet(
         );
       }
   }
+}
+
+/// Photos, documents or a camera photo for the message being written.
+Future<void> _addToDraft(
+  BuildContext context,
+  NexaDeviceActions actions,
+  StarSphereAttachmentDraft draft,
+  String choice,
+) async {
+  final l10n = NexaLocalizations.of(context);
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final limits = draft.limits;
+  if (draft.isFull) {
+    messenger?.showSnackBar(
+      SnackBar(content: Text(l10n.draftTooMany(limits.maxCount))),
+    );
+    return;
+  }
+  final picker =
+      actions.options.multiFilePicker ?? const PluginMultiFilePicker();
+  final List<PickedFile> picked;
+  try {
+    picked = switch (choice) {
+      'camera' => [?await picker.takePhoto()],
+      'library' => await picker.pickPhotos(limit: draft.remaining),
+      _ => await picker.pickDocuments(extensions: limits.documentExtensions),
+    };
+  } on Object {
+    messenger?.showSnackBar(SnackBar(content: Text(l10n.fileUnsupported)));
+    return;
+  }
+  if (picked.isEmpty) return;
+  // Only as many as still fit; the rest is refused as too many.
+  final refused = await draft.add(picked);
+  if (refused.isEmpty) return;
+  final mb = '${limits.maxFileBytes ~/ (1024 * 1024)} MB';
+  final total = '${limits.maxTotalBytes ~/ (1024 * 1024)} MB';
+  final lines = <String>{
+    for (final MapEntry(key: name, value: problem) in refused.entries)
+      switch (problem) {
+        StarSphereAttachmentProblem.tooMany => l10n.draftTooMany(
+          limits.maxCount,
+        ),
+        StarSphereAttachmentProblem.tooLarge => l10n.draftTooLarge(name, mb),
+        StarSphereAttachmentProblem.totalTooLarge => l10n.draftTotalTooLarge(
+          name,
+          total,
+        ),
+        StarSphereAttachmentProblem.unsupportedType => l10n.draftUnsupported(
+          name,
+        ),
+        StarSphereAttachmentProblem.heic => l10n.draftHeic(name),
+        StarSphereAttachmentProblem.unreadable => l10n.draftUnreadable(name),
+      },
+  };
+  messenger?.showSnackBar(
+    SnackBar(
+      key: const Key('star_sphere_draft_refused'),
+      content: Text(lines.join('\n')),
+    ),
+  );
 }
 
 /// Opens [a] full-screen; "Ask about this image" sets the reference.

@@ -11,6 +11,8 @@ import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_device/star_sphere_device.dart'
     show PluginUrlOpener;
 import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
+import 'package:star_sphere_sdk/src/features/chat/attachments/star_sphere_attachment_draft.dart';
+import 'package:star_sphere_sdk/src/features/chat/attachments/star_sphere_attachment_strip.dart';
 import 'package:star_sphere_sdk/src/features/chat/bloc/chat_bloc.dart';
 import 'package:star_sphere_sdk/src/features/chat/bloc/chat_event.dart';
 import 'package:star_sphere_sdk/src/features/chat/bloc/chat_state.dart';
@@ -279,6 +281,13 @@ class _ChatBodyState extends State<_ChatBody> {
   final _composerFocus = FocusNode(debugLabel: 'nexa_composer');
   bool _composerHadText = false;
 
+  /// The files of the message being written (host opted in with
+  /// `NexaClientToolOptions.attachments`; needs the platform's assets).
+  late final StarSphereAttachmentDraft? _draft =
+      widget.actions?.options.attachments == null || widget.toolCalls == null
+      ? null
+      : StarSphereAttachmentDraft(limits: widget.actions!.options.attachments!);
+
   /// The user started typing (focus gained, or the first character): an
   /// expanded list goes back to Peek. Edge-triggered so a chip the user
   /// opens while the keyboard is up still expands.
@@ -444,6 +453,10 @@ class _ChatBodyState extends State<_ChatBody> {
     // An expanded list goes back to Peek; nothing is cancelled.
     _active?.noteUserMessage();
     _documents?.noteUserTyping();
+    final draft = _draft;
+    if (draft != null && (draft.isNotEmpty || draft.uploading)) {
+      return _sendWithFiles(bloc, text, draft);
+    }
     final media = widget.media;
     final ref = media?.reference.value;
     final tc = widget.toolCalls;
@@ -487,6 +500,119 @@ class _ChatBodyState extends State<_ChatBody> {
     }
     bloc.add(ChatMessageSent(text, attachments: attachments));
     widget.actions?.onMessageSent(text);
+  }
+
+  /// Uploads the message's files into its conversation (in order, each
+  /// once), then sends the text with their asset ids as one message. Any
+  /// failure sends nothing: the text goes back into the field and the
+  /// files stay, the failed one with Retry.
+  Future<void> _sendWithFiles(
+    ChatBloc bloc,
+    String text,
+    StarSphereAttachmentDraft draft,
+  ) async {
+    final l10n = NexaLocalizations.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    void keepText() {
+      if (_composerText.text.trim().isEmpty) {
+        _composerText.text = text;
+        _composerText.selection = TextSelection.collapsed(offset: text.length);
+      }
+    }
+
+    void say(String line) => messenger?.showSnackBar(
+      SnackBar(key: const Key('star_sphere_draft_notice'), content: Text(line)),
+    );
+
+    if (draft.uploading) {
+      keepText();
+      say(l10n.draftBusy);
+      return;
+    }
+    final tc = widget.toolCalls;
+    final cid = bloc.conversationId;
+    if (tc == null || cid == null) {
+      keepText();
+      say(l10n.tcUploadUnavailable);
+      return;
+    }
+    final ids = await draft.uploadAll(
+      cid,
+      (
+        conversation,
+        bytes, {
+        required mime,
+        required filename,
+        onProgress,
+        cancel,
+      }) async => (await tc.api.uploadAsset(
+        conversation,
+        bytes,
+        mime: mime,
+        filename: filename,
+        onProgress: onProgress,
+        cancel: cancel,
+      )).id,
+      errorCode: (e) => gatewayErrorCode(e) ?? 'upload_failed',
+    );
+    if (!mounted) return;
+    // The conversation changed during the upload: these assets belong to
+    // the old one and are never sent into the new one.
+    if (ids == null || bloc.conversationId != cid) {
+      keepText();
+      final code = draft.failure;
+      say(switch (code) {
+        null || 'upload_failed' => l10n.draftSendFailed,
+        'forbidden' => l10n.tcUploadUnavailable,
+        _ => '${starSphereErrorText(l10n, code)}\n${l10n.draftSendFailed}',
+      });
+      return;
+    }
+    await _recordSentFiles(draft.files);
+    if (!mounted) return;
+    bloc.add(ChatMessageSent(text, attachments: ids));
+    draft.clear();
+  }
+
+  /// The sent files stay in the timeline (a local copy; the draft's own
+  /// files are deleted).
+  Future<void> _recordSentFiles(List<StarSphereDraftFile> files) async {
+    final actions = widget.actions;
+    final media = widget.media;
+    if (actions == null || media == null) return;
+    for (final f in files) {
+      try {
+        final a = f.isImage
+            ? await actions.store.importImage(
+                f.path,
+                origin: NexaAttachmentOrigin.uploaded,
+              )
+            : await actions.store.importFile(f.path, f.name);
+        media.add(
+          NexaAttachmentItem(
+            id: 'sent_${f.id}',
+            createdAt: a.createdAt,
+            attachment: a.copyWith(
+              status: NexaAttachmentStatus.uploaded,
+              remoteId: f.assetId,
+            ),
+          ),
+        );
+      } on Object {
+        // Only the local preview is missing; the message is sent anyway.
+      }
+    }
+  }
+
+  /// Retry on a failed file: sends the message in the field again.
+  void _retryFiles(ChatBloc bloc) {
+    final text = _composerText.text.trim();
+    if (text.isEmpty) {
+      _composerFocus.requestFocus();
+      return;
+    }
+    _composerText.clear();
+    unawaited(_send(bloc, text));
   }
 
   @override
@@ -847,6 +973,7 @@ class _ChatBodyState extends State<_ChatBody> {
 
   @override
   void dispose() {
+    _draft?.dispose();
     _recorder?.dispose();
     final playback = _playback;
     if (_ownsPlayback && playback is StarSphereVoicePlaybackController) {
@@ -1818,6 +1945,15 @@ class _ChatBodyState extends State<_ChatBody> {
                 ),
               )
             else ...[
+              if (_draft case final draft?)
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _composerText,
+                  builder: (context, value, _) => StarSphereAttachmentStrip(
+                    draft: draft,
+                    needsText: value.text.trim().isEmpty,
+                    onRetry: () => _retryFiles(bloc),
+                  ),
+                ),
               NexaComposer(
                 controller: _composerText,
                 focusNode: _composerFocus,
@@ -1831,7 +1967,11 @@ class _ChatBodyState extends State<_ChatBody> {
                 voiceMessage: _composerVoice(bloc),
                 onAttach: widget.actions == null
                     ? null
-                    : () => showNexaAttachSheet(context, widget.actions!),
+                    : () => showNexaAttachSheet(
+                        context,
+                        widget.actions!,
+                        draft: _draft,
+                      ),
               ),
             ],
             if (widget.showEndAction && conv.phase != ConversationPhase.ended)

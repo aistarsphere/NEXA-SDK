@@ -62,6 +62,64 @@ final class PluginFilePicker implements NexaFilePicker {
   }
 }
 
+/// Picks several files at once for a message's attachments: documents
+/// from the system file picker, photos from the gallery. Empty when
+/// cancelled. Files are returned as the user chose them (no resizing or
+/// re-encoding), so small print in a scanned report stays legible.
+///
+/// A file your own implementation returns stays yours (see
+/// [NexaFilePicker]).
+abstract interface class NexaMultiFilePicker {
+  /// Documents of these [extensions] (lower case, without the dot).
+  Future<List<PickedFile>> pickDocuments({required List<String> extensions});
+
+  /// Up to [limit] photos from the gallery.
+  Future<List<PickedFile>> pickPhotos({required int limit});
+
+  /// One photo from the camera (null when cancelled).
+  Future<PickedFile?> takePhoto();
+}
+
+final class PluginMultiFilePicker implements NexaMultiFilePicker {
+  const PluginMultiFilePicker();
+
+  @override
+  Future<List<PickedFile>> pickDocuments({
+    required List<String> extensions,
+  }) async {
+    final files = await fp.FilePicker.pickFiles(
+      type: fp.FileType.custom,
+      allowedExtensions: extensions,
+    );
+    return [
+      for (final f in files)
+        if (f.path case final path?) _owned(path, f.name),
+    ];
+  }
+
+  @override
+  Future<List<PickedFile>> pickPhotos({required int limit}) async {
+    final picker = ImagePicker();
+    // No size or quality: the plugin then hands back the original file.
+    final files = limit <= 1
+        ? [?await picker.pickImage(source: ImageSource.gallery)]
+        : await picker.pickMultiImage(limit: limit);
+    return [for (final f in files) _owned(f.path, f.name)];
+  }
+
+  @override
+  Future<PickedFile?> takePhoto() async {
+    final f = await ImagePicker().pickImage(source: ImageSource.camera);
+    return f == null ? null : _owned(f.path, f.name);
+  }
+
+  static PickedFile _owned(String path, String name) {
+    // Android / iOS: the plugin's copy in the app's temporary directory.
+    NexaMediaStore.markPickerResult(path);
+    return (path: path, name: name, size: File(path).lengthSync());
+  }
+}
+
 /// Asks the user to approve a client tool run (explains what happens).
 Future<bool> showClientToolApproval(
   BuildContext context,

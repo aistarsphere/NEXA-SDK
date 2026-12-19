@@ -1245,5 +1245,99 @@
     }
   },
   "ixConfirmArmingNote": "The button turns on in a moment, so it isn't tapped by mistake.",
-  "ixListExpired": "This list has expired"
+  "ixListExpired": "This list has expired",
+  "draftRemove": "Remove {name}",
+  "@draftRemove": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "draftUploading": "Uploading {percent}%",
+  "@draftUploading": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "draftReady": "Ready to send",
+  "draftUploaded": "Uploaded",
+  "draftFailed": "Not uploaded",
+  "draftTooMany": "You can attach up to {count} files to one message.",
+  "@draftTooMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "draftTooLarge": "{name} is larger than {size}.",
+  "@draftTooLarge": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "draftTotalTooLarge": "{name} wasn't added: the files together would exceed {size}.",
+  "@draftTotalTooLarge": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "draftUnsupported": "{name} isn't a supported type. Choose a PDF, PNG or JPEG.",
+  "@draftUnsupported": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "draftHeic": "{name} is a HEIC photo this phone can't convert. Choose a JPEG or PNG.",
+  "@draftHeic": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "draftUnreadable": "{name} couldn't be read.",
+  "@draftUnreadable": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "draftNeedsText": "Write a message to send with the files.",
+  "draftSendFailed": "The files weren't sent. Your message is kept; tap Retry.",
+  "draftBusy": "Wait until the files finish uploading.",
+  "draftTakePhotoSub": "A photo of a page or a report",
+  "draftDocumentsSub": "PDF, PNG or JPEG, up to {count} files",
+  "@draftDocumentsSub": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "draftPhotosSub": "Choose up to {count} photos",
+  "@draftPhotosSub": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "draftFilesLabel": "Attached files"
 }

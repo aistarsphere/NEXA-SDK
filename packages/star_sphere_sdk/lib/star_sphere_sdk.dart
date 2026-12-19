@@ -79,6 +79,9 @@ export 'src/data/network/error_mapper.dart'
     show gatewayErrorCode, gatewayStatus;
 export 'src/features/assistant/nexa_assistant_options.dart';
 export 'src/features/assistant/nexa_assistant_view.dart' show NexaAssistantView;
+export 'src/features/chat/attachments/star_sphere_attachment_draft.dart';
+export 'src/features/chat/attachments/star_sphere_attachment_strip.dart'
+    show StarSphereAttachmentStrip;
 export 'src/features/chat/bloc/chat_state.dart' show ChatConnection, ChatState;
 export 'src/features/chat/star_sphere_chat.dart';
 export 'src/features/conversation/conversation_coordinator.dart';

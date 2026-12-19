@@ -2213,4 +2213,79 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get ixListExpired => 'انتهت صلاحية هذه القائمة';
+
+  @override
+  String draftRemove(String name) {
+    return 'إزالة $name';
+  }
+
+  @override
+  String draftUploading(int percent) {
+    return 'جارٍ الرفع $percent٪';
+  }
+
+  @override
+  String get draftReady => 'جاهز للإرسال';
+
+  @override
+  String get draftUploaded => 'تم الرفع';
+
+  @override
+  String get draftFailed => 'لم يُرفع';
+
+  @override
+  String draftTooMany(int count) {
+    return 'يمكنك إرفاق $count ملفات كحدٍّ أقصى في الرسالة الواحدة.';
+  }
+
+  @override
+  String draftTooLarge(String name, String size) {
+    return 'حجم $name أكبر من $size.';
+  }
+
+  @override
+  String draftTotalTooLarge(String name, String size) {
+    return 'لم يُضف $name: سيتجاوز حجم الملفات معًا $size.';
+  }
+
+  @override
+  String draftUnsupported(String name) {
+    return 'نوع $name غير مدعوم. اختر ملف PDF أو PNG أو JPEG.';
+  }
+
+  @override
+  String draftHeic(String name) {
+    return '$name صورة HEIC لا يستطيع هذا الهاتف تحويلها. اختر صورة JPEG أو PNG.';
+  }
+
+  @override
+  String draftUnreadable(String name) {
+    return 'تعذّرت قراءة $name.';
+  }
+
+  @override
+  String get draftNeedsText => 'اكتب رسالة لإرسالها مع الملفات.';
+
+  @override
+  String get draftSendFailed =>
+      'لم تُرسل الملفات، وبقيت رسالتك. اضغط إعادة المحاولة.';
+
+  @override
+  String get draftBusy => 'انتظر حتى ينتهي رفع الملفات.';
+
+  @override
+  String get draftTakePhotoSub => 'صورة لصفحة أو تقرير';
+
+  @override
+  String draftDocumentsSub(int count) {
+    return 'PDF أو PNG أو JPEG، حتى $count ملفات';
+  }
+
+  @override
+  String draftPhotosSub(int count) {
+    return 'اختر حتى $count صور';
+  }
+
+  @override
+  String get draftFilesLabel => 'الملفات المرفقة';
 }

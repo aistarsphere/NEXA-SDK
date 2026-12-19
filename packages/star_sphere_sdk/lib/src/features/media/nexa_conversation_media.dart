@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_device/star_sphere_device.dart';
+import 'package:star_sphere_sdk/src/features/chat/attachments/star_sphere_attachment_draft.dart';
 
 /// Host switches for client device tools. Each can only be turned **off**;
 /// assistant-initiated runs additionally need `toolCalling` granted by the
@@ -14,6 +15,8 @@ final class NexaClientToolOptions {
     this.directions = true,
     this.files = true,
     this.filePicker,
+    this.attachments,
+    this.multiFilePicker,
     this.network = true,
     this.wifi = true,
     this.browser = true,
@@ -53,6 +56,16 @@ final class NexaClientToolOptions {
   /// "Choose a file" (PDF, text, Office; ≤ 10 MB) and `device.files.pick`.
   final bool files;
   final NexaFilePicker? filePicker;
+
+  /// Files sent with a message (labeeb.sdk/1 assets): with limits set, the
+  /// attach menu's photos, documents and camera add files to the message
+  /// being written (several at once, shown above the composer), and Send
+  /// uploads them into the conversation and sends their asset ids with the
+  /// text. Null (default): the earlier single-image behaviour.
+  final StarSphereAttachmentLimits? attachments;
+
+  /// Test seam for [attachments] (default: the system pickers).
+  final NexaMultiFilePicker? multiFilePicker;
 
   /// `device.network.get_status`.
   final bool network;

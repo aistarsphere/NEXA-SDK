@@ -4051,6 +4051,114 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'This list has expired'**
   String get ixListExpired;
+
+  /// No description provided for @draftRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String draftRemove(String name);
+
+  /// No description provided for @draftUploading.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading {percent}%'**
+  String draftUploading(int percent);
+
+  /// No description provided for @draftReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to send'**
+  String get draftReady;
+
+  /// No description provided for @draftUploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploaded'**
+  String get draftUploaded;
+
+  /// No description provided for @draftFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not uploaded'**
+  String get draftFailed;
+
+  /// No description provided for @draftTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'You can attach up to {count} files to one message.'**
+  String draftTooMany(int count);
+
+  /// No description provided for @draftTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is larger than {size}.'**
+  String draftTooLarge(String name, String size);
+
+  /// No description provided for @draftTotalTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} wasn\'t added: the files together would exceed {size}.'**
+  String draftTotalTooLarge(String name, String size);
+
+  /// No description provided for @draftUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} isn\'t a supported type. Choose a PDF, PNG or JPEG.'**
+  String draftUnsupported(String name);
+
+  /// No description provided for @draftHeic.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is a HEIC photo this phone can\'t convert. Choose a JPEG or PNG.'**
+  String draftHeic(String name);
+
+  /// No description provided for @draftUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} couldn\'t be read.'**
+  String draftUnreadable(String name);
+
+  /// No description provided for @draftNeedsText.
+  ///
+  /// In en, this message translates to:
+  /// **'Write a message to send with the files.'**
+  String get draftNeedsText;
+
+  /// No description provided for @draftSendFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The files weren\'t sent. Your message is kept; tap Retry.'**
+  String get draftSendFailed;
+
+  /// No description provided for @draftBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait until the files finish uploading.'**
+  String get draftBusy;
+
+  /// No description provided for @draftTakePhotoSub.
+  ///
+  /// In en, this message translates to:
+  /// **'A photo of a page or a report'**
+  String get draftTakePhotoSub;
+
+  /// No description provided for @draftDocumentsSub.
+  ///
+  /// In en, this message translates to:
+  /// **'PDF, PNG or JPEG, up to {count} files'**
+  String draftDocumentsSub(int count);
+
+  /// No description provided for @draftPhotosSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose up to {count} photos'**
+  String draftPhotosSub(int count);
+
+  /// No description provided for @draftFilesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Attached files'**
+  String get draftFilesLabel;
 }
 
 class _NexaLocalizationsDelegate
