@@ -53,6 +53,33 @@ void main() {
     expect(find.byKey(const Key('nexa_user_meta_u3')), findsOneWidget);
   });
 
+  testWidgets('an empty user turn (an interaction answer) draws nothing', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final client = await initMockClient();
+    addTearDown(client.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: NexaLocale.delegates,
+        supportedLocales: NexaLocale.supported,
+        home: Scaffold(body: client.chatView()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    client.conversations.publishPersisted([
+      msg('a1', MessageRole.assistant, 'which range?', 1),
+      msg('u1', MessageRole.user, '', 2),
+      msg('a2', MessageRole.assistant, 'thanks', 3),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('nexa_user_meta_u1')), findsNothing);
+    // One assistant turn: the empty user turn does not split it.
+    expect(find.byKey(const Key('nexa_assistant_head')), findsOneWidget);
+  });
+
   test('offline: messages queue and go out in order when back', () async {
     final transport = fastMock();
     final client = await initMockClient(transport: transport);

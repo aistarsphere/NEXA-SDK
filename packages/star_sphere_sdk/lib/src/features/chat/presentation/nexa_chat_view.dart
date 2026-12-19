@@ -1180,8 +1180,21 @@ class _ChatBodyState extends State<_ChatBody> {
   /// The assistant's turn opens with its head (mark, name, time); the
   /// user's consecutive bubbles share one time and delivery line under
   /// the last.
+  /// A user turn with nothing to show (an interaction answer the platform
+  /// records as an empty message): the card shows the answer.
+  static bool _silentUserTurn(Object item) =>
+      item is ChatMessage &&
+      item.role == MessageRole.user &&
+      item.text.trim().isEmpty &&
+      !item.isVoice &&
+      item.status != MessageStatus.failed &&
+      item.status != MessageStatus.pending;
+
   static List<Object> _withTurns(List<Object> input) {
-    final items = _groupPhotos(input);
+    final items = _groupPhotos([
+      for (final i in input)
+        if (!_silentUserTurn(i)) i,
+    ]);
     final out = <Object>[];
     var side = _Side.none;
     ChatMessage? lastUser;

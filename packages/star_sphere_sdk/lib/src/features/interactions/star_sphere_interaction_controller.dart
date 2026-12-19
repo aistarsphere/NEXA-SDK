@@ -881,8 +881,12 @@ final class StarSphereInteractionController extends ChangeNotifier {
       // A receipt is history: it did not end with its session, so it is
       // drawn again exactly as it was.
       final history = s.view.kind.isHistory;
+      // A form or question the user already sent stays sent: the platform
+      // keeps it `presented` until its tool resumes, and the session's end
+      // must not relabel the answer as cancelled.
       final waiting =
           !history &&
+          s.view.outcome?.submitted == null &&
           (s.view.state == InteractionState.pending ||
               s.view.state == InteractionState.presented);
       _stored[id] = StarSphereInteraction(
@@ -1006,7 +1010,8 @@ final class StarSphereInteractionController extends ChangeNotifier {
       if (_simulators.containsKey(key)) continue;
       final s = value.view.state;
       final cancel =
-          s == InteractionState.pending || s == InteractionState.presented;
+          value.view.outcome?.submitted == null &&
+          (s == InteractionState.pending || s == InteractionState.presented);
       _entries[key] = value.copyWith(
         view: value.view.copyWith(
           state: cancel ? InteractionState.cancelled : null,

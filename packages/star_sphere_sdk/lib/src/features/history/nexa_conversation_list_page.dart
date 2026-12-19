@@ -104,10 +104,27 @@ class _NexaConversationListPageState extends State<NexaConversationListPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _messenger = ScaffoldMessenger.maybeOf(context);
+    final above = ModalRoute.of(context)?.secondaryAnimation;
+    if (above != _above) {
+      _above?.removeStatusListener(_onAbove);
+      _above = above?..addStatusListener(_onAbove);
+    }
+  }
+
+  /// The route above this page (a chat) animates on top of it.
+  Animation<double>? _above;
+
+  /// Back from a chat: the list shows what changed there (a new chat, its
+  /// last line, its time).
+  void _onAbove(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && mounted) {
+      unawaited(widget.history.refresh());
+    }
   }
 
   @override
   void dispose() {
+    _above?.removeStatusListener(_onAbove);
     // A pending deletion goes through now: its Undo leaves with the page.
     if (_awaitingUndo.isNotEmpty) {
       for (final e in _awaitingUndo.values.toList()) {
