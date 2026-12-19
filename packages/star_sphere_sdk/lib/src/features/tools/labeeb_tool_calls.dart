@@ -1347,7 +1347,15 @@ final class StarSphereToolCallController extends ChangeNotifier {
         _calls[toolCallId] = a.copyWith(assets: [...a.assets, ref]);
       }
     }
-    if (media.items.any((i) => i.id == 'ast:${ref.id}')) return;
+    // Once per asset: a file this device sent with a message is already in
+    // the timeline (with the asset id it was uploaded as).
+    if (media.items.any(
+      (i) =>
+          i.id == 'ast:${ref.id}' ||
+          (i is NexaAttachmentItem && i.attachment.remoteId == ref.id),
+    )) {
+      return;
+    }
     media.add(
       NexaAssetItem(
         id: 'ast:${ref.id}',

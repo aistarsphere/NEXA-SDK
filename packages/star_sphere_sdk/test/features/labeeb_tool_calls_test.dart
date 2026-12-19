@@ -249,6 +249,40 @@ void main() {
     );
   }
 
+  test('a sent file is not added again when history restores its asset', () {
+    media.add(
+      NexaAttachmentItem(
+        id: 'sent_1',
+        createdAt: DateTime.utc(2026),
+        attachment: NexaAttachment(
+          id: 'att_1',
+          kind: NexaAttachmentKind.file,
+          origin: NexaAttachmentOrigin.uploaded,
+          mimeType: 'application/pdf',
+          createdAt: DateTime.utc(2026),
+          remoteId: 'ast_sent',
+          status: NexaAttachmentStatus.uploaded,
+        ),
+      ),
+    );
+    c
+      ..onAsset(
+        const NexaAssetRef(
+          id: 'ast_sent',
+          mime: 'application/pdf',
+          filename: 'LAB-01.pdf',
+        ),
+      )
+      ..onAsset(
+        const NexaAssetRef(
+          id: 'ast_other',
+          mime: 'image/png',
+          filename: 'LAB-02.png',
+        ),
+      );
+    expect(media.items.map((i) => i.id), ['sent_1', 'ast:ast_other']);
+  });
+
   test('declares only the device tools it implements', () async {
     expect(await c.declaredTools(), [
       'device.location.get_current',
