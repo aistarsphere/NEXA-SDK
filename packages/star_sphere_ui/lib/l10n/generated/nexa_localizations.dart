@@ -4165,6 +4165,210 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t open the picker. Try again.'**
   String get draftPickFailed;
+
+  /// No description provided for @chatsToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get chatsToday;
+
+  /// No description provided for @chatsYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get chatsYesterday;
+
+  /// No description provided for @chatsThisWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'This week'**
+  String get chatsThisWeek;
+
+  /// No description provided for @chatsEarlier.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier'**
+  String get chatsEarlier;
+
+  /// No description provided for @chatsFilterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get chatsFilterAll;
+
+  /// No description provided for @chatsFilterOrders.
+  ///
+  /// In en, this message translates to:
+  /// **'Orders'**
+  String get chatsFilterOrders;
+
+  /// No description provided for @chatsFilterBookings.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookings'**
+  String get chatsFilterBookings;
+
+  /// No description provided for @chatsFilterCalls.
+  ///
+  /// In en, this message translates to:
+  /// **'Calls'**
+  String get chatsFilterCalls;
+
+  /// No description provided for @chatsSpeakerAssistant.
+  ///
+  /// In en, this message translates to:
+  /// **'Assistant'**
+  String get chatsSpeakerAssistant;
+
+  /// No description provided for @chatsSpeakerYou.
+  ///
+  /// In en, this message translates to:
+  /// **'You'**
+  String get chatsSpeakerYou;
+
+  /// No description provided for @chatsUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 unread message} other{{count} unread messages}}'**
+  String chatsUnread(int count);
+
+  /// No description provided for @chatsResults.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 result} other{{count} results}}'**
+  String chatsResults(int count);
+
+  /// No description provided for @chatsRenameTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename conversation'**
+  String get chatsRenameTitle;
+
+  /// No description provided for @chatsRenameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get chatsRenameLabel;
+
+  /// No description provided for @chatsClearSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get chatsClearSearch;
+
+  /// No description provided for @chatsDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation deleted'**
+  String get chatsDeleted;
+
+  /// No description provided for @chatsUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get chatsUndo;
+
+  /// No description provided for @mediaYou.
+  ///
+  /// In en, this message translates to:
+  /// **'You'**
+  String get mediaYou;
+
+  /// No description provided for @mediaResend.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend'**
+  String get mediaResend;
+
+  /// No description provided for @mediaOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get mediaOpen;
+
+  /// No description provided for @mediaPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo'**
+  String get mediaPhoto;
+
+  /// No description provided for @mediaClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get mediaClose;
+
+  /// No description provided for @mediaPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} photos'**
+  String mediaPhotos(int count);
+
+  /// No description provided for @mediaMorePhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} more photos'**
+  String mediaMorePhotos(int count);
+
+  /// No description provided for @mediaCounter.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo {index} of {total}'**
+  String mediaCounter(int index, int total);
+
+  /// No description provided for @turnSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get turnSent;
+
+  /// No description provided for @turnSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending'**
+  String get turnSending;
+
+  /// No description provided for @turnQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends when you\'re back online'**
+  String get turnQueued;
+
+  /// No description provided for @messageNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent'**
+  String get messageNotSent;
+
+  /// No description provided for @messageResend.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend'**
+  String get messageResend;
+
+  /// No description provided for @messageDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get messageDelete;
+
+  /// No description provided for @jumpNewMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 new message} other{{count} new messages}}'**
+  String jumpNewMessages(int count);
+
+  /// No description provided for @messageEditResend.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit and resend'**
+  String get messageEditResend;
+
+  /// No description provided for @messageDeleteForMe.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete for me'**
+  String get messageDeleteForMe;
 }
 
 class _NexaLocalizationsDelegate

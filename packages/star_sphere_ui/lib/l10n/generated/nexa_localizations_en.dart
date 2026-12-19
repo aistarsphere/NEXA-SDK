@@ -2289,4 +2289,136 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get draftPickFailed => 'Couldn\'t open the picker. Try again.';
+
+  @override
+  String get chatsToday => 'Today';
+
+  @override
+  String get chatsYesterday => 'Yesterday';
+
+  @override
+  String get chatsThisWeek => 'This week';
+
+  @override
+  String get chatsEarlier => 'Earlier';
+
+  @override
+  String get chatsFilterAll => 'All';
+
+  @override
+  String get chatsFilterOrders => 'Orders';
+
+  @override
+  String get chatsFilterBookings => 'Bookings';
+
+  @override
+  String get chatsFilterCalls => 'Calls';
+
+  @override
+  String get chatsSpeakerAssistant => 'Assistant';
+
+  @override
+  String get chatsSpeakerYou => 'You';
+
+  @override
+  String chatsUnread(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count unread messages',
+      one: '1 unread message',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatsResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count results',
+      one: '1 result',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatsRenameTitle => 'Rename conversation';
+
+  @override
+  String get chatsRenameLabel => 'Name';
+
+  @override
+  String get chatsClearSearch => 'Clear search';
+
+  @override
+  String get chatsDeleted => 'Conversation deleted';
+
+  @override
+  String get chatsUndo => 'Undo';
+
+  @override
+  String get mediaYou => 'You';
+
+  @override
+  String get mediaResend => 'Resend';
+
+  @override
+  String get mediaOpen => 'Open';
+
+  @override
+  String get mediaPhoto => 'Photo';
+
+  @override
+  String get mediaClose => 'Close';
+
+  @override
+  String mediaPhotos(int count) {
+    return '$count photos';
+  }
+
+  @override
+  String mediaMorePhotos(int count) {
+    return '$count more photos';
+  }
+
+  @override
+  String mediaCounter(int index, int total) {
+    return 'Photo $index of $total';
+  }
+
+  @override
+  String get turnSent => 'Sent';
+
+  @override
+  String get turnSending => 'Sending';
+
+  @override
+  String get turnQueued => 'Sends when you\'re back online';
+
+  @override
+  String get messageNotSent => 'Not sent';
+
+  @override
+  String get messageResend => 'Resend';
+
+  @override
+  String get messageDelete => 'Delete';
+
+  @override
+  String jumpNewMessages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new messages',
+      one: '1 new message',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get messageEditResend => 'Edit and resend';
+
+  @override
+  String get messageDeleteForMe => 'Delete for me';
 }

@@ -66,6 +66,18 @@ final class ChatMessageRetried extends ChatEvent {
   final ClientMessageId clientMessageId;
 }
 
+/// The user deleted a message that was not sent (failed): it leaves this
+/// device's conversation; nothing was stored on the server.
+final class ChatMessageDiscarded extends ChatEvent {
+  const ChatMessageDiscarded(this.clientMessageId);
+  final ClientMessageId clientMessageId;
+}
+
+/// The connection is back: messages written offline go out in order.
+final class ChatQueueFlushRequested extends ChatEvent {
+  const ChatQueueFlushRequested();
+}
+
 /// User tapped stop while the assistant was generating.
 final class ChatGenerationCancelled extends ChatEvent {
   const ChatGenerationCancelled();

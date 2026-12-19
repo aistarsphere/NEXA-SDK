@@ -240,6 +240,10 @@ final class SessionManager {
   Future<ChatHistoryPage> Function(String conversationId, {int? beforeSeq})?
   historyLoader;
 
+  /// The newest page of a conversation as last loaded on this device, shown
+  /// at once while [historyLoader] fetches the fresh one (null: none).
+  ChatHistoryPage? Function(String conversationId)? cachedHistory;
+
   /// True after a resume until the chat showed the earlier messages.
   bool get resumePending => coordinator?.resumePending ?? _localResumePending;
   set resumePending(bool value) {

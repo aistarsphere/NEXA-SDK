@@ -16,6 +16,7 @@ final class ChatState {
     this.error,
     this.olderBefore,
     this.loadingOlder = false,
+    this.queued = const {},
   });
 
   /// Reduced conversation (messages, tool calls, quota...).
@@ -65,6 +66,18 @@ final class ChatState {
   /// Streaming assistant message, if any.
   ChatMessage? get generating => conversation.streamingMessage;
 
+  /// User messages written while offline, sent in order when the
+  /// connection returns (design "queued while offline").
+  final Set<ClientMessageId> queued;
+
+  /// Whether a message written now waits for the connection instead of
+  /// being refused (the composer stays usable offline).
+  bool get canQueue =>
+      connection != ChatConnection.connected &&
+      connection != ChatConnection.idle &&
+      conversation.phase != ConversationPhase.ended &&
+      !conversation.quotaExceeded;
+
   ChatState copyWith({
     ConversationState? conversation,
     ChatConnection? connection,
@@ -75,6 +88,7 @@ final class ChatState {
     int? olderBefore,
     bool clearOlderBefore = false,
     bool? loadingOlder,
+    Set<ClientMessageId>? queued,
   }) => ChatState(
     conversation: conversation ?? this.conversation,
     connection: connection ?? this.connection,
@@ -83,5 +97,6 @@ final class ChatState {
     error: clearError ? null : (error ?? this.error),
     olderBefore: clearOlderBefore ? null : (olderBefore ?? this.olderBefore),
     loadingOlder: loadingOlder ?? this.loadingOlder,
+    queued: queued ?? this.queued,
   );
 }

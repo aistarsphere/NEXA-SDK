@@ -12,6 +12,74 @@ import 'package:star_sphere_sdk/src/features/conversation/star_sphere_conversati
 
 enum NexaHistoryKind { chat, voice, mixed }
 
+/// What a conversation was about, when the server says so (`topic`):
+/// the list shows its icon and filters by it. Unknown values are ignored.
+enum NexaHistoryTopic {
+  order,
+  booking,
+  call,
+  search;
+
+  static NexaHistoryTopic? parse(Object? v) =>
+      values.where((t) => t.name == v).firstOrNull;
+}
+
+/// The tone of a [NexaHistoryStatus] pill.
+enum NexaHistoryStatusTone { neutral, ok, info, warn, error }
+
+/// The live state of what a conversation is about (an order on its way, a
+/// confirmed booking), when the server sends one: a label already in the
+/// user's language and a tone.
+@immutable
+final class NexaHistoryStatus {
+  const NexaHistoryStatus({
+    required this.label,
+    this.tone = NexaHistoryStatusTone.neutral,
+  });
+
+  static NexaHistoryStatus? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final label = j['label'];
+    if (label is! String || label.trim().isEmpty) return null;
+    return NexaHistoryStatus(
+      label: label,
+      tone:
+          NexaHistoryStatusTone.values
+              .where((t) => t.name == j['tone'])
+              .firstOrNull ??
+          NexaHistoryStatusTone.neutral,
+    );
+  }
+
+  final String label;
+  final NexaHistoryStatusTone tone;
+
+  Map<String, Object?> toJson() => {'label': label, 'tone': tone.name};
+}
+
+/// The last line of a conversation as the server reports it
+/// (`last_message`): its text and who said it.
+@immutable
+final class NexaHistoryPreview {
+  const NexaHistoryPreview({required this.fromUser, required this.text});
+
+  /// Accepts `{"text", "user": bool}` and `{"text", "role": "user"}`.
+  static NexaHistoryPreview? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final text = j['text'];
+    if (text is! String || text.trim().isEmpty) return null;
+    return NexaHistoryPreview(
+      fromUser: j['user'] == true || j['role'] == 'user',
+      text: text,
+    );
+  }
+
+  final bool fromUser;
+  final String text;
+
+  Map<String, Object?> toJson() => {'user': fromUser, 'text': text};
+}
+
 @immutable
 final class NexaHistoryMessage {
   const NexaHistoryMessage({
@@ -53,6 +121,10 @@ final class NexaHistoryEntry {
     this.messages = const [],
     this.messageCount,
     this.fromCache = true,
+    this.topic,
+    this.status,
+    this.unreadCount,
+    this.lastMessage,
   });
 
   factory NexaHistoryEntry.fromJson(Map<String, Object?> j) => NexaHistoryEntry(
@@ -66,6 +138,10 @@ final class NexaHistoryEntry {
     updatedAt: DateTime.parse('${j['updated_at']}'),
     title: j['title'] as String?,
     messageCount: j['message_count'] as int?,
+    topic: NexaHistoryTopic.parse(j['topic']),
+    status: NexaHistoryStatus.fromJson(j['status']),
+    unreadCount: j['unread_count'] is int ? j['unread_count']! as int : null,
+    lastMessage: NexaHistoryPreview.fromJson(j['last_message']),
     messages: [
       for (final m in (j['messages'] as List?) ?? const [])
         NexaHistoryMessage.fromJson((m as Map).cast<String, Object?>()),
@@ -93,6 +169,18 @@ final class NexaHistoryEntry {
   final int? messageCount;
   final bool fromCache;
 
+  /// What the conversation is about, when the server says so.
+  final NexaHistoryTopic? topic;
+
+  /// The live state of its order or booking, when the server sends one.
+  final NexaHistoryStatus? status;
+
+  /// Messages the user has not seen, when the server counts them.
+  final int? unreadCount;
+
+  /// The last line, when the server sends it.
+  final NexaHistoryPreview? lastMessage;
+
   String? get displayTitle =>
       title ?? messages.where((m) => m.fromUser).firstOrNull?.text;
 
@@ -113,6 +201,10 @@ final class NexaHistoryEntry {
     messages: messages ?? this.messages,
     messageCount: messageCount,
     fromCache: fromCache ?? this.fromCache,
+    topic: topic,
+    status: status,
+    unreadCount: unreadCount,
+    lastMessage: lastMessage,
   );
 
   Map<String, Object?> toJson() => {
@@ -123,6 +215,10 @@ final class NexaHistoryEntry {
     'updated_at': updatedAt.toUtc().toIso8601String(),
     'title': ?title,
     'message_count': ?messageCount,
+    'topic': ?topic?.name,
+    'status': ?status?.toJson(),
+    'unread_count': ?unreadCount,
+    'last_message': ?lastMessage?.toJson(),
     'messages': [for (final m in messages) m.toJson()],
   };
 }

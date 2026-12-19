@@ -82,9 +82,26 @@ void main() {
           ),
         ),
       );
-      expect(find.text("Couldn't send this message."), findsOneWidget);
-      await tester.tap(find.text('Retry'));
+      // Design "Failed": «not sent» with Resend (and Delete when given).
+      expect(find.text('Not sent'), findsOneWidget);
+      expect(find.text('Delete'), findsNothing);
+      await tester.tap(find.text('Resend'));
       expect(retried, isTrue);
+    });
+
+    testWidgets('failed user message offers Delete', (tester) async {
+      var deleted = false;
+      await tester.pumpWidget(
+        harness(
+          NexaMessageBubble(
+            message: msg(MessageRole.user, MessageStatus.failed, 'x'),
+            onRetry: () {},
+            onDelete: () => deleted = true,
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('nexa_message_delete')));
+      expect(deleted, isTrue);
     });
 
     testWidgets(

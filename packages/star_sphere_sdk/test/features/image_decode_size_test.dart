@@ -60,14 +60,14 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  testWidgets('attachment bubble: a local photo decodes at 220 × dpr', (
+  testWidgets('attachment bubble: a local photo decodes at 230 × dpr', (
     tester,
   ) async {
     phone(tester);
     await tester.pumpWidget(
       _app(NexaAttachmentBubble(item: _item(path: file))),
     );
-    expect(_decodeWidth(tester, find.byType(NexaAttachmentBubble)), 660);
+    expect(_decodeWidth(tester, find.byType(NexaAttachmentBubble)), 690);
   });
 
   testWidgets('attachment bubble: a remote image and a 56 px reference', (
@@ -81,7 +81,7 @@ void main() {
         ),
       ),
     );
-    expect(_decodeWidth(tester, find.byType(NexaAttachmentBubble)), 660);
+    expect(_decodeWidth(tester, find.byType(NexaAttachmentBubble)), 690);
     await tester.pumpWidget(
       _app(
         NexaAttachmentBubble(

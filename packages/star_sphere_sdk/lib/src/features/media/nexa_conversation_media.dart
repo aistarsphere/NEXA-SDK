@@ -17,6 +17,7 @@ final class NexaClientToolOptions {
     this.filePicker,
     this.attachments,
     this.multiFilePicker,
+    this.toolTitle,
     this.network = true,
     this.wifi = true,
     this.browser = true,
@@ -66,6 +67,11 @@ final class NexaClientToolOptions {
 
   /// Test seam for [attachments] (default: the system pickers).
   final NexaMultiFilePicker? multiFilePicker;
+
+  /// The host's names for its own tools in the activity line ("Searched
+  /// restaurants"), by tool name and language code; null: the SDK's name
+  /// (generic for tools it does not know).
+  final String? Function(String tool, String languageCode)? toolTitle;
 
   /// `device.network.get_status`.
   final bool network;

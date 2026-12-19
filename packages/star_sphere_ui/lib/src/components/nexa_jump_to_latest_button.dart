@@ -9,15 +9,20 @@ class NexaJumpToLatestButton extends StatelessWidget {
   const NexaJumpToLatestButton({
     required this.visible,
     required this.onPressed,
+    this.count = 0,
     super.key,
   });
 
   final bool visible;
   final VoidCallback onPressed;
 
+  /// New messages below (0: the plain label).
+  final int count;
+
   @override
   Widget build(BuildContext context) {
     final l10n = NexaLocalizations.of(context);
+    final label = count > 0 ? l10n.jumpNewMessages(count) : l10n.jumpToLatest;
     return IgnorePointer(
       ignoring: !visible,
       child: AnimatedOpacity(
@@ -31,13 +36,13 @@ class NexaJumpToLatestButton extends StatelessWidget {
           child: Semantics(
             button: true,
             hidden: !visible,
-            label: l10n.jumpToLatest,
+            label: label,
             child: ExcludeSemantics(
               child: FilledButton.tonalIcon(
                 key: const Key('nexa_jump_to_latest'),
                 onPressed: onPressed,
                 icon: const Icon(Icons.arrow_downward_rounded, size: 18),
-                label: Text(l10n.jumpToLatest),
+                label: Text(label),
               ),
             ),
           ),

@@ -16,6 +16,7 @@ import 'package:star_sphere_sdk/src/features/chat/bloc/chat_bloc.dart';
 import 'package:star_sphere_sdk/src/features/chat/presentation/nexa_chat_screen.dart';
 import 'package:star_sphere_sdk/src/features/chat/presentation/nexa_chat_view.dart';
 import 'package:star_sphere_sdk/src/features/chat/star_sphere_chat.dart';
+import 'package:star_sphere_sdk/src/features/chat/star_sphere_chat_cache.dart';
 import 'package:star_sphere_sdk/src/features/conversation/conversation_coordinator.dart';
 import 'package:star_sphere_sdk/src/features/conversation/star_sphere_conversation_guard.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_host_capabilities.dart';
@@ -31,6 +32,8 @@ import 'package:star_sphere_sdk/src/features/media/nexa_conversation_media.dart'
 import 'package:star_sphere_sdk/src/features/media/nexa_device_actions.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_device_tools.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_pending_store.dart';
+import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_call_card.dart'
+    show StarSphereToolTitles;
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
 import 'package:star_sphere_sdk/src/features/tools/sdk_temp_files.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_controller.dart';
@@ -95,6 +98,7 @@ abstract final class StarSphere {
     InteractionSnapshotStore? interactionSnapshots,
     StarSphereSessionStore? sessionStore,
     StarSphereVoiceSessionStore? voiceSessionStore,
+    StarSphereChatCache? chatCache,
   }) async {
     // Checked and set before the first `await`: a second call while this
     // one is still pending is refused like a second call after it.
@@ -118,6 +122,7 @@ abstract final class StarSphere {
         interactionSnapshots: interactionSnapshots,
         sessionStore: sessionStore,
         voiceSessionStore: voiceSessionStore,
+        chatCache: chatCache,
       );
     } on Object {
       // Failed after the client was assigned (its container and
@@ -151,6 +156,7 @@ abstract final class StarSphere {
     required InteractionSnapshotStore? interactionSnapshots,
     required StarSphereSessionStore? sessionStore,
     required StarSphereVoiceSessionStore? voiceSessionStore,
+    StarSphereChatCache? chatCache,
   }) async {
     config.validate();
     final injector = buildSdkInjector(
@@ -191,6 +197,11 @@ abstract final class StarSphere {
       api,
     );
     _client = client;
+    // An opened chat shows the messages last loaded on this device at once
+    // (per account, when the host supplies a file cache).
+    client.chatCache = chatCache ?? StarSphereChatCache.memory();
+    StarSphereToolTitles.host = clientTools.toolTitle;
+    unawaited(client.chatCache.load());
     // labeeb.sdk/1: declare the device tools this client can run, and join
     // a server-owned conversation (tools, attachments and voice need one).
     client._sessions.clientToolsProvider = client.toolCalls.declaredTools;
@@ -257,6 +268,7 @@ abstract final class StarSphere {
     if (contract) {
       client._sessions
         ..historyLoader = client._earlierMessages
+        ..cachedHistory = client._cachedEarlier
         ..conversationGone = (id) async {
           try {
             await api.conversation(id);
@@ -408,6 +420,11 @@ final class StarSphereClient {
 
   /// What the host app lets the assistant control (e.g. its theme).
   final NexaHostCapabilities host;
+
+  /// The newest page of each conversation as last loaded here: an opened
+  /// chat shows it at once (the fresh page merges in when it arrives), and
+  /// the chats list reads each row's last line from it.
+  late StarSphereChatCache chatCache;
 
   /// REST surface of contract `labeeb.sdk/1` (conversations, assets,
   /// tools, tool calls, preferences, deletion).
@@ -697,7 +714,20 @@ final class StarSphereClient {
       await interactions.loadSnapshots(conversationId);
     }
     toolCalls.restore(page.items);
+    if (beforeSeq == null) chatCache.put(conversationId, page);
     await voiceNotes.load();
+    return ChatHistoryPage([
+      for (final m in page.items) ?historyRow(m, voiceNote: voiceNotes.lookup),
+    ], nextBefore: page.nextBefore);
+  }
+
+  /// The newest page of [conversationId] from [chatCache], or null. Its
+  /// tool calls, attachments and documents are restored as for a fetch
+  /// (restoring the fresh page again adds nothing twice).
+  ChatHistoryPage? _cachedEarlier(String conversationId) {
+    final page = chatCache.get(conversationId);
+    if (page == null || page.items.isEmpty) return null;
+    toolCalls.restore(page.items);
     return ChatHistoryPage([
       for (final m in page.items) ?historyRow(m, voiceNote: voiceNotes.lookup),
     ], nextBefore: page.nextBefore);
@@ -1062,6 +1092,7 @@ final class StarSphereClient {
     // remove it and stop persisting for the rest of this client's life.
     await wipe('session_record', _sessions.forgetStore);
     await wipe('history', () async => history?.clearLocal());
+    await wipe('chat_cache', chatCache.clear);
     await wipe('pending', () async => toolCalls.pendingStore?.clear());
     await wipe(
       'interaction_snapshots',
@@ -1174,6 +1205,7 @@ final class StarSphereClient {
     VoidCallback? onVoice,
     VoidCallback? onOpenCall,
     ValueNotifier<NexaChatStatus>? status,
+    NexaBrand? brand,
   }) {
     _checkAlive();
     final voiceOn = _voiceAvailable;
@@ -1200,6 +1232,7 @@ final class StarSphereClient {
       voiceMessages: voiceMessages,
       voiceNotes: voiceNotes,
       inlineInteractions: inlineInteractions,
+      brand: brand,
     );
   }
 

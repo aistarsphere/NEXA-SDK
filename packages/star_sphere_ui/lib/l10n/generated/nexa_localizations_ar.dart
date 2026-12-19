@@ -2291,4 +2291,143 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get draftPickFailed => 'تعذّر فتح منتقي الملفات. حاول مرة أخرى.';
+
+  @override
+  String get chatsToday => 'اليوم';
+
+  @override
+  String get chatsYesterday => 'أمس';
+
+  @override
+  String get chatsThisWeek => 'هذا الأسبوع';
+
+  @override
+  String get chatsEarlier => 'سابقًا';
+
+  @override
+  String get chatsFilterAll => 'الكل';
+
+  @override
+  String get chatsFilterOrders => 'الطلبات';
+
+  @override
+  String get chatsFilterBookings => 'الحجوزات';
+
+  @override
+  String get chatsFilterCalls => 'المكالمات';
+
+  @override
+  String get chatsSpeakerAssistant => 'المساعد';
+
+  @override
+  String get chatsSpeakerYou => 'أنت';
+
+  @override
+  String chatsUnread(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count رسالة غير مقروءة',
+      few: '$count رسائل غير مقروءة',
+      two: 'رسالتان غير مقروءتين',
+      one: 'رسالة واحدة غير مقروءة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatsResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count نتيجة',
+      few: '$count نتائج',
+      two: 'نتيجتان',
+      one: 'نتيجة واحدة',
+      zero: 'لا نتائج',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatsRenameTitle => 'إعادة تسمية المحادثة';
+
+  @override
+  String get chatsRenameLabel => 'الاسم';
+
+  @override
+  String get chatsClearSearch => 'مسح البحث';
+
+  @override
+  String get chatsDeleted => 'حُذفت المحادثة';
+
+  @override
+  String get chatsUndo => 'تراجع';
+
+  @override
+  String get mediaYou => 'أنت';
+
+  @override
+  String get mediaResend => 'إعادة الإرسال';
+
+  @override
+  String get mediaOpen => 'فتح';
+
+  @override
+  String get mediaPhoto => 'صورة';
+
+  @override
+  String get mediaClose => 'إغلاق';
+
+  @override
+  String mediaPhotos(int count) {
+    return '$count صور';
+  }
+
+  @override
+  String mediaMorePhotos(int count) {
+    return '$count صور أخرى';
+  }
+
+  @override
+  String mediaCounter(int index, int total) {
+    return 'الصورة $index من $total';
+  }
+
+  @override
+  String get turnSent => 'أُرسلت';
+
+  @override
+  String get turnSending => 'جارٍ الإرسال';
+
+  @override
+  String get turnQueued => 'سيُرسل عند عودة الاتصال';
+
+  @override
+  String get messageNotSent => 'لم تُرسل';
+
+  @override
+  String get messageResend => 'إعادة الإرسال';
+
+  @override
+  String get messageDelete => 'حذف';
+
+  @override
+  String jumpNewMessages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count رسالة جديدة',
+      few: '$count رسائل جديدة',
+      two: 'رسالتان جديدتان',
+      one: 'رسالة جديدة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get messageEditResend => 'تعديل وإعادة الإرسال';
+
+  @override
+  String get messageDeleteForMe => 'حذف من عندي';
 }

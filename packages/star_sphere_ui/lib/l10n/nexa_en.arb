@@ -1340,5 +1340,84 @@
     }
   },
   "draftFilesLabel": "Attached files",
-  "draftPickFailed": "Couldn't open the picker. Try again."
+  "draftPickFailed": "Couldn't open the picker. Try again.",
+  "chatsToday": "Today",
+  "chatsYesterday": "Yesterday",
+  "chatsThisWeek": "This week",
+  "chatsEarlier": "Earlier",
+  "chatsFilterAll": "All",
+  "chatsFilterOrders": "Orders",
+  "chatsFilterBookings": "Bookings",
+  "chatsFilterCalls": "Calls",
+  "chatsSpeakerAssistant": "Assistant",
+  "chatsSpeakerYou": "You",
+  "chatsUnread": "{count, plural, =1{1 unread message} other{{count} unread messages}}",
+  "@chatsUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatsResults": "{count, plural, =1{1 result} other{{count} results}}",
+  "@chatsResults": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatsRenameTitle": "Rename conversation",
+  "chatsRenameLabel": "Name",
+  "chatsClearSearch": "Clear search",
+  "chatsDeleted": "Conversation deleted",
+  "chatsUndo": "Undo",
+  "mediaYou": "You",
+  "mediaResend": "Resend",
+  "mediaOpen": "Open",
+  "mediaPhoto": "Photo",
+  "mediaClose": "Close",
+  "mediaPhotos": "{count} photos",
+  "@mediaPhotos": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaMorePhotos": "{count} more photos",
+  "@mediaMorePhotos": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaCounter": "Photo {index} of {total}",
+  "@mediaCounter": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "turnSent": "Sent",
+  "turnSending": "Sending",
+  "turnQueued": "Sends when you're back online",
+  "messageNotSent": "Not sent",
+  "messageResend": "Resend",
+  "messageDelete": "Delete",
+  "jumpNewMessages": "{count, plural, =1{1 new message} other{{count} new messages}}",
+  "@jumpNewMessages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "messageEditResend": "Edit and resend",
+  "messageDeleteForMe": "Delete for me"
 }

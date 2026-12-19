@@ -19,12 +19,21 @@ import 'package:star_sphere_ui/src/theme/star_sphere_skin.dart';
 /// text with a copy action once it is complete. Each message takes its text
 /// direction from its content, not from the UI language.
 class NexaMessageBubble extends StatelessWidget {
-  const NexaMessageBubble({required this.message, this.onRetry, super.key});
+  const NexaMessageBubble({
+    required this.message,
+    this.onRetry,
+    this.onDelete,
+    super.key,
+  });
 
   final ChatMessage message;
 
   /// Shown for failed, retryable user messages.
   final VoidCallback? onRetry;
+
+  /// Removes a failed user message from this device (design "Failed: …
+  /// Resend and Delete").
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +73,10 @@ class NexaMessageBubble extends StatelessWidget {
             bottomStart: Radius.circular(22),
             bottomEnd: Radius.circular(6),
           ),
+          // A message that did not go through never looks sent.
+          border: message.status == MessageStatus.failed
+              ? Border.all(color: StarSphereSkin.of(context).error, width: 1.5)
+              : null,
         ),
         child: Text(
           message.text,
@@ -114,7 +127,7 @@ class NexaMessageBubble extends StatelessWidget {
                 child: content,
               ),
             ),
-            _StatusRow(message: message, onRetry: onRetry),
+            _StatusRow(message: message, onRetry: onRetry, onDelete: onDelete),
           ],
         ),
       ),
@@ -123,10 +136,11 @@ class NexaMessageBubble extends StatelessWidget {
 }
 
 class _StatusRow extends StatelessWidget {
-  const _StatusRow({required this.message, this.onRetry});
+  const _StatusRow({required this.message, this.onRetry, this.onDelete});
 
   final ChatMessage message;
   final VoidCallback? onRetry;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -136,9 +150,53 @@ class _StatusRow extends StatelessWidget {
     final isUser = message.role == MessageRole.user;
 
     switch (message.status) {
+      case MessageStatus.failed when isUser:
+        // Design "Failed": «ما انرسلت» with Resend and Delete right under
+        // the bubble; icon and words, never colour alone.
+        final skin = StarSphereSkin.of(context);
+        Widget action(String key, String label, VoidCallback onTap) =>
+            TextButton(
+              key: Key(key),
+              onPressed: onTap,
+              style: TextButton.styleFrom(
+                foregroundColor: skin.error,
+                minimumSize: const Size(48, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            );
+        return Padding(
+          key: const Key('nexa_message_failed_row'),
+          padding: const EdgeInsets.only(top: 4),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.end,
+            children: [
+              Icon(Icons.error_outline_rounded, size: 15, color: skin.error),
+              const SizedBox(width: 4),
+              Text(
+                l10n.messageNotSent,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: skin.error,
+                ),
+              ),
+              if (message.retryable && onRetry != null)
+                action('nexa_message_resend', l10n.messageResend, onRetry!),
+              if (onDelete != null)
+                action('nexa_message_delete', l10n.messageDelete, onDelete!),
+            ],
+          ),
+        );
       case MessageStatus.failed:
-        // The design: one quiet red line under the bubble, "⚠ not sent ·
-        // Retry".
+        // The assistant's reply failed: one strip in its block with Retry.
         final skin = StarSphereSkin.of(context);
         return Padding(
           padding: const EdgeInsets.only(top: 4),

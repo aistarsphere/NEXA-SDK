@@ -678,6 +678,19 @@ final class StarSphereMessage {
   final String? sessionId;
 
   bool get fromUser => role == 'user';
+
+  /// The server's shape (round-trips through [StarSphereMessage.fromJson]).
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'role': role,
+    'text': text,
+    'seq': ?seq,
+    'channel': ?channel,
+    'status': ?status,
+    if (parts.isNotEmpty) 'parts': parts,
+    if (createdAt != null) 'created_at': createdAt!.toUtc().toIso8601String(),
+    'session_id': ?sessionId,
+  };
 }
 
 @immutable

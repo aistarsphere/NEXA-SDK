@@ -1,13 +1,92 @@
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:star_sphere_sdk/src/features/chat/attachments/star_sphere_attachment_draft.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
-/// The files of the message being written, above the composer: one
-/// removable preview per file with its name, type, size and upload state
-/// (progress while uploading, Retry after a failure).
+/// One file the last pick could not add to the draft (the draft keeps no
+/// copy: only its name and the reason remain).
+@immutable
+final class StarSphereRefusedFile {
+  const StarSphereRefusedFile(this.name, this.problem);
+
+  final String name;
+  final StarSphereAttachmentProblem problem;
+}
+
+/// The files the last pick refused, kept beside [StarSphereAttachmentDraft]
+/// (the attach sheet fills it, the tray shows each one ringed in the error
+/// tone with one sentence until the user removes it). The message should
+/// not be sent while [isNotEmpty].
+final class StarSphereDraftRefusals extends ChangeNotifier {
+  StarSphereDraftRefusals._();
+
+  static final _of = Expando<StarSphereDraftRefusals>('refusals');
+
+  /// The refusals of [draft] (one per draft, created on first use).
+  static StarSphereDraftRefusals of(StarSphereAttachmentDraft draft) =>
+      _of[draft] ??= StarSphereDraftRefusals._();
+
+  final List<StarSphereRefusedFile> _files = [];
+
+  List<StarSphereRefusedFile> get files => List.unmodifiable(_files);
+  bool get isEmpty => _files.isEmpty;
+  bool get isNotEmpty => _files.isNotEmpty;
+
+  /// Replaces the refusals with those of a new pick (file name → problem).
+  void set(Map<String, StarSphereAttachmentProblem> refused) {
+    if (_files.isEmpty && refused.isEmpty) return;
+    _files
+      ..clear()
+      ..addAll([
+        for (final MapEntry(:key, :value) in refused.entries)
+          StarSphereRefusedFile(key, value),
+      ]);
+    notifyListeners();
+  }
+
+  /// The user removed the refused file at [index].
+  void removeAt(int index) {
+    if (index < 0 || index >= _files.length) return;
+    _files.removeAt(index);
+    notifyListeners();
+  }
+
+  void clear() {
+    if (_files.isEmpty) return;
+    _files.clear();
+    notifyListeners();
+  }
+}
+
+/// The one sentence that says why [file] was not added.
+String starSphereRefusalText(
+  NexaLocalizations l10n,
+  StarSphereAttachmentLimits limits,
+  StarSphereRefusedFile file,
+) {
+  final name = file.name;
+  return switch (file.problem) {
+    StarSphereAttachmentProblem.tooMany => l10n.draftTooMany(limits.maxCount),
+    StarSphereAttachmentProblem.tooLarge => l10n.draftTooLarge(
+      name,
+      '${limits.maxFileBytes ~/ (1024 * 1024)} MB',
+    ),
+    StarSphereAttachmentProblem.totalTooLarge => l10n.draftTotalTooLarge(
+      name,
+      '${limits.maxTotalBytes ~/ (1024 * 1024)} MB',
+    ),
+    StarSphereAttachmentProblem.unsupportedType => l10n.draftUnsupported(name),
+    StarSphereAttachmentProblem.heic => l10n.draftHeic(name),
+    StarSphereAttachmentProblem.unreadable => l10n.draftUnreadable(name),
+  };
+}
+
+/// The files of the message being written, in a tray above the composer
+/// (design: Attach board, step 2 Review): 68 px thumbnails (a type tile for
+/// a document), each with ✕; an upload shows its percent on the thumbnail;
+/// a failed upload or a refused file is ringed in the error tone with one
+/// sentence under the tray; a failed one keeps Retry.
 class StarSphereAttachmentStrip extends StatelessWidget {
   const StarSphereAttachmentStrip({
     required this.draft,
@@ -25,78 +104,331 @@ class StarSphereAttachmentStrip extends StatelessWidget {
   final bool needsText;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: draft,
-    builder: (context, _) {
-      final files = draft.files;
-      final l10n = NexaLocalizations.of(context);
-      final skin = StarSphereSkin.of(context);
-      return AnimatedSize(
-        duration: NexaMotion.of(context, NexaMotion.medium),
-        curve: Curves.easeInOutCubic,
-        alignment: AlignmentDirectional.bottomStart,
-        child: files.isEmpty
-            ? const SizedBox(width: double.infinity)
-            : Semantics(
-                container: true,
-                label: l10n.draftFilesLabel,
-                child: Column(
-                  key: const Key('star_sphere_attachment_strip'),
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      // Grows with the text size (two lines of text at 2x).
-                      height:
-                          24 +
-                          math.max(
-                            56.0,
-                            MediaQuery.textScalerOf(context).scale(32) + 14,
+  Widget build(BuildContext context) {
+    final refusals = StarSphereDraftRefusals.of(draft);
+    return ListenableBuilder(
+      listenable: Listenable.merge([draft, refusals]),
+      builder: (context, _) {
+        final files = draft.files;
+        final refused = refusals.files;
+        final l10n = NexaLocalizations.of(context);
+        final skin = StarSphereSkin.of(context);
+        final failed = files.any(
+          (f) => f.status == StarSphereDraftFileStatus.failed,
+        );
+        final empty = files.isEmpty && refused.isEmpty;
+        final notes = <Widget>[
+          if (refused.isNotEmpty)
+            _Note(
+              key: const Key('star_sphere_draft_refused'),
+              text: {
+                for (final r in refused)
+                  starSphereRefusalText(l10n, draft.limits, r),
+              }.join('\n'),
+              color: skin.error,
+              icon: Icons.error_outline_rounded,
+            )
+          else if (failed && !draft.uploading)
+            _Note(
+              key: const Key('star_sphere_draft_failed'),
+              text: l10n.draftSendFailed,
+              color: skin.error,
+              icon: Icons.error_outline_rounded,
+            ),
+          if (needsText && files.isNotEmpty && !draft.uploading)
+            _Note(
+              key: const Key('star_sphere_draft_needs_text'),
+              text: l10n.draftNeedsText,
+              color: skin.muted,
+            ),
+        ];
+        return AnimatedSize(
+          duration: NexaMotion.of(context, NexaMotion.medium),
+          curve: Curves.easeInOutCubic,
+          alignment: AlignmentDirectional.bottomStart,
+          child: empty
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+                  child: Semantics(
+                    container: true,
+                    label: l10n.draftFilesLabel,
+                    child: StarSphereSkinSurface(
+                      key: const Key('star_sphere_attachment_strip'),
+                      radius: BorderRadius.circular(22),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(
+                            height: _Slot.size,
+                            child: ListView(
+                              scrollDirection: Axis.horizontal,
+                              padding: const EdgeInsetsDirectional.only(
+                                start: 12,
+                                end: 4,
+                              ),
+                              children: [
+                                for (final f in files)
+                                  _FileSlot(
+                                    key: ValueKey('star_sphere_draft_${f.id}'),
+                                    file: f,
+                                    onRemove: draft.uploading
+                                        ? null
+                                        : () => draft.remove(f.id),
+                                    onRetry: draft.uploading ? null : onRetry,
+                                  ),
+                                for (final (i, r) in refused.indexed)
+                                  _RefusedSlot(
+                                    key: ValueKey(
+                                      'star_sphere_draft_refused_$i',
+                                    ),
+                                    index: i,
+                                    file: r,
+                                    sentence: starSphereRefusalText(
+                                      l10n,
+                                      draft.limits,
+                                      r,
+                                    ),
+                                    onRemove: () => refusals.removeAt(i),
+                                  ),
+                              ],
+                            ),
                           ),
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsetsDirectional.fromSTEB(
-                          16,
-                          8,
-                          16,
-                          4,
-                        ),
-                        itemCount: files.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 8),
-                        itemBuilder: (context, i) => _FileChip(
-                          key: ValueKey('star_sphere_draft_${files[i].id}'),
-                          file: files[i],
-                          onRemove: draft.uploading
-                              ? null
-                              : () => draft.remove(files[i].id),
-                          onRetry: draft.uploading ? null : onRetry,
-                        ),
+                          if (notes.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsetsDirectional.fromSTEB(
+                                14,
+                                6,
+                                14,
+                                0,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                spacing: 4,
+                                children: notes,
+                              ),
+                            ),
+                          const SizedBox(height: 12),
+                        ],
                       ),
                     ),
-                    if (needsText && !draft.uploading)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.fromSTEB(
-                          20,
-                          0,
-                          20,
-                          4,
-                        ),
-                        child: Text(
-                          l10n.draftNeedsText,
-                          key: const Key('star_sphere_draft_needs_text'),
-                          style: TextStyle(fontSize: 12.5, color: skin.muted),
-                        ),
-                      ),
-                  ],
+                  ),
                 ),
-              ),
-      );
-    },
+        );
+      },
+    );
+  }
+}
+
+class _Note extends StatelessWidget {
+  const _Note({required this.text, required this.color, this.icon, super.key});
+
+  final String text;
+  final Color color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (icon != null) ...[
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 15, color: color),
+        ),
+        const SizedBox(width: 6),
+      ],
+      Expanded(
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 12.5,
+            height: 1.4,
+            fontWeight: icon == null ? FontWeight.w400 : FontWeight.w600,
+            color: color,
+          ),
+        ),
+      ),
+    ],
   );
 }
 
-class _FileChip extends StatelessWidget {
-  const _FileChip({
+/// The type label of a file: "PDF", "PNG", "JPG"…
+String starSphereFileType(String? mime, String? name) {
+  switch (mime) {
+    case 'application/pdf':
+      return 'PDF';
+    case 'image/png':
+      return 'PNG';
+    case 'image/jpeg':
+      return 'JPG';
+    case 'image/webp':
+      return 'WEBP';
+  }
+  final n = name ?? '';
+  final dot = n.lastIndexOf('.');
+  if (dot > 0 && dot < n.length - 1 && n.length - dot <= 6) {
+    return n.substring(dot + 1).toUpperCase();
+  }
+  final sub = mime?.split('/').last ?? '';
+  return sub.isEmpty || sub.length > 5 ? 'FILE' : sub.toUpperCase();
+}
+
+/// One thumbnail with room around its top-end corner for the 44 px ✕
+/// target (a Stack hit-tests only inside its own bounds).
+class _Slot extends StatelessWidget {
+  const _Slot({
+    required this.thumb,
+    required this.removeKey,
+    required this.removeTooltip,
+    required this.onRemove,
+  });
+
+  static const double thumb68 = 68;
+  static const double _head = 17;
+  static const double size = thumb68 + _head;
+
+  final Widget thumb;
+  final Key removeKey;
+  final String removeTooltip;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = StarSphereSkin.of(context);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        children: [
+          PositionedDirectional(
+            start: 0,
+            bottom: 0,
+            width: thumb68,
+            height: thumb68,
+            child: thumb,
+          ),
+          PositionedDirectional(
+            top: 0,
+            end: 0,
+            width: 44,
+            height: 44,
+            child: Tooltip(
+              message: removeTooltip,
+              child: Semantics(
+                button: true,
+                enabled: onRemove != null,
+                label: removeTooltip,
+                excludeSemantics: true,
+                child: InkResponse(
+                  key: removeKey,
+                  onTap: onRemove,
+                  radius: 22,
+                  child: Center(
+                    child: AnimatedOpacity(
+                      opacity: onRemove == null ? 0.4 : 1,
+                      duration: NexaMotion.of(context, NexaMotion.short),
+                      child: Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          color: skin.ink,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: 15,
+                          color: skin.bg,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The rounded 68 px square: a photo or a type tile, ringed in the error
+/// tone when [ring], with [overlay] on top.
+class _Thumb extends StatelessWidget {
+  const _Thumb({
+    required this.label,
+    this.path,
+    this.ring = false,
+    this.overlay,
+  });
+
+  final String label;
+  final String? path;
+  final bool ring;
+  final Widget? overlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = StarSphereSkin.of(context);
+    final tile = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: AlignmentDirectional.topStart,
+          end: AlignmentDirectional.bottomEnd,
+          colors: [skin.surface2, skin.accentSoft],
+        ),
+      ),
+      child: Center(
+        child: Text(
+          label,
+          textDirection: TextDirection.ltr,
+          textScaler: TextScaler.noScaling,
+          style: TextStyle(
+            fontFamily: 'monospace',
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: skin.accentInk,
+          ),
+        ),
+      ),
+    );
+    final p = path;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (p != null)
+            Image.file(
+              File(p),
+              fit: BoxFit.cover,
+              cacheWidth:
+                  (_Slot.thumb68 * MediaQuery.devicePixelRatioOf(context))
+                      .round(),
+              errorBuilder: (_, _, _) => tile,
+            )
+          else
+            tile,
+          ?overlay,
+          if (ring)
+            IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: skin.error, width: 2),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FileSlot extends StatelessWidget {
+  const _FileSlot({
     required this.file,
     required this.onRemove,
     required this.onRetry,
@@ -120,93 +452,103 @@ class _FileChip extends StatelessWidget {
       StarSphereDraftFileStatus.uploaded => l10n.draftUploaded,
       StarSphereDraftFileStatus.failed => l10n.draftFailed,
     };
-    final meta = '${_type(file.mimeType)} · ${formatBytes(file.size)}';
-    return Semantics(
-      label: '${file.name}, $meta, $state',
-      child: Container(
-        width: 232,
-        padding: const EdgeInsetsDirectional.fromSTEB(6, 6, 2, 6),
-        decoration: BoxDecoration(
-          color: skin.surface2,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: failed ? skin.error : skin.line),
-        ),
-        child: Row(
-          children: [
-            _Thumb(file: file),
-            const SizedBox(width: 8),
-            Expanded(
-              child: ExcludeSemantics(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      file.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textDirection: TextDirection.ltr,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: skin.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    if (uploading)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(2),
-                          child: LinearProgressIndicator(
-                            key: Key('star_sphere_draft_progress_${file.id}'),
-                            value: file.progress,
-                            minHeight: 3,
-                            color: skin.accent,
-                            backgroundColor: skin.line,
-                          ),
-                        ),
-                      )
-                    else
-                      Text(
-                        failed ? state : meta,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: failed ? skin.error : skin.muted,
-                        ),
-                      ),
-                  ],
+    final type = starSphereFileType(file.mimeType, file.name);
+    final meta = '$type · ${formatBytes(file.size)}';
+    final Widget? overlay = uploading
+        ? ColoredBox(
+            color: skin.scrim,
+            child: Center(
+              child: Text(
+                '$percent%',
+                key: Key('star_sphere_draft_progress_${file.id}'),
+                textDirection: TextDirection.ltr,
+                textScaler: TextScaler.noScaling,
+                style: const TextStyle(
+                  // On the scrim over the photo, in every skin.
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
-            if (failed)
-              _IconAction(
+          )
+        : failed
+        ? ColoredBox(
+            color: skin.scrim,
+            child: Center(
+              child: IconButton(
                 key: Key('star_sphere_draft_retry_${file.id}'),
-                icon: Icons.refresh_rounded,
                 tooltip: l10n.retry,
-                onTap: onRetry,
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh_rounded, size: 22),
+                color: skin.error,
+                constraints: const BoxConstraints.tightFor(
+                  width: 44,
+                  height: 44,
+                ),
+                padding: EdgeInsets.zero,
               ),
-            _IconAction(
-              key: Key('star_sphere_draft_remove_${file.id}'),
-              icon: Icons.close_rounded,
-              tooltip: l10n.draftRemove(file.name),
-              onTap: onRemove,
             ),
-          ],
+          )
+        : null;
+    return Semantics(
+      label: '${file.name}, $meta, $state',
+      child: _Slot(
+        removeKey: Key('star_sphere_draft_remove_${file.id}'),
+        removeTooltip: l10n.draftRemove(file.name),
+        onRemove: onRemove,
+        thumb: _Thumb(
+          label: type,
+          path: file.isImage ? file.path : null,
+          ring: failed,
+          overlay: overlay,
         ),
       ),
     );
   }
+}
 
-  static String _type(String mime) => switch (mime) {
-    'application/pdf' => 'PDF',
-    'image/png' => 'PNG',
-    'image/jpeg' => 'JPEG',
-    'image/webp' => 'WEBP',
-    _ => mime.split('/').last.toUpperCase(),
-  };
+class _RefusedSlot extends StatelessWidget {
+  const _RefusedSlot({
+    required this.index,
+    required this.file,
+    required this.sentence,
+    required this.onRemove,
+    super.key,
+  });
+
+  final int index;
+  final StarSphereRefusedFile file;
+  final String sentence;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = NexaLocalizations.of(context);
+    final skin = StarSphereSkin.of(context);
+    return Semantics(
+      label: sentence,
+      child: _Slot(
+        removeKey: Key('star_sphere_draft_refused_remove_$index'),
+        removeTooltip: l10n.draftRemove(file.name),
+        onRemove: onRemove,
+        thumb: _Thumb(
+          label: starSphereFileType(null, file.name),
+          ring: true,
+          overlay: ColoredBox(
+            color: skin.scrim,
+            child: Center(
+              child: Icon(
+                Icons.error_outline_rounded,
+                size: 22,
+                color: skin.error,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// "84 KB", "2.6 MB" (Latin digits; file sizes read the same in both
@@ -217,61 +559,4 @@ String formatBytes(int bytes) {
   if (kb < 1024) return '${kb < 10 ? kb.toStringAsFixed(1) : kb.round()} KB';
   final mb = kb / 1024;
   return '${mb < 10 ? mb.toStringAsFixed(1) : mb.round()} MB';
-}
-
-class _Thumb extends StatelessWidget {
-  const _Thumb({required this.file});
-
-  final StarSphereDraftFile file;
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = StarSphereSkin.of(context);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
-      child: SizedBox.square(
-        dimension: 44,
-        child: file.isImage
-            ? Image.file(
-                File(file.path),
-                fit: BoxFit.cover,
-                cacheWidth: 132,
-                errorBuilder: (_, _, _) => _icon(skin, Icons.image_outlined),
-              )
-            : _icon(skin, Icons.picture_as_pdf_outlined),
-      ),
-    );
-  }
-
-  static Widget _icon(StarSphereSkin skin, IconData icon) => ColoredBox(
-    color: skin.accentSoft,
-    child: Icon(icon, size: 22, color: skin.accentInk),
-  );
-}
-
-class _IconAction extends StatelessWidget {
-  const _IconAction({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-    super.key,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = StarSphereSkin.of(context);
-    return IconButton(
-      onPressed: onTap,
-      tooltip: tooltip,
-      icon: Icon(icon, size: 18),
-      color: skin.muted,
-      disabledColor: skin.muted.withValues(alpha: 0.4),
-      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-      padding: EdgeInsets.zero,
-    );
-  }
 }

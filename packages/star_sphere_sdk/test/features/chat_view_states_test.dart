@@ -59,11 +59,11 @@ void main() {
       await tester.pump(); // consumer rebuilds
       expect(find.byKey(const Key('nexa_reconnecting_banner')), findsOneWidget);
       expect(find.text('Reconnecting…'), findsOneWidget);
-      // Composer is disabled while reconnecting.
       final field = tester.widget<TextField>(
         find.byKey(const Key('nexa_composer_field')),
       );
-      expect(field.enabled, isFalse);
+      // Design "queued while offline": the field stays usable.
+      expect(field.enabled, isTrue);
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('nexa_reconnecting_banner')), findsNothing);

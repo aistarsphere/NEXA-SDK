@@ -84,6 +84,7 @@ export 'src/features/chat/attachments/star_sphere_attachment_strip.dart'
     show StarSphereAttachmentStrip;
 export 'src/features/chat/bloc/chat_state.dart' show ChatConnection, ChatState;
 export 'src/features/chat/star_sphere_chat.dart';
+export 'src/features/chat/star_sphere_chat_cache.dart';
 export 'src/features/conversation/conversation_coordinator.dart';
 export 'src/features/conversation/star_sphere_conversation_guard.dart';
 export 'src/features/dynamic_ui/nexa_host_capabilities.dart';
@@ -125,7 +126,15 @@ export 'src/features/interactions/star_sphere_interaction_snapshots.dart';
 export 'src/features/interactions/star_sphere_receipt_entities.dart';
 export 'src/features/media/nexa_conversation_media.dart';
 export 'src/features/media/nexa_device_actions.dart';
-export 'src/features/media/nexa_media_widgets.dart';
+export 'src/features/media/nexa_media_widgets.dart'
+    hide
+        NexaUserPhoto,
+        NexaFileCard,
+        NexaFileCardState,
+        NexaPhotoSource,
+        nexaUserBubbleDecoration,
+        nexaOnUserBubble,
+        nexaPhotoWidth;
 export 'src/features/tools/labeeb_audio_player.dart';
 export 'src/features/tools/labeeb_device_tools.dart';
 export 'src/features/tools/labeeb_pending_store.dart';

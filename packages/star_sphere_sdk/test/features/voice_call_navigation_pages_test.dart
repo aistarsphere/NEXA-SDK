@@ -244,6 +244,12 @@ void main() {
         expectClear(tester, find.byKey(const Key('nexa_deletion_confirm')));
         await tester.tap(find.byKey(const Key('nexa_deletion_confirm')));
         await _live(tester);
+        // Undo is offered above the call control; the deletion runs when
+        // it is not used.
+        expectClear(tester, find.byKey(const Key('nexa_list_undo')));
+        expect(server.calls, isEmpty);
+        await tester.pump(const Duration(seconds: 5));
+        await _live(tester);
         expect(server.calls, ['conversation:conv_b']);
         expect(host.client.conversationId, 'conv_a');
         expect(host.voice.state.value.isActive, isTrue);

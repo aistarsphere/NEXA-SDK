@@ -55,6 +55,8 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatOlderLoaded>(_onOlderLoaded, transformer: _sequential());
     on<ChatHistoryMerged>(_onHistoryMerged, transformer: _sequential());
     on<ChatMessageRetried>(_onRetried, transformer: _sequential());
+    on<ChatMessageDiscarded>(_onDiscarded, transformer: _sequential());
+    on<ChatQueueFlushRequested>(_onFlushQueue, transformer: _sequential());
     on<ChatGenerationCancelled>(_onCancelled, transformer: _sequential());
     on<ChatToolActionSubmitted>(_onToolAction, transformer: _sequential());
     on<ChatPermissionAnswered>(_onPermissionAnswered);
@@ -234,6 +236,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     emit(
       state.copyWith(connection: ChatConnection.connecting, clearError: true),
     );
+    _showCachedHistory(emit);
     try {
       final handle = await _sessions.start();
       final resuming = handle.sessionId == _sessionId;
@@ -284,6 +287,32 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
   }
 
+  /// The conversation whose cached messages are on screen, waiting for the
+  /// fresh page to merge into them.
+  String? _cachedShownFor;
+
+  /// An opened conversation shows the messages last loaded on this device
+  /// at once (before the session starts and the fresh page arrives).
+  void _showCachedHistory(Emitter<ChatState> emit) {
+    final cid = _sessions.conversationId;
+    final cached = _sessions.cachedHistory;
+    if (cid == null || cached == null) return;
+    if (state.conversation.messages.isNotEmpty) return;
+    final page = cached(cid);
+    if (page == null || page.messages.isEmpty) return;
+    _cachedShownFor = cid;
+    emit(
+      state.copyWith(
+        conversation: _withOlder(state.conversation, page.messages),
+        olderBefore: page.nextBefore,
+        clearOlderBefore: page.nextBefore == null,
+      ),
+    );
+    _diagnostics.record('chat.history_cached', {
+      'messages': page.messages.length,
+    });
+  }
+
   /// A resumed server conversation shows its earlier messages first.
   Future<void> _loadResumedHistory(Emitter<ChatState> emit) async {
     final cid = _sessions.conversationId;
@@ -292,9 +321,15 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _sessions.resumePending = false;
     try {
       final page = await load(cid);
+      // Over the cached copy: the server's page wins (edits, new messages,
+      // order by time); otherwise it goes in front of what is on screen.
+      final merge = _cachedShownFor == cid;
+      _cachedShownFor = null;
       emit(
         state.copyWith(
-          conversation: _withOlder(state.conversation, page.messages),
+          conversation: merge
+              ? _reducer.mergePersisted(state.conversation, page.messages)
+              : _withOlder(state.conversation, page.messages),
           olderBefore: page.nextBefore,
           clearOlderBefore: page.nextBefore == null,
         ),
@@ -631,6 +666,29 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   Future<void> _onSent(ChatMessageSent event, Emitter<ChatState> emit) async {
     final text = event.text.trim();
+    // Offline (or messages already waiting): it waits, dimmed, and goes out
+    // in order when the connection returns. Files are uploaded first, so a
+    // message with files is never queued.
+    if (text.isNotEmpty &&
+        event.attachments.isEmpty &&
+        (state.canQueue ||
+            (state.queued.isNotEmpty &&
+                state.conversation.phase != ConversationPhase.ended))) {
+      final clientId = ClientMessageId(_uuid.v4());
+      emit(
+        state.copyWith(
+          conversation: _reducer.addPendingUserMessage(
+            state.conversation,
+            clientMessageId: clientId,
+            text: text,
+            now: clock.now(),
+          ),
+          queued: {...state.queued, clientId},
+        ),
+      );
+      _diagnostics.record('chat.queued', {'queued': state.queued.length});
+      return;
+    }
     final sessionId = _sessionId;
     // canSend already covers pending sends, streaming replies, quota and
     // connection state; this is the single gate against double submission.
@@ -640,6 +698,91 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _attachments[clientId] = event.attachments;
     }
     await _send(sessionId, clientId, text, emit);
+  }
+
+  /// A failed (or still queued) message of this device is removed.
+  void _onDiscarded(ChatMessageDiscarded event, Emitter<ChatState> emit) {
+    final id = event.clientMessageId;
+    final m = state.conversation.messages
+        .where((m) => m.clientMessageId == id)
+        .firstOrNull;
+    if (m == null ||
+        (m.status != MessageStatus.failed && !state.queued.contains(id))) {
+      return;
+    }
+    _attachments.remove(id);
+    emit(
+      state.copyWith(
+        conversation: state.conversation.copyWith(
+          messages: [
+            for (final x in state.conversation.messages)
+              if (x.clientMessageId != id) x,
+          ],
+        ),
+        queued: {...state.queued}..remove(id),
+      ),
+    );
+    _diagnostics.record('chat.message_discarded');
+  }
+
+  /// The queued message being sent now (the next one waits for its reply).
+  ClientMessageId? _flushing;
+
+  /// Sends the next message written offline. Events run one at a time in
+  /// this bloc, so the next one is started from [onChange] once this one
+  /// is accepted and answered (never awaited here).
+  Future<void> _onFlushQueue(
+    ChatQueueFlushRequested event,
+    Emitter<ChatState> emit,
+  ) async {
+    if (_flushing != null ||
+        state.queued.isEmpty ||
+        state.connection != ChatConnection.connected) {
+      return;
+    }
+    final sessionId = _sessionId;
+    if (sessionId == null) return;
+    final next = state.conversation.messages
+        .where((m) => m.clientMessageId != null)
+        .where((m) => state.queued.contains(m.clientMessageId))
+        .firstOrNull;
+    if (next == null) {
+      emit(state.copyWith(queued: const {}));
+      return;
+    }
+    final id = next.clientMessageId!;
+    _flushing = id;
+    emit(state.copyWith(queued: {...state.queued}..remove(id)));
+    await _send(sessionId, id, next.text, emit);
+    final failed = state.conversation.messages
+        .where((m) => m.clientMessageId == id)
+        .any((m) => m.status == MessageStatus.failed);
+    // Failed: it shows Resend / Delete; the rest wait for the next return
+    // of the connection.
+    if (failed) _flushing = null;
+  }
+
+  @override
+  void onChange(Change<ChatState> change) {
+    super.onChange(change);
+    final next = change.nextState;
+    final was = change.currentState.connection;
+    if (was != ChatConnection.connected &&
+        next.connection == ChatConnection.connected &&
+        next.queued.isNotEmpty) {
+      _flushing = null;
+      add(const ChatQueueFlushRequested());
+      return;
+    }
+    final f = _flushing;
+    if (f != null &&
+        !next.conversation.isAssistantResponding &&
+        next.conversation.messages
+            .where((m) => m.clientMessageId == f)
+            .every((m) => m.status != MessageStatus.pending)) {
+      _flushing = null;
+      if (next.queued.isNotEmpty) add(const ChatQueueFlushRequested());
+    }
   }
 
   Future<void> _onRetried(

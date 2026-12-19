@@ -289,9 +289,11 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull);
       expect(Directionality.of(tester.element(find.byType(ListView))), dir);
-      expect(find.text('LAB-01.pdf'), findsOneWidget);
-      expect(find.textContaining('PDF ·'), findsOneWidget);
-      expect(find.textContaining('PNG ·'), findsOneWidget);
+      // The tray shows thumbnails (a type tile for the PDF); the name,
+      // type and size are read out.
+      expect(find.text('PDF'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'^LAB-01\.pdf, PDF · ')), findsOne);
+      expect(find.bySemanticsLabel(RegExp(r'^LAB-02\.png, PNG · ')), findsOne);
       expect(
         find.byKey(const Key('star_sphere_draft_needs_text')),
         findsOneWidget,
@@ -299,7 +301,7 @@ void main() {
       final id = draft.files.first.id;
       await tester.tap(find.byKey(Key('star_sphere_draft_remove_$id')));
       await tester.pump();
-      expect(find.text('LAB-01.pdf'), findsNothing);
+      expect(find.text('PDF'), findsNothing);
       expect(draft.files.single.name, 'LAB-02.png');
     });
   }
