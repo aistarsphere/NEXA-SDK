@@ -30,6 +30,11 @@ abstract final class InteractionCapabilities {
   /// Draft 9: `receipt` documents.
   static const String receipt = 'interactions.receipt/1';
 
+  /// PROPOSED (not published by the Engine): `question` documents, answered
+  /// with `submit` and skipped with `cancel`. Without it the platform's own
+  /// text fallback stands.
+  static const String question = 'interactions.question/1';
+
   /// The token a session must have been granted to be sent a document of
   /// [kind] as an interaction of its own; null for an unknown kind.
   static String? forKind(InteractionKind kind) => switch (kind) {
@@ -38,6 +43,7 @@ abstract final class InteractionCapabilities {
     InteractionKind.form => form2,
     InteractionKind.detail => detail,
     InteractionKind.receipt => receipt,
+    InteractionKind.question => question,
     InteractionKind.unknown => null,
   };
 }
@@ -197,6 +203,9 @@ enum InteractionKind {
 
   /// Draft 9 (`interactions.receipt/1`): a structured outcome; history.
   receipt,
+
+  /// PROPOSED (`interactions.question/1`): a question to the user.
+  question,
   unknown;
 
   static InteractionKind fromWire(Object? v) => switch (v) {
@@ -205,6 +214,7 @@ enum InteractionKind {
     'form' => form,
     'detail' => detail,
     'receipt' => receipt,
+    'question' => question,
     _ => unknown,
   };
 
@@ -624,6 +634,12 @@ final class InteractionView {
     final ReceiptDocument r => r,
     _ => null,
   };
+
+  /// The question (PROPOSED), or null.
+  QuestionDocument? get question => switch (document) {
+    final QuestionDocument q => q,
+    _ => null,
+  };
 }
 
 /// The body of `POST …/interactions/{id}/answer` (handoff §4 and its
@@ -730,8 +746,8 @@ final class InteractionAnswer {
     revision: view.revision,
   );
 
-  /// Draft 9: `{revision, values}`: a standalone form's values. Never an
-  /// approval.
+  /// Draft 9: `{revision, values}`: a standalone form's values, or
+  /// (PROPOSED) a question's answers. Never an approval.
   factory InteractionAnswer.submit(
     InteractionView view,
     Map<String, Object?> values,

@@ -2430,4 +2430,107 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get messageDeleteForMe => 'حذف من عندي';
+
+  @override
+  String questionFrom(String name) {
+    return 'سؤال من $name';
+  }
+
+  @override
+  String get questionFromAssistant => 'سؤال لك';
+
+  @override
+  String get questionFromService => 'سؤال من خدمة';
+
+  @override
+  String questionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count سؤال',
+      many: '$count سؤالًا',
+      few: '$count أسئلة',
+      two: 'سؤالان',
+      one: 'سؤال واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String questionProgress(String answered, String total) {
+    return '$answered من $total مُجاب عنها';
+  }
+
+  @override
+  String get questionRequired => 'مطلوب';
+
+  @override
+  String get questionOptional => 'اختياري';
+
+  @override
+  String get questionSend => 'إرسال الجواب';
+
+  @override
+  String get questionSendAll => 'إرسال الأجوبة';
+
+  @override
+  String get questionSkip => 'تخطّي';
+
+  @override
+  String get questionTypeHint => 'أو اكتب جوابك بالمحادثة';
+
+  @override
+  String get questionDraftKept => 'أجوبتك محفوظة';
+
+  @override
+  String get questionSending => 'يُرسَل…';
+
+  @override
+  String get questionAnswered => 'أجبت';
+
+  @override
+  String get questionByVoice => 'بالصوت';
+
+  @override
+  String get questionSkipped => 'تخطّيته';
+
+  @override
+  String get questionExpired => 'انتهت المهلة';
+
+  @override
+  String get questionCancelled => 'أُلغي';
+
+  @override
+  String get questionReplaced => 'استُبدل';
+
+  @override
+  String get questionUpdated => 'تم تحديث السؤال. أجب عن النسخة الجديدة.';
+
+  @override
+  String questionChoiceGone(String label) {
+    return '«$label» لم يعد متاحًا. اختر غيره.';
+  }
+
+  @override
+  String get questionWaiting => 'سؤال ينتظر جوابك';
+
+  @override
+  String get questionGoTo => 'الانتقال إلى السؤال';
+
+  @override
+  String get questionReplyTo => 'جواب على سؤال';
+
+  @override
+  String get questionUntie => 'إلغاء الجواب';
+
+  @override
+  String get questionViewOnly => 'للعرض فقط';
+
+  @override
+  String get questionSayChoice => 'قل الرقم أو الاسم، أو اضغط';
+
+  @override
+  String questionChoiceNumber(String number) {
+    return 'الخيار $number';
+  }
 }

@@ -69,6 +69,8 @@ void main() {
       'interactions.form/2',
       'interactions.detail/1',
       'interactions.receipt/1',
+      // PROPOSED (not published by the Engine): the question interaction.
+      'interactions.question/1',
     ]);
     expect(tokens.toSet(), hasLength(tokens.length));
     expect(tokens.every((t) => t.length <= 64), isTrue);

@@ -1419,5 +1419,91 @@
     }
   },
   "messageEditResend": "Edit and resend",
-  "messageDeleteForMe": "Delete for me"
+  "messageDeleteForMe": "Delete for me",
+  "questionFrom": "Question from {name}",
+  "@questionFrom": {
+    "description": "Who asks (PROPOSED question card): the assistant's or the service's name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "questionFromAssistant": "A question for you",
+  "@questionFromAssistant": {
+    "description": "Asker: the assistant, when the host gave no name."
+  },
+  "questionFromService": "A question from a service",
+  "@questionFromService": {
+    "description": "Asker: a tool without a name."
+  },
+  "questionCount": "{count, plural, =1{1 question} other{{count} questions}}",
+  "@questionCount": {
+    "description": "Title of a group of questions without its own title.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "questionProgress": "{answered} of {total} answered",
+  "@questionProgress": {
+    "description": "A group's progress line.",
+    "placeholders": {
+      "answered": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "questionRequired": "Required",
+  "questionOptional": "Optional",
+  "questionSend": "Send answer",
+  "questionSendAll": "Send answers",
+  "questionSkip": "Skip",
+  "questionTypeHint": "Or type your answer in the chat",
+  "questionDraftKept": "Your answers are saved",
+  "questionSending": "Sending…",
+  "questionAnswered": "Answered",
+  "questionByVoice": "By voice",
+  "questionSkipped": "Skipped",
+  "questionExpired": "Timed out",
+  "questionCancelled": "Cancelled",
+  "questionReplaced": "Replaced",
+  "questionUpdated": "The question was updated. Answer the new version.",
+  "questionChoiceGone": "“{label}” is no longer available. Choose another.",
+  "@questionChoiceGone": {
+    "description": "A choice the service no longer offers.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "questionWaiting": "A question is waiting for your answer",
+  "@questionWaiting": {
+    "description": "The strip above the composer; the question's label follows it."
+  },
+  "questionGoTo": "Go to the question",
+  "questionReplyTo": "Answer to a question",
+  "@questionReplyTo": {
+    "description": "The composer's bar while it is tied to a question."
+  },
+  "questionUntie": "Cancel the answer",
+  "questionViewOnly": "View only",
+  "questionSayChoice": "Say the number or the name, or tap",
+  "@questionSayChoice": {
+    "description": "In a call, above numbered choices."
+  },
+  "questionChoiceNumber": "Choice {number}",
+  "@questionChoiceNumber": {
+    "description": "Screen reader: a numbered choice in a call.",
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  }
 }

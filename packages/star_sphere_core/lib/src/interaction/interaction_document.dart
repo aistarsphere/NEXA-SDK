@@ -30,6 +30,11 @@ abstract final class InteractionCaps {
   static const int detailActions = 4;
   static const int receiptActions = 3;
 
+  /// PROPOSED (`interactions.question/1`, not published by the Engine):
+  /// questions of one question document, options of one question.
+  static const int questions = 8;
+  static const int questionOptions = 12;
+
   /// Largest document (UTF-8 bytes of its JSON) the SDK parses and keeps.
   /// A larger one is an [UnknownInteractionDocument] without its content.
   /// A device-side bound, not a contract value: several times the
@@ -91,7 +96,8 @@ sealed class InteractionDocument {
   /// never log it: it holds user data).
   final Map<String, Object?> raw;
 
-  /// `proposal`, `form`, `cards`, `detail`, `receipt`, or whatever an
+  /// `proposal`, `form`, `cards`, `detail`, `receipt`, `question`
+  /// (PROPOSED), or whatever an
   /// unknown document said.
   String get kind;
 
@@ -117,6 +123,7 @@ sealed class InteractionDocument {
         'cards' => CardsDocument._parse(raw),
         'detail' => DetailDocument._parse(raw),
         'receipt' => ReceiptDocument._parse(raw),
+        'question' => QuestionDocument._parse(raw),
         _ => UnknownInteractionDocument(raw),
       };
     } on Object {
@@ -1707,6 +1714,328 @@ final class ReceiptDocument extends InteractionDocument {
         InteractionCaps.receiptActions,
         kinds: const {InteractionCardActionKind.openUrl},
       ),
+    );
+  }
+}
+
+// ------------------------------------------------------------ question
+//
+// PROPOSED: `kind: question` (`interactions.question/1`). The Engine has
+// not published this kind; the shape below is the SDK's proposal
+// (docs/contracts/interaction-question.proposed.md) and may change.
+
+/// Who asks (PROPOSED): the assistant itself, or a tool / service.
+enum InteractionQuestionAsker { assistant, tool }
+
+/// How a question is answered (PROPOSED).
+enum InteractionQuestionType { text, single, multiple }
+
+/// One choice of a `single` / `multiple` question (PROPOSED). The id is
+/// opaque and never shown.
+@immutable
+final class InteractionQuestionOption {
+  const InteractionQuestionOption({
+    required this.id,
+    required this.label,
+    this.hint,
+  });
+
+  final String id;
+  final LText label;
+  final LText? hint;
+}
+
+/// The one answer a question takes besides its own input ("not printed on
+/// the sheet"), sent as `{"escape": id}` (PROPOSED). Shown only when the
+/// document offers it.
+@immutable
+final class InteractionQuestionEscape {
+  const InteractionQuestionEscape({required this.id, required this.label});
+
+  final String id;
+  final LText label;
+}
+
+/// One question of a [QuestionDocument] (PROPOSED).
+@immutable
+final class InteractionQuestion {
+  const InteractionQuestion({
+    required this.id,
+    required this.prompt,
+    required this.type,
+    this.label,
+    this.context,
+    this.required = true,
+    this.placeholder,
+    this.maxLength,
+    this.options = const [],
+    this.min,
+    this.max,
+    this.escape,
+  });
+
+  /// Opaque; the key of its value in `submit.values`. Never shown.
+  final String id;
+
+  /// A short name ("Ferritin · normal range"): the chip of the answer and
+  /// the waiting strip use it.
+  final LText? label;
+  final LText prompt;
+
+  /// Why it is asked.
+  final LText? context;
+  final bool required;
+  final InteractionQuestionType type;
+
+  /// `text`: the field's hint and longest answer (code points).
+  final LText? placeholder;
+  final int? maxLength;
+
+  /// `single` / `multiple`: the choices (at most
+  /// [InteractionCaps.questionOptions]).
+  final List<InteractionQuestionOption> options;
+
+  /// `multiple`: how many may be chosen (null: no bound).
+  final int? min;
+  final int? max;
+  final InteractionQuestionEscape? escape;
+
+  /// The option [id], or null.
+  InteractionQuestionOption? option(String id) {
+    for (final o in options) {
+      if (o.id == id) return o;
+    }
+    return null;
+  }
+
+  /// The longest text answer the SDK accepts (the document's, else the
+  /// text class limit).
+  int get textLimit => maxLength ?? LTextLimit.text;
+
+  /// Whether [value] answers this question (a non-blank text, a known
+  /// option, a non-empty list of options, or this question's escape).
+  bool isAnswered(Object? value) {
+    if (value == null) return false;
+    if (value is Map) {
+      final e = escape;
+      return e != null && value['escape'] == e.id;
+    }
+    return switch (type) {
+      InteractionQuestionType.text => value is String && value.trim() != '',
+      InteractionQuestionType.single => value is String && value != '',
+      InteractionQuestionType.multiple => value is List && value.isNotEmpty,
+    };
+  }
+
+  static InteractionQuestion? _parse(Map<String, Object?> j) {
+    final id = _str(j['id']);
+    final prompt = _ltOpt(j['prompt']);
+    if (id == null || !_itemId.hasMatch(id) || prompt == null) return null;
+    final a = _map(j['answer']);
+    final type = switch (a['type']) {
+      'text' => InteractionQuestionType.text,
+      'single' => InteractionQuestionType.single,
+      'multiple' => InteractionQuestionType.multiple,
+      _ => null,
+    };
+    if (type == null) return null;
+    final options = <InteractionQuestionOption>[];
+    if (type != InteractionQuestionType.text) {
+      final seen = <String>{};
+      for (final o in _maps(a['options'], InteractionCaps.questionOptions)) {
+        final oid = _str(o['id']);
+        final label = _ltOpt(o['label'], LTextLimit.short);
+        if (oid == null || !_itemId.hasMatch(oid) || label == null) continue;
+        if (!seen.add(oid)) continue;
+        options.add(
+          InteractionQuestionOption(
+            id: oid,
+            label: label,
+            hint: _ltOpt(o['hint'], LTextLimit.short),
+          ),
+        );
+      }
+      // A choice without choices cannot be answered: not shown.
+      if (options.isEmpty) return null;
+    }
+    final maxLength = _intOpt(a['max_length']);
+    final e = _map(j['escape']);
+    final escapeId = _str(e['id']);
+    final escapeLabel = _ltOpt(e['label'], LTextLimit.short);
+    int? bound(Object? v) {
+      final n = _intOpt(v);
+      return n == null || n < 0 ? null : n;
+    }
+
+    return InteractionQuestion(
+      id: id,
+      prompt: prompt,
+      type: type,
+      label: _ltOpt(j['label'], LTextLimit.short),
+      context: _ltOpt(j['context']),
+      required: j['required'] != false,
+      placeholder: type == InteractionQuestionType.text
+          ? _ltOpt(a['placeholder'], LTextLimit.short)
+          : null,
+      maxLength:
+          type == InteractionQuestionType.text &&
+              maxLength != null &&
+              maxLength > 0
+          ? (maxLength > LTextLimit.text ? LTextLimit.text : maxLength)
+          : null,
+      options: List.unmodifiable(options),
+      min: type == InteractionQuestionType.multiple ? bound(a['min']) : null,
+      max: type == InteractionQuestionType.multiple ? bound(a['max']) : null,
+      escape:
+          escapeId != null && _itemId.hasMatch(escapeId) && escapeLabel != null
+          ? InteractionQuestionEscape(id: escapeId, label: escapeLabel)
+          : null,
+    );
+  }
+}
+
+/// PROPOSED `kind: question` (`interactions.question/1`): one question, or
+/// a group answered with one `submit {revision, values}`; skipped with
+/// `cancel` when [skippable]. Never an approval: a question never confirms
+/// anything (an order's review still comes with its own Confirm).
+///
+/// `values[questionId]` is a string (text), an option id (single), a list
+/// of option ids (multiple) or `{"escape": <escape id>}`.
+final class QuestionDocument extends InteractionDocument {
+  const QuestionDocument._(
+    super.raw, {
+    required this.asker,
+    required this.questions,
+    required this.skippable,
+    this.askerName,
+    this.title,
+  });
+
+  @override
+  String get kind => 'question';
+
+  final InteractionQuestionAsker asker;
+
+  /// The service that asks (asker `tool`); the assistant's own name comes
+  /// from the host.
+  final LText? askerName;
+  final LText? title;
+
+  /// At most [InteractionCaps.questions]; unusable ones are dropped.
+  final List<InteractionQuestion> questions;
+
+  /// `cancel` ("Skip") is offered.
+  final bool skippable;
+
+  /// More than one question: one card, one progress line, one submit.
+  bool get isGroup => questions.length > 1;
+
+  /// The question [id], or null.
+  InteractionQuestion? question(String id) {
+    for (final q in questions) {
+      if (q.id == id) return q;
+    }
+    return null;
+  }
+
+  /// How many questions [values] answer.
+  int answeredCount(Map<String, Object?> values) =>
+      questions.where((q) => q.isAnswered(values[q.id])).length;
+
+  /// Every required question has an answer in [values].
+  bool isComplete(Map<String, Object?> values) =>
+      questions.every((q) => !q.required || q.isAnswered(values[q.id]));
+
+  /// [values] as sent: text trimmed, unanswered optional questions left
+  /// out.
+  Map<String, Object?> normalize(Map<String, Object?> values) => {
+    for (final q in questions)
+      if (q.isAnswered(values[q.id]))
+        q.id: switch (values[q.id]) {
+          final String s when q.type == InteractionQuestionType.text =>
+            s.trim(),
+          final List<Object?> l => List<Object?>.unmodifiable(l),
+          final v => v,
+        },
+  };
+
+  /// Local check of [values] before they are sent (the platform checks
+  /// again). Issue codes as forms: `required`, `invalid_type`, `too_long`,
+  /// `not_an_option`, `duplicate`, `too_few`, `too_many`, `unknown_field`.
+  List<InteractionIssue> validate(Map<String, Object?> values) {
+    final issues = <InteractionIssue>[];
+    void add(String field, String code) =>
+        issues.add(InteractionIssue(field: field, code: code));
+    for (final k in values.keys) {
+      if (question(k) == null) add(k, 'unknown_field');
+    }
+    for (final q in questions) {
+      final v = values[q.id];
+      if (!q.isAnswered(v)) {
+        if (v is Map) {
+          add(q.id, 'not_an_option');
+        } else if (q.required) {
+          add(q.id, 'required');
+        } else if (v != null && v is! String && v is! List) {
+          add(q.id, 'invalid_type');
+        }
+        continue;
+      }
+      if (v is Map) continue; // the escape (checked by isAnswered)
+      switch (q.type) {
+        case InteractionQuestionType.text:
+          if (v is! String) {
+            add(q.id, 'invalid_type');
+          } else if (v.trim().runes.length > q.textLimit) {
+            add(q.id, 'too_long');
+          }
+        case InteractionQuestionType.single:
+          if (v is! String) {
+            add(q.id, 'invalid_type');
+          } else if (q.option(v) == null) {
+            add(q.id, 'not_an_option');
+          }
+        case InteractionQuestionType.multiple:
+          if (v is! List || v.any((e) => e is! String)) {
+            add(q.id, 'invalid_type');
+            continue;
+          }
+          final ids = v.cast<String>();
+          if (ids.toSet().length != ids.length) {
+            add(q.id, 'duplicate');
+          } else if (ids.any((id) => q.option(id) == null)) {
+            add(q.id, 'not_an_option');
+          } else if (q.min != null && ids.length < q.min!) {
+            add(q.id, 'too_few');
+          } else if (q.max != null && ids.length > q.max!) {
+            add(q.id, 'too_many');
+          }
+      }
+    }
+    return issues;
+  }
+
+  static InteractionDocument _parse(Map<String, Object?> j) {
+    final asker = _map(j['asker']);
+    final questions = [
+      for (final q in _maps(j['questions'], InteractionCaps.questions))
+        ?InteractionQuestion._parse(q),
+    ];
+    final ids = <String>{};
+    // Ids are the keys of the answer: a document that repeats one cannot
+    // be answered unambiguously.
+    if (questions.isEmpty || !questions.every((q) => ids.add(q.id))) {
+      return UnknownInteractionDocument(j);
+    }
+    return QuestionDocument._(
+      j,
+      asker: asker['kind'] == 'tool'
+          ? InteractionQuestionAsker.tool
+          : InteractionQuestionAsker.assistant,
+      askerName: _ltOpt(asker['name'], LTextLimit.short),
+      title: _ltOpt(j['title'], LTextLimit.short),
+      questions: List.unmodifiable(questions),
+      skippable: j['skippable'] == true,
     );
   }
 }

@@ -1,0 +1,168 @@
+{
+  "fixture": "superseded_expired",
+  "version": "interaction-question/0.1.0 (PROPOSED, not published by the Engine)",
+  "synthetic": true,
+  "note": "SYNTHETIC fixture for the SDK's proposed question interaction. Not real user, medical or merchant data.",
+  "description": "A question replaced by a newer revision, then the newer one expires. Events in stream order.",
+  "events": [
+    {
+      "type": "interaction_presented",
+      "sequence": 10,
+      "interaction_id": "itx_q_size_1",
+      "tool_call_id": "tc_order_2",
+      "revision": 1,
+      "kind": "question",
+      "state": "presented",
+      "expires_at": null,
+      "supersedes": null,
+      "superseded_by": null,
+      "requires_tap": false,
+      "payload_version": null,
+      "answerable": [
+        "submit",
+        "cancel"
+      ],
+      "document": {
+        "schema": "interaction/v1",
+        "kind": "question",
+        "asker": {
+          "kind": "tool",
+          "name": {
+            "ar": "مشويات المثال",
+            "en": "Example Grill"
+          }
+        },
+        "title": null,
+        "questions": [
+          {
+            "id": "q_size",
+            "label": {
+              "ar": "حجم الكباب",
+              "en": "Kebab size"
+            },
+            "prompt": {
+              "ar": "ما حجم الكباب؟",
+              "en": "Which kebab size?"
+            },
+            "required": true,
+            "answer": {
+              "type": "single",
+              "options": [
+                {
+                  "id": "regular",
+                  "label": {
+                    "ar": "عادي",
+                    "en": "Regular"
+                  }
+                },
+                {
+                  "id": "large",
+                  "label": {
+                    "ar": "كبير",
+                    "en": "Large"
+                  }
+                },
+                {
+                  "id": "family",
+                  "label": {
+                    "ar": "عائلي",
+                    "en": "Family"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "skippable": true
+      },
+      "outcome": null
+    },
+    {
+      "type": "interaction_presented",
+      "sequence": 11,
+      "interaction_id": "itx_q_size_2",
+      "tool_call_id": "tc_order_2",
+      "revision": 2,
+      "kind": "question",
+      "state": "presented",
+      "expires_at": null,
+      "supersedes": "itx_q_size_1",
+      "superseded_by": null,
+      "requires_tap": false,
+      "payload_version": null,
+      "answerable": [
+        "submit",
+        "cancel"
+      ],
+      "document": {
+        "schema": "interaction/v1",
+        "kind": "question",
+        "asker": {
+          "kind": "tool",
+          "name": {
+            "ar": "مشويات المثال",
+            "en": "Example Grill"
+          }
+        },
+        "title": null,
+        "questions": [
+          {
+            "id": "q_size",
+            "label": {
+              "ar": "حجم الكباب",
+              "en": "Kebab size"
+            },
+            "prompt": {
+              "ar": "ما حجم الكباب؟",
+              "en": "Which kebab size?"
+            },
+            "required": true,
+            "answer": {
+              "type": "single",
+              "options": [
+                {
+                  "id": "regular",
+                  "label": {
+                    "ar": "عادي",
+                    "en": "Regular"
+                  }
+                },
+                {
+                  "id": "large",
+                  "label": {
+                    "ar": "كبير",
+                    "en": "Large"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "skippable": true
+      },
+      "outcome": null
+    },
+    {
+      "type": "interaction_updated",
+      "sequence": 12,
+      "interaction_id": "itx_q_size_1",
+      "tool_call_id": "tc_order_2",
+      "revision": 1,
+      "state": "superseded",
+      "reason": "edited",
+      "superseded_by": "itx_q_size_2",
+      "outcome": null
+    },
+    {
+      "type": "interaction_updated",
+      "sequence": 13,
+      "interaction_id": "itx_q_size_2",
+      "tool_call_id": "tc_order_2",
+      "revision": 2,
+      "state": "expired",
+      "reason": "expired",
+      "superseded_by": null,
+      "outcome": null
+    }
+  ]
+}

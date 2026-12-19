@@ -114,6 +114,7 @@ export 'src/features/interactions/presentation/star_sphere_interaction_text.dart
         starSphereMoneyLabel;
 export 'src/features/interactions/presentation/star_sphere_local_filter.dart';
 export 'src/features/interactions/presentation/star_sphere_proposal_body.dart';
+export 'src/features/interactions/presentation/star_sphere_question_card.dart';
 export 'src/features/interactions/presentation/star_sphere_receipt_body.dart';
 export 'src/features/interactions/presentation/star_sphere_typed_value.dart';
 export 'src/features/interactions/presentation/star_sphere_ui_document_surface.dart';
@@ -123,6 +124,7 @@ export 'src/features/interactions/star_sphere_call_interactions.dart';
 export 'src/features/interactions/star_sphere_interaction_api.dart';
 export 'src/features/interactions/star_sphere_interaction_controller.dart';
 export 'src/features/interactions/star_sphere_interaction_snapshots.dart';
+export 'src/features/interactions/star_sphere_question_fixtures.dart';
 export 'src/features/interactions/star_sphere_receipt_entities.dart';
 export 'src/features/media/nexa_conversation_media.dart';
 export 'src/features/media/nexa_device_actions.dart';

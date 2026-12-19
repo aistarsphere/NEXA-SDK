@@ -195,6 +195,8 @@ void main() {
         'interactions.form/2',
         'interactions.detail/1',
         'interactions.receipt/1',
+        // PROPOSED (not published by the Engine): the question interaction.
+        'interactions.question/1',
       ]);
       expect(sent.requestedCapabilities.length, lessThanOrEqualTo(16));
       expect(h.grants(InteractionCapabilities.cards2), isTrue);

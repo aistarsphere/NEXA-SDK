@@ -32,6 +32,7 @@ final class StarSphereInteractionsConfig {
     this.standaloneForm = false,
     this.detail = false,
     this.receipt = false,
+    this.question = false,
   });
 
   /// Nothing requested (the default).
@@ -47,7 +48,8 @@ final class StarSphereInteractionsConfig {
   );
 
   /// [all] plus every Draft 9 token (`values/1`, `cards/2`, `form/2`,
-  /// `detail/1`, `receipt/1`). Use it only with renderers for all of them.
+  /// `detail/1`, `receipt/1`) and the PROPOSED `question/1`. Use it only
+  /// with renderers for all of them.
   static const StarSphereInteractionsConfig draft9 =
       StarSphereInteractionsConfig(
         proposal: true,
@@ -58,6 +60,7 @@ final class StarSphereInteractionsConfig {
         standaloneForm: true,
         detail: true,
         receipt: true,
+        question: true,
       );
 
   /// `interactions.proposal/1`: reviews with approve/reject.
@@ -88,6 +91,11 @@ final class StarSphereInteractionsConfig {
   /// `interactions.receipt/1` (Draft 9): `receipt` cards.
   final bool receipt;
 
+  /// `interactions.question/1` (PROPOSED, not published by the Engine): a
+  /// question card in the conversation (text, single or multiple choice,
+  /// one or a group). Not granted, the platform's text fallback stands.
+  final bool question;
+
   bool get enabled =>
       proposal ||
       form ||
@@ -96,7 +104,8 @@ final class StarSphereInteractionsConfig {
       cardsV2 ||
       standaloneForm ||
       detail ||
-      receipt;
+      receipt ||
+      question;
 
   /// The capability tokens to add to `requested_capabilities` (empty when
   /// off). `cards/2` is always preceded by `cards/1`.
@@ -110,6 +119,7 @@ final class StarSphereInteractionsConfig {
     if (standaloneForm) InteractionCapabilities.form2,
     if (detail) InteractionCapabilities.detail,
     if (receipt) InteractionCapabilities.receipt,
+    if (question) InteractionCapabilities.question,
   ];
 
   @override
@@ -122,7 +132,8 @@ final class StarSphereInteractionsConfig {
       other.cardsV2 == cardsV2 &&
       other.standaloneForm == standaloneForm &&
       other.detail == detail &&
-      other.receipt == receipt;
+      other.receipt == receipt &&
+      other.question == question;
 
   @override
   int get hashCode => Object.hash(
@@ -134,6 +145,7 @@ final class StarSphereInteractionsConfig {
     standaloneForm,
     detail,
     receipt,
+    question,
   );
 
   @override

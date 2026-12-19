@@ -28,6 +28,7 @@ import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphe
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_host.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_question_card.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ui_document_surface.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_viewport_insets.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
@@ -472,6 +473,15 @@ class _ChatBodyState extends State<_ChatBody> {
   /// Sends [text]; an image the message refers to is uploaded to the
   /// conversation first and sent as an attachment (labeeb.sdk/1).
   Future<void> _send(ChatBloc bloc, String text) async {
+    // The composer is tied to a question (PROPOSED): the text is that
+    // question's answer, sent through the interaction route, never a chat
+    // message.
+    final ix = widget.interactions;
+    final tied = ix?.composerTie.value;
+    if (ix != null && tied != null) return _answerQuestion(ix, tied, text);
+    // An ordinary message never answers an open question: it is still
+    // waiting (the strip above the composer says so).
+    ix?.noteUserMessage();
     // An expanded list goes back to Peek; nothing is cancelled.
     _active?.noteUserMessage();
     _documents?.noteUserTyping();
@@ -522,6 +532,36 @@ class _ChatBodyState extends State<_ChatBody> {
     }
     bloc.add(ChatMessageSent(text, attachments: attachments));
     widget.actions?.onMessageSent(text);
+  }
+
+  /// Sends [text] as the answer of question [interactionId] (the composer
+  /// is tied to it). Refused or failed: the text stays in the card's field
+  /// (one home; the card says why and offers retry). Only when the
+  /// question has no text field does it come back into the composer.
+  Future<void> _answerQuestion(
+    StarSphereInteractionController ix,
+    String interactionId,
+    String text,
+  ) async {
+    final r = await ix.answerQuestionWithText(interactionId, text);
+    if (r.ok || !mounted || r.code != 'no_text_question') return;
+    if (_composerText.text.trim().isEmpty) {
+      _composerText.text = text;
+      _composerText.selection = TextSelection.collapsed(offset: text.length);
+    }
+  }
+
+  /// The waiting strip's tap: the question's card comes into view (the
+  /// conversation's end first when it is not built yet).
+  void _revealQuestion(String interactionId) {
+    final ix = widget.interactions;
+    if (ix == null || StarSphereQuestionCard.reveal(ix, interactionId)) return;
+    _scrollToEnd(force: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) StarSphereQuestionCard.reveal(ix, interactionId);
+      });
+    });
   }
 
   /// Uploads the message's files into its conversation (in order, each
@@ -1870,6 +1910,40 @@ class _ChatBodyState extends State<_ChatBody> {
     double bottomInset,
     double area,
     double full,
+  ) =>
+      // A question of the assistant names it ("Question from <brand>"),
+      // inline and in the surfaces' Sheet / Focus; the card's "type in the
+      // chat" focuses this composer.
+      StarSphereQuestionAsker(
+        name: widget.brand?.nameFor(
+          Localizations.localeOf(context).languageCode,
+        ),
+        child: StarSphereQuestionComposerFocus(
+          focus: _composerFocus.requestFocus,
+          child: _contentBody(
+            context,
+            state,
+            bloc,
+            conv,
+            timeline,
+            l10n,
+            bottomInset,
+            area,
+            full,
+          ),
+        ),
+      );
+
+  Widget _contentBody(
+    BuildContext context,
+    ChatState state,
+    ChatBloc bloc,
+    ConversationState conv,
+    List<Object> timeline,
+    NexaLocalizations l10n,
+    double bottomInset,
+    double area,
+    double full,
   ) {
     final active = _active;
     Widget chat(BuildContext context, Widget? callDocked) {
@@ -2197,6 +2271,11 @@ class _ChatBodyState extends State<_ChatBody> {
                     needsText: value.text.trim().isEmpty,
                     onRetry: () => _retryFiles(bloc),
                   ),
+                ),
+              if (widget.interactions case final ix?)
+                StarSphereQuestionComposerBar(
+                  controller: ix,
+                  onReveal: _revealQuestion,
                 ),
               NexaComposer(
                 controller: _composerText,

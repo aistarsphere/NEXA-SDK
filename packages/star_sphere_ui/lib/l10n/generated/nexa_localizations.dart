@@ -4369,6 +4369,174 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'Delete for me'**
   String get messageDeleteForMe;
+
+  /// Who asks (PROPOSED question card): the assistant's or the service's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Question from {name}'**
+  String questionFrom(String name);
+
+  /// Asker: the assistant, when the host gave no name.
+  ///
+  /// In en, this message translates to:
+  /// **'A question for you'**
+  String get questionFromAssistant;
+
+  /// Asker: a tool without a name.
+  ///
+  /// In en, this message translates to:
+  /// **'A question from a service'**
+  String get questionFromService;
+
+  /// Title of a group of questions without its own title.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 question} other{{count} questions}}'**
+  String questionCount(int count);
+
+  /// A group's progress line.
+  ///
+  /// In en, this message translates to:
+  /// **'{answered} of {total} answered'**
+  String questionProgress(String answered, String total);
+
+  /// No description provided for @questionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Required'**
+  String get questionRequired;
+
+  /// No description provided for @questionOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional'**
+  String get questionOptional;
+
+  /// No description provided for @questionSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send answer'**
+  String get questionSend;
+
+  /// No description provided for @questionSendAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Send answers'**
+  String get questionSendAll;
+
+  /// No description provided for @questionSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get questionSkip;
+
+  /// No description provided for @questionTypeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Or type your answer in the chat'**
+  String get questionTypeHint;
+
+  /// No description provided for @questionDraftKept.
+  ///
+  /// In en, this message translates to:
+  /// **'Your answers are saved'**
+  String get questionDraftKept;
+
+  /// No description provided for @questionSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get questionSending;
+
+  /// No description provided for @questionAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'Answered'**
+  String get questionAnswered;
+
+  /// No description provided for @questionByVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'By voice'**
+  String get questionByVoice;
+
+  /// No description provided for @questionSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped'**
+  String get questionSkipped;
+
+  /// No description provided for @questionExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Timed out'**
+  String get questionExpired;
+
+  /// No description provided for @questionCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get questionCancelled;
+
+  /// No description provided for @questionReplaced.
+  ///
+  /// In en, this message translates to:
+  /// **'Replaced'**
+  String get questionReplaced;
+
+  /// No description provided for @questionUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'The question was updated. Answer the new version.'**
+  String get questionUpdated;
+
+  /// A choice the service no longer offers.
+  ///
+  /// In en, this message translates to:
+  /// **'“{label}” is no longer available. Choose another.'**
+  String questionChoiceGone(String label);
+
+  /// The strip above the composer; the question's label follows it.
+  ///
+  /// In en, this message translates to:
+  /// **'A question is waiting for your answer'**
+  String get questionWaiting;
+
+  /// No description provided for @questionGoTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to the question'**
+  String get questionGoTo;
+
+  /// The composer's bar while it is tied to a question.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer to a question'**
+  String get questionReplyTo;
+
+  /// No description provided for @questionUntie.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel the answer'**
+  String get questionUntie;
+
+  /// No description provided for @questionViewOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'View only'**
+  String get questionViewOnly;
+
+  /// In a call, above numbered choices.
+  ///
+  /// In en, this message translates to:
+  /// **'Say the number or the name, or tap'**
+  String get questionSayChoice;
+
+  /// Screen reader: a numbered choice in a call.
+  ///
+  /// In en, this message translates to:
+  /// **'Choice {number}'**
+  String questionChoiceNumber(String number);
 }
 
 class _NexaLocalizationsDelegate

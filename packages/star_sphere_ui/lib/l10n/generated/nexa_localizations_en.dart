@@ -2421,4 +2421,105 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get messageDeleteForMe => 'Delete for me';
+
+  @override
+  String questionFrom(String name) {
+    return 'Question from $name';
+  }
+
+  @override
+  String get questionFromAssistant => 'A question for you';
+
+  @override
+  String get questionFromService => 'A question from a service';
+
+  @override
+  String questionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count questions',
+      one: '1 question',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String questionProgress(String answered, String total) {
+    return '$answered of $total answered';
+  }
+
+  @override
+  String get questionRequired => 'Required';
+
+  @override
+  String get questionOptional => 'Optional';
+
+  @override
+  String get questionSend => 'Send answer';
+
+  @override
+  String get questionSendAll => 'Send answers';
+
+  @override
+  String get questionSkip => 'Skip';
+
+  @override
+  String get questionTypeHint => 'Or type your answer in the chat';
+
+  @override
+  String get questionDraftKept => 'Your answers are saved';
+
+  @override
+  String get questionSending => 'Sending…';
+
+  @override
+  String get questionAnswered => 'Answered';
+
+  @override
+  String get questionByVoice => 'By voice';
+
+  @override
+  String get questionSkipped => 'Skipped';
+
+  @override
+  String get questionExpired => 'Timed out';
+
+  @override
+  String get questionCancelled => 'Cancelled';
+
+  @override
+  String get questionReplaced => 'Replaced';
+
+  @override
+  String get questionUpdated =>
+      'The question was updated. Answer the new version.';
+
+  @override
+  String questionChoiceGone(String label) {
+    return '“$label” is no longer available. Choose another.';
+  }
+
+  @override
+  String get questionWaiting => 'A question is waiting for your answer';
+
+  @override
+  String get questionGoTo => 'Go to the question';
+
+  @override
+  String get questionReplyTo => 'Answer to a question';
+
+  @override
+  String get questionUntie => 'Cancel the answer';
+
+  @override
+  String get questionViewOnly => 'View only';
+
+  @override
+  String get questionSayChoice => 'Say the number or the name, or tap';
+
+  @override
+  String questionChoiceNumber(String number) {
+    return 'Choice $number';
+  }
 }
