@@ -259,22 +259,43 @@ final _inlineToken = RegExp(
   r'(\*\*|__)(.+?)\1|`([^`]+)`|(?<![\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])',
 );
 
+/// A measurement that must keep its order in Arabic text: a range
+/// (`12.0 - 16.0`), a bound (`<0.5`, `≥ 135`) or a citation mark (`[1]`). After Arabic letters the
+/// bidi algorithm turns digits into Arabic numbers and lays such a run out
+/// right to left (`16.0 - 12.0`, `0.5>`); an LTR isolate keeps it as
+/// written.
+final _measure = RegExp(
+  r'\[\d+\]|[<>≤≥]\s?\d[\d.,]*|\d[\d.,]*(?:\s?[-–/]\s?\d[\d.,]*)+',
+);
+
+const _lri = '\u2066';
+const _fsi = '\u2068';
+const _pdi = '\u2069';
+
+/// [text] with each measurement isolated left to right.
+String _isolateMeasures(String text) =>
+    text.replaceAllMapped(_measure, (m) => '$_lri${m[0]}$_pdi');
+
 List<InlineSpan> _inline(String text, TextStyle base, ColorScheme scheme) {
   final out = <InlineSpan>[];
   var pos = 0;
   for (final m in _inlineToken.allMatches(text)) {
-    if (m.start > pos) out.add(TextSpan(text: text.substring(pos, m.start)));
+    if (m.start > pos) {
+      out.add(TextSpan(text: _isolateMeasures(text.substring(pos, m.start))));
+    }
     if (m.group(2) != null) {
       out.add(
         TextSpan(
-          text: m.group(2),
+          text: _isolateMeasures(m.group(2)!),
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
       );
     } else if (m.group(3) != null) {
       out.add(
         TextSpan(
-          text: m.group(3),
+          // Isolated: code keeps its own direction and order inside
+          // Arabic text (a range in backticks is not reversed).
+          text: '$_fsi${m.group(3)}$_pdi',
           style: TextStyle(
             fontFamily: 'monospace',
             backgroundColor: scheme.surfaceContainerHigh,
@@ -291,6 +312,8 @@ List<InlineSpan> _inline(String text, TextStyle base, ColorScheme scheme) {
     }
     pos = m.end;
   }
-  if (pos < text.length) out.add(TextSpan(text: text.substring(pos)));
+  if (pos < text.length) {
+    out.add(TextSpan(text: _isolateMeasures(text.substring(pos))));
+  }
   return out;
 }

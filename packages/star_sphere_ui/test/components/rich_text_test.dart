@@ -20,7 +20,9 @@ void main() {
     String plain(WidgetTester tester) => tester
         .widgetList<RichText>(find.byType(RichText))
         .map((r) => r.text.toPlainText())
-        .join('\n');
+        .join('\n')
+        // Bidi isolates are invisible.
+        .replaceAll(RegExp('[\u2066-\u2069]'), '');
 
     testWidgets('renders headings, lists and inline marks without syntax', (
       tester,
@@ -44,6 +46,37 @@ void main() {
       expect(text, isNot(contains('###')));
       expect(find.text('•'), findsOneWidget);
       expect(find.text('2.'), findsOneWidget);
+    });
+
+    testWidgets('ranges, bounds and code keep their order in Arabic', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        harness(
+          const NexaRichText(
+            '- **Hemoglobin:** `10.2 g/dL` – أقل من المجال (`12.0 - 16.0`).\n'
+            '- الصوديوم 135 ضمن 135 - 145 والـ CRP <0.5 mg/L بتاريخ 2026-04-08\n'
+            '\n'
+            'المصادر: [1] Hemoglobin Test، [2] Hematocrit Test',
+          ),
+          locale: const Locale('ar'),
+        ),
+      );
+      final raw = tester
+          .widgetList<RichText>(find.byType(RichText))
+          .map((r) => r.text.toPlainText())
+          .join('\n');
+      // Code: first-strong isolate; measurements in Arabic text: LTR.
+      expect(raw, contains('\u206812.0 - 16.0\u2069'));
+      expect(raw, contains('\u206810.2 g/dL\u2069'));
+      expect(raw, contains('\u2066135 - 145\u2069'));
+      expect(raw, contains('\u2066<0.5\u2069'));
+      expect(raw, contains('\u20662026-04-08\u2069'));
+      // A citation mark stays with its source after Arabic text.
+      expect(raw, contains('\u2066[1]\u2069 Hemoglobin Test'));
+      // The characters themselves are unchanged.
+      expect(plain(tester), contains('(12.0 - 16.0)'));
+      expect(plain(tester), contains('CRP <0.5 mg/L'));
     });
 
     testWidgets('an English reply stays LTR inside the Arabic UI', (
