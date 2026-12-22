@@ -1182,9 +1182,23 @@ final class NexaVoiceController {
       );
     }
 
+    // Chats left with open work keep their sessions, which count toward the
+    // user's open sessions: the call the user asked for comes before the
+    // oldest of them.
+    Future<VoiceGrant> createMakingRoom() async {
+      final asked = invitation;
+      try {
+        return await create();
+      } on RateLimitedException {
+        if (!await _sessions.endOldestParked()) rethrow;
+        invitation = asked; // it was refused, not answered
+        return create();
+      }
+    }
+
     try {
       try {
-        grant = await create();
+        grant = await createMakingRoom();
       } on NexaException catch (e) {
         final stale = _sessions.conversationId;
         final convGone = isConversationNotFound(e);

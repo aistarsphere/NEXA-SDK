@@ -1040,6 +1040,15 @@ final class SessionManager {
     await _storeState();
   }
 
+  /// The platform refused another session (too many open): ends the oldest
+  /// one left running. False when there is none.
+  Future<bool> endOldestParked() async {
+    if (_parked.isEmpty) return false;
+    final ended = await _endStored(_parked.removeAt(0), reason: 'rate_limited');
+    await _storeState();
+    return ended;
+  }
+
   /// Sign-out: ends every session left running, those of the previous run
   /// too (after [end], which reads the store).
   Future<void> endParked() async {

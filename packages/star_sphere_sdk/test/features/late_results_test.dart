@@ -305,25 +305,86 @@ void main() {
     expect(platform.count('DELETE /v1/sdk/sessions/$session'), 1);
   });
 
-  test('a question left open is still there and can be answered after '
-      'visiting another chat', () async {
-    final client = await syntheticClient(platform);
-    final chat = await openChat(client, 'cnv_a');
-    final session = client.currentSession!.sessionId.value;
-    platform.ask(session, fxViewJson('itx_Q0000001'));
-    await waitFor(() => client.interactions.interactions.isNotEmpty);
-    await chat.close();
-    await (await openChat(client, 'cnv_b')).close();
-    expect(client.interactions.interactions, isEmpty);
+  for (final restart in [false, true]) {
+    test('a question left open is answered once after another '
+        'chat${restart ? ' and a restart' : ''}, on its own session', () async {
+      final dir = Directory.systemTemp.createTempSync('question');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      Future<StarSphereClient> launch() => syntheticClient(
+        platform,
+        sessionStore: JsonFileSessionStore.forAccount(
+          dir,
+          applicationId: 'app_test',
+          accountKey: 'user_1',
+        ),
+      );
+      var client = await launch();
+      final chat = await openChat(client, 'cnv_a');
+      final session = client.currentSession!.sessionId.value;
+      platform.ask(session, fxViewJson('itx_Q0000001'));
+      await waitFor(() => client.interactions.interactions.isNotEmpty);
+      await chat.close();
+      if (restart) {
+        await client.dispose();
+        client = await launch();
+      }
+      await (await openChat(client, 'cnv_b')).close();
+      expect(client.interactions.interactions, isEmpty);
 
-    final again = await openChat(client, 'cnv_a');
-    await waitFor(() => client.interactions.interactions.isNotEmpty);
-    final card = client.interactions.interactions.single;
-    expect(card.view.state, InteractionState.presented);
-    expect(card.closedLocally, isFalse);
-    expect(card.view.answerable, isNotEmpty);
-    await again.close();
-  });
+      final again = await openChat(client, 'cnv_a');
+      await waitFor(() => client.interactions.interactions.isNotEmpty);
+      final card = client.interactions.interactions.single;
+      expect(card.view.state, InteractionState.presented);
+      expect(card.closedLocally, isFalse);
+      // After the short hold of a card that just appeared.
+      await waitFor(
+        () => client.interactions.interactions.single.canAnswer(
+          InteractionAction.approve,
+        ),
+        reason: 'answerable',
+      );
+      final result = await client.interactions.approve('itx_Q0000001');
+      expect(result.status, StarSphereAnswerStatus.accepted);
+      expect(platform.answers, hasLength(1));
+      expect(
+        platform.matching('/answer').single,
+        contains('/sessions/$session/'),
+      );
+      await again.close();
+    });
+  }
+
+  for (final how in ['fails', 'expires with its session']) {
+    test('a job that $how while the user is away: nothing stays pending and '
+        'the composer works', () async {
+      final client = await syntheticClient(platform);
+      final chat = await openChat(client, 'cnv_a');
+      final session = client.currentSession!.sessionId.value;
+      chat.send('slow');
+      await waitFor(
+        () => platform.count('POST /v1/sdk/sessions/$session/messages') == 1,
+      );
+      platform.startSlowTurn(session);
+      await waitFor(() => chat.state.conversation.isAssistantResponding);
+      await chat.close();
+      await (await openChat(client, 'cnv_b')).close();
+      how == 'fails'
+          ? platform.failSlowTurn(session)
+          : platform.endSession(session);
+      final again = await openChat(client, 'cnv_a');
+      await waitFor(
+        () => status(client)?.terminal ?? false,
+        reason: 'the call ended',
+      );
+      await waitFor(
+        () => !again.state.conversation.isAssistantResponding,
+        reason: 'no reply in progress',
+      );
+      await waitFor(() => again.state.canSend, reason: 'composer');
+      expect(status(client), isNot(NexaToolCallStatus.succeeded));
+      await again.close();
+    });
+  }
 
   for (final (name, via) in [
     ('the same chat', 'cnv_a'),

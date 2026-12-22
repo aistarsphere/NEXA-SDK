@@ -33,12 +33,16 @@ A text that a backend appends to a conversation is shown with no SDK change, onc
 5. **Unread (optional).** `unread_count` and `last_message` on `GET /conversations` rows. The SDK already reads both
    and prefers them; until then it counts on the device, so reading on another device does not clear the count.
 
-## Observed live (2026-12-22, technical environment, synthetic question)
+## Observed live (2026-12-22, technical environment, made-up questions, test phone)
 
-`health.ask` ran for about two minutes, the user having left the chat. The platform then reported the call
-`succeeded` (`result_keys: data, fresh_until`) and stored the reply «The health answer is still being prepared.» No
-later message was delivered. A provider's `processing` is presented as a finished call, so no client can tell that a
-result is still owed: items 1 and 2 are what is missing.
+Four `health.ask` questions, the user leaving each chat (one with the app closed) while the call ran. One returned a
+real reply after about 30 seconds. Three ran to the tool's 120-second limit; for those the platform reported the call
+`succeeded` (`result_keys: data, fresh_until`) and stored a reply saying the answer is still being prepared. For the
+first of them no later message was in the conversation 35 minutes after the question.
+
+A provider's `processing` is presented as a finished call, so no client can tell that a result is still owed: items 1
+and 2 are what is missing. Also seen: a reply is dated by its start, so `last_message_at` does not change when it
+finishes; and history can lack a reply for some seconds after its completion event.
 
 ## Fixture
 

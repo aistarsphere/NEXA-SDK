@@ -205,6 +205,20 @@ final class SyntheticPlatform {
     return true;
   }
 
+  /// The job ends without an answer: the call failed, the turn is over.
+  void failSlowTurn(String session) {
+    final id = delayedJob['tool_call_id']! as String;
+    calls[id] = {..._call('failed'), 'asynchronous': false}
+      ..['_session'] = session;
+    final error = {'code': 'provider_unavailable', 'message': 'x'};
+    calls[id]!['error'] = error;
+    emit(session, 'tool_call_failed', {..._call('failed'), 'error': error});
+    emit(session, 'message_failed', {
+      'message_id': delayedJob['final_message_id'],
+      'error': error,
+    });
+  }
+
   void ask(String session, Map<String, Object?> view) {
     interactions[view['interaction_id']! as String] = {
       ...view,
