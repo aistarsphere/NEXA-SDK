@@ -190,6 +190,22 @@ final class StarSphereChatCache {
     return (mark?.unread ?? 0) > 0;
   }
 
+  /// The user waits for a reply in [conversationId]: what comes after their
+  /// message is unread until seen, whatever its time says (the server dates
+  /// a reply by its start, which may be minutes before it is stored).
+  void markWaiting(String conversationId) {
+    final mark = _read[conversationId];
+    if (mark?.lastId != null) return; // counted after that message
+    _mark(
+      conversationId,
+      _ReadMark(
+        at: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+        activity: mark?.activity,
+        unread: mark?.unread ?? 0,
+      ),
+    );
+  }
+
   /// Whether something was added to [conversationId] since it was last
   /// counted: its messages must be read to count again. A conversation
   /// seen for the first time counts as read up to [activity] (its server

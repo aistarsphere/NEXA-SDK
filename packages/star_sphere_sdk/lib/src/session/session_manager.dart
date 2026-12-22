@@ -106,6 +106,25 @@ final class SessionManager {
   /// `StarSphereClient`).
   void Function(String conversationId)? onHistoryMayHaveChanged;
 
+  /// The user started waiting for a reply in [conversationId] (set by
+  /// `StarSphereClient`).
+  void Function(String conversationId)? onWaiting;
+
+  /// Conversations that are owed a result: a session with open work was
+  /// left in them, by this process or the previous one.
+  Future<Set<String>> conversationsWithOpenWork() async {
+    final stored = _storeRead ? null : await _readStored();
+    return {
+      for (final p in _parked) ?p.conversationId,
+      if (_record case final r? when _working(SessionId(r.sessionId)))
+        ?r.conversationId,
+      if (stored != null) ...{
+        if (stored.openWork) ?stored.conversationId,
+        for (final p in stored.parked) ?p.conversationId,
+      },
+    };
+  }
+
   /// The user has [message], the newest reply of [conversationId], on screen
   /// (set by `StarSphereClient`).
   void Function(String conversationId, ChatMessage message)? onSeen;
@@ -115,6 +134,10 @@ final class SessionManager {
     if (turn == null) {
       _openTurns.remove(sessionId);
     } else {
+      if (!_openTurns.containsKey(sessionId) &&
+          _current?.sessionId == sessionId) {
+        if (_currentConversation case final cid?) onWaiting?.call(cid);
+      }
       _openTurns[sessionId] = turn;
     }
   }

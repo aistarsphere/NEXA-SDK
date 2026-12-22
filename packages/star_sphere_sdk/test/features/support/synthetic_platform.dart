@@ -41,6 +41,10 @@ final class SyntheticPlatform {
   /// History pages leave this message out: the server announced it before
   /// it was stored (seen live on 2026-12-22, for some seconds).
   String? notStoredYet;
+
+  /// When the open slow turn started: its reply is dated by it, and so is
+  /// the conversation's row (seen live on 2026-12-22).
+  String? _startedAt;
   int _n = 0;
   DateTime _time = DateTime.now().toUtc().subtract(const Duration(hours: 1));
 
@@ -160,7 +164,7 @@ final class SyntheticPlatform {
       ..['_session'] = session;
     emit(session, 'assistant_message_started', {
       'message_id': delayedJob['final_message_id'],
-    });
+    }, at: _startedAt = tick());
     emit(session, 'tool_call_requested', {
       ..._call('running'),
       'asynchronous': false,
@@ -178,7 +182,7 @@ final class SyntheticPlatform {
       ..['_session'] = session.id;
     final msg = delayedJob['final_message_id']! as String;
     final text = delayedJob['final_answer']! as String;
-    final at = tick();
+    final at = _startedAt ?? tick();
     store(
       session.conversation,
       msg,
@@ -396,7 +400,11 @@ final class SyntheticPlatform {
 
   Map<String, Object?> _conversation(String id) {
     final m = conversations[id]!;
-    final at = m.isEmpty ? tick() : m.last['created_at'];
+    final at = m.isEmpty
+        ? tick()
+        : m.last['role'] == 'user' && _startedAt != null
+        ? _startedAt
+        : m.last['created_at'];
     return {
       'id': id,
       'title': id,

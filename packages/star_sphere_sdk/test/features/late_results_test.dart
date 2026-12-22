@@ -143,6 +143,58 @@ void main() {
     await again.close();
   });
 
+  for (final restart in [false, true]) {
+    test('a slow answer dated by its start marks its row unread on resume'
+        '${restart ? ', also after a restart' : ''}', () async {
+      final dir = Directory.systemTemp.createTempSync('slow_unread');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      Future<StarSphereClient> launch() => syntheticClient(
+        platform,
+        sessionStore: JsonFileSessionStore.forAccount(
+          dir,
+          applicationId: 'app_test',
+          accountKey: 'user_1',
+        ),
+        chatCache: StarSphereChatCache.forAccount(dir, 'user_1'),
+      );
+      platform.conversations['cnv_b']!.clear();
+      var client = await launch();
+      final chat = await openChat(client, 'cnv_a');
+      final session = client.currentSession!.sessionId.value;
+      chat.send('slow');
+      await waitFor(
+        () => platform.count('POST /v1/sdk/sessions/$session/messages') == 1,
+      );
+      platform.startSlowTurn(session);
+      await waitFor(() => chat.state.conversation.isAssistantResponding);
+      await chat.close();
+      if (restart) {
+        await client.chatCache.flush();
+        await client.dispose();
+        client = await launch();
+      } else {
+        await (await openChat(client, 'cnv_b')).close();
+      }
+      await client.history!.refresh();
+      await settle(60);
+      expect(client.chatCache.unreadOf('cnv_a'), 0);
+
+      background();
+      platform.finishJob();
+      foreground();
+      await waitFor(
+        () => client.chatCache.unreadOf('cnv_a') == 1,
+        reason: 'unread',
+      );
+      expect(client.chatCache.lastMessage('cnv_a')!.text, _finalText);
+      final again = await openChat(client, 'cnv_a');
+      await waitFor(() => client.chatCache.unreadOf('cnv_a') == 0);
+      await settle(60);
+      expect(finals(again), hasLength(1));
+      await again.close();
+    });
+  }
+
   test('an answer seen on screen is the last line of its row, also when the '
       'server stores it later', () async {
     final client = await syntheticClient(platform);

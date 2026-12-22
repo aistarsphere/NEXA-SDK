@@ -226,6 +226,7 @@ abstract final class StarSphere {
       ..onCallsContinued = ((id, calls) =>
           client.toolCalls.continueCalls(calls, sessionId: id.value))
       ..onHistoryMayHaveChanged = client._syncQuietly
+      ..onWaiting = client.chatCache.markWaiting
       ..onSeen = (cid, m) {
         final shown = StarSphereMessage(
           id: m.id.value,
@@ -769,6 +770,9 @@ final class StarSphereClient {
 
   Future<void> _countUnread(List<NexaHistoryEntry> rows) async {
     await chatCache.load();
+    // The row of a conversation that is owed a result may not say that it
+    // came: read those until something unread is found.
+    final owed = await _sessions.conversationsWithOpenWork();
     var left = _maxCounts;
     for (final e in rows) {
       final id = e.conversationId;
@@ -777,7 +781,10 @@ final class StarSphereClient {
       if (id == conversations.conversationId && conversations.hasOpenChat) {
         continue;
       }
-      if (!chatCache.needsCount(id, e.updatedAt) || left == 0) continue;
+      final due = owed.contains(id) && chatCache.unreadOf(id) == 0;
+      if (!chatCache.needsCount(id, e.updatedAt) && !due || left == 0) {
+        continue;
+      }
       left--;
       if (await syncConversation(id) == StarSphereConversationSync.synced) {
         chatCache.count(id, activity: e.updatedAt);
