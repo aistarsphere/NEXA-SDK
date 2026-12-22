@@ -106,9 +106,9 @@ final class SessionManager {
   /// `StarSphereClient`).
   void Function(String conversationId)? onHistoryMayHaveChanged;
 
-  /// The user has the newest message [id] of [conversationId] on screen
+  /// The user has [message], the newest reply of [conversationId], on screen
   /// (set by `StarSphereClient`).
-  void Function(String conversationId, MessageId id, DateTime at)? onSeen;
+  void Function(String conversationId, ChatMessage message)? onSeen;
 
   /// The chat on [sessionId] waits for a reply ([turn]) or not (null).
   void noteTurn(SessionId sessionId, StarSphereOpenTurn? turn) {

@@ -143,6 +143,48 @@ void main() {
     await again.close();
   });
 
+  test('an answer seen on screen is the last line of its row, also when the '
+      'server stores it later', () async {
+    final client = await syntheticClient(platform);
+    final chat = await startJob(client);
+    platform
+      ..notStoredYet = _finalId
+      ..finishJob();
+    await waitFor(() => finals(chat).isNotEmpty);
+    await chat.close();
+    await client.resumeConversation('cnv_b');
+    expect(client.chatCache.lastMessage('cnv_a')!.text, _finalText);
+    await client.syncConversation('cnv_a');
+    expect(client.chatCache.lastMessage('cnv_a')!.text, _finalText);
+    expect(client.chatCache.unreadOf('cnv_a'), 0);
+    platform.notStoredYet = null;
+    await client.syncConversation('cnv_a');
+    expect(
+      client.chatCache.get('cnv_a')!.items.where((m) => m.id == _finalId),
+      hasLength(1),
+    );
+  });
+
+  test('an unseen answer the server stores late is still found and '
+      'counted', () async {
+    final client = await syntheticClient(platform);
+    await (await startJob(client)).close();
+    final other = await openChat(client, 'cnv_b');
+    await client.history!.refresh();
+    await settle();
+    platform
+      ..notStoredYet = _finalId
+      ..finishJob();
+    await client.history!.sync();
+    await settle(60);
+    expect(client.chatCache.unreadOf('cnv_a'), 0);
+    platform.notStoredYet = null;
+    await client.history!.sync();
+    await waitFor(() => client.chatCache.unreadOf('cnv_a') == 1);
+    expect(client.chatCache.lastMessage('cnv_a')!.text, _finalText);
+    await other.close();
+  });
+
   for (final restart in [false, true]) {
     test('a slow turn left open${restart ? ' and the app restarted' : ''}: '
         'the chat shows it in progress on return, twice, and then the answer '
@@ -491,9 +533,10 @@ void main() {
       expect(c.unreadOf('c'), 1);
       expect(c.markSeen('c', '6', t0.add(const Duration(minutes: 4))), isTrue);
       // The stored time of the same message is later than its event's.
-      c.count('c', activity: t0.add(const Duration(minutes: 6)));
+      final stored = t0.add(const Duration(minutes: 5, seconds: 1));
+      c.count('c', activity: stored);
       expect(c.unreadOf('c'), 0);
-      expect(c.needsCount('c', t0.add(const Duration(minutes: 6))), isFalse);
+      expect(c.needsCount('c', stored), isFalse);
     });
 
     test('kept in the account file and removed with it', () async {

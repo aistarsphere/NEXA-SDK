@@ -96,16 +96,19 @@ final class StarSphereChatCache {
   /// The cached newest page of [conversationId], or null.
   StarSphereMessagePage? get(String conversationId) => _pages[conversationId];
 
-  /// Remembers the newest page of [conversationId] (as fetched).
+  /// Remembers the newest page of [conversationId] (as fetched). A reply
+  /// this device already showed ([noteShown]) stays when the page was read
+  /// before the server had stored it.
   void put(String conversationId, StarSphereMessagePage page) {
-    final items = page.items.length > maxMessages
-        ? page.items.sublist(page.items.length - maxMessages)
-        : page.items;
+    final all = [...page.items, ?_notStoredYet(conversationId, page.items)];
+    final items = all.length > maxMessages
+        ? all.sublist(all.length - maxMessages)
+        : all;
     _pages
       ..remove(conversationId)
       ..[conversationId] = StarSphereMessagePage(
         items,
-        nextBefore: items.length < page.items.length
+        nextBefore: items.length < all.length
             ? items.first.seq
             : page.nextBefore,
       );
@@ -113,6 +116,40 @@ final class StarSphereChatCache {
       _pages.remove(_pages.keys.first);
     }
     _schedule();
+  }
+
+  StarSphereMessage? _notStoredYet(
+    String conversationId,
+    List<StarSphereMessage> fetched,
+  ) {
+    final last = _pages[conversationId]?.items.lastOrNull;
+    final at = last?.createdAt;
+    if (last == null || last.seq != null || at == null) return null;
+    if (fetched.any((m) => m.id == last.id)) return null;
+    final newest = fetched.lastOrNull?.createdAt;
+    return newest == null || at.isAfter(newest) ? last : null;
+  }
+
+  /// The user has [message], a finished reply, on screen: it is the last
+  /// line of its conversation until the server's page says otherwise.
+  /// True when what the chats list shows changed.
+  bool noteShown(String conversationId, StarSphereMessage message) {
+    final at = message.createdAt;
+    if (at == null) return false;
+    final changed = markSeen(conversationId, message.id, at);
+    final page = _pages[conversationId];
+    final items = page?.items ?? const <StarSphereMessage>[];
+    final newest = items.lastOrNull?.createdAt;
+    if (message.text.trim().isEmpty ||
+        items.any((m) => m.id == message.id) ||
+        (newest != null && at.isBefore(newest))) {
+      return changed;
+    }
+    put(
+      conversationId,
+      StarSphereMessagePage([...items, message], nextBefore: page?.nextBefore),
+    );
+    return true;
   }
 
   /// Forgets one conversation (deleted).
@@ -126,6 +163,10 @@ final class StarSphereChatCache {
 
   static const _readKey = '_read';
   static const _maxMarks = 200;
+
+  /// A message's own time and the conversation's `last_message_at` may
+  /// differ by this much.
+  static const _storeLag = Duration(seconds: 2);
   final Map<String, _ReadMark> _read = {};
 
   /// Assistant messages of [conversationId] the user has not seen on this
@@ -162,12 +203,19 @@ final class StarSphereChatCache {
     return mark.activity == null || activity.isAfter(mark.activity!);
   }
 
-  /// Counts [conversationId] from its cached page, which is current up to
-  /// [activity] (default: its newest message).
+  /// Counts [conversationId] from its cached page, read when the server's
+  /// last activity was [activity] (default: its newest message). A page
+  /// that does not hold that activity yet is read again next time.
   void count(String conversationId, {DateTime? activity}) {
     final items = _pages[conversationId]?.items;
     if (items == null || items.isEmpty) return;
-    final newest = activity ?? items.last.createdAt;
+    final last = items.last.createdAt;
+    final newest =
+        activity != null &&
+            last != null &&
+            activity.difference(last) > _storeLag
+        ? last
+        : activity ?? last;
     final mark = _read[conversationId];
     if (mark == null) {
       if (newest != null) {

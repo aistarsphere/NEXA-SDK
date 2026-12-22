@@ -226,8 +226,14 @@ abstract final class StarSphere {
       ..onCallsContinued = ((id, calls) =>
           client.toolCalls.continueCalls(calls, sessionId: id.value))
       ..onHistoryMayHaveChanged = client._syncQuietly
-      ..onSeen = (cid, id, at) {
-        if (client.chatCache.markSeen(cid, id.value, at)) {
+      ..onSeen = (cid, m) {
+        final shown = StarSphereMessage(
+          id: m.id.value,
+          role: m.role.name,
+          text: m.text,
+          createdAt: m.createdAt,
+        );
+        if (client.chatCache.noteShown(cid, shown)) {
           client.history?.noteRowsChanged();
         }
       };

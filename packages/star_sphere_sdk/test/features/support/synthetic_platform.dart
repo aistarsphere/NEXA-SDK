@@ -37,6 +37,10 @@ final class SyntheticPlatform {
 
   /// Every request fails while set (no connection).
   bool offline = false;
+
+  /// History pages leave this message out: the server announced it before
+  /// it was stored (seen live on 2026-12-22, for some seconds).
+  String? notStoredYet;
   int _n = 0;
   DateTime _time = DateTime.now().toUtc().subtract(const Duration(hours: 1));
 
@@ -262,7 +266,16 @@ final class SyntheticPlatform {
       case ['conversations', final id]:
         return (200, _conversation(id));
       case ['conversations', final id, 'messages']:
-        return (200, {'items': conversations[id], 'next_before': null});
+        return (
+          200,
+          {
+            'items': [
+              for (final m in conversations[id]!)
+                if (m['id'] != notStoredYet) m,
+            ],
+            'next_before': null,
+          },
+        );
       case ['sessions'] when r.method == 'POST':
         if (openSessions.length >= 5) return _error(429, 'rate_limited');
         final cid = (body! as Map)['conversation_id'] as String?;

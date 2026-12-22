@@ -400,7 +400,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
       if (m.id != _seen) {
         _seen = m.id;
-        _sessions.onSeen?.call(cid, m.id, m.createdAt);
+        _sessions.onSeen?.call(cid, m);
       }
       return;
     }
