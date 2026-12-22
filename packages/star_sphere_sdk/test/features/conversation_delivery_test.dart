@@ -108,6 +108,36 @@ void main() {
     await chat.close();
   });
 
+  test('the chat stays open while the app is in the background and no event '
+      'arrives: back in the app the result is there once, nothing pending, '
+      'and it is reported read only then', () async {
+    final client = await syntheticClient(platform);
+    final chat = await deferred(client);
+    for (final s in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      WidgetsBinding.instance.handleAppLifecycleStateChanged(s);
+    }
+    platform.deliver('cnv_a', events: false);
+    await settle();
+    expect(platform.unread['cnv_a'], 1);
+    for (final s in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      WidgetsBinding.instance.handleAppLifecycleStateChanged(s);
+    }
+    await waitFor(() => finals(chat).isNotEmpty);
+    await waitFor(() => call(client)!.status.terminal);
+    await waitFor(() => platform.unread['cnv_a'] == 0, reason: 'read');
+    await settle(80);
+    expect(finals(chat), hasLength(1));
+    await chat.close();
+  });
+
   test('a delivered message while another reply is written does not end '
       'that reply', () async {
     final client = await syntheticClient(platform);

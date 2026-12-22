@@ -876,7 +876,12 @@ class StarSphereActivityLine extends StatelessWidget {
         } else {
           final last = acts.last.call;
           text =
-              ix?.lastProgressPhrase(last.id)?.pick(loc) ??
+              // "One moment…" says nothing once it is over, unless what it
+              // found follows it.
+              (count == null
+                      ? ix?.finishedPhrase(last.id)
+                      : ix?.lastProgressPhrase(last.id))
+                  ?.pick(loc) ??
               starSphereToolTitle(l10n, last.tool);
         }
         final done = running.isEmpty && !failed;

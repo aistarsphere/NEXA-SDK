@@ -488,6 +488,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
   /// The last provider phrase per tool call, kept after the call finished
   /// (the history's activity line says what was done). Cleared on [reset].
   final Map<String, LText> _phrases = {};
+  final Map<String, LText> _finishedPhrases = {};
 
   /// Local snapshots of interactions (per account and application; see
   /// [InteractionSnapshotStore]). Null keeps nothing on the device.
@@ -842,6 +843,10 @@ final class StarSphereInteractionController extends ChangeNotifier {
   /// kept after the call finished; null when the provider sent none.
   LText? lastProgressPhrase(String toolCallId) => _phrases[toolCallId];
 
+  /// What the provider said when [toolCallId] finished; null when it said
+  /// nothing then (what it said while working is over).
+  LText? finishedPhrase(String toolCallId) => _finishedPhrases[toolCallId];
+
   // ------------------------------------------------------------ session
 
   /// A session started (or was joined): bind to it. [grantedTokens] are its
@@ -1026,6 +1031,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
     _hidden.clear();
     _progress.clear();
     _phrases.clear();
+    _finishedPhrases.clear();
   }
 
   void _closeAll({required String reason}) {
@@ -1128,6 +1134,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
         final text = e.messageText;
         if (text != null && (e.isAcknowledged || e.isFinished)) {
           _phrases[toolCallId] = text;
+          if (e.isFinished) _finishedPhrases[toolCallId] = text;
         }
         if (e.isAcknowledged && text != null) {
           _progress[toolCallId] = StarSphereToolProgressMessage(
