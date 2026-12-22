@@ -23,6 +23,8 @@ final class StarSphereSessionRecord {
     this.grantedCapabilities = const {},
     this.grantedCapabilityTokens = const {},
     this.clientToolsRefused = false,
+    this.openWork = false,
+    this.parked = const [],
   });
 
   final String sessionId;
@@ -51,17 +53,40 @@ final class StarSphereSessionRecord {
   /// opened without device tools.
   final bool clientToolsRefused;
 
+  /// Work was still open in the session when this was written (a reply, a
+  /// tool call, a question): ending the session would cancel it, so a
+  /// client that opens another conversation leaves it running.
+  final bool openWork;
+
+  /// Sessions of other conversations left running with open work, oldest
+  /// first (they carry no [parked] of their own).
+  final List<StarSphereSessionRecord> parked;
+
   StarSphereSessionRecord withLastSequence(int sequence) =>
-      StarSphereSessionRecord(
-        sessionId: sessionId,
-        conversationId: conversationId,
-        expiresAt: expiresAt,
-        lastSequence: sequence,
-        grantedCapabilities: grantedCapabilities,
-        grantedCapabilityTokens: grantedCapabilityTokens,
-        creationHash: creationHash,
-        clientToolsRefused: clientToolsRefused,
-      );
+      _copy(lastSequence: sequence);
+
+  /// This record as stored: with its [openWork] and the [parked] sessions.
+  StarSphereSessionRecord withWork({
+    required bool openWork,
+    List<StarSphereSessionRecord> parked = const [],
+  }) => _copy(openWork: openWork, parked: parked);
+
+  StarSphereSessionRecord _copy({
+    int? lastSequence,
+    bool? openWork,
+    List<StarSphereSessionRecord>? parked,
+  }) => StarSphereSessionRecord(
+    sessionId: sessionId,
+    conversationId: conversationId,
+    expiresAt: expiresAt,
+    lastSequence: lastSequence ?? this.lastSequence,
+    grantedCapabilities: grantedCapabilities,
+    grantedCapabilityTokens: grantedCapabilityTokens,
+    creationHash: creationHash,
+    clientToolsRefused: clientToolsRefused,
+    openWork: openWork ?? this.openWork,
+    parked: parked ?? this.parked,
+  );
 
   Map<String, Object?> toJson() => {
     'session_id': sessionId,
@@ -72,6 +97,8 @@ final class StarSphereSessionRecord {
     'granted_capability_tokens': grantedCapabilityTokens.toList()..sort(),
     'creation_hash': creationHash,
     if (clientToolsRefused) 'client_tools_refused': true,
+    if (openWork) 'open_work': true,
+    if (parked.isNotEmpty) 'parked': [for (final p in parked) p.toJson()],
   };
 
   /// Parses a stored record; null when it is unusable.
@@ -109,6 +136,12 @@ final class StarSphereSessionRecord {
       grantedCapabilityTokens: tokens,
       creationHash: hash,
       clientToolsRefused: json['client_tools_refused'] == true,
+      openWork: json['open_work'] == true,
+      parked: [
+        if (json['parked'] case final List<Object?> list)
+          for (final p in list.take(maxParked))
+            ?tryParse(p is Map ? ({...p}..remove('parked')) : null),
+      ],
     );
   }
 
@@ -125,6 +158,10 @@ final class StarSphereSessionRecord {
 
   /// Longest id, hash or capability string accepted from a stored record.
   static const maxIdLength = 256;
+
+  /// Most sessions left running beside the current one. The platform allows
+  /// a user five open sessions, on all devices together.
+  static const maxParked = 3;
 
   /// Most capability strings accepted from a stored record.
   static const maxCapabilities = 128;
@@ -206,7 +243,7 @@ final class JsonFileSessionStore implements StarSphereSessionStore {
   static const filePrefix = 'session_';
 
   /// A larger file is not a record this store wrote.
-  static const maxFileBytes = 16 * 1024;
+  static const maxFileBytes = 64 * 1024;
 
   /// Deletes the session files of every account and application in
   /// [directory] (a host's sign-out without a client). The sessions

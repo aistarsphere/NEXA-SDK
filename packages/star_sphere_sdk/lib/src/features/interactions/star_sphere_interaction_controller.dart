@@ -799,6 +799,25 @@ final class StarSphereInteractionController extends ChangeNotifier {
   StarSphereInteraction? interaction(String interactionId) =>
       _entries[interactionId] ?? _stored[interactionId];
 
+  /// Whether ending [sessionId] would close something the user can still
+  /// answer, or cut an approved operation: a question, a form or a review.
+  /// A list to pick from is not work.
+  bool hasOpenWork(String sessionId) =>
+      _sessionId == sessionId &&
+      _entries.values.any(
+        (e) =>
+            !e.closedLocally &&
+            e.view.kind != InteractionKind.cards &&
+            !e.view.kind.isHistory &&
+            switch (e.view.state) {
+              InteractionState.pending ||
+              InteractionState.presented ||
+              InteractionState.approved ||
+              InteractionState.executing => true,
+              _ => false,
+            },
+      );
+
   /// The interactions of a tool call, oldest first.
   List<StarSphereInteraction> forToolCall(String toolCallId) => [
     for (final e in interactions)

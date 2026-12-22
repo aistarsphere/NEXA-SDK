@@ -4,7 +4,14 @@ import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart'
-    show BuildContext, MaterialPageRoute, Navigator, Widget;
+    show
+        AppLifecycleState,
+        BuildContext,
+        MaterialPageRoute,
+        Navigator,
+        Widget,
+        WidgetsBinding,
+        WidgetsBindingObserver;
 import 'package:get_it/get_it.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/data/labeeb/labeeb_sdk_client.dart';
@@ -209,6 +216,18 @@ abstract final class StarSphere {
     // store (per application and account): the next launch continues it
     // instead of opening another one.
     client._sessions.sessionStore = sessionStore;
+    // Leaving a chat never cancels what runs in it, and results that come
+    // later reach the conversation (see [StarSphereClient.syncConversation]).
+    client._sessions
+      ..hasOpenWork = ((id) =>
+          client.toolCalls.hasOpenWork(id.value) ||
+          client.interactions.hasOpenWork(id.value))
+      ..onHistoryMayHaveChanged = client._syncQuietly
+      ..onSeen = (cid, id, at) {
+        if (client.chatCache.markSeen(cid, id.value, at)) {
+          client.history?.noteRowsChanged();
+        }
+      };
     // Unfinished tool calls and half-filled forms survive a restart when
     // the host supplies a store (per account).
     client.toolCalls
@@ -241,8 +260,29 @@ abstract final class StarSphere {
           client.conversationDeletionBlock(scope, conversationId: id);
       client.conversations.onStaleConversation = (id) =>
           unawaited(cachedHistory.forgetConversation(id));
-      if (interactionSnapshots != null) {
-        cachedHistory.onLocalDeletion = (scope, ids) async {
+      if (contract) {
+        cachedHistory
+          ..localUnread = ((id) => client.chatCache.unreadOf(id))
+          ..onServerRows = ((rows) => unawaited(client._countUnread(rows)));
+      }
+      cachedHistory.onLocalDeletion = (scope, ids) async {
+        // The messages kept on the device go with their conversation, and
+        // so does a session left running in it.
+        switch (scope) {
+          case NexaDeletionScope.conversation || NexaDeletionScope.allVoice:
+            ids.forEach(client.chatCache.remove);
+            client._sessions.forgetParked(ids);
+          case NexaDeletionScope.assets:
+            break;
+          case NexaDeletionScope.localCache:
+            await client.chatCache.clear();
+          case NexaDeletionScope.allConversations ||
+              NexaDeletionScope.allChats ||
+              NexaDeletionScope.everything:
+            await client.chatCache.clear();
+            client._sessions.forgetParked();
+        }
+        if (interactionSnapshots != null) {
           switch (scope) {
             case NexaDeletionScope.conversation || NexaDeletionScope.allVoice:
               client.interactions.forgetSnapshots(ids);
@@ -262,10 +302,11 @@ abstract final class StarSphere {
               client._callInteractions?.controller.forgetSnapshots();
               await interactionSnapshots.clear();
           }
-        };
-      }
+        }
+      };
     }
     if (contract) {
+      client._resume = _AppResume(client._onAppResumed)..attach();
       client._sessions
         ..historyLoader = client._earlierMessages
         ..cachedHistory = client._cachedEarlier
@@ -578,6 +619,8 @@ final class StarSphereClient {
     // conversation that replaced it instead of reopening the old id.
     if (conversations.isGone(conversationId)) return;
     final callLive = _callLive;
+    // Read before the state below is cleared.
+    final openWork = _sessions.currentHasOpenWork;
     if (conversationSwitchBlock(to: conversationId) case final block?) {
       throw StarSphereConversationBlockedException(
         block,
@@ -609,8 +652,128 @@ final class StarSphereClient {
     }
     // A session of this very conversation stored by the previous run is
     // kept: the next start continues it.
-    await _sessions.end(reason: 'resume', keepStoredFor: conversationId);
+    // With work open in the conversation left (a reply, a running tool, a
+    // question) its session stays open: leaving a chat never cancels.
+    await _sessions.leave(
+      reason: 'resume',
+      openWork: openWork,
+      keepStoredFor: conversationId,
+    );
     conversations.open(conversationId);
+  }
+
+  // ------------------------------------------------- late results and sync
+
+  _AppResume? _resume;
+  final Map<String, Future<StarSphereConversationSync>> _syncs = {};
+
+  /// Counts sign-outs: what was asked for before one is dropped after it.
+  int _account = 0;
+
+  /// Reads the newest messages of [conversationId] from the server and
+  /// brings this device up to date: the open chat gets what it lacks (each
+  /// message once, by its id; the position and the composer stay), any
+  /// other conversation its last line and unread count in the chats list.
+  /// Never navigates and never changes the current conversation.
+  ///
+  /// The SDK calls it itself when the app comes back to the foreground,
+  /// after an outage and when a session was renewed. A host calls it when
+  /// something else says the conversation changed, for example a push:
+  /// the push is only the hint, the conversation is the record.
+  Future<StarSphereConversationSync> syncConversation(String conversationId) {
+    _checkAlive();
+    if (conversations.isGone(conversationId)) {
+      return Future.value(StarSphereConversationSync.gone);
+    }
+    if (!_serverConversations ||
+        _signingOut != null ||
+        _authState.value == StarSphereAuthState.signedOut) {
+      return Future.value(StarSphereConversationSync.unavailable);
+    }
+    // One is running: it may have read the page too early, so once more
+    // after it (shared by everyone who asked meanwhile).
+    if (_syncs[conversationId] case final running?) {
+      return running.then(
+        (_) => _disposed
+            ? StarSphereConversationSync.unavailable
+            : syncConversation(conversationId),
+      );
+    }
+    return _syncs[conversationId] = _sync(conversationId).whenComplete(() {
+      _syncs.remove(conversationId);
+    });
+  }
+
+  Future<StarSphereConversationSync> _sync(String conversationId) async {
+    final account = _account;
+    bool stale() =>
+        _disposed ||
+        account != _account ||
+        _authState.value == StarSphereAuthState.signedOut;
+    bool current() => conversations.conversationId == conversationId;
+    try {
+      await chatCache.load();
+      if (current()) {
+        final page = await _earlierMessages(conversationId);
+        if (stale()) return StarSphereConversationSync.unavailable;
+        if (current()) conversations.publishPersisted(page.messages);
+      } else {
+        final page = await api.messages(conversationId, limit: 100);
+        if (stale()) return StarSphereConversationSync.unavailable;
+        chatCache.put(conversationId, page);
+      }
+      // The open chat marks what it shows as seen itself.
+      if (!(current() && conversations.hasOpenChat)) {
+        chatCache.count(conversationId);
+      }
+      history?.noteRowsChanged();
+      return StarSphereConversationSync.synced;
+    } on Object catch (e) {
+      if (stale()) return StarSphereConversationSync.unavailable;
+      if (isConversationNotFound(e)) {
+        // Deleted, or not this account's (the server does not say which).
+        // An open chat recovers by its own rule.
+        if (!current()) _sessions.forgetStale(conversationId: conversationId);
+        return StarSphereConversationSync.gone;
+      }
+      _injector<NexaDiagnostics>().record('chat.sync_failed', {
+        'error': e.runtimeType.toString(),
+      });
+      return StarSphereConversationSync.unavailable;
+    }
+  }
+
+  void _syncQuietly(String conversationId) {
+    if (!_disposed) unawaited(syncConversation(conversationId));
+  }
+
+  void _onAppResumed() {
+    if (_disposed || _authState.value == StarSphereAuthState.signedOut) return;
+    final cid = conversations.conversationId;
+    if (cid != null && conversations.hasOpenChat) _syncQuietly(cid);
+    unawaited(history?.sync());
+  }
+
+  /// Most conversations read to count their unread messages when a list
+  /// page arrives.
+  static const _maxCounts = 5;
+
+  Future<void> _countUnread(List<NexaHistoryEntry> rows) async {
+    await chatCache.load();
+    var left = _maxCounts;
+    for (final e in rows) {
+      final id = e.conversationId;
+      if (_disposed) return;
+      if (e.unreadCount != null) continue; // the server counts
+      if (id == conversations.conversationId && conversations.hasOpenChat) {
+        continue;
+      }
+      if (!chatCache.needsCount(id, e.updatedAt) || left == 0) continue;
+      left--;
+      if (await syncConversation(id) == StarSphereConversationSync.synced) {
+        chatCache.count(id, activity: e.updatedAt);
+      }
+    }
   }
 
   static const _uuid = Uuid();
@@ -700,11 +863,15 @@ final class StarSphereClient {
     String conversationId, {
     int? beforeSeq,
   }) async {
+    final account = _account;
     final page = await api.messages(
       conversationId,
       limit: 100,
       beforeSeq: beforeSeq,
     );
+    if (account != _account) {
+      throw const CancelledException('Signed out while loading messages.');
+    }
     // Attachments, generated files, tool results and documents come back
     // as media items at their original time. Pending calls first learn
     // their sessions from the last run (a call's hidden tools session).
@@ -713,7 +880,11 @@ final class StarSphereClient {
       // Chips of earlier sessions, before their tool calls come back.
       await interactions.loadSnapshots(conversationId);
     }
-    toolCalls.restore(page.items);
+    // The user may have opened another conversation meanwhile: its calls
+    // and files are not mixed with these.
+    if (conversations.conversationId == conversationId) {
+      toolCalls.restore(page.items);
+    }
     if (beforeSeq == null) chatCache.put(conversationId, page);
     await voiceNotes.load();
     return ChatHistoryPage([
@@ -819,11 +990,12 @@ final class StarSphereClient {
         StarSphereConversationAction.startNew,
       );
     }
+    final openWork = _sessions.currentHasOpenWork;
     media.clear();
     toolCalls.reset();
     interactions.reset();
     _resetCallInteractions();
-    await _sessions.end(reason: 'new_conversation');
+    await _sessions.leave(reason: 'new_conversation', openWork: openWork);
     conversations.startNew();
   }
 
@@ -1000,6 +1172,7 @@ final class StarSphereClient {
     try {
       await _sessions
           .end(reason: 'signed_out')
+          .then((_) => _sessions.endParked())
           .timeout(_signOutStepTimeout, onTimeout: () {});
     } on Object catch (e) {
       diagnostics.record('auth.sign_out_step_failed', {
@@ -1053,6 +1226,7 @@ final class StarSphereClient {
   static const signOutTaskTimeout = Duration(seconds: 5);
 
   Future<void> _signOut() async {
+    _account++;
     for (final task in List.of(_signOutTasks)) {
       try {
         await task().timeout(signOutTaskTimeout);
@@ -1380,6 +1554,7 @@ final class StarSphereClient {
       await step('lifecycle', () => _sessions.emit(NexaDisposed(clock.now())));
       await step('subscriptions', () {
         unawaited(_authSub?.cancel());
+        _resume?.detach();
         _voiceLifecycle?.detach();
         unawaited(_voiceEnded?.cancel());
         unawaited(_voiceTools?.cancel());
@@ -1467,5 +1642,54 @@ final class _CallGate extends ValueNotifier<bool> {
   void dispose() {
     _call.removeListener(_sync);
     super.dispose();
+  }
+}
+
+/// What [StarSphereClient.syncConversation] found.
+enum StarSphereConversationSync {
+  /// This device has the conversation's newest messages.
+  synced,
+
+  /// The server does not know the conversation for this account: deleted, or
+  /// never this account's. Do not open it.
+  gone,
+
+  /// Not known now (offline, signed out, no server conversations): what the
+  /// device has stays as it is.
+  unavailable,
+}
+
+/// Calls back when the app returns from the background (not when a desktop
+/// window only regains the focus).
+final class _AppResume with WidgetsBindingObserver {
+  _AppResume(this._onResumed);
+
+  final VoidCallback _onResumed;
+  bool _attached = false;
+  bool _away = false;
+
+  void attach() {
+    try {
+      WidgetsBinding.instance.addObserver(this);
+      _attached = true;
+    } on Object {
+      // No binding (headless use): the host calls syncConversation.
+    }
+  }
+
+  void detach() {
+    if (_attached) WidgetsBinding.instance.removeObserver(this);
+    _attached = false;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _away = true;
+    } else if (state == AppLifecycleState.resumed && _away) {
+      _away = false;
+      _onResumed();
+    }
   }
 }

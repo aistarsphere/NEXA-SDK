@@ -478,7 +478,8 @@ final class StarSphereToolCallController extends ChangeNotifier {
           state: state,
           waitedSeconds: e.waitedS,
         );
-        if (a != null) {
+        // Late progress never reopens a finished call.
+        if (a != null && !a.call.status.terminal) {
           _calls[toolCallId] = a.copyWith(progress: p);
           notifyListeners();
         }
@@ -511,7 +512,7 @@ final class StarSphereToolCallController extends ChangeNotifier {
       case 'tool_call_progress':
         final id = data['tool_call_id'];
         final a = id is String ? _calls[id] : null;
-        if (a != null) {
+        if (a != null && !a.call.status.terminal) {
           _calls[a.call.id] = a.copyWith(
             progress: NexaToolCallProgress(
               toolCallId: a.call.id,
@@ -577,11 +578,39 @@ final class StarSphereToolCallController extends ChangeNotifier {
     }
   }
 
+  /// Whether [c] is older than what is known: the call already ended, and an
+  /// end is final (a duplicated or delayed event, a read or a cached page
+  /// from before it).
+  bool _outdated(NexaToolCall c) {
+    final known = _calls[c.id];
+    if (known == null || !known.call.status.terminal || c.status.terminal) {
+      return false;
+    }
+    _diagnostics.record('tool.outdated_ignored', {
+      'tool_call_id': c.id,
+      'status': c.status.wire,
+      'known': known.call.status.wire,
+    });
+    return true;
+  }
+
+  /// Whether ending [sessionId] would cancel a platform tool call: one that
+  /// runs, or a review that waits for the user. Device tools are not work
+  /// of the platform: they stop with the screen that runs them.
+  bool hasOpenWork(String sessionId) => _calls.values.any(
+    (a) =>
+        !a.call.isClient &&
+        !a.call.status.terminal &&
+        a.call.status != NexaToolCallStatus.unknown &&
+        _sessionOf[a.call.id] == sessionId,
+  );
+
   void _onCall(
     NexaToolCall c, {
     required NexaItemSurface surface,
     String? sessionId,
   }) {
+    if (_outdated(c)) return;
     _noteEntity(c);
     if (sessionId != null) _sessionOf[c.id] = sessionId;
     _schedulePersist();
@@ -1691,12 +1720,20 @@ final class StarSphereToolCallController extends ChangeNotifier {
       // tools session): use the one saved by an earlier run.
       final sid = m.sessionId ?? _sessionOf[id];
       if (done.contains(id) || sid == null) continue;
+      // Its end is known (the event came before the stored result).
+      if (_calls[id]?.call.status.terminal ?? false) continue;
       // Known from the chat's live session and not answered yet (waiting
       // for the user, or its device tool is running): its events say what
       // happens to it. Marking it as history would swallow its answer.
       if (sid == chatSession() &&
           _calls.containsKey(id) &&
           !_answered.contains(id)) {
+        // A platform call that runs is read once: its end may have been
+        // stored while no event could arrive.
+        final known = _calls[id]!.call;
+        if (!known.isClient && known.status == NexaToolCallStatus.running) {
+          unawaited(recheckCancelledVoiceCalls([id], toolsSessionId: sid));
+        }
         continue;
       }
       unawaited(_follow(id, sid, at: m.createdAt, request: c));
@@ -1708,6 +1745,7 @@ final class StarSphereToolCallController extends ChangeNotifier {
     required DateTime at,
     required String? sessionId,
   }) {
+    if (_outdated(c)) return;
     if (sessionId != null) _sessionOf[c.id] = sessionId;
     _noteEntity(c);
     _answered.add(c.id); // history is never executed or answered again

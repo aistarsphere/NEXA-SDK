@@ -191,6 +191,7 @@ final class NexaHistoryEntry {
     List<NexaHistoryMessage>? messages,
     DateTime? updatedAt,
     bool? fromCache,
+    int? unreadCount,
   }) => NexaHistoryEntry(
     id: id,
     kind: kind,
@@ -203,7 +204,7 @@ final class NexaHistoryEntry {
     fromCache: fromCache ?? this.fromCache,
     topic: topic,
     status: status,
-    unreadCount: unreadCount,
+    unreadCount: unreadCount ?? this.unreadCount,
     lastMessage: lastMessage,
   );
 
@@ -540,9 +541,75 @@ final class NexaHistoryController extends ChangeNotifier {
   List<NexaHistoryEntry> get entries {
     final source = serverBacked ? _serverItems : _cache;
     return List.unmodifiable(
-      <NexaHistoryEntry>[...source]
+      <NexaHistoryEntry>[for (final e in source) _withLocalUnread(e)]
         ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)),
     );
+  }
+
+  /// Unread messages counted on this device, used for a row the server sends
+  /// no `unread_count` for (set by `StarSphereClient`).
+  int Function(String conversationId)? localUnread;
+
+  /// The newest server rows arrived (set by `StarSphereClient`).
+  void Function(List<NexaHistoryEntry> rows)? onServerRows;
+
+  NexaHistoryEntry _withLocalUnread(NexaHistoryEntry e) {
+    if (e.unreadCount != null) return e;
+    final n = localUnread?.call(e.conversationId) ?? 0;
+    return n > 0 ? e.copyWith(unreadCount: n) : e;
+  }
+
+  /// A row's last line or unread count changed on this device.
+  void noteRowsChanged() {
+    if (!_disposed) notifyListeners();
+  }
+
+  /// Brings a list that is already loaded up to date in place: the newest
+  /// server rows replace the old ones and nothing on screen is cleared
+  /// (the app came back, a push arrived). Fails quietly: the rows stay.
+  Future<void> sync() async {
+    if (!serverBacked || _serverItems.isEmpty) return;
+    await _pageLoad;
+    final generation = _listGeneration;
+    final askedAt = clock.now();
+    final NexaHistoryPage page;
+    try {
+      page = await server.list(limit: options.pageSize);
+    } on Object {
+      return;
+    }
+    if (generation != _listGeneration || _loading) return;
+    final ids = {for (final e in page.items) e.conversationId};
+    final oldest = page.items.isEmpty ? null : page.items.last.updatedAt;
+    // Rows of later pages stay; a row the newest page should hold and does
+    // not is gone on the server.
+    final later = page.nextCursor == null || oldest == null
+        ? const <NexaHistoryEntry>[]
+        : [
+            for (final e in _serverItems)
+              if (!ids.contains(e.conversationId) &&
+                  e.updatedAt.isBefore(oldest))
+                e,
+          ];
+    _serverItems
+      ..clear()
+      ..addAll(page.items.map((e) => e.copyWith(fromCache: false)))
+      ..addAll(later);
+    if (later.isEmpty) {
+      _cursor = page.nextCursor;
+      _hasMore = page.nextCursor != null;
+    }
+    for (final e in page.items) {
+      _upsertCache(e.copyWith(fromCache: true), keepMessages: true);
+    }
+    _pruneGoneFromServer(askedAt);
+    notifyListeners();
+    onServerRows?.call(page.items);
+    try {
+      await _persist();
+    } on Object {
+      // The cache is a convenience; the next write tries again.
+    }
   }
 
   List<NexaHistoryEntry> get cachedEntries => List.unmodifiable(_cache);
@@ -628,6 +695,7 @@ final class NexaHistoryController extends ChangeNotifier {
         _upsertCache(e.copyWith(fromCache: true), keepMessages: true);
       }
       _pruneGoneFromServer(askedAt);
+      onServerRows?.call(page.items);
       await _persist();
     } on Object catch (e) {
       if (generation == _listGeneration) _error = e;

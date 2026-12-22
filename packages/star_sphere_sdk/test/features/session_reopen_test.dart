@@ -369,46 +369,53 @@ void main() {
     await chat.close();
   });
 
-  test('another conversation: the session is ended and one is created, as '
-      'before; so does newConversation()', () async {
-    final mock = fastMock()..grantedCapabilityTokens = _granted;
-    final client = await init(mock);
-    await client.resumeConversation('conv_a');
-    var chat = client.createChat();
-    await _exchange(chat, 'in a');
-    final first = client.currentSession!.sessionId;
-    mock.emitWire(first, 'interaction_presented', fxViewJson('itx_R0000001'));
-    await waitFor(() => client.interactions.interactions.isNotEmpty);
-    await chat.close();
+  test(
+    'another conversation, with no work open (a list is not work): the '
+    'session is ended and one is created; so does newConversation()',
+    () async {
+      final mock = fastMock()..grantedCapabilityTokens = _granted;
+      final client = await init(mock);
+      await client.resumeConversation('conv_a');
+      var chat = client.createChat();
+      await _exchange(chat, 'in a');
+      final first = client.currentSession!.sessionId;
+      mock.emitWire(
+        first,
+        'interaction_presented',
+        fxViewJson('itx_R0000001', kind: 'cards'),
+      );
+      await waitFor(() => client.interactions.interactions.isNotEmpty);
+      await chat.close();
 
-    await client.resumeConversation('conv_b');
-    expect(mock.endSessionRequests, [first]);
-    expect(client.currentSession, isNull);
-    expect(client.interactions.interactions, isEmpty);
-    expect(client.interactions.sessionId, isNull);
-    chat = client.createChat();
-    await waitFor(() => chat.state.canSend);
-    final second = client.currentSession!.sessionId;
-    expect(mock.createdSessionIds, [first, second]);
-    expect(mock.startedConversationIds, ['conv_a', 'conv_b']);
-    expect(_messages(chat), isEmpty);
-    await chat.close();
+      await client.resumeConversation('conv_b');
+      expect(mock.endSessionRequests, [first]);
+      expect(client.currentSession, isNull);
+      expect(client.interactions.interactions, isEmpty);
+      expect(client.interactions.sessionId, isNull);
+      chat = client.createChat();
+      await waitFor(() => chat.state.canSend);
+      final second = client.currentSession!.sessionId;
+      expect(mock.createdSessionIds, [first, second]);
+      expect(mock.startedConversationIds, ['conv_a', 'conv_b']);
+      expect(_messages(chat), isEmpty);
+      await chat.close();
 
-    await client.newConversation();
-    expect(mock.endSessionRequests, [first, second]);
-    expect(client.currentSession, isNull);
-    expect(client.conversationId, isNull);
+      await client.newConversation();
+      expect(mock.endSessionRequests, [first, second]);
+      expect(client.currentSession, isNull);
+      expect(client.conversationId, isNull);
 
-    // And back to the first one: it has no live session any more.
-    await client.resumeConversation('conv_a');
-    chat = client.createChat();
-    await waitFor(() => chat.state.canSend);
-    expect(mock.createdSessionIds, hasLength(3));
-    expect(mock.startedConversationIds.last, 'conv_a');
-    expect(mock.openSessionIds(), [client.currentSession!.sessionId]);
-    expect(records('session.kept'), isEmpty);
-    await chat.close();
-  });
+      // And back to the first one: it has no live session any more.
+      await client.resumeConversation('conv_a');
+      chat = client.createChat();
+      await waitFor(() => chat.state.canSend);
+      expect(mock.createdSessionIds, hasLength(3));
+      expect(mock.startedConversationIds.last, 'conv_a');
+      expect(mock.openSessionIds(), [client.currentSession!.sessionId]);
+      expect(records('session.kept'), isEmpty);
+      await chat.close();
+    },
+  );
 
   test('an expired session is not kept: ended and replaced, as '
       'before', () async {

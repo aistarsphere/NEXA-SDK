@@ -1,0 +1,9 @@
+{
+  "_note": "SYNTHETIC. The shared delayed job, in the published labeeb.sdk/1 shapes (tool_call_* with asynchronous, history messages). Invented values, no provider data. Not a recording of a live run.",
+  "tool": "synthetic.delayed_report",
+  "tool_call_id": "tc_job_1",
+  "question": "اقرأ هذا التقرير التجريبي",
+  "accepted_reply": "وصلني الطلب، والنتيجة تظهر هنا عند اكتمالها.",
+  "final_message_id": "msg_final_1",
+  "final_answer": "النتيجة التجريبية: القيمة A هي ‎<0.05 mg/L، والقيمة B ‎≥ 12.5 µmol/L (المجال 3.5–5.1).\nملاحظة: هذه القراءة غير مؤكدة [1].\n\n[1] https://example.org/ref?a=1&b=2"
+}

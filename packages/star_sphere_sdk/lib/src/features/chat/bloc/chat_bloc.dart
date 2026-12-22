@@ -231,7 +231,12 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _cancelReconnect();
     // Turns of a call recorded by the gateway (see the coordinator).
     _persistedSub ??= _sessions.coordinator?.persistedMessages.listen((m) {
-      if (!isClosed) add(ChatHistoryMerged(m));
+      // They are of the current conversation: a chat still mounted under
+      // another one keeps its own messages.
+      final mine = _sessionConversation;
+      if (!isClosed && (mine == null || mine == _sessions.conversationId)) {
+        add(ChatHistoryMerged(m));
+      }
     });
     emit(
       state.copyWith(connection: ChatConnection.connecting, clearError: true),
@@ -282,8 +287,56 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
       _subscribe(handle.sessionId, after);
       await _loadResumedHistory(emit);
+      if (_renewed) {
+        // What was added to the conversation after the old session ended is
+        // in no event of the new one.
+        _renewed = false;
+        _askForNewest();
+      }
     } on NexaException catch (e) {
       emit(state.copyWith(connection: ChatConnection.disconnected, error: e));
+    }
+  }
+
+  /// The session on screen ended by itself and is being replaced.
+  bool _renewed = false;
+
+  void _askForNewest() {
+    final cid = _sessionConversation;
+    if (cid != null) _sessions.onHistoryMayHaveChanged?.call(cid);
+  }
+
+  /// A message of the user in this session that has no reply yet, or a
+  /// reply still being written.
+  static bool _turnOpen(ConversationState c) {
+    if (c.phase == ConversationPhase.ended) return false;
+    if (c.isAssistantResponding) return true;
+    final last = c.messages.lastOrNull;
+    return last != null &&
+        last.role == MessageRole.user &&
+        last.clientMessageId != null &&
+        (last.status == MessageStatus.pending ||
+            last.status == MessageStatus.sent);
+  }
+
+  MessageId? _seen;
+
+  /// Tells the session owner whether a turn is open, and which message the
+  /// user has on screen.
+  void _noteConversation(ConversationState c) {
+    if (_sessionId case final id?) _sessions.noteTurn(id, open: _turnOpen(c));
+    final cid = _sessionConversation;
+    if (cid == null) return;
+    for (final m in c.messages.reversed) {
+      if (m.role != MessageRole.assistant ||
+          m.status != MessageStatus.completed) {
+        continue;
+      }
+      if (m.id != _seen) {
+        _seen = m.id;
+        _sessions.onSeen?.call(cid, m.id, m.createdAt);
+      }
+      return;
     }
   }
 
@@ -766,6 +819,9 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
   void onChange(Change<ChatState> change) {
     super.onChange(change);
     final next = change.nextState;
+    if (!identical(next.conversation, change.currentState.conversation)) {
+      _noteConversation(next.conversation);
+    }
     final was = change.currentState.connection;
     if (was != ChatConnection.connected &&
         next.connection == ChatConnection.connected &&
@@ -984,7 +1040,20 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _expiryRestartAt = now;
     _cancelReconnect();
     _diagnostics.record('chat.session_renewed', const {});
-    emit(state.copyWith(connection: ChatConnection.disconnected));
+    _renewed = true;
+    // Nothing more arrives for a reply cut by the end of its session; its
+    // stored copy, if there is one, replaces it.
+    emit(
+      state.copyWith(
+        connection: ChatConnection.disconnected,
+        conversation: state.conversation.copyWith(
+          messages: [
+            for (final m in state.conversation.messages)
+              m.isInProgress ? m.copyWith(status: MessageStatus.cancelled) : m,
+          ],
+        ),
+      ),
+    );
     add(const ChatStarted());
     return true;
   }
@@ -1213,6 +1282,8 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
   ) {
     final id = _sessionId;
     final slow = _slowRetry && state.connection == ChatConnection.disconnected;
+    // One attempt is an idle stream the server closed; more is an outage.
+    final outage = slow || _reconnectAttempts > 1;
     if (id == null ||
         (state.connection != ChatConnection.reconnecting && !slow) ||
         state.conversation.phase == ConversationPhase.ended) {
@@ -1239,6 +1310,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     emit(
       state.copyWith(connection: ChatConnection.connected, clearError: slow),
     );
+    if (outage) _askForNewest();
   }
 
   /// Source of the reconnect jitter (a seam for tests: seed it).

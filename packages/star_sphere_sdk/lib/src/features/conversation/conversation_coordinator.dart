@@ -48,6 +48,9 @@ final class ConversationCoordinator extends ChangeNotifier {
     if (!_persisted.isClosed && messages.isNotEmpty) _persisted.add(messages);
   }
 
+  /// Whether a chat on the current conversation is open.
+  bool get hasOpenChat => _persisted.hasListener;
+
   @override
   void dispose() {
     unawaited(_persisted.close());
