@@ -33,6 +33,13 @@ A text that a backend appends to a conversation is shown with no SDK change, onc
 5. **Unread (optional).** `unread_count` and `last_message` on `GET /conversations` rows. The SDK already reads both
    and prefers them; until then it counts on the device, so reading on another device does not clear the count.
 
+## Observed live (2026-12-22, technical environment, synthetic question)
+
+`health.ask` ran for about two minutes, the user having left the chat. The platform then reported the call
+`succeeded` (`result_keys: data, fresh_until`) and stored the reply «The health answer is still being prepared.» No
+later message was delivered. A provider's `processing` is presented as a finished call, so no client can tell that a
+result is still owed: items 1 and 2 are what is missing.
+
 ## Fixture
 
 `packages/star_sphere_sdk/test/fixtures/delayed_job/job.json` (SYNTHETIC) and

@@ -222,6 +222,9 @@ abstract final class StarSphere {
       ..hasOpenWork = ((id) =>
           client.toolCalls.hasOpenWork(id.value) ||
           client.interactions.hasOpenWork(id.value))
+      ..openCallsOf = ((id) => client.toolCalls.openCalls(id.value))
+      ..onCallsContinued = ((id, calls) =>
+          client.toolCalls.continueCalls(calls, sessionId: id.value))
       ..onHistoryMayHaveChanged = client._syncQuietly
       ..onSeen = (cid, id, at) {
         if (client.chatCache.markSeen(cid, id.value, at)) {
@@ -620,7 +623,7 @@ final class StarSphereClient {
     if (conversations.isGone(conversationId)) return;
     final callLive = _callLive;
     // Read before the state below is cleared.
-    final openWork = _sessions.currentHasOpenWork;
+    final openWork = _sessions.noteOpenWork();
     if (conversationSwitchBlock(to: conversationId) case final block?) {
       throw StarSphereConversationBlockedException(
         block,
@@ -990,7 +993,7 @@ final class StarSphereClient {
         StarSphereConversationAction.startNew,
       );
     }
-    final openWork = _sessions.currentHasOpenWork;
+    final openWork = _sessions.noteOpenWork();
     media.clear();
     toolCalls.reset();
     interactions.reset();

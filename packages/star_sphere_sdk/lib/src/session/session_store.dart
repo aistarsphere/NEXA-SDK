@@ -5,6 +5,10 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:meta/meta.dart';
 
+/// A turn without its final reply: the reply's message id once it started
+/// (null: not yet) and when.
+typedef StarSphereOpenTurn = ({String? replyId, DateTime? startedAt});
+
 /// The open chat session of one account, kept on the device so the next
 /// launch continues it instead of opening another one (the platform allows
 /// a user only a few open sessions, and a session nobody ends stays open
@@ -24,6 +28,8 @@ final class StarSphereSessionRecord {
     this.grantedCapabilityTokens = const {},
     this.clientToolsRefused = false,
     this.openWork = false,
+    this.openTurn,
+    this.openCalls = const [],
     this.parked = const [],
   });
 
@@ -58,6 +64,13 @@ final class StarSphereSessionRecord {
   /// client that opens another conversation leaves it running.
   final bool openWork;
 
+  /// The reply that was not finished: a chat opened on this session again
+  /// shows it in progress (its first events are not sent again).
+  final StarSphereOpenTurn? openTurn;
+
+  /// Platform tool calls that were open, by id: read again, never re-run.
+  final List<String> openCalls;
+
   /// Sessions of other conversations left running with open work, oldest
   /// first (they carry no [parked] of their own).
   final List<StarSphereSessionRecord> parked;
@@ -71,9 +84,16 @@ final class StarSphereSessionRecord {
     List<StarSphereSessionRecord> parked = const [],
   }) => _copy(openWork: openWork, parked: parked);
 
+  /// This record with what is open in the session now.
+  StarSphereSessionRecord withOpen({
+    required StarSphereOpenTurn? turn,
+    required List<String> calls,
+  }) => _copy(open: (turn, calls.take(maxOpenCalls).toList()));
+
   StarSphereSessionRecord _copy({
     int? lastSequence,
     bool? openWork,
+    (StarSphereOpenTurn?, List<String>)? open,
     List<StarSphereSessionRecord>? parked,
   }) => StarSphereSessionRecord(
     sessionId: sessionId,
@@ -85,6 +105,8 @@ final class StarSphereSessionRecord {
     creationHash: creationHash,
     clientToolsRefused: clientToolsRefused,
     openWork: openWork ?? this.openWork,
+    openTurn: open == null ? openTurn : open.$1,
+    openCalls: open == null ? openCalls : open.$2,
     parked: parked ?? this.parked,
   );
 
@@ -98,6 +120,12 @@ final class StarSphereSessionRecord {
     'creation_hash': creationHash,
     if (clientToolsRefused) 'client_tools_refused': true,
     if (openWork) 'open_work': true,
+    if (openTurn case final t?)
+      'open_turn': {
+        'reply_id': ?t.replyId,
+        'started_at': ?t.startedAt?.toUtc().toIso8601String(),
+      },
+    if (openCalls.isNotEmpty) 'open_calls': openCalls,
     if (parked.isNotEmpty) 'parked': [for (final p in parked) p.toJson()],
   };
 
@@ -137,6 +165,21 @@ final class StarSphereSessionRecord {
       creationHash: hash,
       clientToolsRefused: json['client_tools_refused'] == true,
       openWork: json['open_work'] == true,
+      openTurn: switch (json['open_turn']) {
+        final Map<Object?, Object?> t => (
+          replyId: switch (t['reply_id']) {
+            final String r when r.isNotEmpty && r.length <= maxIdLength => r,
+            _ => null,
+          },
+          startedAt: DateTime.tryParse('${t['started_at']}'),
+        ),
+        _ => null,
+      },
+      openCalls: [
+        if (json['open_calls'] case final List<Object?> calls)
+          for (final c in calls.take(maxOpenCalls))
+            if (c is String && c.isNotEmpty && c.length <= maxIdLength) c,
+      ],
       parked: [
         if (json['parked'] case final List<Object?> list)
           for (final p in list.take(maxParked))
@@ -155,6 +198,9 @@ final class StarSphereSessionRecord {
     }
     return out;
   }
+
+  /// Most open calls kept in a record.
+  static const maxOpenCalls = 16;
 
   /// Longest id, hash or capability string accepted from a stored record.
   static const maxIdLength = 256;

@@ -88,7 +88,14 @@ final class SessionManager {
   final List<StarSphereSessionRecord> _parked = [];
 
   /// Sessions whose last turn was not answered when a chat last saw them.
-  final Set<SessionId> _openTurns = {};
+  final Map<SessionId, StarSphereOpenTurn> _openTurns = {};
+
+  /// Platform tool calls open in a session (set by `StarSphereClient`).
+  List<String> Function(SessionId sessionId)? openCallsOf;
+
+  /// A session with open calls is continued: read their state again (set by
+  /// `StarSphereClient`).
+  void Function(SessionId sessionId, List<String> calls)? onCallsContinued;
 
   /// Other work open in a session: tool calls, questions (set by
   /// `StarSphereClient`).
@@ -103,18 +110,41 @@ final class SessionManager {
   /// (set by `StarSphereClient`).
   void Function(String conversationId, MessageId id, DateTime at)? onSeen;
 
-  /// The chat on [sessionId] waits for a reply ([open]) or not.
-  void noteTurn(SessionId sessionId, {required bool open}) =>
-      open ? _openTurns.add(sessionId) : _openTurns.remove(sessionId);
+  /// The chat on [sessionId] waits for a reply ([turn]) or not (null).
+  void noteTurn(SessionId sessionId, StarSphereOpenTurn? turn) {
+    if (turn == null) {
+      _openTurns.remove(sessionId);
+    } else {
+      _openTurns[sessionId] = turn;
+    }
+  }
+
+  /// The reply [sessionId] still owes, as last seen.
+  StarSphereOpenTurn? openTurn(SessionId sessionId) => _openTurns[sessionId];
 
   bool _working(SessionId id) =>
-      _openTurns.contains(id) || (hasOpenWork?.call(id) ?? false);
+      _openTurns.containsKey(id) || (hasOpenWork?.call(id) ?? false);
 
   /// Whether the active session has work that ending it would cancel.
   bool get currentHasOpenWork => switch (_current) {
     final h? => _working(h.sessionId),
     null => false,
   };
+
+  /// [currentHasOpenWork], and keeps what is open with the session, before
+  /// the caller resets its state to [leave].
+  bool noteOpenWork() {
+    if (_record case final record?) _record = _withOpen(record);
+    return currentHasOpenWork;
+  }
+
+  StarSphereSessionRecord _withOpen(StarSphereSessionRecord record) {
+    final id = SessionId(record.sessionId);
+    return record.withOpen(
+      turn: _openTurns[id],
+      calls: openCallsOf?.call(id) ?? const [],
+    );
+  }
 
   /// Conversations with a session left running (diagnostics and tests).
   @visibleForTesting
@@ -653,7 +683,7 @@ final class SessionManager {
   /// [record] with what else the next process needs: whether work is open
   /// in it, and the sessions left running.
   StarSphereSessionRecord _asStored(StarSphereSessionRecord record) =>
-      record.withWork(
+      _withOpen(record).withWork(
         openWork: _working(SessionId(record.sessionId)),
         parked: [
           for (final p in _parked)
@@ -708,8 +738,7 @@ final class SessionManager {
     if (wanted == null) return null;
     final usable = clock.now().add(adoptionExpiryMargin);
     for (final record in _parked.reversed) {
-      if (record.conversationId == wanted &&
-          record.expiresAt.isAfter(usable)) {
+      if (record.conversationId == wanted && record.expiresAt.isAfter(usable)) {
         _parked.remove(record);
         final handle = _adopt(record);
         unawaited(_storeState());
@@ -856,6 +885,10 @@ final class SessionManager {
     _record = record.withWork(openWork: record.openWork);
     _adopted = true;
     _kept = false;
+    if (record.openTurn case final turn?) _openTurns[handle.sessionId] = turn;
+    if (record.openCalls.isNotEmpty) {
+      onCallsContinued?.call(handle.sessionId, record.openCalls);
+    }
     declaredToolsRefused = record.clientToolsRefused;
     _diagnostics.record('session.adopted', {
       'session_id': record.sessionId,
@@ -950,7 +983,7 @@ final class SessionManager {
 
   /// The user leaves the conversation of the active session for another one
   /// (or a new one). Unlike [end] this never cancels work: with [openWork]
-  /// ([currentHasOpenWork], read before the caller resets its state) the
+  /// ([noteOpenWork], called before the caller resets its state) the
   /// session stays open on the platform and is continued when its
   /// conversation is opened again. Without open work it is ended.
   Future<void> leave({
@@ -1112,7 +1145,7 @@ final class SessionManager {
   Future<void> dispose() async {
     // A stored session this process never used is left for the next run, and
     // so is one with open work (the app closing cancels nothing).
-    if (sessionStore != null && currentHasOpenWork) {
+    if (sessionStore != null && noteOpenWork()) {
       await leave(reason: 'dispose', openWork: true);
     } else {
       await _end(reason: 'dispose', discardStored: false);

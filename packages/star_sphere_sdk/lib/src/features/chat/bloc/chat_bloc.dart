@@ -13,6 +13,8 @@ import 'package:star_sphere_sdk/src/features/chat/bloc/chat_state.dart';
 import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_message_api.dart';
 import 'package:star_sphere_sdk/src/permissions/nexa_permission_handler.dart';
 import 'package:star_sphere_sdk/src/session/session_manager.dart';
+import 'package:star_sphere_sdk/src/session/session_store.dart'
+    show StarSphereOpenTurn;
 import 'package:uuid/uuid.dart';
 
 /// Orchestrates one chat screen: session start, event subscription with
@@ -255,6 +257,10 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
         _sequencer.reset(handle.sessionId, lastApplied: handle.lastSequence);
       }
       final after = resuming ? _sequencer.lastApplied : handle.lastSequence;
+      // Its reply may still be on the way (read before the state below is
+      // noted as this chat's).
+      final owed = resuming ? null : _sessions.openTurn(handle.sessionId);
+      _owed = owed;
       // A session continued from the previous run is subscribed after its
       // `session_started`, which would otherwise make it active.
       final adopted = _sessions.isAdopted(handle.sessionId);
@@ -287,6 +293,9 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
       _subscribe(handle.sessionId, after);
       await _loadResumedHistory(emit);
+      // Only when subscribed after its start: a session of this process is
+      // followed from its first event, which starts the reply again.
+      if (adopted) _showOwedReply(owed, handle.sessionId, emit);
       if (_renewed) {
         // What was added to the conversation after the old session ended is
         // in no event of the new one.
@@ -296,6 +305,63 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     } on NexaException catch (e) {
       emit(state.copyWith(connection: ChatConnection.disconnected, error: e));
     }
+  }
+
+  /// The reply the continued session still owed when this chat opened on it.
+  StarSphereOpenTurn? _owed;
+
+  /// A reply that started before this chat opened shows as in progress: its
+  /// first events are not sent again, its completion fills it by id.
+  void _showOwedReply(
+    StarSphereOpenTurn? owed,
+    SessionId sessionId,
+    Emitter<ChatState> emit,
+  ) {
+    final reply = owed?.replyId;
+    if (reply == null ||
+        _sessionId != sessionId ||
+        !_owes(state.conversation)) {
+      return;
+    }
+    final id = MessageId(reply);
+    if (state.conversation.messageById(id) != null) return;
+    emit(
+      state.copyWith(
+        conversation: state.conversation.copyWith(
+          messages: [
+            ...state.conversation.messages,
+            ChatMessage(
+              id: id,
+              role: MessageRole.assistant,
+              status: MessageStatus.streaming,
+              createdAt: owed?.startedAt ?? DateTime.now().toUtc(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Whether the reply in [_owed] is still missing: nothing of the
+  /// assistant came after the user's last message.
+  bool _owes(ConversationState c) =>
+      _owed != null &&
+      c.phase != ConversationPhase.ended &&
+      c.messages.lastOrNull?.role != MessageRole.assistant;
+
+  /// What the conversation waits for, for a chat opened on it later.
+  StarSphereOpenTurn? _openTurnOf(ConversationState c) {
+    if (_turnOpen(c)) {
+      final reply = c.messages
+          .where(
+            (m) =>
+                m.role == MessageRole.assistant &&
+                m.status == MessageStatus.streaming,
+          )
+          .lastOrNull;
+      return (replyId: reply?.id.value, startedAt: reply?.createdAt);
+    }
+    return _owes(c) ? _owed : null;
   }
 
   /// The session on screen ended by itself and is being replaced.
@@ -324,7 +390,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
   /// Tells the session owner whether a turn is open, and which message the
   /// user has on screen.
   void _noteConversation(ConversationState c) {
-    if (_sessionId case final id?) _sessions.noteTurn(id, open: _turnOpen(c));
+    if (_sessionId case final id?) _sessions.noteTurn(id, _openTurnOf(c));
     final cid = _sessionConversation;
     if (cid == null) return;
     for (final m in c.messages.reversed) {

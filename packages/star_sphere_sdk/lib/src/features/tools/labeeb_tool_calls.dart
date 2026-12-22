@@ -597,13 +597,27 @@ final class StarSphereToolCallController extends ChangeNotifier {
   /// Whether ending [sessionId] would cancel a platform tool call: one that
   /// runs, or a review that waits for the user. Device tools are not work
   /// of the platform: they stop with the screen that runs them.
-  bool hasOpenWork(String sessionId) => _calls.values.any(
-    (a) =>
-        !a.call.isClient &&
-        !a.call.status.terminal &&
-        a.call.status != NexaToolCallStatus.unknown &&
-        _sessionOf[a.call.id] == sessionId,
-  );
+  bool hasOpenWork(String sessionId) => openCalls(sessionId).isNotEmpty;
+
+  /// The platform tool calls open in [sessionId].
+  List<String> openCalls(String sessionId) => [
+    for (final a in _calls.values)
+      if (!a.call.isClient &&
+          !a.call.status.terminal &&
+          a.call.status != NexaToolCallStatus.unknown &&
+          _sessionOf[a.call.id] == sessionId)
+        a.call.id,
+  ];
+
+  /// Shows the calls left running in a session that is continued: their
+  /// state is read, nothing is run or answered again.
+  void continueCalls(List<String> ids, {required String sessionId}) {
+    for (final id in ids) {
+      if (_calls.containsKey(id)) continue;
+      _sessionOf[id] = sessionId;
+      unawaited(_follow(id, sessionId));
+    }
+  }
 
   void _onCall(
     NexaToolCall c, {

@@ -149,6 +149,20 @@ final class SyntheticPlatform {
     );
   }
 
+  /// The reply started and its tool runs: the turn is still open.
+  void startSlowTurn(String session) {
+    final id = delayedJob['tool_call_id']! as String;
+    calls[id] = {..._call('running'), 'asynchronous': false}
+      ..['_session'] = session;
+    emit(session, 'assistant_message_started', {
+      'message_id': delayedJob['final_message_id'],
+    });
+    emit(session, 'tool_call_requested', {
+      ..._call('running'),
+      'asynchronous': false,
+    });
+  }
+
   /// The job ends: its outcome is stored once and, while the session is
   /// open, its events are sent. False when the job was cancelled.
   bool finishJob({bool events = true}) {

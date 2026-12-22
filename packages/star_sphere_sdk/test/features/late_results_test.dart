@@ -143,6 +143,63 @@ void main() {
     await again.close();
   });
 
+  for (final restart in [false, true]) {
+    test('a slow turn left open${restart ? ' and the app restarted' : ''}: '
+        'the chat shows it in progress on return, twice, and then the answer '
+        'once', () async {
+      final dir = Directory.systemTemp.createTempSync('slow_turn');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      Future<StarSphereClient> launch() => syntheticClient(
+        platform,
+        sessionStore: JsonFileSessionStore.forAccount(
+          dir,
+          applicationId: 'app_test',
+          accountKey: 'user_1',
+        ),
+      );
+      var client = await launch();
+      var chat = await openChat(client, 'cnv_a');
+      final session = client.currentSession!.sessionId.value;
+      chat.send('slow');
+      await waitFor(
+        () => platform.count('POST /v1/sdk/sessions/$session/messages') == 1,
+      );
+      platform.startSlowTurn(session);
+      await waitFor(
+        () =>
+            chat.state.conversation.isAssistantResponding &&
+            status(client) == NexaToolCallStatus.running,
+      );
+      // Left and opened again twice: it is still pending each time.
+      for (var i = 0; i < 2; i++) {
+        await chat.close();
+        if (restart) {
+          await client.dispose();
+          client = await launch();
+        }
+        await (await openChat(client, 'cnv_b')).close();
+        chat = await openChat(client, 'cnv_a');
+        expect(client.currentSession!.sessionId.value, session);
+        await waitFor(
+          () =>
+              chat.state.conversation.isAssistantResponding &&
+              status(client) == NexaToolCallStatus.running,
+          reason: 'pending shown on return ${i + 1}',
+        );
+        expect(chat.state.conversation.messages, hasLength(2));
+      }
+      expect(platform.finishJob(), isTrue, reason: 'not cancelled');
+      await waitFor(
+        () => finals(chat).any((m) => m.status == MessageStatus.completed),
+      );
+      await settle(80);
+      expect(finals(chat).single.text, _finalText);
+      expect(chat.state.conversation.isAssistantResponding, isFalse);
+      expect(status(client), NexaToolCallStatus.succeeded);
+      await chat.close();
+    });
+  }
+
   test('a job without open work ends its session as before', () async {
     final client = await syntheticClient(platform);
     final chat = await startJob(client);
