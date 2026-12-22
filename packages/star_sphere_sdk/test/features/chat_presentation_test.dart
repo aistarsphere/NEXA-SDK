@@ -361,6 +361,32 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('a finished call with nothing to count: no "one moment" text '
+        'under the check', (tester) async {
+      await open(tester);
+      client.toolCalls.ingest(_toolCall('tc_h', 'running'));
+      ix.ingest(
+        _event('tool_call_progress', {
+          'tool_call_id': 'tc_h',
+          'tool': 'provider.check',
+          'state': 'acknowledged',
+          'message': {'en': 'One moment…'},
+        }),
+      );
+      await _settle(tester);
+      final line = find.byKey(const Key('labeeb_activity_tc_h'));
+      final words = find.descendant(
+        of: line,
+        matching: find.textContaining('One moment…', findRichText: true),
+      );
+      expect(words, findsOneWidget);
+      client.toolCalls.ingest(_toolCall('tc_h', 'succeeded'));
+      await _settle(tester);
+      expect(line, findsOneWidget);
+      expect(words, findsNothing);
+      await close(tester);
+    });
+
     testWidgets('a call that needs the user keeps its own card', (
       tester,
     ) async {

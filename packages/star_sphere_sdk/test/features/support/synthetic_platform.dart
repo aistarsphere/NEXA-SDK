@@ -237,7 +237,12 @@ final class SyntheticPlatform {
 
   /// The outcome is committed: one stored message, its live event in the
   /// conversation's open sessions, `conversation_updated` in the others.
-  void deliver(String conversation, {Map<String, Object?>? question}) {
+  /// Without [events] the app hears of it only by reading.
+  void deliver(
+    String conversation, {
+    Map<String, Object?>? question,
+    bool events = true,
+  }) {
     final id = delayedJob['tool_call_id']! as String;
     final msg = delayedJob['final_message_id']! as String;
     final text = delayedJob['final_answer']! as String;
@@ -271,7 +276,7 @@ final class SyntheticPlatform {
         'message_id': msg,
       };
     }
-    for (final s in sessions.values.where((s) => !s.ended)) {
+    for (final s in sessions.values.where((s) => events && !s.ended)) {
       if (s.conversation == conversation) {
         emit(s.id, 'assistant_message_completed', {
           'message_id': msg,

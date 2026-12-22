@@ -1153,6 +1153,7 @@ void main() {
         );
       expect(c.progressMessages, isEmpty);
       expect(c.lastProgressPhrase('tc_1')!.pick('en'), 'Looking for places…');
+      expect(c.finishedPhrase('tc_1'), isNull);
       c.ingest(
         _event('assistant_text_delta', {
           'message_id': 'm1',
@@ -1173,6 +1174,7 @@ void main() {
         c.lastProgressPhrase('tc_1')!.pick('en'),
         'Search failed · no answer',
       );
+      expect(c.finishedPhrase('tc_1')!.pick('en'), 'Search failed · no answer');
       expect(c.lastProgressPhrase('tc_2'), isNull);
       c.reset();
       expect(c.lastProgressPhrase('tc_1'), isNull);
