@@ -110,6 +110,18 @@ class NexaAssistantView extends StatelessWidget {
         builder: (context) => NexaConversationListPage(
           history: history,
           actions: [?headerBadge],
+          assistantName: brand.nameFor(
+            Localizations.localeOf(context).languageCode,
+          ),
+          // The last line of chats opened on this device.
+          lastMessageOf: (id) => switch (client.chatCache.lastMessage(id)) {
+            final m? => NexaHistoryMessage(
+              fromUser: m.fromUser,
+              text: m.text,
+              at: m.at ?? DateTime.now().toUtc(),
+            ),
+            null => null,
+          },
           // During a live call another conversation is not opened or
           // started: the page says why, the host is not asked to navigate.
           onNew: () {
@@ -578,6 +590,7 @@ class _ChatPageState extends State<_ChatPage> {
       body: a.client.chatView(
         key: ValueKey('conversation_$_conversation'),
         status: _status,
+        brand: a.brand,
         suggestions: a.features.suggestions ? a.suggestions : null,
         onVoice: voice ? () => a._openVoice(context) : null,
         // The call pill (a call left running from its page): back to it.

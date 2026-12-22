@@ -2211,4 +2211,315 @@ class NexaLocalizationsEn extends NexaLocalizations {
 
   @override
   String get ixListExpired => 'This list has expired';
+
+  @override
+  String draftRemove(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String draftUploading(int percent) {
+    return 'Uploading $percent%';
+  }
+
+  @override
+  String get draftReady => 'Ready to send';
+
+  @override
+  String get draftUploaded => 'Uploaded';
+
+  @override
+  String get draftFailed => 'Not uploaded';
+
+  @override
+  String draftTooMany(int count) {
+    return 'You can attach up to $count files to one message.';
+  }
+
+  @override
+  String draftTooLarge(String name, String size) {
+    return '$name is larger than $size.';
+  }
+
+  @override
+  String draftTotalTooLarge(String name, String size) {
+    return '$name wasn\'t added: the files together would exceed $size.';
+  }
+
+  @override
+  String draftUnsupported(String name) {
+    return '$name isn\'t a supported type. Choose a PDF, PNG or JPEG.';
+  }
+
+  @override
+  String draftHeic(String name) {
+    return '$name is a HEIC photo this phone can\'t convert. Choose a JPEG or PNG.';
+  }
+
+  @override
+  String draftUnreadable(String name) {
+    return '$name couldn\'t be read.';
+  }
+
+  @override
+  String get draftNeedsText => 'Write a message to send with the files.';
+
+  @override
+  String get draftSendFailed =>
+      'The files weren\'t sent. Your message is kept; tap Retry.';
+
+  @override
+  String get draftBusy => 'Wait until the files finish uploading.';
+
+  @override
+  String get draftTakePhotoSub => 'A photo of a page or a report';
+
+  @override
+  String draftDocumentsSub(int count) {
+    return 'PDF, PNG or JPEG, up to $count files';
+  }
+
+  @override
+  String draftPhotosSub(int count) {
+    return 'Choose up to $count photos';
+  }
+
+  @override
+  String get draftFilesLabel => 'Attached files';
+
+  @override
+  String get draftPickFailed => 'Couldn\'t open the picker. Try again.';
+
+  @override
+  String get chatsToday => 'Today';
+
+  @override
+  String get chatsYesterday => 'Yesterday';
+
+  @override
+  String get chatsThisWeek => 'This week';
+
+  @override
+  String get chatsEarlier => 'Earlier';
+
+  @override
+  String get chatsFilterAll => 'All';
+
+  @override
+  String get chatsFilterOrders => 'Orders';
+
+  @override
+  String get chatsFilterBookings => 'Bookings';
+
+  @override
+  String get chatsFilterCalls => 'Calls';
+
+  @override
+  String get chatsSpeakerAssistant => 'Assistant';
+
+  @override
+  String get chatsSpeakerYou => 'You';
+
+  @override
+  String chatsUnread(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count unread messages',
+      one: '1 unread message',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatsResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count results',
+      one: '1 result',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatsRenameTitle => 'Rename conversation';
+
+  @override
+  String get chatsRenameLabel => 'Name';
+
+  @override
+  String get chatsClearSearch => 'Clear search';
+
+  @override
+  String get chatsDeleted => 'Conversation deleted';
+
+  @override
+  String get chatsUndo => 'Undo';
+
+  @override
+  String get mediaYou => 'You';
+
+  @override
+  String get mediaResend => 'Resend';
+
+  @override
+  String get mediaOpen => 'Open';
+
+  @override
+  String get mediaPhoto => 'Photo';
+
+  @override
+  String get mediaClose => 'Close';
+
+  @override
+  String mediaPhotos(int count) {
+    return '$count photos';
+  }
+
+  @override
+  String mediaMorePhotos(int count) {
+    return '$count more photos';
+  }
+
+  @override
+  String mediaCounter(int index, int total) {
+    return 'Photo $index of $total';
+  }
+
+  @override
+  String get turnSent => 'Sent';
+
+  @override
+  String get turnSending => 'Sending';
+
+  @override
+  String get turnQueued => 'Sends when you\'re back online';
+
+  @override
+  String get messageNotSent => 'Not sent';
+
+  @override
+  String get messageResend => 'Resend';
+
+  @override
+  String get messageDelete => 'Delete';
+
+  @override
+  String jumpNewMessages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new messages',
+      one: '1 new message',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get messageEditResend => 'Edit and resend';
+
+  @override
+  String get messageDeleteForMe => 'Delete for me';
+
+  @override
+  String questionFrom(String name) {
+    return 'Question from $name';
+  }
+
+  @override
+  String get questionFromAssistant => 'A question for you';
+
+  @override
+  String get questionFromService => 'A question from a service';
+
+  @override
+  String questionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count questions',
+      one: '1 question',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String questionProgress(String answered, String total) {
+    return '$answered of $total answered';
+  }
+
+  @override
+  String get questionRequired => 'Required';
+
+  @override
+  String get questionOptional => 'Optional';
+
+  @override
+  String get questionSend => 'Send answer';
+
+  @override
+  String get questionSendAll => 'Send answers';
+
+  @override
+  String get questionSkip => 'Skip';
+
+  @override
+  String get questionTypeHint => 'Or type your answer in the chat';
+
+  @override
+  String get questionDraftKept => 'Your answers are saved';
+
+  @override
+  String get questionSending => 'Sending…';
+
+  @override
+  String get questionAnswered => 'Answered';
+
+  @override
+  String get questionByVoice => 'By voice';
+
+  @override
+  String get questionSkipped => 'Skipped';
+
+  @override
+  String get questionExpired => 'Timed out';
+
+  @override
+  String get questionCancelled => 'Cancelled';
+
+  @override
+  String get questionReplaced => 'Replaced';
+
+  @override
+  String get questionUpdated =>
+      'The question was updated. Answer the new version.';
+
+  @override
+  String questionChoiceGone(String label) {
+    return '“$label” is no longer available. Choose another.';
+  }
+
+  @override
+  String get questionWaiting => 'A question is waiting for your answer';
+
+  @override
+  String get questionGoTo => 'Go to the question';
+
+  @override
+  String get questionReplyTo => 'Answer to a question';
+
+  @override
+  String get questionUntie => 'Cancel the answer';
+
+  @override
+  String get questionViewOnly => 'View only';
+
+  @override
+  String get questionSayChoice => 'Say the number or the name, or tap';
+
+  @override
+  String questionChoiceNumber(String number) {
+    return 'Choice $number';
+  }
 }

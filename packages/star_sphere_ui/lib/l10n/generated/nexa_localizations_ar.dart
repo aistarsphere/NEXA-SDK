@@ -2213,4 +2213,324 @@ class NexaLocalizationsAr extends NexaLocalizations {
 
   @override
   String get ixListExpired => 'انتهت صلاحية هذه القائمة';
+
+  @override
+  String draftRemove(String name) {
+    return 'إزالة $name';
+  }
+
+  @override
+  String draftUploading(int percent) {
+    return 'جارٍ الرفع $percent٪';
+  }
+
+  @override
+  String get draftReady => 'جاهز للإرسال';
+
+  @override
+  String get draftUploaded => 'تم الرفع';
+
+  @override
+  String get draftFailed => 'لم يُرفع';
+
+  @override
+  String draftTooMany(int count) {
+    return 'يمكنك إرفاق $count ملفات كحدٍّ أقصى في الرسالة الواحدة.';
+  }
+
+  @override
+  String draftTooLarge(String name, String size) {
+    return 'حجم $name أكبر من $size.';
+  }
+
+  @override
+  String draftTotalTooLarge(String name, String size) {
+    return 'لم يُضف $name: سيتجاوز حجم الملفات معًا $size.';
+  }
+
+  @override
+  String draftUnsupported(String name) {
+    return 'نوع $name غير مدعوم. اختر ملف PDF أو PNG أو JPEG.';
+  }
+
+  @override
+  String draftHeic(String name) {
+    return '$name صورة HEIC لا يستطيع هذا الهاتف تحويلها. اختر صورة JPEG أو PNG.';
+  }
+
+  @override
+  String draftUnreadable(String name) {
+    return 'تعذّرت قراءة $name.';
+  }
+
+  @override
+  String get draftNeedsText => 'اكتب رسالة لإرسالها مع الملفات.';
+
+  @override
+  String get draftSendFailed =>
+      'لم تُرسل الملفات، وبقيت رسالتك. اضغط إعادة المحاولة.';
+
+  @override
+  String get draftBusy => 'انتظر حتى ينتهي رفع الملفات.';
+
+  @override
+  String get draftTakePhotoSub => 'صورة لصفحة أو تقرير';
+
+  @override
+  String draftDocumentsSub(int count) {
+    return 'PDF أو PNG أو JPEG، حتى $count ملفات';
+  }
+
+  @override
+  String draftPhotosSub(int count) {
+    return 'اختر حتى $count صور';
+  }
+
+  @override
+  String get draftFilesLabel => 'الملفات المرفقة';
+
+  @override
+  String get draftPickFailed => 'تعذّر فتح منتقي الملفات. حاول مرة أخرى.';
+
+  @override
+  String get chatsToday => 'اليوم';
+
+  @override
+  String get chatsYesterday => 'أمس';
+
+  @override
+  String get chatsThisWeek => 'هذا الأسبوع';
+
+  @override
+  String get chatsEarlier => 'سابقًا';
+
+  @override
+  String get chatsFilterAll => 'الكل';
+
+  @override
+  String get chatsFilterOrders => 'الطلبات';
+
+  @override
+  String get chatsFilterBookings => 'الحجوزات';
+
+  @override
+  String get chatsFilterCalls => 'المكالمات';
+
+  @override
+  String get chatsSpeakerAssistant => 'المساعد';
+
+  @override
+  String get chatsSpeakerYou => 'أنت';
+
+  @override
+  String chatsUnread(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count رسالة غير مقروءة',
+      few: '$count رسائل غير مقروءة',
+      two: 'رسالتان غير مقروءتين',
+      one: 'رسالة واحدة غير مقروءة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatsResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count نتيجة',
+      few: '$count نتائج',
+      two: 'نتيجتان',
+      one: 'نتيجة واحدة',
+      zero: 'لا نتائج',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatsRenameTitle => 'إعادة تسمية المحادثة';
+
+  @override
+  String get chatsRenameLabel => 'الاسم';
+
+  @override
+  String get chatsClearSearch => 'مسح البحث';
+
+  @override
+  String get chatsDeleted => 'حُذفت المحادثة';
+
+  @override
+  String get chatsUndo => 'تراجع';
+
+  @override
+  String get mediaYou => 'أنت';
+
+  @override
+  String get mediaResend => 'إعادة الإرسال';
+
+  @override
+  String get mediaOpen => 'فتح';
+
+  @override
+  String get mediaPhoto => 'صورة';
+
+  @override
+  String get mediaClose => 'إغلاق';
+
+  @override
+  String mediaPhotos(int count) {
+    return '$count صور';
+  }
+
+  @override
+  String mediaMorePhotos(int count) {
+    return '$count صور أخرى';
+  }
+
+  @override
+  String mediaCounter(int index, int total) {
+    return 'الصورة $index من $total';
+  }
+
+  @override
+  String get turnSent => 'أُرسلت';
+
+  @override
+  String get turnSending => 'جارٍ الإرسال';
+
+  @override
+  String get turnQueued => 'سيُرسل عند عودة الاتصال';
+
+  @override
+  String get messageNotSent => 'لم تُرسل';
+
+  @override
+  String get messageResend => 'إعادة الإرسال';
+
+  @override
+  String get messageDelete => 'حذف';
+
+  @override
+  String jumpNewMessages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count رسالة جديدة',
+      few: '$count رسائل جديدة',
+      two: 'رسالتان جديدتان',
+      one: 'رسالة جديدة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get messageEditResend => 'تعديل وإعادة الإرسال';
+
+  @override
+  String get messageDeleteForMe => 'حذف من عندي';
+
+  @override
+  String questionFrom(String name) {
+    return 'سؤال من $name';
+  }
+
+  @override
+  String get questionFromAssistant => 'سؤال لك';
+
+  @override
+  String get questionFromService => 'سؤال من خدمة';
+
+  @override
+  String questionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count سؤال',
+      many: '$count سؤالًا',
+      few: '$count أسئلة',
+      two: 'سؤالان',
+      one: 'سؤال واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String questionProgress(String answered, String total) {
+    return '$answered من $total مُجاب عنها';
+  }
+
+  @override
+  String get questionRequired => 'مطلوب';
+
+  @override
+  String get questionOptional => 'اختياري';
+
+  @override
+  String get questionSend => 'إرسال الجواب';
+
+  @override
+  String get questionSendAll => 'إرسال الأجوبة';
+
+  @override
+  String get questionSkip => 'تخطّي';
+
+  @override
+  String get questionTypeHint => 'أو اكتب جوابك بالمحادثة';
+
+  @override
+  String get questionDraftKept => 'أجوبتك محفوظة';
+
+  @override
+  String get questionSending => 'يُرسَل…';
+
+  @override
+  String get questionAnswered => 'أجبت';
+
+  @override
+  String get questionByVoice => 'بالصوت';
+
+  @override
+  String get questionSkipped => 'تخطّيته';
+
+  @override
+  String get questionExpired => 'انتهت المهلة';
+
+  @override
+  String get questionCancelled => 'أُلغي';
+
+  @override
+  String get questionReplaced => 'استُبدل';
+
+  @override
+  String get questionUpdated => 'تم تحديث السؤال. أجب عن النسخة الجديدة.';
+
+  @override
+  String questionChoiceGone(String label) {
+    return '«$label» لم يعد متاحًا. اختر غيره.';
+  }
+
+  @override
+  String get questionWaiting => 'سؤال ينتظر جوابك';
+
+  @override
+  String get questionGoTo => 'الانتقال إلى السؤال';
+
+  @override
+  String get questionReplyTo => 'جواب على سؤال';
+
+  @override
+  String get questionUntie => 'إلغاء الجواب';
+
+  @override
+  String get questionViewOnly => 'للعرض فقط';
+
+  @override
+  String get questionSayChoice => 'قل الرقم أو الاسم، أو اضغط';
+
+  @override
+  String questionChoiceNumber(String number) {
+    return 'الخيار $number';
+  }
 }

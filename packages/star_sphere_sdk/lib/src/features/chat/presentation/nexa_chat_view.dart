@@ -6,11 +6,15 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_device/star_sphere_device.dart'
     show PluginUrlOpener;
 import 'package:star_sphere_sdk/src/data/network/error_mapper.dart';
+import 'package:star_sphere_sdk/src/features/assistant/nexa_assistant_options.dart';
+import 'package:star_sphere_sdk/src/features/chat/attachments/star_sphere_attachment_draft.dart';
+import 'package:star_sphere_sdk/src/features/chat/attachments/star_sphere_attachment_strip.dart';
 import 'package:star_sphere_sdk/src/features/chat/bloc/chat_bloc.dart';
 import 'package:star_sphere_sdk/src/features/chat/bloc/chat_event.dart';
 import 'package:star_sphere_sdk/src/features/chat/bloc/chat_state.dart';
@@ -24,6 +28,7 @@ import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphe
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_host.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_surface.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_question_card.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ui_document_surface.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_viewport_insets.dart';
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_active_interaction.dart';
@@ -73,8 +78,13 @@ class NexaChatView extends StatefulWidget {
     this.voiceNotes,
     this.inlineInteractions = false,
     this.status,
+    this.brand,
     super.key,
   });
+
+  /// The assistant's name and mark for the head of each of its turns
+  /// (null: the generic name and mark).
+  final NexaBrand? brand;
 
   /// The chat's own interactions (lists, forms, reviews) are cards in the
   /// conversation, at their place, answered there; nothing slides over the
@@ -199,6 +209,7 @@ class _NexaChatViewState extends State<NexaChatView> {
                   voiceNotes: widget.voiceNotes,
                   inlineInteractions: widget.inlineInteractions,
                   status: widget.status,
+                  brand: widget.brand,
                 ),
               ),
             ),
@@ -228,11 +239,13 @@ class _ChatBody extends StatefulWidget {
     this.voiceNotes,
     this.inlineInteractions = false,
     this.status,
+    this.brand,
   });
   final bool inlineInteractions;
 
   /// The chat's state for a header line (connected, reconnecting, ended).
   final ValueNotifier<NexaChatStatus>? status;
+  final NexaBrand? brand;
   final StarSphereVoiceMessageOptions? voiceMessages;
   final StarSphereVoiceNotes? voiceNotes;
   final NexaVoiceController? voice;
@@ -265,6 +278,15 @@ class _ChatBodyState extends State<_ChatBody> {
   /// New content arrived while scrolled up.
   bool _unseen = false;
 
+  /// Messages on screen when the user was last at the newest one: the
+  /// jump button counts the ones after (design "it counts new messages").
+  int _seenMessages = 0;
+
+  int get _newSinceSeen => math.max(
+    0,
+    (_bloc?.state.conversation.messages.length ?? 0) - _seenMessages,
+  );
+
   /// Last accessibility announcement (only changes are announced).
   String? _announcement;
   ChatConnection? _announcedConnection;
@@ -278,6 +300,16 @@ class _ChatBodyState extends State<_ChatBody> {
   final _composerText = TextEditingController();
   final _composerFocus = FocusNode(debugLabel: 'nexa_composer');
   bool _composerHadText = false;
+
+  /// The files of the message being written (host opted in with
+  /// `NexaClientToolOptions.attachments`; needs the platform's assets).
+  late final StarSphereAttachmentDraft? _draft =
+      widget.actions?.options.attachments == null || widget.toolCalls == null
+      ? null
+      : StarSphereAttachmentDraft(
+          limits: widget.actions!.options.attachments!,
+          diagnostics: context.read<ChatBloc>().diagnostics,
+        );
 
   /// The user started typing (focus gained, or the first character): an
   /// expanded list goes back to Peek. Edge-triggered so a chip the user
@@ -441,9 +473,22 @@ class _ChatBodyState extends State<_ChatBody> {
   /// Sends [text]; an image the message refers to is uploaded to the
   /// conversation first and sent as an attachment (labeeb.sdk/1).
   Future<void> _send(ChatBloc bloc, String text) async {
+    // The composer is tied to a question (PROPOSED): the text is that
+    // question's answer, sent through the interaction route, never a chat
+    // message.
+    final ix = widget.interactions;
+    final tied = ix?.composerTie.value;
+    if (ix != null && tied != null) return _answerQuestion(ix, tied, text);
+    // An ordinary message never answers an open question: it is still
+    // waiting (the strip above the composer says so).
+    ix?.noteUserMessage();
     // An expanded list goes back to Peek; nothing is cancelled.
     _active?.noteUserMessage();
     _documents?.noteUserTyping();
+    final draft = _draft;
+    if (draft != null && (draft.isNotEmpty || draft.uploading)) {
+      return _sendWithFiles(bloc, text, draft);
+    }
     final media = widget.media;
     final ref = media?.reference.value;
     final tc = widget.toolCalls;
@@ -487,6 +532,156 @@ class _ChatBodyState extends State<_ChatBody> {
     }
     bloc.add(ChatMessageSent(text, attachments: attachments));
     widget.actions?.onMessageSent(text);
+  }
+
+  /// Sends [text] as the answer of question [interactionId] (the composer
+  /// is tied to it). Refused or failed: the text stays in the card's field
+  /// (one home; the card says why and offers retry). Only when the
+  /// question has no text field does it come back into the composer.
+  Future<void> _answerQuestion(
+    StarSphereInteractionController ix,
+    String interactionId,
+    String text,
+  ) async {
+    final r = await ix.answerQuestionWithText(interactionId, text);
+    if (r.ok || !mounted || r.code != 'no_text_question') return;
+    if (_composerText.text.trim().isEmpty) {
+      _composerText.text = text;
+      _composerText.selection = TextSelection.collapsed(offset: text.length);
+    }
+  }
+
+  /// The waiting strip's tap: the question's card comes into view (the
+  /// conversation's end first when it is not built yet).
+  void _revealQuestion(String interactionId) {
+    final ix = widget.interactions;
+    if (ix == null || StarSphereQuestionCard.reveal(ix, interactionId)) return;
+    _scrollToEnd(force: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) StarSphereQuestionCard.reveal(ix, interactionId);
+      });
+    });
+  }
+
+  /// Uploads the message's files into its conversation (in order, each
+  /// once), then sends the text with their asset ids as one message. Any
+  /// failure sends nothing: the text goes back into the field and the
+  /// files stay, the failed one with Retry.
+  Future<void> _sendWithFiles(
+    ChatBloc bloc,
+    String text,
+    StarSphereAttachmentDraft draft,
+  ) async {
+    final l10n = NexaLocalizations.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    void keepText() {
+      if (_composerText.text.trim().isEmpty) {
+        _composerText.text = text;
+        _composerText.selection = TextSelection.collapsed(offset: text.length);
+      }
+    }
+
+    void say(String line) => messenger?.showSnackBar(
+      SnackBar(key: const Key('star_sphere_draft_notice'), content: Text(line)),
+    );
+
+    if (StarSphereDraftRefusals.of(draft).isNotEmpty) {
+      // A refused file is still in the tray: it goes first.
+      keepText();
+      say(l10n.draftSendFailed);
+      return;
+    }
+    if (draft.uploading) {
+      keepText();
+      say(l10n.draftBusy);
+      return;
+    }
+    final tc = widget.toolCalls;
+    final cid = bloc.conversationId;
+    if (tc == null || cid == null) {
+      keepText();
+      say(l10n.tcUploadUnavailable);
+      return;
+    }
+    final ids = await draft.uploadAll(
+      cid,
+      (
+        conversation,
+        bytes, {
+        required mime,
+        required filename,
+        onProgress,
+        cancel,
+      }) async => (await tc.api.uploadAsset(
+        conversation,
+        bytes,
+        mime: mime,
+        filename: filename,
+        onProgress: onProgress,
+        cancel: cancel,
+      )).id,
+      errorCode: (e) => gatewayErrorCode(e) ?? 'upload_failed',
+    );
+    if (!mounted) return;
+    // The conversation changed during the upload: these assets belong to
+    // the old one and are never sent into the new one.
+    if (ids == null || bloc.conversationId != cid) {
+      keepText();
+      final code = draft.failure;
+      say(switch (code) {
+        null || 'upload_failed' => l10n.draftSendFailed,
+        'forbidden' => l10n.tcUploadUnavailable,
+        _ => '${starSphereErrorText(l10n, code)}\n${l10n.draftSendFailed}',
+      });
+      return;
+    }
+    await _recordSentFiles(draft.files);
+    if (!mounted) return;
+    bloc.add(ChatMessageSent(text, attachments: ids));
+    draft.clear();
+    StarSphereDraftRefusals.of(draft).clear();
+  }
+
+  /// The sent files stay in the timeline (a local copy; the draft's own
+  /// files are deleted).
+  Future<void> _recordSentFiles(List<StarSphereDraftFile> files) async {
+    final actions = widget.actions;
+    final media = widget.media;
+    if (actions == null || media == null) return;
+    for (final f in files) {
+      try {
+        final a = f.isImage
+            ? await actions.store.importImage(
+                f.path,
+                origin: NexaAttachmentOrigin.uploaded,
+              )
+            : await actions.store.importFile(f.path, f.name);
+        media.add(
+          NexaAttachmentItem(
+            id: 'sent_${f.id}',
+            createdAt: a.createdAt,
+            attachment: a.copyWith(
+              status: NexaAttachmentStatus.uploaded,
+              remoteId: f.assetId,
+            ),
+          ),
+        );
+      } on Object {
+        // Only the local preview is missing; the message is sent anyway.
+      }
+    }
+  }
+
+  /// Retry on a failed file: sends the message in the field again.
+  void _retryFiles(ChatBloc bloc) {
+    final text = _composerText.text.trim();
+    if (text.isEmpty) {
+      _composerFocus.requestFocus();
+      return;
+    }
+    _composerText.clear();
+    unawaited(_send(bloc, text));
   }
 
   @override
@@ -607,8 +802,20 @@ class _ChatBodyState extends State<_ChatBody> {
       if (i is NexaToolCallItem) i.toolCallId,
   };
 
+  /// The messages on screen, by id.
+  Set<String> _messageIds = const {};
+
+  /// A question belongs right after the text of the message that asks it
+  /// (interaction/v1 §16.3), not under its tool call.
+  bool _afterMessage(StarSphereInteraction e) =>
+      e.view.kind == InteractionKind.question &&
+      _messageIds.contains(e.view.messageId);
+
   /// One history chip per interaction (design "Reference chip").
-  List<Widget> _references(List<StarSphereInteraction> list) {
+  List<Widget> _references(
+    List<StarSphereInteraction> list, {
+    bool afterMessage = false,
+  }) {
     final active = _active;
     if (active == null || widget.interactions!.capabilityFallback) {
       return const [];
@@ -617,7 +824,8 @@ class _ChatBodyState extends State<_ChatBody> {
       for (final e in list)
         // An empty list leaves no chip: its activity line says so. Inline,
         // a replaced interaction leaves nothing (its newer one shows).
-        if (!_emptyCards(e.view.document) &&
+        if (_afterMessage(e) == afterMessage &&
+            !_emptyCards(e.view.document) &&
             !(widget.inlineInteractions &&
                 e.view.state == InteractionState.superseded))
           Padding(
@@ -703,7 +911,10 @@ class _ChatBodyState extends State<_ChatBody> {
     final ix = widget.interactions;
     if (ix == null || ix.capabilityFallback) return false;
     return ix.interactions.any(
-          (i) => !i.stored && !cards.contains(i.view.toolCallId),
+          (i) =>
+              !i.stored &&
+              !cards.contains(i.view.toolCallId) &&
+              !_afterMessage(i),
         ) ||
         ix.progressMessages.keys.any((id) => !cards.contains(id));
   }
@@ -715,7 +926,7 @@ class _ChatBodyState extends State<_ChatBody> {
     if (ix == null || ix.capabilityFallback || _active == null) return const [];
     return [
       for (final e in ix.interactions)
-        if (e.stored && !cards.contains(e.view.toolCallId))
+        if (e.stored && !cards.contains(e.view.toolCallId) && !_afterMessage(e))
           _StoredInteraction(
             e.id,
             e.firstSeenAt ?? DateTime.fromMillisecondsSinceEpoch(0),
@@ -847,6 +1058,7 @@ class _ChatBodyState extends State<_ChatBody> {
 
   @override
   void dispose() {
+    _draft?.dispose();
     _recorder?.dispose();
     final playback = _playback;
     if (_ownsPlayback && playback is StarSphereVoicePlaybackController) {
@@ -944,24 +1156,168 @@ class _ChatBodyState extends State<_ChatBody> {
   /// (adjacent, no message between them) are one entry.
   List<Object> _timeline(List<ChatMessage> messages) {
     final cards = _toolCardIds;
-    final base = _turns(
-      _ordered(messages, [
-        ..._storedLoose(cards),
-        ..._callLoose(cards),
-      ], _sessionEnds),
+    _messageIds = {
+      for (final m in messages)
+        if (m.role == MessageRole.assistant) m.id.value,
+    };
+    final asked = {
+      for (final e
+          in widget.interactions?.interactions ??
+              const <StarSphereInteraction>[])
+        if (_afterMessage(e)) e.view.messageId!,
+    };
+    final base = _withQuestions(
+      asked,
+      _turns(
+        _ordered(messages, [
+          ..._storedLoose(cards),
+          ..._callLoose(cards),
+        ], _sessionEnds),
+      ),
     );
-    if (!_hasLooseInteractions(cards)) return _withDays(base);
+    if (!_hasLooseInteractions(cards)) return _withTurns(_withDays(base));
     // The interactions without a tool card belong before a trailing
     // session-end divider (they are that session's).
     var at = base.length;
     while (at > 0 && base[at - 1] is _SessionEnd) {
       at--;
     }
-    return _withDays([
-      ...base.take(at),
-      _LooseInteractions(cards),
-      ...base.skip(at),
+    return _withTurns(
+      _withDays([
+        ...base.take(at),
+        _LooseInteractions(cards),
+        ...base.skip(at),
+      ]),
+    );
+  }
+
+  static List<Object> _withQuestions(Set<String> asked, List<Object> items) =>
+      asked.isEmpty
+      ? items
+      : [
+          for (final i in items) ...[
+            i,
+            if (i is ChatMessage && asked.contains(i.id.value))
+              _MessageQuestions(i.id.value),
+          ],
+        ];
+
+  /// Who an entry belongs to (design "A conversation with a clear rhythm"):
+  /// the user's bubbles, the assistant's turn, or neither (day line,
+  /// session end).
+  static _Side _sideOf(Object item) => switch (item) {
+    final ChatMessage m =>
+      m.role == MessageRole.user ? _Side.user : _Side.assistant,
+    final NexaAttachmentItem a => a.fromUser ? _Side.user : _Side.assistant,
+    // A file the user sent, restored from the server's history.
+    final NexaAssetItem a when a.asset.origin == 'user' => _Side.user,
+    _DayChip() || _SessionEnd() => _Side.none,
+    _UserMeta() || _PhotoGroup() => _Side.user,
+    _AssistantHead() => _Side.assistant,
+    _ => _Side.assistant,
+  };
+
+  /// The assistant's turn opens with its head (mark, name, time); the
+  /// user's consecutive bubbles share one time and delivery line under
+  /// the last.
+  /// A user turn with nothing to show (an interaction answer the platform
+  /// records as an empty message): the card shows the answer.
+  static bool _silentUserTurn(Object item) =>
+      item is ChatMessage &&
+      item.role == MessageRole.user &&
+      item.text.trim().isEmpty &&
+      !item.isVoice &&
+      item.status != MessageStatus.failed &&
+      item.status != MessageStatus.pending;
+
+  static List<Object> _withTurns(List<Object> input) {
+    final items = _groupPhotos([
+      for (final i in input)
+        if (!_silentUserTurn(i)) i,
     ]);
+    final out = <Object>[];
+    var side = _Side.none;
+    ChatMessage? lastUser;
+    void closeUser() {
+      final m = lastUser;
+      if (m != null) out.add(_UserMeta(m));
+      lastUser = null;
+    }
+
+    for (final item in items) {
+      final s = _sideOf(item);
+      if (s != _Side.user) closeUser();
+      if (s == _Side.assistant && side != _Side.assistant) {
+        out.add(_AssistantHead(_timeOf(item)));
+      }
+      out.add(item);
+      if (item case final ChatMessage m when s == _Side.user) {
+        lastUser = m;
+      }
+      side = s;
+    }
+    closeUser();
+    return out;
+  }
+
+  /// A photo the user sent (on this device, or restored from history).
+  static bool _userPhoto(Object item) => switch (item) {
+    final NexaAttachmentItem a =>
+      a.fromUser &&
+          a.attachment.isImage &&
+          a.attachment.status == NexaAttachmentStatus.uploaded,
+    final NexaAssetItem a =>
+      a.asset.origin == 'user' && (a.asset.mime ?? '').startsWith('image/'),
+    _ => false,
+  };
+
+  /// Several photos sent together show as one grid (design "Several
+  /// photos: a 2 × 2 grid").
+  static List<Object> _groupPhotos(List<Object> items) {
+    final out = <Object>[];
+    var run = <NexaConversationItem>[];
+    void close() {
+      if (run.length > 1) {
+        out.add(_PhotoGroup(run));
+      } else {
+        out.addAll(run);
+      }
+      run = [];
+    }
+
+    for (final item in items) {
+      if (_userPhoto(item)) {
+        final it = item as NexaConversationItem;
+        if (run.isNotEmpty &&
+            it.createdAt.difference(run.last.createdAt).abs() >
+                const Duration(seconds: 5)) {
+          close();
+        }
+        run.add(it);
+        continue;
+      }
+      close();
+      out.add(item);
+    }
+    close();
+    return out;
+  }
+
+  static DateTime? _timeOf(Object item) => switch (item) {
+    final ChatMessage m => m.createdAt,
+    final NexaConversationItem i => i.createdAt,
+    _ => null,
+  };
+
+  /// Space above [next]: 18 between turns, 3 between the user's bubbles,
+  /// 10 inside the assistant's turn.
+  static double _gapBetween(Object prev, Object next) {
+    final a = _sideOf(prev);
+    final b = _sideOf(next);
+    if (next is _AssistantHead || a != b || b == _Side.none) return 18;
+    if (b == _Side.user) return 3;
+    if (prev is _AssistantHead) return 6;
+    return 10;
   }
 
   /// A day chip before the first message of each day (the design's
@@ -1098,6 +1454,17 @@ class _ChatBodyState extends State<_ChatBody> {
         });
     return [for (final e in out) e.$3];
   }
+
+  /// The assistant's turn sits on one indent under its head's name.
+  static Widget _indented(Object item, Widget child) =>
+      _sideOf(item) == _Side.assistant && item is! _AssistantHead
+      ? Padding(
+          padding: const EdgeInsetsDirectional.only(
+            start: _AssistantHeadView.indent,
+          ),
+          child: child,
+        )
+      : child;
 
   Widget _mediaRow(BuildContext context, NexaConversationItem item) {
     final actions = widget.actions;
@@ -1286,7 +1653,11 @@ class _ChatBodyState extends State<_ChatBody> {
     final oldPixels = _scroll.position.pixels;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
-      _scroll.jumpTo(oldPixels + (_scroll.position.maxScrollExtent - oldMax));
+      _own(
+        () => _scroll.jumpTo(
+          oldPixels + (_scroll.position.maxScrollExtent - oldMax),
+        ),
+      );
     });
   }
 
@@ -1303,6 +1674,9 @@ class _ChatBodyState extends State<_ChatBody> {
     }
     final distance = _scroll.position.maxScrollExtent - _scroll.position.pixels;
     final atBottom = distance <= _nearBottomThreshold;
+    if (atBottom) {
+      _seenMessages = bloc?.state.conversation.messages.length ?? 0;
+    }
     if (atBottom != _atBottom || (atBottom && _unseen)) {
       setState(() {
         _atBottom = atBottom;
@@ -1314,6 +1688,45 @@ class _ChatBodyState extends State<_ChatBody> {
   /// The user's finger is on the list.
   bool _dragging = false;
 
+  /// The first seconds after the chat opens, until the user scrolls: the
+  /// list stays on the newest message while history arrives.
+  final DateTime _openedAt = DateTime.now();
+  bool get _opening =>
+      !_userScrolled &&
+      DateTime.now().difference(_openedAt) < const Duration(seconds: 4);
+  bool _userScrolled = false;
+  bool _settling = false;
+
+  /// Runs a scroll this view makes itself (its scroll-start is not the
+  /// reader's).
+  void _own(void Function() scroll) {
+    _settling = true;
+    try {
+      scroll();
+    } finally {
+      _settling = false;
+    }
+  }
+
+  /// Jumps to the end over a few frames (rows are measured lazily, so the
+  /// end moves as they lay out).
+  void _settleAtEnd([int frames = 4]) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients || _userScrolled) return;
+      if (_scroll.position.hasContentDimensions) {
+        _own(() => _scroll.jumpTo(_scroll.position.maxScrollExtent));
+        _seenMessages = _bloc?.state.conversation.messages.length ?? 0;
+        if (_unseen || !_atBottom) {
+          setState(() {
+            _unseen = false;
+            _atBottom = true;
+          });
+        }
+      }
+      if (frames > 1) _settleAtEnd(frames - 1);
+    });
+  }
+
   /// Content grew (a list card opening, a reply streaming in) while the
   /// reader was at the bottom: the bottom stays in view while it grows,
   /// instead of the new content sliding out below the screen.
@@ -1321,6 +1734,9 @@ class _ChatBodyState extends State<_ChatBody> {
     switch (n) {
       case ScrollStartNotification(:final dragDetails) when n.depth == 0:
         if (dragDetails != null) _dragging = true;
+        // Any scroll that is not the opening's own jump hands the list to
+        // the reader.
+        if (!_settling) _userScrolled = true;
       case ScrollEndNotification() when n.depth == 0:
         _dragging = false;
       case ScrollMetricsNotification(:final metrics) when n.depth == 0:
@@ -1329,7 +1745,7 @@ class _ChatBodyState extends State<_ChatBody> {
             _scroll.hasClients &&
             metrics.extentAfter > 0 &&
             metrics.extentAfter <= 600) {
-          _scroll.jumpTo(_scroll.position.maxScrollExtent);
+          _own(() => _scroll.jumpTo(_scroll.position.maxScrollExtent));
         }
       default:
         break;
@@ -1352,15 +1768,20 @@ class _ChatBodyState extends State<_ChatBody> {
       }
       final target = _scroll.position.maxScrollExtent;
       final duration = NexaMotion.of(context, NexaMotion.medium);
-      if (duration == Duration.zero) {
-        _scroll.jumpTo(target);
-      } else {
-        _scroll.animateTo(
-          target,
-          duration: duration,
-          curve: NexaMotion.emphasizedDecelerate,
-        );
-      }
+      _own(() {
+        if (duration == Duration.zero) {
+          _scroll.jumpTo(target);
+        } else {
+          unawaited(
+            _scroll.animateTo(
+              target,
+              duration: duration,
+              curve: NexaMotion.emphasizedDecelerate,
+            ),
+          );
+        }
+      });
+      _seenMessages = _bloc?.state.conversation.messages.length ?? 0;
       if (_unseen) setState(() => _unseen = false);
     });
   }
@@ -1433,7 +1854,12 @@ class _ChatBodyState extends State<_ChatBody> {
                   ChatConnection.connecting => NexaChatStatus.connecting,
                 };
         }
-        if (_prepended(prev, state)) {
+        if (_opening &&
+            prev.conversation.messages != state.conversation.messages) {
+          // Opening: the cached page, then the server's page merged into it,
+          // land on the newest message (not where the merge left it).
+          _settleAtEnd();
+        } else if (_prepended(prev, state)) {
           _keepPositionAfterPrepend();
         } else if (prev.conversation.messages != state.conversation.messages) {
           final last = state.conversation.messages.lastOrNull;
@@ -1528,6 +1954,40 @@ class _ChatBodyState extends State<_ChatBody> {
   }
 
   Widget _content(
+    BuildContext context,
+    ChatState state,
+    ChatBloc bloc,
+    ConversationState conv,
+    List<Object> timeline,
+    NexaLocalizations l10n,
+    double bottomInset,
+    double area,
+    double full,
+  ) =>
+      // A question of the assistant names it ("Question from <brand>"),
+      // inline and in the surfaces' Sheet / Focus; the card's "type in the
+      // chat" focuses this composer.
+      StarSphereQuestionAsker(
+        name: widget.brand?.nameFor(
+          Localizations.localeOf(context).languageCode,
+        ),
+        child: StarSphereQuestionComposerFocus(
+          focus: _composerFocus.requestFocus,
+          child: _contentBody(
+            context,
+            state,
+            bloc,
+            conv,
+            timeline,
+            l10n,
+            bottomInset,
+            area,
+            full,
+          ),
+        ),
+      );
+
+  Widget _contentBody(
     BuildContext context,
     ChatState state,
     ChatBloc bloc,
@@ -1667,86 +2127,141 @@ class _ChatBodyState extends State<_ChatBody> {
                                   8,
                                 ),
                                 itemCount: timeline.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: 12),
-                                itemBuilder: (context, i) => switch (timeline[i]) {
-                                  final ChatMessage m
-                                      when m.isVoice &&
-                                          m.role == MessageRole.user =>
-                                    _voiceRow(context, bloc, state, m),
-                                  final ChatMessage m => _MessageRow(
-                                    message: m,
-                                    state: state,
-                                    onRetry: (id) =>
-                                        bloc.add(ChatMessageRetried(id)),
-                                    onToolAction: (a) =>
-                                        bloc.add(ChatToolActionSubmitted(a)),
+                                separatorBuilder: (_, i) => SizedBox(
+                                  height: _gapBetween(
+                                    timeline[i],
+                                    timeline[i + 1],
                                   ),
-                                  final NexaConversationItem it => _mediaRow(
-                                    context,
-                                    it,
-                                  ),
-                                  final _ToolTurn t => _toolTurn(context, t),
-                                  _LooseInteractions(:final cards) =>
-                                    ListenableBuilder(
-                                      key: const Key('nexa_loose_interactions'),
-                                      listenable: widget.interactions!,
-                                      builder: (context, _) => Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: _references([
-                                          for (final e
-                                              in widget
-                                                  .interactions!
-                                                  .interactions)
-                                            if (!e.stored &&
-                                                !cards.contains(
-                                                  e.view.toolCallId,
-                                                ))
-                                              e,
-                                        ]),
+                                ),
+                                itemBuilder: (context, i) => _indented(
+                                  timeline[i],
+                                  switch (timeline[i]) {
+                                    _AssistantHead(:final at) =>
+                                      _AssistantHeadView(
+                                        brand: widget.brand,
+                                        at: at,
                                       ),
+                                    _UserMeta(:final message) => _UserMetaView(
+                                      message: message,
+                                      queued:
+                                          message.clientMessageId != null &&
+                                          state.queued.contains(
+                                            message.clientMessageId,
+                                          ),
                                     ),
-                                  _StoredInteraction(:final id, call: true) =>
-                                    ListenableBuilder(
-                                      key: Key('nexa_call_interaction_$id'),
-                                      listenable:
-                                          widget.callInteractions!.interactions,
-                                      builder: (context, _) => Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          if (widget
-                                                  .callInteractions!
-                                                  .interactions
-                                                  .interaction(id)
-                                              case final e?)
-                                            ..._callReferences([e]),
-                                        ],
+                                    _PhotoGroup(:final items) => NexaPhotoGroup(
+                                      items: items,
+                                      assetBytes: widget.toolCalls?.assetBytes,
+                                    ),
+                                    final ChatMessage m
+                                        when m.isVoice &&
+                                            m.role == MessageRole.user =>
+                                      _voiceRow(context, bloc, state, m),
+                                    final ChatMessage m => _MessageRow(
+                                      message: m,
+                                      state: state,
+                                      onRetry: (id) =>
+                                          bloc.add(ChatMessageRetried(id)),
+                                      onToolAction: (a) =>
+                                          bloc.add(ChatToolActionSubmitted(a)),
+                                      onDelete: (id) =>
+                                          bloc.add(ChatMessageDiscarded(id)),
+                                      onEdit: (text) {
+                                        _composerText
+                                          ..text = text
+                                          ..selection = TextSelection.collapsed(
+                                            offset: text.length,
+                                          );
+                                        _composerFocus.requestFocus();
+                                      },
+                                    ),
+                                    final NexaConversationItem it => _mediaRow(
+                                      context,
+                                      it,
+                                    ),
+                                    final _ToolTurn t => _toolTurn(context, t),
+                                    _MessageQuestions(:final messageId) =>
+                                      ListenableBuilder(
+                                        key: Key('nexa_questions_$messageId'),
+                                        listenable: widget.interactions!,
+                                        builder: (context, _) => Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: _references([
+                                            for (final e
+                                                in widget
+                                                    .interactions!
+                                                    .interactions)
+                                              if (e.view.messageId == messageId)
+                                                e,
+                                          ], afterMessage: true),
+                                        ),
                                       ),
-                                    ),
-                                  final _SessionEnd e =>
-                                    StarSphereSessionEndDivider(
-                                      key: Key(
-                                        'nexa_session_end_${e.anchor.microsecondsSinceEpoch}',
+                                    _LooseInteractions(:final cards) =>
+                                      ListenableBuilder(
+                                        key: const Key(
+                                          'nexa_loose_interactions',
+                                        ),
+                                        listenable: widget.interactions!,
+                                        builder: (context, _) => Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: _references([
+                                            for (final e
+                                                in widget
+                                                    .interactions!
+                                                    .interactions)
+                                              if (!e.stored &&
+                                                  !cards.contains(
+                                                    e.view.toolCallId,
+                                                  ))
+                                                e,
+                                          ]),
+                                        ),
                                       ),
-                                      endedAt: e.at,
+                                    _StoredInteraction(:final id, call: true) =>
+                                      ListenableBuilder(
+                                        key: Key('nexa_call_interaction_$id'),
+                                        listenable: widget
+                                            .callInteractions!
+                                            .interactions,
+                                        builder: (context, _) => Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            if (widget
+                                                    .callInteractions!
+                                                    .interactions
+                                                    .interaction(id)
+                                                case final e?)
+                                              ..._callReferences([e]),
+                                          ],
+                                        ),
+                                      ),
+                                    final _SessionEnd e =>
+                                      StarSphereSessionEndDivider(
+                                        key: Key(
+                                          'nexa_session_end_${e.anchor.microsecondsSinceEpoch}',
+                                        ),
+                                        endedAt: e.at,
+                                      ),
+                                    _StoredInteraction(:final id) => Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (widget.interactions!.interaction(id)
+                                            case final e?)
+                                          ..._references([e]),
+                                      ],
                                     ),
-                                  _StoredInteraction(:final id) => Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (widget.interactions!.interaction(id)
-                                          case final e?)
-                                        ..._references([e]),
-                                    ],
-                                  ),
-                                  final _DayChip d => _DayChipView(at: d.at),
-                                  _ => const SizedBox.shrink(),
-                                },
+                                    final _DayChip d => _DayChipView(at: d.at),
+                                    _ => const SizedBox.shrink(),
+                                  },
+                                ),
                               ),
                             ),
                           if (state.loadingOlder)
@@ -1761,6 +2276,7 @@ class _ChatBodyState extends State<_ChatBody> {
                             padding: const EdgeInsets.only(bottom: 8),
                             child: NexaJumpToLatestButton(
                               visible: !_atBottom && _unseen,
+                              count: _newSinceSeen,
                               onPressed: () => _scrollToEnd(force: true),
                             ),
                           ),
@@ -1818,10 +2334,27 @@ class _ChatBodyState extends State<_ChatBody> {
                 ),
               )
             else ...[
+              if (_draft case final draft?)
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _composerText,
+                  builder: (context, value, _) => StarSphereAttachmentStrip(
+                    draft: draft,
+                    needsText: value.text.trim().isEmpty,
+                    onRetry: () => _retryFiles(bloc),
+                  ),
+                ),
+              if (widget.interactions case final ix?)
+                StarSphereQuestionComposerBar(
+                  controller: ix,
+                  onReveal: _revealQuestion,
+                ),
               NexaComposer(
                 controller: _composerText,
                 focusNode: _composerFocus,
-                enabled: state.canSend,
+                // Offline the composer stays usable: messages wait and go
+                // out in order when the connection returns.
+                enabled:
+                    state.canSend || state.canQueue || state.queued.isNotEmpty,
                 isGenerating: state.generating != null,
                 onSend: (text) => _send(bloc, text),
                 onStop: () => bloc.add(const ChatGenerationCancelled()),
@@ -1831,7 +2364,11 @@ class _ChatBodyState extends State<_ChatBody> {
                 voiceMessage: _composerVoice(bloc),
                 onAttach: widget.actions == null
                     ? null
-                    : () => showNexaAttachSheet(context, widget.actions!),
+                    : () => showNexaAttachSheet(
+                        context,
+                        widget.actions!,
+                        draft: _draft,
+                      ),
               ),
             ],
             if (widget.showEndAction && conv.phase != ConversationPhase.ended)
@@ -1905,6 +2442,12 @@ final class _ToolTurn {
   _ToolTurn withoutRetry() => _ToolTurn(ids);
 }
 
+/// Timeline entry: the questions a message asks, right after its text.
+final class _MessageQuestions {
+  const _MessageQuestions(this.messageId);
+  final String messageId;
+}
+
 /// Timeline entry: the interactions whose tool call has no card here, in
 /// presentation order, after everything else.
 final class _LooseInteractions {
@@ -1927,6 +2470,147 @@ final class _StoredInteraction {
 final class _DayChip {
   const _DayChip(this.at);
   final DateTime at;
+}
+
+enum _Side { user, assistant, none }
+
+/// Timeline entry: the head of an assistant turn (mark, name, time).
+final class _AssistantHead {
+  const _AssistantHead(this.at);
+  final DateTime? at;
+}
+
+/// Timeline entry: photos the user sent together (one grid).
+final class _PhotoGroup {
+  const _PhotoGroup(this.items);
+  final List<NexaConversationItem> items;
+}
+
+/// Timeline entry: the time and delivery line under the user's last bubble
+/// of a turn.
+final class _UserMeta {
+  const _UserMeta(this.message);
+  final ChatMessage message;
+}
+
+String _clock(BuildContext context, DateTime at) =>
+    MaterialLocalizations.of(context).formatTimeOfDay(
+      TimeOfDay.fromDateTime(at.toLocal()),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+
+/// Design "AMEER's turn is one block": a small mark, the name and the
+/// time; the turn's tool line, text and cards follow on one indent.
+class _AssistantHeadView extends StatelessWidget {
+  const _AssistantHeadView({required this.brand, required this.at});
+
+  final NexaBrand? brand;
+  final DateTime? at;
+
+  static const double mark = 24;
+  static const double indent = mark + 8;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = StarSphereSkin.of(context);
+    final l10n = NexaLocalizations.of(context);
+    final lang = Localizations.localeOf(context).languageCode;
+    final b = brand;
+    final name = b?.nameFor(lang) ?? l10n.voiceTranscriptAssistant;
+    final time = at;
+    return Semantics(
+      key: const Key('nexa_assistant_head'),
+      header: true,
+      child: Row(
+        children: [
+          if (b != null)
+            NexaBrandMark(brand: b, size: mark)
+          else
+            Container(
+              width: mark,
+              height: mark,
+              decoration: BoxDecoration(
+                color: skin.accentSoft,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.auto_awesome_rounded,
+                size: 14,
+                color: skin.accentInk,
+              ),
+            ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: skin.ink,
+              ),
+            ),
+          ),
+          if (time != null) ...[
+            const SizedBox(width: 6),
+            Text(
+              _clock(context, time),
+              style: TextStyle(fontSize: 12, color: skin.muted),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Design "Your turn": one time and delivery mark under the last bubble
+/// (sending: clock; sent: check). A failed message says so in its own row.
+class _UserMetaView extends StatelessWidget {
+  const _UserMetaView({required this.message, this.queued = false});
+
+  final ChatMessage message;
+  final bool queued;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = StarSphereSkin.of(context);
+    final l10n = NexaLocalizations.of(context);
+    final m = message;
+    if (m.status == MessageStatus.failed) return const SizedBox.shrink();
+    final pending = m.status == MessageStatus.pending;
+    final state = queued
+        ? l10n.turnQueued
+        : pending
+        ? l10n.turnSending
+        : l10n.turnSent;
+    final time = _clock(context, m.createdAt);
+    return Align(
+      alignment: AlignmentDirectional.centerEnd,
+      child: Semantics(
+        key: Key('nexa_user_meta_${m.id.value}'),
+        label: '$time, $state',
+        child: ExcludeSemantics(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                queued ? state : time,
+                style: TextStyle(fontSize: 11.5, color: skin.muted),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                pending ? Icons.schedule_rounded : Icons.done_rounded,
+                size: 14,
+                color: pending ? skin.muted : skin.accent,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// "Today · 11:40", "Yesterday 9:02", or a date: a small pill, centred.
@@ -2268,11 +2952,86 @@ class _MessageRow extends StatelessWidget {
     required this.state,
     required this.onRetry,
     required this.onToolAction,
+    this.onDelete,
+    this.onEdit,
   });
 
   final ChatMessage message;
   final ChatState state;
   final ValueChanged<ClientMessageId> onRetry;
+  final ValueChanged<ClientMessageId>? onDelete;
+
+  /// "Edit and resend": the text goes back into the composer.
+  final ValueChanged<String>? onEdit;
+
+  /// Long-press (design "the message lifts, actions beside it"): copy,
+  /// edit and resend (the user's), delete for me (one not sent).
+  Future<void> _menu(BuildContext context) async {
+    final l10n = NexaLocalizations.of(context);
+    final m = message;
+    final id = m.clientMessageId;
+    final mine = m.role == MessageRole.user;
+    final deletable =
+        mine &&
+        id != null &&
+        onDelete != null &&
+        (m.status == MessageStatus.failed || state.queued.contains(id));
+    await HapticFeedback.selectionClick();
+    if (!context.mounted) return;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          key: const Key('nexa_message_menu'),
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('nexa_message_menu_copy'),
+              leading: const Icon(Icons.copy_rounded),
+              title: Text(l10n.messageCopy),
+              onTap: () => Navigator.pop(sheet, 'copy'),
+            ),
+            if (mine && onEdit != null)
+              ListTile(
+                key: const Key('nexa_message_menu_edit'),
+                leading: const Icon(Icons.edit_outlined),
+                title: Text(l10n.messageEditResend),
+                onTap: () => Navigator.pop(sheet, 'edit'),
+              ),
+            if (deletable)
+              ListTile(
+                key: const Key('nexa_message_menu_delete'),
+                leading: Icon(
+                  Icons.delete_outline_rounded,
+                  color: StarSphereSkin.of(sheet).error,
+                ),
+                title: Text(
+                  l10n.messageDeleteForMe,
+                  style: TextStyle(color: StarSphereSkin.of(sheet).error),
+                ),
+                onTap: () => Navigator.pop(sheet, 'delete'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted) return;
+    switch (choice) {
+      case 'copy':
+        await Clipboard.setData(ClipboardData(text: m.text));
+        if (context.mounted) {
+          ScaffoldMessenger.maybeOf(
+            context,
+          )?.showSnackBar(SnackBar(content: Text(l10n.messageCopied)));
+        }
+      case 'edit':
+        onEdit?.call(m.text);
+      case 'delete':
+        onDelete?.call(id!);
+    }
+  }
+
   final NexaToolActionCallback onToolAction;
 
   @override
@@ -2297,9 +3056,31 @@ class _MessageRow extends StatelessWidget {
           : CrossAxisAlignment.start,
       children: [
         if (showBubble)
-          NexaMessageBubble(
-            message: message,
-            onRetry: canRetry ? () => onRetry(message.clientMessageId!) : null,
+          GestureDetector(
+            key: Key('nexa_message_press_${message.id.value}'),
+            behavior: HitTestBehavior.translucent,
+            onLongPress: message.text.isEmpty ? null : () => _menu(context),
+            child: Opacity(
+              // Written offline: it waits, dimmed, and goes out by itself.
+              opacity:
+                  message.clientMessageId != null &&
+                      state.queued.contains(message.clientMessageId)
+                  ? 0.6
+                  : 1,
+              child: NexaMessageBubble(
+                message: message,
+                onRetry: canRetry
+                    ? () => onRetry(message.clientMessageId!)
+                    : null,
+                onDelete:
+                    message.role == MessageRole.user &&
+                        message.status == MessageStatus.failed &&
+                        message.clientMessageId != null &&
+                        onDelete != null
+                    ? () => onDelete!(message.clientMessageId!)
+                    : null,
+              ),
+            ),
           ),
         if (showBubble && message.origin == MessageOrigin.voice)
           const _SpokenMark(),

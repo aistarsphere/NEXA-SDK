@@ -223,21 +223,29 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('menu → delete → confirm removes the row on the server and '
-        'in the list', (tester) async {
+    /// Lets the Undo SnackBar time out (the deletion then runs).
+    Future<void> letUndoExpire(WidgetTester tester) async {
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('menu → delete → confirm hides the row at once, offers Undo, '
+        'and deletes on the server when Undo is not used', (tester) async {
       final server = _Server(3);
       await tester.pumpWidget(app(server));
       await tester.pumpAndSettle();
 
       await openDelete(tester, 'conv_2');
-      expect(find.byKey(const Key('nexa_deletion_sheet')), findsOneWidget);
+      expect(find.byKey(const Key('nexa_list_delete_dialog')), findsOneWidget);
       expect(server.calls, isEmpty, reason: 'nothing before confirmation');
       await tester.tap(find.byKey(const Key('nexa_deletion_confirm')));
-      await tester.pumpAndSettle();
-      expect(find.text('Deleted on the server'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('nexa_deletion_done')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(const Key('nexa_list_conv_2')), findsNothing);
+      expect(find.byKey(const Key('nexa_list_undo')), findsOneWidget);
+      expect(server.calls, isEmpty, reason: 'not while Undo is offered');
 
+      await letUndoExpire(tester);
       expect(server.calls, ['conversation:conv_2']);
       expect(deleted, ['conv_2']);
       expect(find.byKey(const Key('nexa_list_conv_2')), findsNothing);
@@ -261,22 +269,70 @@ void main() {
       expect(find.byKey(const Key('nexa_list_conv_1')), findsOneWidget);
     });
 
-    testWidgets('sheet closed by tapping outside after the deletion: the '
-        'host still hears about it and the list reloads', (tester) async {
+    for (final accessible in [false, true]) {
+      testWidgets('the page closes while Undo is offered: the deletion still '
+          'runs (accessible navigation: $accessible)', (tester) async {
+        final server = _Server(2);
+        await tester.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData(accessibleNavigation: accessible),
+            child: app(server),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await openDelete(tester, 'conv_1');
+        await tester.tap(find.byKey(const Key('nexa_deletion_confirm')));
+        await tester.pump();
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(server.calls, ['conversation:conv_1']);
+        expect(deleted, ['conv_1']);
+      });
+    }
+
+    testWidgets('Undo restores the row and asks the server nothing', (
+      tester,
+    ) async {
       final server = _Server(2);
       await tester.pumpWidget(app(server));
       await tester.pumpAndSettle();
 
       await openDelete(tester, 'conv_1');
       await tester.tap(find.byKey(const Key('nexa_deletion_confirm')));
-      await tester.pumpAndSettle();
-      await tester.tapAt(const Offset(20, 20)); // the barrier, not "Done"
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(const Key('nexa_list_conv_1')), findsNothing);
+      await tester.tap(find.byKey(const Key('nexa_list_undo')));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('nexa_deletion_sheet')), findsNothing);
-      expect(deleted, ['conv_1']);
-      expect(find.byKey(const Key('nexa_list_conv_1')), findsNothing);
-      expect(find.byKey(const Key('nexa_list_conv_2')), findsOneWidget);
+      expect(find.byKey(const Key('nexa_list_conv_1')), findsOneWidget);
+      await letUndoExpire(tester);
+      expect(server.calls, isEmpty);
+      expect(deleted, isEmpty);
+      expect(find.byKey(const Key('nexa_list_conv_1')), findsOneWidget);
+    });
+
+    testWidgets('a second deletion sends the first one through', (
+      tester,
+    ) async {
+      final server = _Server(3);
+      await tester.pumpWidget(app(server));
+      await tester.pumpAndSettle();
+
+      await openDelete(tester, 'conv_1');
+      await tester.tap(find.byKey(const Key('nexa_deletion_confirm')));
+      await tester.pumpAndSettle();
+      await openDelete(tester, 'conv_2');
+      await tester.tap(find.byKey(const Key('nexa_deletion_confirm')));
+      await tester.pumpAndSettle();
+      expect(server.calls, ['conversation:conv_1']);
+
+      await letUndoExpire(tester);
+      expect(server.calls, ['conversation:conv_1', 'conversation:conv_2']);
+      expect(deleted, ['conv_1', 'conv_2']);
+      expect(find.byKey(const Key('nexa_list_conv_3')), findsOneWidget);
     });
 
     testWidgets('Arabic: the question ends with the Arabic question mark', (
@@ -301,7 +357,7 @@ void main() {
       expect(find.byKey(const Key('nexa_deletion_confirm')), findsOneWidget);
     });
 
-    testWidgets('the server fails: the sheet says so and the row comes back', (
+    testWidgets('the server fails: a message says so and the row comes back', (
       tester,
     ) async {
       final server = _Server(2)..fail = true;
@@ -311,12 +367,13 @@ void main() {
       await openDelete(tester, 'conv_1');
       await tester.tap(find.byKey(const Key('nexa_deletion_confirm')));
       await tester.pumpAndSettle();
-      expect(find.text('Deleted on the server'), findsNothing);
-      expect(find.byKey(const Key('nexa_deletion_retry')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('nexa_deletion_done')));
-      await tester.pumpAndSettle();
-
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(const Key('nexa_list_delete_failed')), findsOneWidget);
       expect(find.byKey(const Key('nexa_list_conv_1')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
     });
   });
 }

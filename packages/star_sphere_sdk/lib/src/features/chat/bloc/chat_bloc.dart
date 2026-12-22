@@ -13,6 +13,8 @@ import 'package:star_sphere_sdk/src/features/chat/bloc/chat_state.dart';
 import 'package:star_sphere_sdk/src/features/voice_messages/star_sphere_voice_message_api.dart';
 import 'package:star_sphere_sdk/src/permissions/nexa_permission_handler.dart';
 import 'package:star_sphere_sdk/src/session/session_manager.dart';
+import 'package:star_sphere_sdk/src/session/session_store.dart'
+    show StarSphereOpenTurn;
 import 'package:uuid/uuid.dart';
 
 /// Orchestrates one chat screen: session start, event subscription with
@@ -55,6 +57,8 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatOlderLoaded>(_onOlderLoaded, transformer: _sequential());
     on<ChatHistoryMerged>(_onHistoryMerged, transformer: _sequential());
     on<ChatMessageRetried>(_onRetried, transformer: _sequential());
+    on<ChatMessageDiscarded>(_onDiscarded, transformer: _sequential());
+    on<ChatQueueFlushRequested>(_onFlushQueue, transformer: _sequential());
     on<ChatGenerationCancelled>(_onCancelled, transformer: _sequential());
     on<ChatToolActionSubmitted>(_onToolAction, transformer: _sequential());
     on<ChatPermissionAnswered>(_onPermissionAnswered);
@@ -119,6 +123,9 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
   final NexaPermissionHandler _permissions;
   final NexaLogger _logger;
   final NexaDiagnostics _diagnostics;
+
+  /// The client's diagnostics (the chat view records its draft's steps).
+  NexaDiagnostics get diagnostics => _diagnostics;
   final StarSphereConfig _config;
   final EventSequencer _sequencer = EventSequencer();
   static const _uuid = Uuid();
@@ -226,11 +233,17 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _cancelReconnect();
     // Turns of a call recorded by the gateway (see the coordinator).
     _persistedSub ??= _sessions.coordinator?.persistedMessages.listen((m) {
-      if (!isClosed) add(ChatHistoryMerged(m));
+      // They are of the current conversation: a chat still mounted under
+      // another one keeps its own messages.
+      final mine = _sessionConversation;
+      if (!isClosed && (mine == null || mine == _sessions.conversationId)) {
+        add(ChatHistoryMerged(m));
+      }
     });
     emit(
       state.copyWith(connection: ChatConnection.connecting, clearError: true),
     );
+    _showCachedHistory(emit);
     try {
       final handle = await _sessions.start();
       final resuming = handle.sessionId == _sessionId;
@@ -244,6 +257,10 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
         _sequencer.reset(handle.sessionId, lastApplied: handle.lastSequence);
       }
       final after = resuming ? _sequencer.lastApplied : handle.lastSequence;
+      // Its reply may still be on the way (read before the state below is
+      // noted as this chat's).
+      final owed = resuming ? null : _sessions.openTurn(handle.sessionId);
+      _owed = owed;
       // A session continued from the previous run is subscribed after its
       // `session_started`, which would otherwise make it active.
       final adopted = _sessions.isAdopted(handle.sessionId);
@@ -276,9 +293,148 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
       _subscribe(handle.sessionId, after);
       await _loadResumedHistory(emit);
+      // Only when subscribed after its start: a session of this process is
+      // followed from its first event, which starts the reply again.
+      if (adopted) _showOwedReply(owed, handle.sessionId, emit);
+      if (_renewed) {
+        // What was added to the conversation after the old session ended is
+        // in no event of the new one.
+        _renewed = false;
+        _askForNewest();
+      }
     } on NexaException catch (e) {
       emit(state.copyWith(connection: ChatConnection.disconnected, error: e));
     }
+  }
+
+  /// The reply the continued session still owed when this chat opened on it.
+  StarSphereOpenTurn? _owed;
+
+  /// A reply that started before this chat opened shows as in progress: its
+  /// first events are not sent again, its completion fills it by id.
+  void _showOwedReply(
+    StarSphereOpenTurn? owed,
+    SessionId sessionId,
+    Emitter<ChatState> emit,
+  ) {
+    final reply = owed?.replyId;
+    if (reply == null ||
+        _sessionId != sessionId ||
+        !_owes(state.conversation)) {
+      return;
+    }
+    final id = MessageId(reply);
+    if (state.conversation.messageById(id) != null) return;
+    emit(
+      state.copyWith(
+        conversation: state.conversation.copyWith(
+          messages: [
+            ...state.conversation.messages,
+            ChatMessage(
+              id: id,
+              role: MessageRole.assistant,
+              status: MessageStatus.streaming,
+              createdAt: owed?.startedAt ?? DateTime.now().toUtc(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Whether the reply in [_owed] is still missing: nothing of the
+  /// assistant came after the user's last message.
+  bool _owes(ConversationState c) =>
+      _owed != null &&
+      c.phase != ConversationPhase.ended &&
+      _lastOfTurn(c)?.role != MessageRole.assistant;
+
+  /// The newest message that is part of a turn: one that was delivered by
+  /// itself answers no message of the user.
+  static ChatMessage? _lastOfTurn(ConversationState c) =>
+      c.messages.where((m) => !m.delivered).lastOrNull;
+
+  /// What the conversation waits for, for a chat opened on it later.
+  StarSphereOpenTurn? _openTurnOf(ConversationState c) {
+    if (_turnOpen(c)) {
+      final reply = c.messages
+          .where(
+            (m) =>
+                m.role == MessageRole.assistant &&
+                m.status == MessageStatus.streaming,
+          )
+          .lastOrNull;
+      return (replyId: reply?.id.value, startedAt: reply?.createdAt);
+    }
+    return _owes(c) ? _owed : null;
+  }
+
+  /// The session on screen ended by itself and is being replaced.
+  bool _renewed = false;
+
+  void _askForNewest() {
+    final cid = _sessionConversation;
+    if (cid != null) _sessions.onHistoryMayHaveChanged?.call(cid);
+  }
+
+  /// A message of the user in this session that has no reply yet, or a
+  /// reply still being written.
+  static bool _turnOpen(ConversationState c) {
+    if (c.phase == ConversationPhase.ended) return false;
+    if (c.isAssistantResponding) return true;
+    final last = _lastOfTurn(c);
+    return last != null &&
+        last.role == MessageRole.user &&
+        last.clientMessageId != null &&
+        (last.status == MessageStatus.pending ||
+            last.status == MessageStatus.sent);
+  }
+
+  MessageId? _seen;
+
+  /// Tells the session owner whether a turn is open, and which message the
+  /// user has on screen.
+  void _noteConversation(ConversationState c) {
+    if (_sessionId case final id?) _sessions.noteTurn(id, _openTurnOf(c));
+    final cid = _sessionConversation;
+    if (cid == null) return;
+    for (final m in c.messages.reversed) {
+      if (m.role != MessageRole.assistant ||
+          m.status != MessageStatus.completed) {
+        continue;
+      }
+      if (m.id != _seen) {
+        _seen = m.id;
+        _sessions.onSeen?.call(cid, m);
+      }
+      return;
+    }
+  }
+
+  /// The conversation whose cached messages are on screen, waiting for the
+  /// fresh page to merge into them.
+  String? _cachedShownFor;
+
+  /// An opened conversation shows the messages last loaded on this device
+  /// at once (before the session starts and the fresh page arrives).
+  void _showCachedHistory(Emitter<ChatState> emit) {
+    final cid = _sessions.conversationId;
+    final cached = _sessions.cachedHistory;
+    if (cid == null || cached == null) return;
+    if (state.conversation.messages.isNotEmpty) return;
+    final page = cached(cid);
+    if (page == null || page.messages.isEmpty) return;
+    _cachedShownFor = cid;
+    emit(
+      state.copyWith(
+        conversation: _withOlder(state.conversation, page.messages),
+        olderBefore: page.nextBefore,
+        clearOlderBefore: page.nextBefore == null,
+      ),
+    );
+    _diagnostics.record('chat.history_cached', {
+      'messages': page.messages.length,
+    });
   }
 
   /// A resumed server conversation shows its earlier messages first.
@@ -289,9 +445,15 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _sessions.resumePending = false;
     try {
       final page = await load(cid);
+      // Over the cached copy: the server's page wins (edits, new messages,
+      // order by time); otherwise it goes in front of what is on screen.
+      final merge = _cachedShownFor == cid;
+      _cachedShownFor = null;
       emit(
         state.copyWith(
-          conversation: _withOlder(state.conversation, page.messages),
+          conversation: merge
+              ? _reducer.mergePersisted(state.conversation, page.messages)
+              : _withOlder(state.conversation, page.messages),
           olderBefore: page.nextBefore,
           clearOlderBefore: page.nextBefore == null,
         ),
@@ -511,7 +673,8 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (e is ContractToolCallEvent ||
           e is ToolCallProgressEvent ||
           e is AssetCreatedEvent ||
-          e is UiPresentedEvent) {
+          e is UiPresentedEvent ||
+          (e is AssistantMessageCompletedEvent && e.delivery != null)) {
         if (!_toolEvents.isClosed) _toolEvents.add(e);
       }
       // interaction/v1: reviews, cards, progress messages and the session
@@ -527,6 +690,11 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
       if (_diagnostics.enabled) _recordEvent(e, conversation);
       switch (e) {
+        case ConversationUpdatedEvent(
+          :final conversationId,
+          :final unreadCount,
+        ):
+          _sessions.onConversationUpdated?.call(conversationId, unreadCount);
         case SessionEndedEvent(:final reason, :final sessionId):
           connection = ChatConnection.disconnected;
           // A session continued from the previous run, or kept when its
@@ -628,6 +796,29 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   Future<void> _onSent(ChatMessageSent event, Emitter<ChatState> emit) async {
     final text = event.text.trim();
+    // Offline (or messages already waiting): it waits, dimmed, and goes out
+    // in order when the connection returns. Files are uploaded first, so a
+    // message with files is never queued.
+    if (text.isNotEmpty &&
+        event.attachments.isEmpty &&
+        (state.canQueue ||
+            (state.queued.isNotEmpty &&
+                state.conversation.phase != ConversationPhase.ended))) {
+      final clientId = ClientMessageId(_uuid.v4());
+      emit(
+        state.copyWith(
+          conversation: _reducer.addPendingUserMessage(
+            state.conversation,
+            clientMessageId: clientId,
+            text: text,
+            now: clock.now(),
+          ),
+          queued: {...state.queued, clientId},
+        ),
+      );
+      _diagnostics.record('chat.queued', {'queued': state.queued.length});
+      return;
+    }
     final sessionId = _sessionId;
     // canSend already covers pending sends, streaming replies, quota and
     // connection state; this is the single gate against double submission.
@@ -637,6 +828,94 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _attachments[clientId] = event.attachments;
     }
     await _send(sessionId, clientId, text, emit);
+  }
+
+  /// A failed (or still queued) message of this device is removed.
+  void _onDiscarded(ChatMessageDiscarded event, Emitter<ChatState> emit) {
+    final id = event.clientMessageId;
+    final m = state.conversation.messages
+        .where((m) => m.clientMessageId == id)
+        .firstOrNull;
+    if (m == null ||
+        (m.status != MessageStatus.failed && !state.queued.contains(id))) {
+      return;
+    }
+    _attachments.remove(id);
+    emit(
+      state.copyWith(
+        conversation: state.conversation.copyWith(
+          messages: [
+            for (final x in state.conversation.messages)
+              if (x.clientMessageId != id) x,
+          ],
+        ),
+        queued: {...state.queued}..remove(id),
+      ),
+    );
+    _diagnostics.record('chat.message_discarded');
+  }
+
+  /// The queued message being sent now (the next one waits for its reply).
+  ClientMessageId? _flushing;
+
+  /// Sends the next message written offline. Events run one at a time in
+  /// this bloc, so the next one is started from [onChange] once this one
+  /// is accepted and answered (never awaited here).
+  Future<void> _onFlushQueue(
+    ChatQueueFlushRequested event,
+    Emitter<ChatState> emit,
+  ) async {
+    if (_flushing != null ||
+        state.queued.isEmpty ||
+        state.connection != ChatConnection.connected) {
+      return;
+    }
+    final sessionId = _sessionId;
+    if (sessionId == null) return;
+    final next = state.conversation.messages
+        .where((m) => m.clientMessageId != null)
+        .where((m) => state.queued.contains(m.clientMessageId))
+        .firstOrNull;
+    if (next == null) {
+      emit(state.copyWith(queued: const {}));
+      return;
+    }
+    final id = next.clientMessageId!;
+    _flushing = id;
+    emit(state.copyWith(queued: {...state.queued}..remove(id)));
+    await _send(sessionId, id, next.text, emit);
+    final failed = state.conversation.messages
+        .where((m) => m.clientMessageId == id)
+        .any((m) => m.status == MessageStatus.failed);
+    // Failed: it shows Resend / Delete; the rest wait for the next return
+    // of the connection.
+    if (failed) _flushing = null;
+  }
+
+  @override
+  void onChange(Change<ChatState> change) {
+    super.onChange(change);
+    final next = change.nextState;
+    if (!identical(next.conversation, change.currentState.conversation)) {
+      _noteConversation(next.conversation);
+    }
+    final was = change.currentState.connection;
+    if (was != ChatConnection.connected &&
+        next.connection == ChatConnection.connected &&
+        next.queued.isNotEmpty) {
+      _flushing = null;
+      add(const ChatQueueFlushRequested());
+      return;
+    }
+    final f = _flushing;
+    if (f != null &&
+        !next.conversation.isAssistantResponding &&
+        next.conversation.messages
+            .where((m) => m.clientMessageId == f)
+            .every((m) => m.status != MessageStatus.pending)) {
+      _flushing = null;
+      if (next.queued.isNotEmpty) add(const ChatQueueFlushRequested());
+    }
   }
 
   Future<void> _onRetried(
@@ -838,7 +1117,20 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _expiryRestartAt = now;
     _cancelReconnect();
     _diagnostics.record('chat.session_renewed', const {});
-    emit(state.copyWith(connection: ChatConnection.disconnected));
+    _renewed = true;
+    // Nothing more arrives for a reply cut by the end of its session; its
+    // stored copy, if there is one, replaces it.
+    emit(
+      state.copyWith(
+        connection: ChatConnection.disconnected,
+        conversation: state.conversation.copyWith(
+          messages: [
+            for (final m in state.conversation.messages)
+              m.isInProgress ? m.copyWith(status: MessageStatus.cancelled) : m,
+          ],
+        ),
+      ),
+    );
     add(const ChatStarted());
     return true;
   }
@@ -1067,6 +1359,8 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
   ) {
     final id = _sessionId;
     final slow = _slowRetry && state.connection == ChatConnection.disconnected;
+    // One attempt is an idle stream the server closed; more is an outage.
+    final outage = slow || _reconnectAttempts > 1;
     if (id == null ||
         (state.connection != ChatConnection.reconnecting && !slow) ||
         state.conversation.phase == ConversationPhase.ended) {
@@ -1093,6 +1387,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
     emit(
       state.copyWith(connection: ChatConnection.connected, clearError: slow),
     );
+    if (outage) _askForNewest();
   }
 
   /// Source of the reconnect jitter (a seam for tests: seed it).

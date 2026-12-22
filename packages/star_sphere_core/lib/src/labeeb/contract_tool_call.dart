@@ -142,6 +142,31 @@ final class NexaToolCall {
 
   bool get isClient => side == NexaToolSide.client;
 
+  /// conversation-delivery/v1: the provider accepted the work and finishes
+  /// it later (`result.pending`). The platform owns it: closing a session
+  /// does not cancel it, and its outcome arrives as a message of its own.
+  /// Null when the call is not of that kind, or over.
+  NexaToolPending? get pending {
+    final p = result?['pending'];
+    return status == NexaToolCallStatus.running && p is Map
+        ? NexaToolPending._(p.cast<String, Object?>())
+        : null;
+  }
+
+  /// This call with another [status] (its other members stay).
+  NexaToolCall withStatus(NexaToolCallStatus status) => NexaToolCall(
+    id: id,
+    tool: tool,
+    side: side,
+    arguments: arguments,
+    status: status,
+    approvalRequired: approvalRequired,
+    deadlineAt: deadlineAt,
+    result: result,
+    error: error,
+    asynchronous: asynchronous,
+  );
+
   /// Null when the payload has no usable `tool_call_id` / `tool`.
   static NexaToolCall? fromJson(Map<String, Object?> j) {
     final id = j['tool_call_id'] ?? j['id'];
@@ -169,6 +194,22 @@ final class NexaToolCall {
 }
 
 enum NexaToolSide { client, server }
+
+/// `result.pending` of a call that finishes later (conversation-delivery/v1).
+@immutable
+final class NexaToolPending {
+  const NexaToolPending._(this._raw);
+  final Map<String, Object?> _raw;
+
+  /// Grows with each progress report; 0 before the first.
+  int get seq => _raw['seq'] is int ? _raw['seq']! as int : 0;
+
+  /// What the provider says it is doing now, for the user.
+  String? get message => switch (_raw['message']) {
+    final String m when m.trim().isNotEmpty => m.trim(),
+    _ => null,
+  };
+}
 
 /// `tool_call_progress` of a long job (`state` is an open set).
 @immutable

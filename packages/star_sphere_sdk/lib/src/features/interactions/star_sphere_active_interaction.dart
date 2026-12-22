@@ -61,6 +61,8 @@ StarSphereSurfaceDetent starSphereDetentFor(InteractionView view) {
   }
   if (doc is DetailDocument) return StarSphereSurfaceDetent.sheet;
   if (doc is FormDocument) return StarSphereSurfaceDetent.focus;
+  // A question opens as tall as its card.
+  if (doc is QuestionDocument) return StarSphereSurfaceDetent.sheet;
   return StarSphereSurfaceDetent.peek;
 }
 
@@ -508,9 +510,12 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
         return (v.state == InteractionState.presented ||
                 v.state == InteractionState.pending) &&
             v.outcome?.selected == null;
-      case InteractionKind.detail || InteractionKind.form:
+      case InteractionKind.detail ||
+          InteractionKind.form ||
+          InteractionKind.question:
         // Open and not answered yet (a detail's choice, a form's
-        // submission). Display-only ones (a voice call) are shown too.
+        // submission, a question's answers). Display-only ones (a voice
+        // call) are shown too.
         return (v.state == InteractionState.presented ||
                 v.state == InteractionState.pending) &&
             !(v.outcome?.isRecorded ?? false);
@@ -557,7 +562,9 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
     // a pinned list must show what it opened.
     for (final e in all) {
       final k = e.view.kind;
-      if ((k == InteractionKind.detail || k == InteractionKind.form) &&
+      if ((k == InteractionKind.detail ||
+              k == InteractionKind.form ||
+              k == InteractionKind.question) &&
           _eligible(e) &&
           _knownSurfaces.add(e.id) &&
           _pinned != e.id) {
@@ -615,6 +622,7 @@ final class StarSphereActiveInteractionController extends ChangeNotifier {
     InteractionKind.cards,
     InteractionKind.detail,
     InteractionKind.form,
+    InteractionKind.question,
   };
 
   /// Starts the visible holds: a choice just recorded, a review that just

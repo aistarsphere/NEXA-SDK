@@ -59,7 +59,8 @@ final class InteractionSnapshot {
     if (view.document case final d?) 'document': d.raw,
     if (view.outcome case final o?) 'outcome': o.raw,
     'seen_at': seenAt.toUtc().toIso8601String(),
-    if (fromCall) 'origin': 'call',
+    'message_id': ?view.messageId,
+    'origin': ?(fromCall ? 'call' : view.origin),
     if (entity case final e?) 'entity': e.toJson(),
   };
 

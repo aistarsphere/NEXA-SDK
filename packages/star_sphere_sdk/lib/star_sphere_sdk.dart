@@ -79,8 +79,12 @@ export 'src/data/network/error_mapper.dart'
     show gatewayErrorCode, gatewayStatus;
 export 'src/features/assistant/nexa_assistant_options.dart';
 export 'src/features/assistant/nexa_assistant_view.dart' show NexaAssistantView;
+export 'src/features/chat/attachments/star_sphere_attachment_draft.dart';
+export 'src/features/chat/attachments/star_sphere_attachment_strip.dart'
+    show StarSphereAttachmentStrip;
 export 'src/features/chat/bloc/chat_state.dart' show ChatConnection, ChatState;
 export 'src/features/chat/star_sphere_chat.dart';
+export 'src/features/chat/star_sphere_chat_cache.dart';
 export 'src/features/conversation/conversation_coordinator.dart';
 export 'src/features/conversation/star_sphere_conversation_guard.dart';
 export 'src/features/dynamic_ui/nexa_host_capabilities.dart';
@@ -110,6 +114,7 @@ export 'src/features/interactions/presentation/star_sphere_interaction_text.dart
         starSphereMoneyLabel;
 export 'src/features/interactions/presentation/star_sphere_local_filter.dart';
 export 'src/features/interactions/presentation/star_sphere_proposal_body.dart';
+export 'src/features/interactions/presentation/star_sphere_question_card.dart';
 export 'src/features/interactions/presentation/star_sphere_receipt_body.dart';
 export 'src/features/interactions/presentation/star_sphere_typed_value.dart';
 export 'src/features/interactions/presentation/star_sphere_ui_document_surface.dart';
@@ -119,10 +124,19 @@ export 'src/features/interactions/star_sphere_call_interactions.dart';
 export 'src/features/interactions/star_sphere_interaction_api.dart';
 export 'src/features/interactions/star_sphere_interaction_controller.dart';
 export 'src/features/interactions/star_sphere_interaction_snapshots.dart';
+export 'src/features/interactions/star_sphere_question_fixtures.dart';
 export 'src/features/interactions/star_sphere_receipt_entities.dart';
 export 'src/features/media/nexa_conversation_media.dart';
 export 'src/features/media/nexa_device_actions.dart';
-export 'src/features/media/nexa_media_widgets.dart';
+export 'src/features/media/nexa_media_widgets.dart'
+    hide
+        NexaUserPhoto,
+        NexaFileCard,
+        NexaFileCardState,
+        NexaPhotoSource,
+        nexaUserBubbleDecoration,
+        nexaOnUserBubble,
+        nexaPhotoWidth;
 export 'src/features/tools/labeeb_audio_player.dart';
 export 'src/features/tools/labeeb_device_tools.dart';
 export 'src/features/tools/labeeb_pending_store.dart';

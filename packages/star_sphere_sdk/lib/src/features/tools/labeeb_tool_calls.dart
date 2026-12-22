@@ -478,7 +478,8 @@ final class StarSphereToolCallController extends ChangeNotifier {
           state: state,
           waitedSeconds: e.waitedS,
         );
-        if (a != null) {
+        // Late progress never reopens a finished call.
+        if (a != null && !a.call.status.terminal) {
           _calls[toolCallId] = a.copyWith(progress: p);
           notifyListeners();
         }
@@ -487,6 +488,8 @@ final class StarSphereToolCallController extends ChangeNotifier {
         if (ref != null) onAsset(ref, toolCallId: toolCallId, surface: surface);
       case UiPresentedEvent(:final ui, :final toolCallId):
         onUi(ui, toolCallId: toolCallId, surface: surface);
+      case AssistantMessageCompletedEvent(:final delivery?):
+        _onDelivered(delivery, sessionId: sessionId ?? e.sessionId.value);
       default:
         break;
     }
@@ -511,7 +514,7 @@ final class StarSphereToolCallController extends ChangeNotifier {
       case 'tool_call_progress':
         final id = data['tool_call_id'];
         final a = id is String ? _calls[id] : null;
-        if (a != null) {
+        if (a != null && !a.call.status.terminal) {
           _calls[a.call.id] = a.copyWith(
             progress: NexaToolCallProgress(
               toolCallId: a.call.id,
@@ -577,11 +580,127 @@ final class StarSphereToolCallController extends ChangeNotifier {
     }
   }
 
+  /// Calls whose outcome is a message of the conversation by now.
+  final Set<String> _delivered = {};
+
+  /// Whether the outcome of [toolCallId] was delivered as a message.
+  bool isDelivered(String toolCallId) => _delivered.contains(toolCallId);
+
+  /// The outcome of a call that finished later is in the conversation: its
+  /// progress ends. Its real end (done or failed) is then read once.
+  void _onDelivered(Map<String, Object?> delivery, {String? sessionId}) {
+    final id = delivery['tool_call_id'];
+    if (id is! String || !_delivered.add(id)) return;
+    _recovering.remove(id)?.cancel();
+    final a = _calls[id];
+    if (a == null || a.call.status.terminal) return;
+    _diagnostics.record('tool.delivered', {'tool_call_id': id});
+    _calls[id] = a.copyWith(
+      call: a.call.withStatus(NexaToolCallStatus.succeeded),
+    );
+    notifyListeners();
+    _schedulePersist();
+    final sid = _sessionOf[id] ?? sessionId;
+    if (sid != null) unawaited(_readEnd(id, sid));
+  }
+
+  Future<void> _readEnd(String id, String sessionId) async {
+    final generation = _generation;
+    try {
+      final c = await api.toolCall(sessionId, id);
+      final a = _calls[id];
+      if (_disposed || generation != _generation || a == null) return;
+      if (c.status.terminal) {
+        _calls[id] = a.copyWith(call: c);
+        notifyListeners();
+      }
+    } on Object catch (e) {
+      _diagnostics.record('tool.recover_failed', {
+        'tool_call_id': id,
+        'gateway_code': gatewayErrorCode(e),
+      });
+    }
+  }
+
+  /// The platform's list of the open conversation's unfinished calls
+  /// ([ids]) against what is shown: one shown as waiting that is not listed
+  /// is read again, one listed shows as still being worked on.
+  void reconcilePending(List<String> ids) {
+    for (final a in List.of(_calls.values)) {
+      final id = a.call.id;
+      final sid = _sessionOf[id];
+      if (a.call.pending != null && !ids.contains(id) && sid != null) {
+        unawaited(_follow(id, sid, at: a.firstSeen));
+      } else if (ids.contains(id) &&
+          !_delivered.contains(id) &&
+          a.call.status == NexaToolCallStatus.succeeded) {
+        _calls[id] = a.copyWith(
+          call: NexaToolCall(
+            id: id,
+            tool: a.call.tool,
+            arguments: a.call.arguments,
+            status: NexaToolCallStatus.running,
+            result: const {'pending': <String, Object?>{}},
+          ),
+        );
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Whether [c] is older than what is known: the call already ended, and an
+  /// end is final (a duplicated or delayed event, a read or a cached page
+  /// from before it).
+  bool _outdated(NexaToolCall c) {
+    final known = _calls[c.id];
+    if (known == null || c.status.terminal) return false;
+    if (!known.call.status.terminal) {
+      // An earlier progress report that arrived late.
+      final a = known.call.pending;
+      final b = c.pending;
+      return a != null && b != null && b.seq < a.seq;
+    }
+    _diagnostics.record('tool.outdated_ignored', {
+      'tool_call_id': c.id,
+      'status': c.status.wire,
+      'known': known.call.status.wire,
+    });
+    return true;
+  }
+
+  /// Whether ending [sessionId] would cancel a platform tool call: one that
+  /// runs, or a review that waits for the user. A call the provider
+  /// finishes later (`result.pending`) is the platform's: it goes on. Device tools are not work
+  /// of the platform: they stop with the screen that runs them.
+  bool hasOpenWork(String sessionId) => openCalls(sessionId).isNotEmpty;
+
+  /// The platform tool calls open in [sessionId].
+  List<String> openCalls(String sessionId) => [
+    for (final a in _calls.values)
+      if (!a.call.isClient &&
+          !a.call.status.terminal &&
+          a.call.status != NexaToolCallStatus.unknown &&
+          a.call.pending == null &&
+          _sessionOf[a.call.id] == sessionId)
+        a.call.id,
+  ];
+
+  /// Shows the calls left running in a session that is continued: their
+  /// state is read, nothing is run or answered again.
+  void continueCalls(List<String> ids, {required String sessionId}) {
+    for (final id in ids) {
+      if (_calls.containsKey(id)) continue;
+      _sessionOf[id] = sessionId;
+      unawaited(_follow(id, sessionId));
+    }
+  }
+
   void _onCall(
     NexaToolCall c, {
     required NexaItemSurface surface,
     String? sessionId,
   }) {
+    if (_outdated(c)) return;
     _noteEntity(c);
     if (sessionId != null) _sessionOf[c.id] = sessionId;
     _schedulePersist();
@@ -1347,7 +1466,15 @@ final class StarSphereToolCallController extends ChangeNotifier {
         _calls[toolCallId] = a.copyWith(assets: [...a.assets, ref]);
       }
     }
-    if (media.items.any((i) => i.id == 'ast:${ref.id}')) return;
+    // Once per asset: a file this device sent with a message is already in
+    // the timeline (with the asset id it was uploaded as).
+    if (media.items.any(
+      (i) =>
+          i.id == 'ast:${ref.id}' ||
+          (i is NexaAttachmentItem && i.attachment.remoteId == ref.id),
+    )) {
+      return;
+    }
     media.add(
       NexaAssetItem(
         id: 'ast:${ref.id}',
@@ -1627,7 +1754,20 @@ final class StarSphereToolCallController extends ChangeNotifier {
     final requests = <String, (NexaToolCall, StarSphereMessage)>{};
     final done = <String>{};
     for (final m in messages) {
+      if (m.delivery case final d?) _onDelivered(d, sessionId: m.sessionId);
+    }
+    for (final m in messages) {
       final at = m.createdAt ?? DateTime.now().toUtc();
+      if (m.delivery case final d?) {
+        if (d['ui'] case final Map<Object?, Object?> ui) {
+          onUi(
+            ui.cast<String, Object?>(),
+            toolCallId: d['tool_call_id'] as String?,
+            sessionId: m.sessionId,
+            at: at,
+          );
+        }
+      }
       final sid = m.sessionId;
       for (final (i, p) in m.parts.indexed) {
         switch (p['type']) {
@@ -1643,12 +1783,7 @@ final class StarSphereToolCallController extends ChangeNotifier {
               requests[c.id] = (c, m);
             }
           case 'tool_result' || 'tool_error':
-            final c = NexaToolCall.fromJson({
-              ...p,
-              'status': p['type'] == 'tool_error'
-                  ? 'failed'
-                  : p['status'] ?? 'unknown',
-            });
+            final c = _storedCall(p);
             if (c == null) continue;
             done.add(c.id);
             final known = requests[c.id]?.$1;
@@ -1660,7 +1795,8 @@ final class StarSphereToolCallController extends ChangeNotifier {
                 arguments: known?.arguments ?? c.arguments,
                 result: c.result,
                 error: c.error,
-                asynchronous: c.status == NexaToolCallStatus.running,
+                asynchronous:
+                    c.status == NexaToolCallStatus.running && c.pending == null,
               ),
               at: requests[c.id]?.$2.createdAt ?? at,
               sessionId: sid,
@@ -1683,16 +1819,48 @@ final class StarSphereToolCallController extends ChangeNotifier {
       // tools session): use the one saved by an earlier run.
       final sid = m.sessionId ?? _sessionOf[id];
       if (done.contains(id) || sid == null) continue;
+      // Its end is known (the event came before the stored result).
+      if (_calls[id]?.call.status.terminal ?? false) continue;
       // Known from the chat's live session and not answered yet (waiting
       // for the user, or its device tool is running): its events say what
       // happens to it. Marking it as history would swallow its answer.
       if (sid == chatSession() &&
           _calls.containsKey(id) &&
           !_answered.contains(id)) {
+        // A platform call that runs is read once: its end may have been
+        // stored while no event could arrive.
+        final known = _calls[id]!.call;
+        if (!known.isClient && known.status == NexaToolCallStatus.running) {
+          unawaited(recheckCancelledVoiceCalls([id], toolsSessionId: sid));
+        }
         continue;
       }
       unawaited(_follow(id, sid, at: m.createdAt, request: c));
     }
+  }
+
+  /// The call of a stored `tool_result` / `tool_error` part. A provider's
+  /// "pending" is stored as it was told to the model (`{status: pending,
+  /// job, message?}`): still owed, unless its outcome was delivered.
+  NexaToolCall? _storedCall(Map<String, Object?> p) {
+    final result = p['result'];
+    final status = p['type'] == 'tool_error'
+        ? 'failed'
+        : p['status'] ?? 'unknown';
+    final told = result is Map ? result : p;
+    if (status != 'pending' &&
+        !(told['status'] == 'pending' && told['job'] is Map)) {
+      return NexaToolCall.fromJson({...p, 'status': status});
+    }
+    final id = p['tool_call_id'];
+    final job = told['job'];
+    return NexaToolCall.fromJson({
+      ...p,
+      'status': _delivered.contains(id) ? 'succeeded' : 'running',
+      'result': {
+        'pending': {if (job is Map) ...job, 'message': ?told['message']},
+      },
+    });
   }
 
   void _restoreCall(
@@ -1700,6 +1868,7 @@ final class StarSphereToolCallController extends ChangeNotifier {
     required DateTime at,
     required String? sessionId,
   }) {
+    if (_outdated(c)) return;
     if (sessionId != null) _sessionOf[c.id] = sessionId;
     _noteEntity(c);
     _answered.add(c.id); // history is never executed or answered again
@@ -1743,6 +1912,8 @@ final class StarSphereToolCallController extends ChangeNotifier {
       final c = await api.toolCall(sessionId, id);
       if (generation != _generation) return; // conversation changed
       _restoreCall(c, at: at ?? DateTime.now().toUtc(), sessionId: null);
+      // Its outcome comes as a message: nothing to ask for again.
+      if (c.pending != null) return;
       if (c.status.terminal) {
         _diagnostics.record('tool.recovered', {
           'tool_call_id': id,
@@ -1860,6 +2031,7 @@ final class StarSphereToolCallController extends ChangeNotifier {
     _documents.clear();
     _sessionOf.clear();
     _answered.clear();
+    _delivered.clear();
     _uiValues.clear();
     _uiInFlight.clear();
     _expiredUi.clear();

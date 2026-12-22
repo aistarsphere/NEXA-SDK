@@ -27,6 +27,9 @@ final class _Provisioner implements VoiceProvisioner {
   /// Ids whose DELETE cannot be made (answers null, as on a network error).
   final unreachable = <String>{};
 
+  /// The next create is refused: too many open sessions.
+  bool refuseOnce = false;
+
   /// Ids whose DELETE never answers.
   final hanging = <String>{};
 
@@ -40,6 +43,10 @@ final class _Provisioner implements VoiceProvisioner {
     String? invitationId,
   }) {
     log.add('create');
+    if (refuseOnce) {
+      refuseOnce = false;
+      return Future.error(const RateLimitedException());
+    }
     return inner.create(
       languageTag: languageTag,
       chatSessionId: chatSessionId,
@@ -85,6 +92,7 @@ void main() {
 
   Future<StarSphereClient> launch({
     NexaVoiceOptions options = const NexaVoiceOptions(),
+    MockChatTransport? chat,
   }) async {
     transport = MockRealtimeVoiceTransport();
     final client = await StarSphere.initialize(
@@ -93,7 +101,7 @@ void main() {
       voiceOptions: options,
       voiceSessionStore: store,
       overrides: NexaOverrides(
-        chatTransport: fastMock(),
+        chatTransport: chat ?? fastMock(),
         voiceTransport: transport,
         voiceProvisioner: provisioner,
         permissionHandler: _Allow(),
@@ -183,6 +191,28 @@ void main() {
     expect(client.voice.state.value.isActive, isFalse);
     expect(provisioner.log, ['end:vs_dead', 'create']);
     expect(errors, hasLength(1));
+  });
+
+  test('too many open sessions: a reply still being written in a chat the '
+      'user left is not cut for a call; the call says so', () async {
+    final mock = MockChatTransport(thinkDelay: const Duration(seconds: 30));
+    final client = await launch(chat: mock);
+    await client.resumeConversation('conv_a');
+    final chat = client.createChat();
+    await waitFor(
+      () => chat.state.conversation.phase == ConversationPhase.active,
+    );
+    chat.send('hello'); // not answered yet when the user leaves
+    await waitFor(() => mock.sentMessages.isNotEmpty);
+    final left = mock.createdSessionIds.single;
+    await client.resumeConversation('conv_b');
+    expect(mock.endSessionRequests, isEmpty);
+    provisioner.refuseOnce = true;
+    await client.voice.start();
+    await waitFor(() => client.voice.state.value.error != null);
+    expect(provisioner.log, ['create']);
+    expect(mock.endSessionRequests, isNot(contains(left)));
+    await chat.close();
   });
 
   test('a remembered session whose DELETE cannot be made stays remembered; '

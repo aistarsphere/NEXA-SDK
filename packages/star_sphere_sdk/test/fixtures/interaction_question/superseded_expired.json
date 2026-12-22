@@ -1,0 +1,146 @@
+{
+  "fixture": "superseded_expired",
+  "version": "interaction/v1 Draft 10",
+  "synthetic": true,
+  "note": "SYNTHETIC. The published question shape (form with intent question). Not real user, medical or merchant data.",
+  "description": "A question replaced by a newer revision, then the newer one expires. Events in stream order.",
+  "events": [
+    {
+      "type": "interaction_presented",
+      "sequence": 10,
+      "interaction_id": "itx_q_size_1",
+      "tool_call_id": "tc_order_2",
+      "revision": 1,
+      "kind": "form",
+      "state": "presented",
+      "expires_at": null,
+      "supersedes": null,
+      "superseded_by": null,
+      "requires_tap": false,
+      "payload_version": null,
+      "answerable": [
+        "submit",
+        "cancel"
+      ],
+      "document": {
+        "schema": "interaction/v1",
+        "kind": "form",
+        "intent": "question",
+        "title": null,
+        "fields": [
+          {
+            "id": "q_size",
+            "type": "choice",
+            "required": true,
+            "label": {
+              "ar": "ما حجم الكباب؟",
+              "en": "Which kebab size?"
+            },
+            "options": [
+              {
+                "id": "regular",
+                "label": {
+                  "ar": "عادي",
+                  "en": "Regular"
+                }
+              },
+              {
+                "id": "large",
+                "label": {
+                  "ar": "كبير",
+                  "en": "Large"
+                }
+              },
+              {
+                "id": "family",
+                "label": {
+                  "ar": "عائلي",
+                  "en": "Family"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "outcome": null,
+      "intent": "question",
+      "origin": "tool"
+    },
+    {
+      "type": "interaction_presented",
+      "sequence": 11,
+      "interaction_id": "itx_q_size_2",
+      "tool_call_id": "tc_order_2",
+      "revision": 2,
+      "kind": "form",
+      "state": "presented",
+      "expires_at": null,
+      "supersedes": "itx_q_size_1",
+      "superseded_by": null,
+      "requires_tap": false,
+      "payload_version": null,
+      "answerable": [
+        "submit",
+        "cancel"
+      ],
+      "document": {
+        "schema": "interaction/v1",
+        "kind": "form",
+        "intent": "question",
+        "title": null,
+        "fields": [
+          {
+            "id": "q_size",
+            "type": "choice",
+            "required": true,
+            "label": {
+              "ar": "ما حجم الكباب؟",
+              "en": "Which kebab size?"
+            },
+            "options": [
+              {
+                "id": "regular",
+                "label": {
+                  "ar": "عادي",
+                  "en": "Regular"
+                }
+              },
+              {
+                "id": "large",
+                "label": {
+                  "ar": "كبير",
+                  "en": "Large"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "outcome": null,
+      "intent": "question",
+      "origin": "tool"
+    },
+    {
+      "type": "interaction_updated",
+      "sequence": 12,
+      "interaction_id": "itx_q_size_1",
+      "tool_call_id": "tc_order_2",
+      "revision": 1,
+      "state": "superseded",
+      "reason": "edited",
+      "superseded_by": "itx_q_size_2",
+      "outcome": null
+    },
+    {
+      "type": "interaction_updated",
+      "sequence": 13,
+      "interaction_id": "itx_q_size_2",
+      "tool_call_id": "tc_order_2",
+      "revision": 2,
+      "state": "expired",
+      "reason": "expired",
+      "superseded_by": null,
+      "outcome": null
+    }
+  ]
+}

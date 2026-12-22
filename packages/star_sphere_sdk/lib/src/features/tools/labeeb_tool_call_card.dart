@@ -7,6 +7,7 @@ import 'package:star_sphere_device/star_sphere_device.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_ui_view.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_card.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ix_kit.dart';
+import 'package:star_sphere_sdk/src/features/media/nexa_media_widgets.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_audio_player.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_device_tools.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
@@ -49,8 +50,16 @@ String starSphereLocationPromptTitle(
   _ => l10n.locationFailed,
 };
 
+/// The host's own names for its tools (`NexaClientToolOptions.toolTitle`),
+/// asked first: a host tool reads as what it does ("بحث بالمطاعم"), not as
+/// the generic "assistant tool".
+abstract final class StarSphereToolTitles {
+  static String? Function(String tool, String languageCode)? host;
+}
+
 /// User-facing title of a contract tool (never the raw name).
 String starSphereToolTitle(NexaLocalizations l10n, String tool) =>
+    StarSphereToolTitles.host?.call(tool, l10n.localeName.split('_').first) ??
     switch (tool) {
       StarSphereTools.location => l10n.tcToolLocation,
       StarSphereTools.camera => l10n.tcToolCamera,
@@ -200,7 +209,7 @@ class StarSphereToolCallCard extends StatelessWidget {
     if (a.recovery != null || a.isReview || a.assets.isNotEmpty) return false;
     // A location request waiting for the user shows its prompt.
     if (a.location?.waitsForUser ?? false) return false;
-    if (c.asynchronous && !c.status.terminal) return false;
+    if (c.asynchronous && !c.status.terminal && c.pending == null) return false;
     if (c.status == NexaToolCallStatus.succeeded && c.result != null) {
       final key = StarSphereResultList._listKeys[c.tool];
       if (key != null && (c.result![key] as List?)?.isNotEmpty == true) {
@@ -847,35 +856,65 @@ class _LabeebAssetViewState extends State<StarSphereAssetView> {
     }
   }
 
-  void _openFull(Uint8List bytes) {
-    unawaited(
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          fullscreenDialog: true,
-          builder: (context) => Scaffold(
-            backgroundColor: Colors.black,
-            appBar: AppBar(
-              backgroundColor: Colors.black,
-              foregroundColor: Colors.white,
-              title: Text(
-                _asset.generated
-                    ? NexaLocalizations.of(context).tcGenerated
-                    : _asset.filename ?? '',
-              ),
-            ),
-            body: Center(
-              child: InteractiveViewer(
-                maxScale: 5,
-                child: Image.memory(bytes, fit: BoxFit.contain),
-              ),
+  void _open() => unawaited(
+    openNexaPhotos(
+      context,
+      [
+        NexaPhotoSource.asset(
+          _asset.id,
+          (_) => _data!,
+          fromUser: _asset.origin == 'user',
+        ),
+      ],
+      // The user's: "You" (the viewer's default); generated: the AI
+      // label; anything else: its file name, as before.
+      sender: _asset.generated
+          ? NexaLocalizations.of(context).tcGenerated
+          : _asset.origin == 'user'
+          ? null
+          : _asset.filename ?? '',
+    ),
+  );
+
+  /// The user's own photo or file restored from history: the same shapes
+  /// as when it was sent (Media board), at the end side.
+  Widget _usersShape(NexaLocalizations l10n) {
+    final skin = StarSphereSkin.of(context);
+    if (_data == null) {
+      return Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: NexaFileCard(
+          key: Key('labeeb_asset_${_asset.id}'),
+          name: _asset.filename ?? _asset.mime ?? 'file',
+          mime: _asset.mime,
+          sizeBytes: _asset.sizeBytes,
+          trailing: _menu(l10n, color: nexaOnUserBubble(context)),
+        ),
+      );
+    }
+    return Align(
+      alignment: AlignmentDirectional.centerEnd,
+      child: NexaUserPhoto(
+        key: Key('labeeb_asset_${_asset.id}'),
+        source: NexaPhotoSource.asset(_asset.id, (_) => _data),
+        onOpen: _open,
+        overlay: [
+          PositionedDirectional(
+            top: 4,
+            end: 4,
+            child: Material(
+              color: skin.scrim,
+              shape: const CircleBorder(),
+              // On the scrim over the photo, in every skin.
+              child: _menu(l10n, color: Colors.white),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
 
-  Widget _menu(NexaLocalizations l10n) => _busy
+  Widget _menu(NexaLocalizations l10n, {Color? color}) => _busy
       ? const Padding(
           padding: EdgeInsets.all(12),
           child: SizedBox.square(
@@ -885,7 +924,7 @@ class _LabeebAssetViewState extends State<StarSphereAssetView> {
         )
       : PopupMenuButton<String>(
           key: Key('labeeb_asset_menu_${_asset.id}'),
-          icon: const Icon(Icons.more_vert_rounded),
+          icon: Icon(Icons.more_vert_rounded, color: color),
           onSelected: (v) => unawaited(v == 'share' ? _share() : _delete()),
           itemBuilder: (context) => [
             PopupMenuItem(
@@ -935,6 +974,7 @@ class _LabeebAssetViewState extends State<StarSphereAssetView> {
         trailing: _menu(l10n),
       );
     }
+    if (_asset.origin == 'user') return _usersShape(l10n);
     if (_data == null) {
       return ListTile(
         key: Key('labeeb_asset_${_asset.id}'),
@@ -956,7 +996,7 @@ class _LabeebAssetViewState extends State<StarSphereAssetView> {
               ? Stack(
                   children: [
                     GestureDetector(
-                      onTap: () => _openFull(snap.data!),
+                      onTap: _open,
                       child: Image.memory(
                         snap.data!,
                         fit: BoxFit.cover,

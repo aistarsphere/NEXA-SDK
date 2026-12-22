@@ -1,0 +1,133 @@
+{
+  "fixture": "group_single_multiple",
+  "version": "interaction/v1 Draft 10",
+  "synthetic": true,
+  "note": "SYNTHETIC. The published question shape (form with intent question). Not real user, medical or merchant data.",
+  "description": "A group of three (single, multiple, text) answered with one submit (restaurant; synthetic).",
+  "view": {
+    "interaction_id": "itx_q_order",
+    "tool_call_id": "tc_order_1",
+    "revision": 1,
+    "kind": "form",
+    "state": "presented",
+    "expires_at": null,
+    "supersedes": null,
+    "superseded_by": null,
+    "requires_tap": false,
+    "payload_version": null,
+    "answerable": [
+      "submit",
+      "cancel"
+    ],
+    "document": {
+      "schema": "interaction/v1",
+      "kind": "form",
+      "intent": "question",
+      "title": {
+        "ar": "3 أسئلة عن طلبك",
+        "en": "3 questions about your order"
+      },
+      "fields": [
+        {
+          "id": "q_size",
+          "type": "choice",
+          "required": true,
+          "label": {
+            "ar": "ما حجم الكباب؟",
+            "en": "Which kebab size?"
+          },
+          "options": [
+            {
+              "id": "regular",
+              "label": {
+                "ar": "عادي",
+                "en": "Regular"
+              }
+            },
+            {
+              "id": "large",
+              "label": {
+                "ar": "كبير",
+                "en": "Large"
+              }
+            },
+            {
+              "id": "family",
+              "label": {
+                "ar": "عائلي",
+                "en": "Family"
+              }
+            }
+          ]
+        },
+        {
+          "id": "q_remove",
+          "type": "multi_choice",
+          "required": false,
+          "label": {
+            "ar": "هل تريد حذف شيء؟",
+            "en": "Anything to leave out?"
+          },
+          "options": [
+            {
+              "id": "no_onion",
+              "label": {
+                "ar": "بدون بصل",
+                "en": "No onion"
+              }
+            },
+            {
+              "id": "no_spicy",
+              "label": {
+                "ar": "بدون حار",
+                "en": "Not spicy"
+              }
+            },
+            {
+              "id": "no_tomato",
+              "label": {
+                "ar": "بدون طماطم",
+                "en": "No tomato"
+              }
+            }
+          ],
+          "max_selected": 3
+        },
+        {
+          "id": "q_note",
+          "type": "text",
+          "required": false,
+          "label": {
+            "ar": "ملاحظة للمطعم",
+            "en": "A note for the restaurant"
+          },
+          "max_length": 200
+        }
+      ]
+    },
+    "outcome": null,
+    "intent": "question",
+    "origin": "tool"
+  },
+  "answers": {
+    "full": {
+      "action": "submit",
+      "revision": 1,
+      "values": {
+        "q_size": "large",
+        "q_remove": [
+          "no_onion",
+          "no_spicy"
+        ],
+        "q_note": "Extra bread"
+      }
+    },
+    "required_only": {
+      "action": "submit",
+      "revision": 1,
+      "values": {
+        "q_size": "regular"
+      }
+    }
+  }
+}

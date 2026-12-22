@@ -113,7 +113,9 @@ sealed class InteractionDocument {
       }
       return switch (raw['kind']) {
         'proposal' => ProposalDocument._parse(raw),
-        'form' => FormDocument._parse(raw),
+        'form' =>
+          (raw['intent'] == 'question' ? QuestionDocument._parse(raw) : null) ??
+              FormDocument._parse(raw),
         'cards' => CardsDocument._parse(raw),
         'detail' => DetailDocument._parse(raw),
         'receipt' => ReceiptDocument._parse(raw),
@@ -1707,6 +1709,231 @@ final class ReceiptDocument extends InteractionDocument {
         InteractionCaps.receiptActions,
         kinds: const {InteractionCardActionKind.openUrl},
       ),
+    );
+  }
+}
+
+// ------------------------------------------------------------ question
+//
+// Draft 10 (contract §16): a form with `intent: "question"`.
+
+/// How a question is answered.
+enum InteractionQuestionType { text, single, multiple, toggle }
+
+/// One choice of a `single` / `multiple` question. The id is opaque and
+/// never shown.
+@immutable
+final class InteractionQuestionOption {
+  const InteractionQuestionOption({
+    required this.id,
+    required this.label,
+    this.hint,
+  });
+
+  final String id;
+  final LText label;
+  final LText? hint;
+}
+
+/// One question of a [QuestionDocument]: a field of the form.
+@immutable
+final class InteractionQuestion {
+  const InteractionQuestion({
+    required this.id,
+    required this.prompt,
+    required this.type,
+    this.context,
+    this.required = false,
+    this.maxLength,
+    this.options = const [],
+    this.min,
+    this.max,
+  });
+
+  /// Opaque; the key of its value in `submit.values`. Never shown.
+  final String id;
+
+  /// The question as the user reads it (the field's `label`).
+  final LText prompt;
+
+  /// The field's `help`.
+  final LText? context;
+  final bool required;
+  final InteractionQuestionType type;
+
+  /// `text`: the longest answer (code points).
+  final int? maxLength;
+
+  /// `single` / `multiple`: the choices that can be chosen.
+  final List<InteractionQuestionOption> options;
+
+  /// `multiple`: how many may be chosen (null: no bound).
+  final int? min;
+  final int? max;
+
+  /// The option [id], or null.
+  InteractionQuestionOption? option(String id) {
+    for (final o in options) {
+      if (o.id == id) return o;
+    }
+    return null;
+  }
+
+  /// The longest text answer the SDK accepts.
+  int get textLimit => maxLength ?? LTextLimit.text;
+
+  /// Whether [value] answers this question (a non-blank text, an option, a
+  /// non-empty list of options, a toggle that is on).
+  bool isAnswered(Object? value) => switch (type) {
+    InteractionQuestionType.text => value is String && value.trim() != '',
+    InteractionQuestionType.single => value is String && value != '',
+    InteractionQuestionType.multiple => value is List && value.isNotEmpty,
+    InteractionQuestionType.toggle => value == true,
+  };
+
+  /// Null for a field type the question card does not draw.
+  static InteractionQuestion? _of(InteractionField f) {
+    if (f.readOnly) return null;
+    InteractionQuestion make(
+      InteractionQuestionType type, {
+      int? maxLength,
+      List<InteractionOption> options = const [],
+      int? min,
+      int? max,
+    }) => InteractionQuestion(
+      id: f.id,
+      prompt: f.label,
+      type: type,
+      context: f.help,
+      required: f.required,
+      maxLength: maxLength,
+      options: List.unmodifiable([
+        for (final o in options)
+          if (!o.disabled)
+            InteractionQuestionOption(
+              id: o.id,
+              label: o.label,
+              hint: o.description,
+            ),
+      ]),
+      min: min,
+      max: max,
+    );
+    return switch (f) {
+      InteractionTextField() => make(
+        InteractionQuestionType.text,
+        maxLength: f.maxLength,
+      ),
+      InteractionChoiceField() => make(
+        InteractionQuestionType.single,
+        options: f.options,
+      ),
+      InteractionMultiChoiceField() => make(
+        InteractionQuestionType.multiple,
+        options: f.options,
+        min: f.minSelected,
+        max: f.maxSelected,
+      ),
+      InteractionToggleField() => make(InteractionQuestionType.toggle),
+      _ => null,
+    };
+  }
+}
+
+/// A question (interaction/v1 Draft 10, §16): a standalone form with
+/// `intent: "question"`, one question or a group, answered with one
+/// `submit {revision, values}` or dismissed with `cancel`. Never an
+/// approval.
+///
+/// `values[questionId]` is a string (text), an option id (single), a list
+/// of option ids (multiple) or `true` (toggle).
+final class QuestionDocument extends InteractionDocument {
+  const QuestionDocument._(
+    super.raw, {
+    required this.questions,
+    this.title,
+    this.description,
+    this.submitLabel,
+  });
+
+  /// As on the wire: a question is a form.
+  @override
+  String get kind => 'form';
+
+  final LText? title;
+  final LText? description;
+  final LText? submitLabel;
+
+  final List<InteractionQuestion> questions;
+
+  /// More than one question: one card, one progress line, one submit.
+  bool get isGroup => questions.length > 1;
+
+  /// The question [id], or null.
+  InteractionQuestion? question(String id) {
+    for (final q in questions) {
+      if (q.id == id) return q;
+    }
+    return null;
+  }
+
+  /// How many questions [values] answer.
+  int answeredCount(Map<String, Object?> values) =>
+      questions.where((q) => q.isAnswered(values[q.id])).length;
+
+  /// Something is answered, and every required question is.
+  bool isComplete(Map<String, Object?> values) =>
+      answeredCount(values) > 0 &&
+      questions.every((q) => !q.required || q.isAnswered(values[q.id]));
+
+  /// [values] as sent: text trimmed, unanswered optional questions left
+  /// out.
+  Map<String, Object?> normalize(Map<String, Object?> values) => {
+    for (final q in questions)
+      if (q.isAnswered(values[q.id]))
+        q.id: switch (values[q.id]) {
+          final String s when q.type == InteractionQuestionType.text =>
+            s.trim(),
+          final List<Object?> l => List<Object?>.unmodifiable(l),
+          final v => v,
+        },
+  };
+
+  /// Local check of [values] with the form's rules (contract §4.3; the
+  /// platform checks again): `required`, `too_long`, `not_an_option`,
+  /// `duplicate`, `too_few`, `too_many`, `unknown_field`, ….
+  List<InteractionIssue> validate(Map<String, Object?> values) =>
+      validateInteractionValues(raw, {
+        ...normalize(values),
+        for (final k in values.keys)
+          if (question(k) == null) k: values[k],
+      });
+
+  /// Null when a field is of a type the question card does not draw: it is
+  /// then an ordinary form, so nothing of it is lost.
+  static QuestionDocument? _parse(Map<String, Object?> j) {
+    final form = FormDocument._parse(j);
+    final sent = j['fields'];
+    final questions = [
+      for (final f in form.fields) ?InteractionQuestion._of(f),
+    ];
+    if (questions.isEmpty ||
+        sent is! List ||
+        questions.length != sent.length ||
+        questions.any(
+          (q) =>
+              q.options.isEmpty &&
+              (q.type == InteractionQuestionType.single ||
+                  q.type == InteractionQuestionType.multiple),
+        )) {
+      return null;
+    }
+    return QuestionDocument._(
+      j,
+      title: form.title,
+      description: form.description,
+      submitLabel: form.submitLabel,
+      questions: List.unmodifiable(questions),
     );
   }
 }

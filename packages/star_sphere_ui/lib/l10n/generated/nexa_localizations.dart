@@ -4051,6 +4051,492 @@ abstract class NexaLocalizations {
   /// In en, this message translates to:
   /// **'This list has expired'**
   String get ixListExpired;
+
+  /// No description provided for @draftRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String draftRemove(String name);
+
+  /// No description provided for @draftUploading.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading {percent}%'**
+  String draftUploading(int percent);
+
+  /// No description provided for @draftReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to send'**
+  String get draftReady;
+
+  /// No description provided for @draftUploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploaded'**
+  String get draftUploaded;
+
+  /// No description provided for @draftFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not uploaded'**
+  String get draftFailed;
+
+  /// No description provided for @draftTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'You can attach up to {count} files to one message.'**
+  String draftTooMany(int count);
+
+  /// No description provided for @draftTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is larger than {size}.'**
+  String draftTooLarge(String name, String size);
+
+  /// No description provided for @draftTotalTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} wasn\'t added: the files together would exceed {size}.'**
+  String draftTotalTooLarge(String name, String size);
+
+  /// No description provided for @draftUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} isn\'t a supported type. Choose a PDF, PNG or JPEG.'**
+  String draftUnsupported(String name);
+
+  /// No description provided for @draftHeic.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is a HEIC photo this phone can\'t convert. Choose a JPEG or PNG.'**
+  String draftHeic(String name);
+
+  /// No description provided for @draftUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} couldn\'t be read.'**
+  String draftUnreadable(String name);
+
+  /// No description provided for @draftNeedsText.
+  ///
+  /// In en, this message translates to:
+  /// **'Write a message to send with the files.'**
+  String get draftNeedsText;
+
+  /// No description provided for @draftSendFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The files weren\'t sent. Your message is kept; tap Retry.'**
+  String get draftSendFailed;
+
+  /// No description provided for @draftBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait until the files finish uploading.'**
+  String get draftBusy;
+
+  /// No description provided for @draftTakePhotoSub.
+  ///
+  /// In en, this message translates to:
+  /// **'A photo of a page or a report'**
+  String get draftTakePhotoSub;
+
+  /// No description provided for @draftDocumentsSub.
+  ///
+  /// In en, this message translates to:
+  /// **'PDF, PNG or JPEG, up to {count} files'**
+  String draftDocumentsSub(int count);
+
+  /// No description provided for @draftPhotosSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose up to {count} photos'**
+  String draftPhotosSub(int count);
+
+  /// No description provided for @draftFilesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Attached files'**
+  String get draftFilesLabel;
+
+  /// No description provided for @draftPickFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open the picker. Try again.'**
+  String get draftPickFailed;
+
+  /// No description provided for @chatsToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get chatsToday;
+
+  /// No description provided for @chatsYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get chatsYesterday;
+
+  /// No description provided for @chatsThisWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'This week'**
+  String get chatsThisWeek;
+
+  /// No description provided for @chatsEarlier.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier'**
+  String get chatsEarlier;
+
+  /// No description provided for @chatsFilterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get chatsFilterAll;
+
+  /// No description provided for @chatsFilterOrders.
+  ///
+  /// In en, this message translates to:
+  /// **'Orders'**
+  String get chatsFilterOrders;
+
+  /// No description provided for @chatsFilterBookings.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookings'**
+  String get chatsFilterBookings;
+
+  /// No description provided for @chatsFilterCalls.
+  ///
+  /// In en, this message translates to:
+  /// **'Calls'**
+  String get chatsFilterCalls;
+
+  /// No description provided for @chatsSpeakerAssistant.
+  ///
+  /// In en, this message translates to:
+  /// **'Assistant'**
+  String get chatsSpeakerAssistant;
+
+  /// No description provided for @chatsSpeakerYou.
+  ///
+  /// In en, this message translates to:
+  /// **'You'**
+  String get chatsSpeakerYou;
+
+  /// No description provided for @chatsUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 unread message} other{{count} unread messages}}'**
+  String chatsUnread(int count);
+
+  /// No description provided for @chatsResults.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 result} other{{count} results}}'**
+  String chatsResults(int count);
+
+  /// No description provided for @chatsRenameTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename conversation'**
+  String get chatsRenameTitle;
+
+  /// No description provided for @chatsRenameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get chatsRenameLabel;
+
+  /// No description provided for @chatsClearSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get chatsClearSearch;
+
+  /// No description provided for @chatsDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation deleted'**
+  String get chatsDeleted;
+
+  /// No description provided for @chatsUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get chatsUndo;
+
+  /// No description provided for @mediaYou.
+  ///
+  /// In en, this message translates to:
+  /// **'You'**
+  String get mediaYou;
+
+  /// No description provided for @mediaResend.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend'**
+  String get mediaResend;
+
+  /// No description provided for @mediaOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get mediaOpen;
+
+  /// No description provided for @mediaPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo'**
+  String get mediaPhoto;
+
+  /// No description provided for @mediaClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get mediaClose;
+
+  /// No description provided for @mediaPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} photos'**
+  String mediaPhotos(int count);
+
+  /// No description provided for @mediaMorePhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} more photos'**
+  String mediaMorePhotos(int count);
+
+  /// No description provided for @mediaCounter.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo {index} of {total}'**
+  String mediaCounter(int index, int total);
+
+  /// No description provided for @turnSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get turnSent;
+
+  /// No description provided for @turnSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending'**
+  String get turnSending;
+
+  /// No description provided for @turnQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends when you\'re back online'**
+  String get turnQueued;
+
+  /// No description provided for @messageNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent'**
+  String get messageNotSent;
+
+  /// No description provided for @messageResend.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend'**
+  String get messageResend;
+
+  /// No description provided for @messageDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get messageDelete;
+
+  /// No description provided for @jumpNewMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 new message} other{{count} new messages}}'**
+  String jumpNewMessages(int count);
+
+  /// No description provided for @messageEditResend.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit and resend'**
+  String get messageEditResend;
+
+  /// No description provided for @messageDeleteForMe.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete for me'**
+  String get messageDeleteForMe;
+
+  /// Who asks (PROPOSED question card): the assistant's or the service's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Question from {name}'**
+  String questionFrom(String name);
+
+  /// Asker: the assistant, when the host gave no name.
+  ///
+  /// In en, this message translates to:
+  /// **'A question for you'**
+  String get questionFromAssistant;
+
+  /// Asker: a tool without a name.
+  ///
+  /// In en, this message translates to:
+  /// **'A question from a service'**
+  String get questionFromService;
+
+  /// Title of a group of questions without its own title.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 question} other{{count} questions}}'**
+  String questionCount(int count);
+
+  /// A group's progress line.
+  ///
+  /// In en, this message translates to:
+  /// **'{answered} of {total} answered'**
+  String questionProgress(String answered, String total);
+
+  /// No description provided for @questionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Required'**
+  String get questionRequired;
+
+  /// No description provided for @questionOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional'**
+  String get questionOptional;
+
+  /// No description provided for @questionSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send answer'**
+  String get questionSend;
+
+  /// No description provided for @questionSendAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Send answers'**
+  String get questionSendAll;
+
+  /// No description provided for @questionSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get questionSkip;
+
+  /// No description provided for @questionTypeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Or type your answer in the chat'**
+  String get questionTypeHint;
+
+  /// No description provided for @questionDraftKept.
+  ///
+  /// In en, this message translates to:
+  /// **'Your answers are saved'**
+  String get questionDraftKept;
+
+  /// No description provided for @questionSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get questionSending;
+
+  /// No description provided for @questionAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'Answered'**
+  String get questionAnswered;
+
+  /// No description provided for @questionByVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'By voice'**
+  String get questionByVoice;
+
+  /// No description provided for @questionSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped'**
+  String get questionSkipped;
+
+  /// No description provided for @questionExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Timed out'**
+  String get questionExpired;
+
+  /// No description provided for @questionCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get questionCancelled;
+
+  /// No description provided for @questionReplaced.
+  ///
+  /// In en, this message translates to:
+  /// **'Replaced'**
+  String get questionReplaced;
+
+  /// No description provided for @questionUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'The question was updated. Answer the new version.'**
+  String get questionUpdated;
+
+  /// A choice the service no longer offers.
+  ///
+  /// In en, this message translates to:
+  /// **'“{label}” is no longer available. Choose another.'**
+  String questionChoiceGone(String label);
+
+  /// The strip above the composer; the question's label follows it.
+  ///
+  /// In en, this message translates to:
+  /// **'A question is waiting for your answer'**
+  String get questionWaiting;
+
+  /// No description provided for @questionGoTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to the question'**
+  String get questionGoTo;
+
+  /// The composer's bar while it is tied to a question.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer to a question'**
+  String get questionReplyTo;
+
+  /// No description provided for @questionUntie.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel the answer'**
+  String get questionUntie;
+
+  /// No description provided for @questionViewOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'View only'**
+  String get questionViewOnly;
+
+  /// In a call, above numbered choices.
+  ///
+  /// In en, this message translates to:
+  /// **'Say the number or the name, or tap'**
+  String get questionSayChoice;
+
+  /// Screen reader: a numbered choice in a call.
+  ///
+  /// In en, this message translates to:
+  /// **'Choice {number}'**
+  String questionChoiceNumber(String number);
 }
 
 class _NexaLocalizationsDelegate

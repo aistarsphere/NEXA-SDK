@@ -46,9 +46,7 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  testWidgets('two quick taps on Talk open one call page', (
-    tester,
-  ) async {
+  testWidgets('two quick taps on Talk open one call page', (tester) async {
     await phone(tester);
     await init();
     await tester.pumpWidget(

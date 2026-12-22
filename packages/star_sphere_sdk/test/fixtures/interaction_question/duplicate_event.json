@@ -1,0 +1,241 @@
+{
+  "fixture": "duplicate_event",
+  "version": "interaction/v1 Draft 10",
+  "synthetic": true,
+  "note": "SYNTHETIC. The published question shape (form with intent question). Not real user, medical or merchant data.",
+  "description": "The same presentation delivered twice, then the answer recorded, then the presentation re-delivered: one card, resolved once.",
+  "events": [
+    {
+      "type": "interaction_presented",
+      "sequence": 20,
+      "interaction_id": "itx_q_dup",
+      "tool_call_id": "tc_dup",
+      "revision": 1,
+      "kind": "form",
+      "state": "presented",
+      "expires_at": null,
+      "supersedes": null,
+      "superseded_by": null,
+      "requires_tap": false,
+      "payload_version": null,
+      "answerable": [
+        "submit",
+        "cancel"
+      ],
+      "document": {
+        "schema": "interaction/v1",
+        "kind": "form",
+        "intent": "question",
+        "title": {
+          "ar": "قبل أن أبحث",
+          "en": "Before I search"
+        },
+        "fields": [
+          {
+            "id": "q_people",
+            "type": "choice",
+            "required": true,
+            "label": {
+              "ar": "الطعام لكم شخص؟",
+              "en": "How many people is the food for?"
+            },
+            "options": [
+              {
+                "id": "p1",
+                "label": {
+                  "ar": "شخص واحد",
+                  "en": "One person"
+                }
+              },
+              {
+                "id": "p2",
+                "label": {
+                  "ar": "شخصان",
+                  "en": "Two people"
+                }
+              },
+              {
+                "id": "p3_4",
+                "label": {
+                  "ar": "3 إلى 4",
+                  "en": "3 to 4"
+                }
+              },
+              {
+                "id": "p5_plus",
+                "label": {
+                  "ar": "أكثر من 4",
+                  "en": "More than 4"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "outcome": null,
+      "intent": "question",
+      "origin": "engine"
+    },
+    {
+      "type": "interaction_presented",
+      "sequence": 20,
+      "interaction_id": "itx_q_dup",
+      "tool_call_id": "tc_dup",
+      "revision": 1,
+      "kind": "form",
+      "state": "presented",
+      "expires_at": null,
+      "supersedes": null,
+      "superseded_by": null,
+      "requires_tap": false,
+      "payload_version": null,
+      "answerable": [
+        "submit",
+        "cancel"
+      ],
+      "document": {
+        "schema": "interaction/v1",
+        "kind": "form",
+        "intent": "question",
+        "title": {
+          "ar": "قبل أن أبحث",
+          "en": "Before I search"
+        },
+        "fields": [
+          {
+            "id": "q_people",
+            "type": "choice",
+            "required": true,
+            "label": {
+              "ar": "الطعام لكم شخص؟",
+              "en": "How many people is the food for?"
+            },
+            "options": [
+              {
+                "id": "p1",
+                "label": {
+                  "ar": "شخص واحد",
+                  "en": "One person"
+                }
+              },
+              {
+                "id": "p2",
+                "label": {
+                  "ar": "شخصان",
+                  "en": "Two people"
+                }
+              },
+              {
+                "id": "p3_4",
+                "label": {
+                  "ar": "3 إلى 4",
+                  "en": "3 to 4"
+                }
+              },
+              {
+                "id": "p5_plus",
+                "label": {
+                  "ar": "أكثر من 4",
+                  "en": "More than 4"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "outcome": null,
+      "intent": "question",
+      "origin": "engine"
+    },
+    {
+      "type": "interaction_updated",
+      "sequence": 21,
+      "interaction_id": "itx_q_dup",
+      "tool_call_id": "tc_dup",
+      "revision": 1,
+      "state": "presented",
+      "reason": null,
+      "superseded_by": null,
+      "outcome": {
+        "answered": {
+          "values": {
+            "q_people": "p2"
+          },
+          "at": "2026-12-19T10:00:00Z",
+          "via": "ui"
+        }
+      }
+    },
+    {
+      "type": "interaction_presented",
+      "sequence": 22,
+      "interaction_id": "itx_q_dup",
+      "tool_call_id": "tc_dup",
+      "revision": 1,
+      "kind": "form",
+      "state": "presented",
+      "expires_at": null,
+      "supersedes": null,
+      "superseded_by": null,
+      "requires_tap": false,
+      "payload_version": null,
+      "answerable": [
+        "submit",
+        "cancel"
+      ],
+      "document": {
+        "schema": "interaction/v1",
+        "kind": "form",
+        "intent": "question",
+        "title": {
+          "ar": "قبل أن أبحث",
+          "en": "Before I search"
+        },
+        "fields": [
+          {
+            "id": "q_people",
+            "type": "choice",
+            "required": true,
+            "label": {
+              "ar": "الطعام لكم شخص؟",
+              "en": "How many people is the food for?"
+            },
+            "options": [
+              {
+                "id": "p1",
+                "label": {
+                  "ar": "شخص واحد",
+                  "en": "One person"
+                }
+              },
+              {
+                "id": "p2",
+                "label": {
+                  "ar": "شخصان",
+                  "en": "Two people"
+                }
+              },
+              {
+                "id": "p3_4",
+                "label": {
+                  "ar": "3 إلى 4",
+                  "en": "3 to 4"
+                }
+              },
+              {
+                "id": "p5_plus",
+                "label": {
+                  "ar": "أكثر من 4",
+                  "en": "More than 4"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "outcome": null,
+      "intent": "question",
+      "origin": "engine"
+    }
+  ]
+}

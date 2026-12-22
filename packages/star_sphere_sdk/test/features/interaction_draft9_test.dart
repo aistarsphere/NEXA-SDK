@@ -1309,6 +1309,29 @@ void main() {
       expect(c.interactions.single.id, 'itx_R1');
     });
 
+    test('a form the user already sent is not relabelled cancelled when '
+        'its session ends (seen on the Nubia: «cancelled» over «sent»)', () {
+      c
+        ..ingest(_presented('itx_F2', 'form'))
+        ..ingest(
+          _updated(
+            'itx_F2',
+            'presented',
+            outcome: {
+              'submitted': {
+                'values': {'range': ''},
+                'at': '2026-12-20T00:17:36Z',
+              },
+            },
+          ),
+        )
+        ..ingest(_event('session_ended', {'reason': 'ended'}));
+      final f = c.interaction('itx_F2')!;
+      expect(f.view.state, isNot(InteractionState.cancelled));
+      expect(f.view.reason, isNot('session_ended'));
+      expect(f.view.outcome?.submitted, isNotNull);
+    });
+
     test('not ended by session_ended, by the host ending the session, or '
         'by a new session', () async {
       c

@@ -1,0 +1,80 @@
+{
+  "fixture": "single_text_escape",
+  "version": "interaction/v1 Draft 10",
+  "synthetic": true,
+  "note": "SYNTHETIC. The published question shape (form with intent question). Not real user, medical or merchant data.",
+  "description": "One text question from a tool, with an escape choice (lab reference range; synthetic values).",
+  "view": {
+    "interaction_id": "itx_q_lab",
+    "tool_call_id": "tc_lab_1",
+    "revision": 1,
+    "kind": "form",
+    "state": "presented",
+    "expires_at": null,
+    "supersedes": null,
+    "superseded_by": null,
+    "requires_tap": false,
+    "payload_version": null,
+    "answerable": [
+      "submit",
+      "cancel"
+    ],
+    "document": {
+      "schema": "interaction/v1",
+      "kind": "form",
+      "intent": "question",
+      "title": {
+        "ar": "سؤال واحد حتى أكمل",
+        "en": "One question to finish"
+      },
+      "fields": [
+        {
+          "id": "q_range",
+          "type": "text",
+          "required": false,
+          "label": {
+            "ar": "ما المدى الطبيعي المطبوع بجانب الفيريتين في ورقة التحليل؟",
+            "en": "What normal range is printed next to Ferritin on the report?"
+          },
+          "help": {
+            "ar": "أحتاجه لأقول إن كانت النتيجة 45 ng/mL طبيعية. لن أخمّن المدى.",
+            "en": "I need it to say whether 45 ng/mL is normal. I won't guess the range."
+          },
+          "max_length": 80
+        },
+        {
+          "id": "not_printed",
+          "type": "toggle",
+          "required": false,
+          "label": {
+            "ar": "غير مطبوع في الورقة",
+            "en": "Not printed on the sheet"
+          }
+        }
+      ]
+    },
+    "outcome": null,
+    "intent": "question",
+    "origin": "tool"
+  },
+  "answers": {
+    "text": {
+      "action": "submit",
+      "revision": 1,
+      "values": {
+        "q_range": "30 – 400"
+      }
+    },
+    "escape": {
+      "action": "submit",
+      "revision": 1,
+      "values": {
+        "not_printed": true
+      }
+    },
+    "skip": {
+      "action": "cancel",
+      "revision": 1
+    }
+  }
+}

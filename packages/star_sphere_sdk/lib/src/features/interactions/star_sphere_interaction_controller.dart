@@ -384,6 +384,22 @@ final class StarSphereAnswerResult {
   bool get ok => status == StarSphereAnswerStatus.accepted;
 }
 
+/// A choice of a question that is no longer offered: the
+/// platform refused it, or a newer revision dropped it. The card hides it
+/// and names it ("«Family» is no longer available").
+@immutable
+final class StarSphereWithdrawnChoice {
+  const StarSphereWithdrawnChoice({
+    required this.questionId,
+    required this.optionId,
+    required this.label,
+  });
+
+  final String questionId;
+  final String optionId;
+  final LText label;
+}
+
 /// Keeps the session's interaction/v1 interactions (reviews, forms,
 /// cards) and answers them through the platform (handoff §3–§7).
 ///
@@ -783,6 +799,34 @@ final class StarSphereInteractionController extends ChangeNotifier {
   StarSphereInteraction? interaction(String interactionId) =>
       _entries[interactionId] ?? _stored[interactionId];
 
+  /// Whether ending [sessionId] would close something the user can still
+  /// answer, or cut an approved operation: a question, a form or a review.
+  /// A list to pick from is not work.
+  ///
+  /// A question of a delivered message ([delivered], by tool call) waits on
+  /// the platform and is presented again: it needs no session either.
+  bool hasOpenWork(
+    String sessionId, {
+    bool Function(String toolCallId)? delivered,
+  }) =>
+      _sessionId == sessionId &&
+      _entries.values.any(
+        (e) =>
+            !e.closedLocally &&
+            !(e.view.outcome?.isRecorded ?? false) &&
+            !(e.view.kind == InteractionKind.question &&
+                (delivered?.call(e.view.toolCallId) ?? false)) &&
+            e.view.kind != InteractionKind.cards &&
+            !e.view.kind.isHistory &&
+            switch (e.view.state) {
+              InteractionState.pending ||
+              InteractionState.presented ||
+              InteractionState.approved ||
+              InteractionState.executing => true,
+              _ => false,
+            },
+      );
+
   /// The interactions of a tool call, oldest first.
   List<StarSphereInteraction> forToolCall(String toolCallId) => [
     for (final e in interactions)
@@ -865,8 +909,12 @@ final class StarSphereInteractionController extends ChangeNotifier {
       // A receipt is history: it did not end with its session, so it is
       // drawn again exactly as it was.
       final history = s.view.kind.isHistory;
+      // A form or question the user already sent stays sent: the platform
+      // keeps it `presented` until its tool resumes, and the session's end
+      // must not relabel the answer as cancelled.
       final waiting =
           !history &&
+          s.view.outcome?.submitted == null &&
           (s.view.state == InteractionState.pending ||
               s.view.state == InteractionState.presented);
       _stored[id] = StarSphereInteraction(
@@ -968,6 +1016,10 @@ final class StarSphereInteractionController extends ChangeNotifier {
     }
     _armTimers.clear();
     _answered.clear();
+    _simulators.clear();
+    _withdrawn.clear();
+    _bypassed.clear();
+    _tie.value = null;
     _entries.clear();
     _sequence.clear();
     _order.clear();
@@ -982,9 +1034,12 @@ final class StarSphereInteractionController extends ChangeNotifier {
       if (value.view.isTerminal || value.closedLocally) continue;
       // A receipt never ends with its session.
       if (value.view.kind.isHistory) continue;
+      // A simulated dev fixture belongs to no session.
+      if (_simulators.containsKey(key)) continue;
       final s = value.view.state;
       final cancel =
-          s == InteractionState.pending || s == InteractionState.presented;
+          value.view.outcome?.submitted == null &&
+          (s == InteractionState.pending || s == InteractionState.presented);
       _entries[key] = value.copyWith(
         view: value.view.copyWith(
           state: cancel ? InteractionState.cancelled : null,
@@ -1140,10 +1195,13 @@ final class StarSphereInteractionController extends ChangeNotifier {
 
   final Set<String> _fetching = {};
 
+  /// Kinds kept only when the session negotiated their token (Draft 9,
+  /// and Draft 10's `question`).
   static const Set<InteractionKind> _draft9Kinds = {
     InteractionKind.form,
     InteractionKind.detail,
     InteractionKind.receipt,
+    InteractionKind.question,
   };
 
   /// Interactions whose missing document was already asked for.
@@ -1174,7 +1232,8 @@ final class StarSphereInteractionController extends ChangeNotifier {
     // Draft 9 document kinds only for a session that negotiated them (the
     // platform sends no other; before Draft 9 these kinds were unknown).
     if (_draft9Kinds.contains(view.kind) &&
-        !grants(InteractionCapabilities.forKind(view.kind)!)) {
+        !grants(InteractionCapabilities.forKind(view.kind)!) &&
+        !_simulators.containsKey(view.interactionId)) {
       _diagnostics.record('chat.interaction_dropped', {
         'interaction_id': view.interactionId,
         'reason': 'kind_not_granted',
@@ -1195,9 +1254,17 @@ final class StarSphereInteractionController extends ChangeNotifier {
       final newRank = InteractionLifecycle.rank(view.state);
       if (newRank < oldRank) return false;
       if (old.isTerminal && view.state != old.state) return false;
-      final merged = view.document == null && old.document != null
+      var merged = view.document == null && old.document != null
           ? view.copyWith(document: old.document)
           : view;
+      // A recorded answer is recorded once (contract §2.3, §15.2): a later
+      // full view of the same revision without it (a re-delivered
+      // presentation) never reopens what the user answered.
+      if ((old.outcome?.isRecorded ?? false) &&
+          !(merged.outcome?.isRecorded ?? false) &&
+          merged.revision == old.revision) {
+        merged = merged.copyWith(outcome: old.outcome, answerable: const {});
+      }
       final revised =
           view.revision > old.revision &&
           _answered.contains(id) &&
@@ -1253,6 +1320,10 @@ final class StarSphereInteractionController extends ChangeNotifier {
         retryAt: rateLimitedUntil,
       );
       _place(view);
+      _replaceWaitingQuestion(view);
+      if (older != null && view.kind == InteractionKind.question) {
+        _carryQuestionDraft(older, id);
+      }
       if (older != null && _replacesAnswered(older)) {
         _markReviewUpdated(id, replaced: older);
       } else if (view.kind == InteractionKind.proposal &&
@@ -1270,6 +1341,28 @@ final class StarSphereInteractionController extends ChangeNotifier {
       unawaited(_fetchUnknown(newer));
     }
     return true;
+  }
+
+  /// A question of a delivered message that was not answered waits, and is
+  /// presented again in the next session under a new id: the earlier copy
+  /// (closed with its session) goes, so it is on screen once.
+  void _replaceWaitingQuestion(InteractionView view) {
+    final message = view.messageId;
+    if (view.kind != InteractionKind.question || message == null) return;
+    bool same(StarSphereInteraction e) =>
+        e.id != view.interactionId &&
+        e.view.kind == InteractionKind.question &&
+        e.view.messageId == message &&
+        e.view.toolCallId == view.toolCallId &&
+        !(e.view.outcome?.isRecorded ?? false);
+    for (final e in List.of(_entries.values)) {
+      if (same(e)) _hidden.add(e.id);
+    }
+    final gone = {
+      for (final e in _stored.values)
+        if (same(e)) e.id,
+    };
+    gone.forEach(_stored.remove);
   }
 
   /// The interaction [view] replaces: its `supersedes`, else an entry whose
@@ -1341,10 +1434,10 @@ final class StarSphereInteractionController extends ChangeNotifier {
   void _place(InteractionView view) {
     final id = view.interactionId;
     final older = view.supersedes;
-    final at = older == null || view.kind != InteractionKind.proposal
+    final at = older == null || !_inPlace(view.kind)
         ? -1
         : _order.indexOf(older);
-    if (at >= 0 && _entries[older]?.view.kind == InteractionKind.proposal) {
+    if (at >= 0 && _entries[older]?.view.kind == view.kind) {
       _order.insert(at, id);
     } else {
       _order.add(id);
@@ -1357,9 +1450,9 @@ final class StarSphereInteractionController extends ChangeNotifier {
     // Only a review replaces a review in place. Nothing else is ever
     // closed locally because something arrived (contract §15.3): the
     // platform's `interaction_updated superseded` says who closes whom.
-    if (older != null && view.kind == InteractionKind.proposal) {
+    if (older != null && _inPlace(view.kind)) {
       final o = _entries[older];
-      if (o != null && o.view.kind == InteractionKind.proposal) {
+      if (o != null && o.view.kind == view.kind) {
         _hidden.add(older);
         if (!o.view.isTerminal) {
           _entries[older] = o.copyWith(
@@ -1375,11 +1468,17 @@ final class StarSphereInteractionController extends ChangeNotifier {
     }
     final newer = view.supersededBy;
     if (newer != null &&
-        view.kind == InteractionKind.proposal &&
-        _entries.containsKey(newer)) {
+        _inPlace(view.kind) &&
+        _entries[newer]?.view.kind == view.kind) {
       _hidden.add(id);
     }
   }
+
+  /// A newer revision takes the older one's place (and hides it): a
+  /// review, and a question ("the old card is replaced", never
+  /// two copies).
+  static bool _inPlace(InteractionKind kind) =>
+      kind == InteractionKind.proposal || kind == InteractionKind.question;
 
   /// The view's `expires_at`; for a list or a detail without one, its
   /// document's own `expires_at` (Draft 9: the platform expires it then).
@@ -1500,6 +1599,10 @@ final class StarSphereInteractionController extends ChangeNotifier {
 
   /// `GET …/interactions/{id}`: replaces the view with the platform's.
   Future<InteractionView?> refresh(String interactionId) async {
+    // A simulated interaction (dev fixtures) is not on the platform.
+    if (_simulators.containsKey(interactionId)) {
+      return _entries[interactionId]?.view;
+    }
     final sid = _sessionId;
     if (sid == null || !enabled) return null;
     try {
@@ -1543,6 +1646,8 @@ final class StarSphereInteractionController extends ChangeNotifier {
   }
 
   void _drop(String id) {
+    _simulators.remove(id);
+    _withdrawn.remove(id);
     _entries.remove(id);
     _sequence.remove(id);
     _order.remove(id);
@@ -1550,6 +1655,289 @@ final class StarSphereInteractionController extends ChangeNotifier {
     _timers.remove(id)?.cancel();
     _armTimers.remove(id)?.cancel();
     _answered.remove(id);
+  }
+
+  // ----------------------------------------------- questions (§16)
+
+  /// Answers of simulated interactions (dev fixtures), by id: answered
+  /// locally, never sent, never stored.
+  final Map<String, Future<InteractionView> Function(InteractionAnswer)>
+  _simulators = {};
+
+  /// Choices the platform refused or a newer revision no longer offers, by
+  /// question interaction.
+  final Map<String, List<StarSphereWithdrawnChoice>> _withdrawn = {};
+
+  /// Open questions the user wrote something else after (the waiting
+  /// strip shows for them).
+  final Set<String> _bypassed = {};
+
+  final ValueNotifier<String?> _tie = ValueNotifier(null);
+
+  /// DEV ONLY / SIMULATED: shows [view] as if the platform had presented
+  /// it, whatever the session negotiated, and answers it with [answer]
+  /// instead of the answer route (no network). It is never written to the
+  /// snapshot store and never re-read from the platform. Used by
+  /// `StarSphereQuestionFixtures`; never call it with real data.
+  void presentSimulated(
+    InteractionView view, {
+    required Future<InteractionView> Function(InteractionAnswer answer) answer,
+  }) {
+    if (_disposed) return;
+    _simulators[view.interactionId] = answer;
+    if (_upsert(view)) {
+      _diagnostics.record('chat.interaction_simulated', {
+        'interaction_id': view.interactionId,
+        'kind': view.kind.name,
+      });
+      _notify();
+    }
+  }
+
+  /// DEV ONLY / SIMULATED: applies an `interaction_updated` payload to a
+  /// simulated interaction (a fixture's expiry, supersession, …).
+  void updateSimulated(String interactionId, Map<String, Object?> update) {
+    final e = _entries[interactionId];
+    if (e == null || !_simulators.containsKey(interactionId)) return;
+    if (_upsert(e.view.applyUpdate(update))) _notify();
+  }
+
+  /// Whether [interactionId] is a simulated (dev fixture) interaction.
+  bool isSimulated(String interactionId) =>
+      _simulators.containsKey(interactionId);
+
+  /// Whether [interactionId] is a question the user can still answer
+  /// (presented, not answered, not ended, not expired on this device).
+  bool _questionOpen(String interactionId) {
+    final e = _entries[interactionId];
+    return e != null &&
+        !_hidden.contains(interactionId) &&
+        e.view.kind == InteractionKind.question &&
+        e.view.document is QuestionDocument &&
+        !e.view.isTerminal &&
+        !e.closedLocally &&
+        !(e.view.outcome?.isRecorded ?? false) &&
+        !e.isExpired();
+  }
+
+  /// The open questions of this conversation, oldest first.
+  List<StarSphereInteraction> get openQuestions => [
+    for (final id in _order)
+      if (_questionOpen(id)) _entries[id]!,
+  ];
+
+  /// The open question the waiting strip names: the newest one the user
+  /// wrote something else after ([noteUserMessage]), or one that came back
+  /// open with a reopened conversation ([StarSphereInteraction.restored]);
+  /// null when none.
+  StarSphereInteraction? get waitingQuestion {
+    for (final e in openQuestions.reversed) {
+      if (_bypassed.contains(e.id) || e.restored) return e;
+    }
+    return null;
+  }
+
+  /// The user sent an ordinary message (not an answer): the questions open
+  /// now are still waiting, and the strip above the composer says so. The
+  /// message never answers them.
+  void noteUserMessage() {
+    var changed = false;
+    for (final e in openQuestions) {
+      changed = _bypassed.add(e.id) || changed;
+    }
+    if (changed) _notify();
+  }
+
+  /// The question the composer answers (the user tapped the card's hint or
+  /// the waiting strip), or null: then a typed message is an ordinary
+  /// message. Untied by itself when that question is no longer open.
+  ValueListenable<String?> get composerTie => _tie;
+
+  /// Ties the composer to question [interactionId] (only one with a text
+  /// question open). Returns whether it is tied.
+  bool tieComposer(String interactionId) {
+    if (!_questionOpen(interactionId) ||
+        textQuestionOf(interactionId) == null) {
+      return false;
+    }
+    _tie.value = interactionId;
+    return true;
+  }
+
+  /// The ✕ of the composer's question bar: what is typed is an ordinary
+  /// message again.
+  void untieComposer() => _tie.value = null;
+
+  /// The text question a typed answer goes to: the first text question of
+  /// [interactionId] without an answer in its draft, else its first text
+  /// question; null when it has none (choices are answered on the card).
+  InteractionQuestion? textQuestionOf(String interactionId) {
+    final e = _entries[interactionId];
+    final q = e?.view.question;
+    if (q == null) return null;
+    final draft = e!.lastValues ?? const <String, Object?>{};
+    InteractionQuestion? first;
+    for (final x in q.questions) {
+      if (x.type != InteractionQuestionType.text) continue;
+      first ??= x;
+      if (!x.isAnswered(draft[x.id])) return x;
+    }
+    return first;
+  }
+
+  /// The user's unsent answers of question [interactionId] ("your answers
+  /// are kept"): kept on the controller, so they survive the card being
+  /// scrolled away, the surface remounting and a refused answer. Nothing
+  /// is sent and nothing is notified. Never log them.
+  void keepDraft(String interactionId, Map<String, Object?> values) {
+    final e = _entries[interactionId];
+    if (e == null || e.answering != null) return;
+    _entries[interactionId] = e.copyWith(lastValues: Map.of(values));
+  }
+
+  /// The choices of [interactionId] that are no longer offered (refused by
+  /// the platform, or gone from the newer revision): hidden on the card
+  /// with "no longer available".
+  List<StarSphereWithdrawnChoice> withdrawnChoices(String interactionId) =>
+      _withdrawn[interactionId] ?? const [];
+
+  /// Sends question [interactionId]'s answers: `submit {revision, values}`
+  /// (contract §16.4). Checked locally first; issues and a network failure keep
+  /// the values ([StarSphereInteraction.lastValues]); a retry sends the
+  /// same values for the same revision. Never an approval.
+  Future<StarSphereAnswerResult> submitQuestion(
+    String interactionId,
+    Map<String, Object?> values,
+  ) => answer(interactionId, InteractionAction.submit, values: values);
+
+  /// Skips question [interactionId] (when the platform accepts `cancel`):
+  /// `cancel {revision}`.
+  Future<StarSphereAnswerResult> skipQuestion(String interactionId) {
+    final v = _entries[interactionId]?.view;
+    if (v?.question == null ||
+        !v!.answerable.contains(InteractionAction.cancel)) {
+      return Future.value(_refuse('not_answerable'));
+    }
+    return cancel(interactionId);
+  }
+
+  /// The composer is tied to question [interactionId]: [text] answers its
+  /// text question ([textQuestionOf]) through the answer route, together
+  /// with whatever the card already holds. Never a chat message. The
+  /// composer stays tied when the answer is refused.
+  Future<StarSphereAnswerResult> answerQuestionWithText(
+    String interactionId,
+    String text,
+  ) async {
+    final target = textQuestionOf(interactionId);
+    final e = _entries[interactionId];
+    if (target == null || e == null) return _refuse('no_text_question');
+    final values = {...?e.lastValues, target.id: text};
+    keepDraft(interactionId, values);
+    final r = await submitQuestion(interactionId, values);
+    if (r.ok && _tie.value == interactionId) _tie.value = null;
+    return r;
+  }
+
+  /// A newer revision of a question keeps the user's draft for the
+  /// questions and choices it still has; a choice it no longer offers is
+  /// withdrawn (the card says so).
+  void _carryQuestionDraft(String older, String id) {
+    final draft = _entries[older]?.lastValues;
+    final oldDoc = _entries[older]?.view.question;
+    final e = _entries[id];
+    final q = e?.view.question;
+    if (e == null || q == null) return;
+    if (_bypassed.contains(older)) _bypassed.add(id);
+    if (_tie.value == older) _tie.value = id;
+    if (draft == null || oldDoc == null) return;
+    final kept = <String, Object?>{};
+    final gone = <StarSphereWithdrawnChoice>[];
+    for (final MapEntry(key: qid, :value) in draft.entries) {
+      final now = q.question(qid);
+      final was = oldDoc.question(qid);
+      if (now == null || was == null || now.type != was.type) continue;
+      if (now.type == InteractionQuestionType.text ||
+          now.type == InteractionQuestionType.toggle) {
+        kept[qid] = value;
+        continue;
+      }
+      final picked = value is List
+          ? value.whereType<String>()
+          : [if (value is String) value];
+      final still = <String>[];
+      for (final o in picked) {
+        if (now.option(o) != null) {
+          still.add(o);
+        } else if (was.option(o) case final opt?) {
+          gone.add(
+            StarSphereWithdrawnChoice(
+              questionId: qid,
+              optionId: o,
+              label: opt.label,
+            ),
+          );
+        }
+      }
+      if (now.type == InteractionQuestionType.multiple) {
+        if (still.isNotEmpty) kept[qid] = still;
+      } else if (still.isNotEmpty) {
+        kept[qid] = still.first;
+      }
+    }
+    _entries[id] = e.copyWith(lastValues: kept);
+    if (gone.isNotEmpty) _withdrawn[id] = gone;
+  }
+
+  /// A 422 refused chosen options (`not_an_option`, `option_disabled`,
+  /// `option_unavailable`): they are withdrawn from the card and from the
+  /// draft; every other answer is kept.
+  void _withdrawRefused(
+    String id,
+    Map<String, Object?> sent,
+    List<InteractionIssue> issues,
+  ) {
+    final e = _entries[id];
+    final q = e?.view.question;
+    if (e == null || q == null) return;
+    const codes = {'not_an_option', 'option_disabled', 'option_unavailable'};
+    final draft = {...?e.lastValues};
+    final gone = [...withdrawnChoices(id)];
+    for (final issue in issues) {
+      if (!codes.contains(issue.code)) continue;
+      final question = q.question(issue.field);
+      if (question == null || question.options.isEmpty) {
+        continue;
+      }
+      final v = sent[question.id];
+      final picked = v is List ? v.whereType<String>() : [if (v is String) v];
+      for (final o in picked) {
+        final opt = question.option(o);
+        if (opt == null ||
+            gone.any((g) => g.questionId == question.id && g.optionId == o)) {
+          continue;
+        }
+        gone.add(
+          StarSphereWithdrawnChoice(
+            questionId: question.id,
+            optionId: o,
+            label: opt.label,
+          ),
+        );
+      }
+      draft.remove(question.id);
+    }
+    _withdrawn[id] = gone;
+    // The withdrawn choice says it itself: no second line under it.
+    _entries[id] = e.copyWith(
+      lastValues: draft,
+      issues: [
+        for (final i in e.issues)
+          if (!(codes.contains(i.code) &&
+              gone.any((g) => g.questionId == i.field)))
+            i,
+      ],
+    );
   }
 
   // ------------------------------------------------------------- answers
@@ -1658,11 +2046,15 @@ final class StarSphereInteractionController extends ChangeNotifier {
     InteractionAction.approve: {InteractionKind.proposal},
     InteractionAction.reject: {InteractionKind.proposal},
     InteractionAction.edit: {InteractionKind.proposal},
-    InteractionAction.cancel: {InteractionKind.proposal, InteractionKind.form},
+    InteractionAction.cancel: {
+      InteractionKind.proposal,
+      InteractionKind.form,
+      InteractionKind.question,
+    },
     InteractionAction.select: {InteractionKind.cards, InteractionKind.detail},
     InteractionAction.invoke: {InteractionKind.cards, InteractionKind.detail},
     InteractionAction.more: {InteractionKind.cards},
-    InteractionAction.submit: {InteractionKind.form},
+    InteractionAction.submit: {InteractionKind.form, InteractionKind.question},
   };
 
   /// Answers [interactionId] with [action] for the revision currently
@@ -1693,9 +2085,10 @@ final class StarSphereInteractionController extends ChangeNotifier {
         code: 'in_flight',
       );
     }
+    final simulate = _simulators[interactionId];
     final sid = _sessionId;
-    if (sid == null) return _refuse('no_session');
-    if (!enabled) return _refuse('not_granted');
+    if (sid == null && simulate == null) return _refuse('no_session');
+    if (!enabled && simulate == null) return _refuse('not_granted');
     // Never queued for later: the user answers again once connected.
     if (!answersAvailable) return _refuse('offline');
     final view = entry.view;
@@ -1727,6 +2120,30 @@ final class StarSphereInteractionController extends ChangeNotifier {
     }
     final InteractionAnswer body;
     switch (action) {
+      case InteractionAction.submit when view.kind == InteractionKind.question:
+        final q = view.question;
+        if (q == null) return _refuse('no_form');
+        final v = values ?? const <String, Object?>{};
+        final issues = q.validate(v);
+        if (issues.isNotEmpty) {
+          _entries[interactionId] = entry.copyWith(
+            issues: issues,
+            lastValues: Map.of(v),
+            lastError: 'invalid_values',
+          );
+          _diagnostics.record('chat.interaction_values_refused', {
+            'interaction_id': interactionId,
+            'issues': issues.length,
+            'local': true,
+          });
+          _notify();
+          return StarSphereAnswerResult(
+            StarSphereAnswerStatus.invalidValues,
+            code: 'invalid_values',
+            issues: issues,
+          );
+        }
+        body = InteractionAnswer.submit(view, q.normalize(v));
       case InteractionAction.edit || InteractionAction.submit:
         final submit = action == InteractionAction.submit;
         final form = submit ? view.form : view.proposal?.form;
@@ -1807,17 +2224,25 @@ final class StarSphereInteractionController extends ChangeNotifier {
       'revision': view.revision,
     });
     try {
-      final result = await api.answerInteraction(sid, interactionId, body);
+      final result = simulate != null
+          ? await simulate(body)
+          : await api.answerInteraction(sid!, interactionId, body);
       if (!_disposed) {
         // Merged while the answer is still marked in flight, so an `edit`'s
         // new revision is known to be the user's own re-price. `invoked`
         // belongs to this response only: it is not kept on the entry.
         _upsert(result.invoked == null ? result : result.copyWith());
         _release(interactionId, clearIssues: true);
+        _withdrawn.remove(interactionId);
       }
       return _accepted(interactionId, action, result);
     } on StarSphereInteractionException catch (e) {
-      return _onAnswerError(interactionId, action, e);
+      final r = await _onAnswerError(interactionId, action, e);
+      if (view.kind == InteractionKind.question &&
+          r.status == StarSphereAnswerStatus.invalidValues) {
+        _withdrawRefused(interactionId, body.values ?? const {}, r.issues);
+      }
+      return r;
     } on NexaException catch (e) {
       return _onAnswerFailure(interactionId, action, e);
     } finally {
@@ -2075,6 +2500,8 @@ final class StarSphereInteractionController extends ChangeNotifier {
 
   void _notify() {
     if (_disposed) return;
+    final tied = _tie.value;
+    if (tied != null && !_questionOpen(tied)) _tie.value = null;
     notifyListeners();
     _schedulePersist();
   }
@@ -2109,7 +2536,8 @@ final class StarSphereInteractionController extends ChangeNotifier {
     final sig = StringBuffer(cid);
     for (final id in _order) {
       final e = _entries[id];
-      if (e == null) continue;
+      // Simulated (dev fixtures): never written into the real history.
+      if (e == null || _simulators.containsKey(id)) continue;
       if (_hidden.contains(id)) {
         drop.add(id);
         sig.write('|$id:x');
@@ -2152,6 +2580,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _tie.dispose();
     _onlineSource?.removeListener(_onOnlineSource);
     _onlineSource = null;
     _entities?.removeListener(_onEntities);

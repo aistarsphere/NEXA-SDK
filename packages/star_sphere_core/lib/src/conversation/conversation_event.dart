@@ -198,7 +198,26 @@ sealed class ConversationEvent with _$ConversationEvent {
     @MessageIdConverter() required MessageId messageId,
     required FinishReason finishReason,
     String? fullText,
+
+    /// conversation-delivery/v1: a message of its own that arrived later
+    /// (finished background work, or the app's backend): `{delivery_id,
+    /// kind, operation_id, tool_call_id?}`. It has no started event and
+    /// never ends another reply that is streaming.
+    Map<String, Object?>? delivery,
   }) = AssistantMessageCompletedEvent;
+
+  /// conversation-delivery/v1: something was added to **another**
+  /// conversation of the user (`reason`: `message_delivered`, open set).
+  const factory ConversationEvent.conversationUpdated({
+    @EventIdConverter() required EventId eventId,
+    @SessionIdConverter() required SessionId sessionId,
+    required int sequence,
+    required DateTime occurredAt,
+    required String conversationId,
+    String? messageId,
+    @Default(0) int unreadCount,
+    String? reason,
+  }) = ConversationUpdatedEvent;
 
   /// A message (user or assistant) failed terminally.
   const factory ConversationEvent.messageFailed({
@@ -463,6 +482,12 @@ sealed class ConversationEvent with _$ConversationEvent {
             if (!_voiceOptional.containsKey(key) || _voiceOptional[key]!(value))
               key: value,
         });
+      }
+      if (type == 'assistant_message_completed' &&
+          json['delivery'] != null &&
+          json['delivery'] is! Map) {
+        // The text matters more than a malformed optional member.
+        return ConversationEvent.fromJson({...json}..remove('delivery'));
       }
       if (type == 'tool_call_progress') {
         // Optional members of a newer contract: a malformed one is

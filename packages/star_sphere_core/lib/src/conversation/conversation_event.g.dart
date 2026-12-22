@@ -261,6 +261,7 @@ AssistantMessageCompletedEvent _$AssistantMessageCompletedEventFromJson(
   messageId: const MessageIdConverter().fromJson(json['message_id'] as String),
   finishReason: $enumDecode(_$FinishReasonEnumMap, json['finish_reason']),
   fullText: json['full_text'] as String?,
+  delivery: json['delivery'] as Map<String, dynamic>?,
   $type: json['type'] as String?,
 );
 
@@ -274,6 +275,7 @@ Map<String, dynamic> _$AssistantMessageCompletedEventToJson(
   'message_id': const MessageIdConverter().toJson(instance.messageId),
   'finish_reason': _$FinishReasonEnumMap[instance.finishReason]!,
   'full_text': ?instance.fullText,
+  'delivery': ?instance.delivery,
   'type': instance.$type,
 };
 
@@ -283,6 +285,34 @@ const _$FinishReasonEnumMap = {
   FinishReason.cancelled: 'cancelled',
   FinishReason.error: 'error',
   FinishReason.toolCalls: 'tool_calls',
+};
+
+ConversationUpdatedEvent _$ConversationUpdatedEventFromJson(
+  Map<String, dynamic> json,
+) => ConversationUpdatedEvent(
+  eventId: const EventIdConverter().fromJson(json['event_id'] as String),
+  sessionId: const SessionIdConverter().fromJson(json['session_id'] as String),
+  sequence: (json['sequence'] as num).toInt(),
+  occurredAt: DateTime.parse(json['occurred_at'] as String),
+  conversationId: json['conversation_id'] as String,
+  messageId: json['message_id'] as String?,
+  unreadCount: (json['unread_count'] as num?)?.toInt() ?? 0,
+  reason: json['reason'] as String?,
+  $type: json['type'] as String?,
+);
+
+Map<String, dynamic> _$ConversationUpdatedEventToJson(
+  ConversationUpdatedEvent instance,
+) => <String, dynamic>{
+  'event_id': const EventIdConverter().toJson(instance.eventId),
+  'session_id': const SessionIdConverter().toJson(instance.sessionId),
+  'sequence': instance.sequence,
+  'occurred_at': instance.occurredAt.toIso8601String(),
+  'conversation_id': instance.conversationId,
+  'message_id': ?instance.messageId,
+  'unread_count': instance.unreadCount,
+  'reason': ?instance.reason,
+  'type': instance.$type,
 };
 
 MessageFailedEvent _$MessageFailedEventFromJson(

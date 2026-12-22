@@ -1245,5 +1245,265 @@
     }
   },
   "ixConfirmArmingNote": "The button turns on in a moment, so it isn't tapped by mistake.",
-  "ixListExpired": "This list has expired"
+  "ixListExpired": "This list has expired",
+  "draftRemove": "Remove {name}",
+  "@draftRemove": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "draftUploading": "Uploading {percent}%",
+  "@draftUploading": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "draftReady": "Ready to send",
+  "draftUploaded": "Uploaded",
+  "draftFailed": "Not uploaded",
+  "draftTooMany": "You can attach up to {count} files to one message.",
+  "@draftTooMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "draftTooLarge": "{name} is larger than {size}.",
+  "@draftTooLarge": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "draftTotalTooLarge": "{name} wasn't added: the files together would exceed {size}.",
+  "@draftTotalTooLarge": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "draftUnsupported": "{name} isn't a supported type. Choose a PDF, PNG or JPEG.",
+  "@draftUnsupported": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "draftHeic": "{name} is a HEIC photo this phone can't convert. Choose a JPEG or PNG.",
+  "@draftHeic": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "draftUnreadable": "{name} couldn't be read.",
+  "@draftUnreadable": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "draftNeedsText": "Write a message to send with the files.",
+  "draftSendFailed": "The files weren't sent. Your message is kept; tap Retry.",
+  "draftBusy": "Wait until the files finish uploading.",
+  "draftTakePhotoSub": "A photo of a page or a report",
+  "draftDocumentsSub": "PDF, PNG or JPEG, up to {count} files",
+  "@draftDocumentsSub": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "draftPhotosSub": "Choose up to {count} photos",
+  "@draftPhotosSub": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "draftFilesLabel": "Attached files",
+  "draftPickFailed": "Couldn't open the picker. Try again.",
+  "chatsToday": "Today",
+  "chatsYesterday": "Yesterday",
+  "chatsThisWeek": "This week",
+  "chatsEarlier": "Earlier",
+  "chatsFilterAll": "All",
+  "chatsFilterOrders": "Orders",
+  "chatsFilterBookings": "Bookings",
+  "chatsFilterCalls": "Calls",
+  "chatsSpeakerAssistant": "Assistant",
+  "chatsSpeakerYou": "You",
+  "chatsUnread": "{count, plural, =1{1 unread message} other{{count} unread messages}}",
+  "@chatsUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatsResults": "{count, plural, =1{1 result} other{{count} results}}",
+  "@chatsResults": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatsRenameTitle": "Rename conversation",
+  "chatsRenameLabel": "Name",
+  "chatsClearSearch": "Clear search",
+  "chatsDeleted": "Conversation deleted",
+  "chatsUndo": "Undo",
+  "mediaYou": "You",
+  "mediaResend": "Resend",
+  "mediaOpen": "Open",
+  "mediaPhoto": "Photo",
+  "mediaClose": "Close",
+  "mediaPhotos": "{count} photos",
+  "@mediaPhotos": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaMorePhotos": "{count} more photos",
+  "@mediaMorePhotos": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaCounter": "Photo {index} of {total}",
+  "@mediaCounter": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "turnSent": "Sent",
+  "turnSending": "Sending",
+  "turnQueued": "Sends when you're back online",
+  "messageNotSent": "Not sent",
+  "messageResend": "Resend",
+  "messageDelete": "Delete",
+  "jumpNewMessages": "{count, plural, =1{1 new message} other{{count} new messages}}",
+  "@jumpNewMessages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "messageEditResend": "Edit and resend",
+  "messageDeleteForMe": "Delete for me",
+  "questionFrom": "Question from {name}",
+  "@questionFrom": {
+    "description": "Who asks (PROPOSED question card): the assistant's or the service's name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "questionFromAssistant": "A question for you",
+  "@questionFromAssistant": {
+    "description": "Asker: the assistant, when the host gave no name."
+  },
+  "questionFromService": "A question from a service",
+  "@questionFromService": {
+    "description": "Asker: a tool without a name."
+  },
+  "questionCount": "{count, plural, =1{1 question} other{{count} questions}}",
+  "@questionCount": {
+    "description": "Title of a group of questions without its own title.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "questionProgress": "{answered} of {total} answered",
+  "@questionProgress": {
+    "description": "A group's progress line.",
+    "placeholders": {
+      "answered": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "questionRequired": "Required",
+  "questionOptional": "Optional",
+  "questionSend": "Send answer",
+  "questionSendAll": "Send answers",
+  "questionSkip": "Skip",
+  "questionTypeHint": "Or type your answer in the chat",
+  "questionDraftKept": "Your answers are saved",
+  "questionSending": "Sending…",
+  "questionAnswered": "Answered",
+  "questionByVoice": "By voice",
+  "questionSkipped": "Skipped",
+  "questionExpired": "Timed out",
+  "questionCancelled": "Cancelled",
+  "questionReplaced": "Replaced",
+  "questionUpdated": "The question was updated. Answer the new version.",
+  "questionChoiceGone": "“{label}” is no longer available. Choose another.",
+  "@questionChoiceGone": {
+    "description": "A choice the service no longer offers.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "questionWaiting": "A question is waiting for your answer",
+  "@questionWaiting": {
+    "description": "The strip above the composer; the question's label follows it."
+  },
+  "questionGoTo": "Go to the question",
+  "questionReplyTo": "Answer to a question",
+  "@questionReplyTo": {
+    "description": "The composer's bar while it is tied to a question."
+  },
+  "questionUntie": "Cancel the answer",
+  "questionViewOnly": "View only",
+  "questionSayChoice": "Say the number or the name, or tap",
+  "@questionSayChoice": {
+    "description": "In a call, above numbered choices."
+  },
+  "questionChoiceNumber": "Choice {number}",
+  "@questionChoiceNumber": {
+    "description": "Screen reader: a numbered choice in a call.",
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  }
 }

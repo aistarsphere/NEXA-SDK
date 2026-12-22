@@ -9,6 +9,7 @@ import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphe
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_interaction_text.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_ix_kit.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_proposal_body.dart';
+import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_question_card.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_receipt_body.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_surface_motion.dart';
 import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphere_typed_value.dart';
@@ -605,6 +606,17 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
           final ReceiptDocument r
               when _grants(e, InteractionCapabilities.receipt) =>
             _receipt(context, e, r),
+          // Draft 10 (`interactions.question/1`); a simulated dev fixture
+          // is drawn whatever the session negotiated.
+          QuestionDocument()
+              when _grants(e, InteractionCapabilities.question) ||
+                  _c.isSimulated(e.id) =>
+            StarSphereQuestionCard(
+              controller: _c,
+              interactionId: e.id,
+              frameless: widget.frameless,
+              inCall: widget.inCall,
+            ),
           _ => const SizedBox.shrink(),
         };
         // `interactions.values/1`: typed facts, status chips and original

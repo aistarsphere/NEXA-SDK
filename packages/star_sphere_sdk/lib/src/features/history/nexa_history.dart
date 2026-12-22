@@ -12,6 +12,74 @@ import 'package:star_sphere_sdk/src/features/conversation/star_sphere_conversati
 
 enum NexaHistoryKind { chat, voice, mixed }
 
+/// What a conversation was about, when the server says so (`topic`):
+/// the list shows its icon and filters by it. Unknown values are ignored.
+enum NexaHistoryTopic {
+  order,
+  booking,
+  call,
+  search;
+
+  static NexaHistoryTopic? parse(Object? v) =>
+      values.where((t) => t.name == v).firstOrNull;
+}
+
+/// The tone of a [NexaHistoryStatus] pill.
+enum NexaHistoryStatusTone { neutral, ok, info, warn, error }
+
+/// The live state of what a conversation is about (an order on its way, a
+/// confirmed booking), when the server sends one: a label already in the
+/// user's language and a tone.
+@immutable
+final class NexaHistoryStatus {
+  const NexaHistoryStatus({
+    required this.label,
+    this.tone = NexaHistoryStatusTone.neutral,
+  });
+
+  static NexaHistoryStatus? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final label = j['label'];
+    if (label is! String || label.trim().isEmpty) return null;
+    return NexaHistoryStatus(
+      label: label,
+      tone:
+          NexaHistoryStatusTone.values
+              .where((t) => t.name == j['tone'])
+              .firstOrNull ??
+          NexaHistoryStatusTone.neutral,
+    );
+  }
+
+  final String label;
+  final NexaHistoryStatusTone tone;
+
+  Map<String, Object?> toJson() => {'label': label, 'tone': tone.name};
+}
+
+/// The last line of a conversation as the server reports it
+/// (`last_message`): its text and who said it.
+@immutable
+final class NexaHistoryPreview {
+  const NexaHistoryPreview({required this.fromUser, required this.text});
+
+  /// Accepts `{"text", "user": bool}` and `{"text", "role": "user"}`.
+  static NexaHistoryPreview? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final text = j['text'];
+    if (text is! String || text.trim().isEmpty) return null;
+    return NexaHistoryPreview(
+      fromUser: j['user'] == true || j['role'] == 'user',
+      text: text,
+    );
+  }
+
+  final bool fromUser;
+  final String text;
+
+  Map<String, Object?> toJson() => {'user': fromUser, 'text': text};
+}
+
 @immutable
 final class NexaHistoryMessage {
   const NexaHistoryMessage({
@@ -53,6 +121,10 @@ final class NexaHistoryEntry {
     this.messages = const [],
     this.messageCount,
     this.fromCache = true,
+    this.topic,
+    this.status,
+    this.unreadCount,
+    this.lastMessage,
   });
 
   factory NexaHistoryEntry.fromJson(Map<String, Object?> j) => NexaHistoryEntry(
@@ -66,6 +138,10 @@ final class NexaHistoryEntry {
     updatedAt: DateTime.parse('${j['updated_at']}'),
     title: j['title'] as String?,
     messageCount: j['message_count'] as int?,
+    topic: NexaHistoryTopic.parse(j['topic']),
+    status: NexaHistoryStatus.fromJson(j['status']),
+    unreadCount: j['unread_count'] is int ? j['unread_count']! as int : null,
+    lastMessage: NexaHistoryPreview.fromJson(j['last_message']),
     messages: [
       for (final m in (j['messages'] as List?) ?? const [])
         NexaHistoryMessage.fromJson((m as Map).cast<String, Object?>()),
@@ -93,6 +169,18 @@ final class NexaHistoryEntry {
   final int? messageCount;
   final bool fromCache;
 
+  /// What the conversation is about, when the server says so.
+  final NexaHistoryTopic? topic;
+
+  /// The live state of its order or booking, when the server sends one.
+  final NexaHistoryStatus? status;
+
+  /// Messages the user has not seen, when the server counts them.
+  final int? unreadCount;
+
+  /// The last line, when the server sends it.
+  final NexaHistoryPreview? lastMessage;
+
   String? get displayTitle =>
       title ?? messages.where((m) => m.fromUser).firstOrNull?.text;
 
@@ -103,6 +191,7 @@ final class NexaHistoryEntry {
     List<NexaHistoryMessage>? messages,
     DateTime? updatedAt,
     bool? fromCache,
+    int? unreadCount,
   }) => NexaHistoryEntry(
     id: id,
     kind: kind,
@@ -113,6 +202,10 @@ final class NexaHistoryEntry {
     messages: messages ?? this.messages,
     messageCount: messageCount,
     fromCache: fromCache ?? this.fromCache,
+    topic: topic,
+    status: status,
+    unreadCount: unreadCount ?? this.unreadCount,
+    lastMessage: lastMessage,
   );
 
   Map<String, Object?> toJson() => {
@@ -123,6 +216,10 @@ final class NexaHistoryEntry {
     'updated_at': updatedAt.toUtc().toIso8601String(),
     'title': ?title,
     'message_count': ?messageCount,
+    'topic': ?topic?.name,
+    'status': ?status?.toJson(),
+    'unread_count': ?unreadCount,
+    'last_message': ?lastMessage?.toJson(),
     'messages': [for (final m in messages) m.toJson()],
   };
 }
@@ -444,9 +541,75 @@ final class NexaHistoryController extends ChangeNotifier {
   List<NexaHistoryEntry> get entries {
     final source = serverBacked ? _serverItems : _cache;
     return List.unmodifiable(
-      <NexaHistoryEntry>[...source]
+      <NexaHistoryEntry>[for (final e in source) _withLocalUnread(e)]
         ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)),
     );
+  }
+
+  /// Unread messages counted on this device, used for a row the server sends
+  /// no `unread_count` for (set by `StarSphereClient`).
+  int Function(String conversationId)? localUnread;
+
+  /// The newest server rows arrived (set by `StarSphereClient`).
+  void Function(List<NexaHistoryEntry> rows)? onServerRows;
+
+  NexaHistoryEntry _withLocalUnread(NexaHistoryEntry e) {
+    if (e.unreadCount != null) return e;
+    final n = localUnread?.call(e.conversationId) ?? 0;
+    return n > 0 ? e.copyWith(unreadCount: n) : e;
+  }
+
+  /// A row's last line or unread count changed on this device.
+  void noteRowsChanged() {
+    if (!_disposed) notifyListeners();
+  }
+
+  /// Brings a list that is already loaded up to date in place: the newest
+  /// server rows replace the old ones and nothing on screen is cleared
+  /// (the app came back, a push arrived). Fails quietly: the rows stay.
+  Future<void> sync() async {
+    if (!serverBacked || _serverItems.isEmpty) return;
+    await _pageLoad;
+    final generation = _listGeneration;
+    final askedAt = clock.now();
+    final NexaHistoryPage page;
+    try {
+      page = await server.list(limit: options.pageSize);
+    } on Object {
+      return;
+    }
+    if (generation != _listGeneration || _loading) return;
+    final ids = {for (final e in page.items) e.conversationId};
+    final oldest = page.items.isEmpty ? null : page.items.last.updatedAt;
+    // Rows of later pages stay; a row the newest page should hold and does
+    // not is gone on the server.
+    final later = page.nextCursor == null || oldest == null
+        ? const <NexaHistoryEntry>[]
+        : [
+            for (final e in _serverItems)
+              if (!ids.contains(e.conversationId) &&
+                  e.updatedAt.isBefore(oldest))
+                e,
+          ];
+    _serverItems
+      ..clear()
+      ..addAll(page.items.map((e) => e.copyWith(fromCache: false)))
+      ..addAll(later);
+    if (later.isEmpty) {
+      _cursor = page.nextCursor;
+      _hasMore = page.nextCursor != null;
+    }
+    for (final e in page.items) {
+      _upsertCache(e.copyWith(fromCache: true), keepMessages: true);
+    }
+    _pruneGoneFromServer(askedAt);
+    notifyListeners();
+    onServerRows?.call(page.items);
+    try {
+      await _persist();
+    } on Object {
+      // The cache is a convenience; the next write tries again.
+    }
   }
 
   List<NexaHistoryEntry> get cachedEntries => List.unmodifiable(_cache);
@@ -532,6 +695,7 @@ final class NexaHistoryController extends ChangeNotifier {
         _upsertCache(e.copyWith(fromCache: true), keepMessages: true);
       }
       _pruneGoneFromServer(askedAt);
+      onServerRows?.call(page.items);
       await _persist();
     } on Object catch (e) {
       if (generation == _listGeneration) _error = e;

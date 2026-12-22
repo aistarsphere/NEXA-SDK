@@ -99,7 +99,8 @@ void main() {
             expect(doc.status, isNotNull, reason: name);
             expect(doc.lines.length, (raw['lines'] as List?)?.length ?? 0);
             expect(doc.totals.length, (raw['totals'] as List?)?.length ?? 0);
-          case UnknownInteractionDocument():
+          // PROPOSED kind: no Engine contract fixture exists for it.
+          case QuestionDocument() || UnknownInteractionDocument():
             fail('unreachable');
         }
       }

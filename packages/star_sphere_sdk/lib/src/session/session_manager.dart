@@ -19,6 +19,18 @@ final class ChatHistoryPage {
   final int? nextBefore;
 }
 
+/// What ending a session left running would cut.
+enum StarSphereParkedWork {
+  /// Nothing: its work is over, or finishes without a session.
+  none,
+
+  /// A question or a review that waits for the user.
+  waiting,
+
+  /// A reply or a tool call that runs.
+  running,
+}
+
 /// Owns the single active session: starts it with a fresh credential, exposes
 /// the handle, ends it, and publishes lifecycle events to the host.
 ///
@@ -78,6 +90,111 @@ final class SessionManager {
   /// ended (it looked expired, or its `DELETE` failed). Ended when a
   /// create is refused for too many open sessions.
   StarSphereSessionRecord? _orphan;
+
+  /// Sessions of other conversations the user left while work was open in
+  /// them, oldest first. `DELETE` cancels a session's open tool calls and
+  /// closes its questions, and leaving a chat never means cancel: they stay
+  /// open on the platform and are continued when their conversation is
+  /// opened again. Ended by sign-out, or (oldest first) to make room, but
+  /// only when that cancels nothing ([parkedWork]).
+  final List<StarSphereSessionRecord> _parked = [];
+
+  /// Sessions whose last turn was not answered when a chat last saw them.
+  final Map<SessionId, StarSphereOpenTurn> _openTurns = {};
+
+  /// Platform tool calls open in a session (set by `StarSphereClient`).
+  List<String> Function(SessionId sessionId)? openCallsOf;
+
+  /// A session with open calls is continued: read their state again (set by
+  /// `StarSphereClient`).
+  void Function(SessionId sessionId, List<String> calls)? onCallsContinued;
+
+  /// Other work open in a session: tool calls, questions (set by
+  /// `StarSphereClient`).
+  bool Function(SessionId sessionId)? hasOpenWork;
+
+  /// Asks for the conversation's newest messages after an outage or a
+  /// renewed session: what arrived outside the session's events (set by
+  /// `StarSphereClient`).
+  void Function(String conversationId)? onHistoryMayHaveChanged;
+
+  /// What ending a session left running would cut, as the platform says now
+  /// (set by `StarSphereClient`; without it what the record says).
+  Future<StarSphereParkedWork> Function(StarSphereSessionRecord record)?
+  parkedWork;
+
+  /// Something was added to another conversation of the user (set by
+  /// `StarSphereClient`).
+  void Function(String conversationId, int unread)? onConversationUpdated;
+
+  /// The user started waiting for a reply in [conversationId] (set by
+  /// `StarSphereClient`).
+  void Function(String conversationId)? onWaiting;
+
+  /// Conversations that are owed a result: a session with open work was
+  /// left in them, by this process or the previous one.
+  Future<Set<String>> conversationsWithOpenWork() async {
+    final stored = _storeRead ? null : await _readStored();
+    return {
+      for (final p in _parked) ?p.conversationId,
+      if (_record case final r? when _working(SessionId(r.sessionId)))
+        ?r.conversationId,
+      if (stored != null) ...{
+        if (stored.openWork) ?stored.conversationId,
+        for (final p in stored.parked) ?p.conversationId,
+      },
+    };
+  }
+
+  /// The user has [message], the newest reply of [conversationId], on screen
+  /// (set by `StarSphereClient`).
+  void Function(String conversationId, ChatMessage message)? onSeen;
+
+  /// The chat on [sessionId] waits for a reply ([turn]) or not (null).
+  void noteTurn(SessionId sessionId, StarSphereOpenTurn? turn) {
+    if (turn == null) {
+      _openTurns.remove(sessionId);
+    } else {
+      if (!_openTurns.containsKey(sessionId) &&
+          _current?.sessionId == sessionId) {
+        if (_currentConversation case final cid?) onWaiting?.call(cid);
+      }
+      _openTurns[sessionId] = turn;
+    }
+  }
+
+  /// The reply [sessionId] still owes, as last seen.
+  StarSphereOpenTurn? openTurn(SessionId sessionId) => _openTurns[sessionId];
+
+  bool _working(SessionId id) =>
+      _openTurns.containsKey(id) || (hasOpenWork?.call(id) ?? false);
+
+  /// Whether the active session has work that ending it would cancel.
+  bool get currentHasOpenWork => switch (_current) {
+    final h? => _working(h.sessionId),
+    null => false,
+  };
+
+  /// [currentHasOpenWork], and keeps what is open with the session, before
+  /// the caller resets its state to [leave].
+  bool noteOpenWork() {
+    if (_record case final record?) _record = _withOpen(record);
+    return currentHasOpenWork;
+  }
+
+  StarSphereSessionRecord _withOpen(StarSphereSessionRecord record) {
+    final id = SessionId(record.sessionId);
+    return record.withOpen(
+      turn: _openTurns[id],
+      calls: openCallsOf?.call(id) ?? const [],
+    );
+  }
+
+  /// Conversations with a session left running (diagnostics and tests).
+  @visibleForTesting
+  List<String> get parkedConversations => [
+    for (final p in _parked) ?p.conversationId,
+  ];
 
   /// [_current] came from the store.
   bool _adopted = false;
@@ -192,6 +309,7 @@ final class SessionManager {
   /// survives. No `DELETE`: the server has nothing to delete.
   void forgetStale({String? conversationId, SessionId? sessionId}) {
     if (conversationId != null) {
+      forgetParked({conversationId});
       final c = coordinator;
       if (c != null) {
         c.dropStale(conversationId);
@@ -217,6 +335,17 @@ final class SessionManager {
     }
   }
 
+  /// Forgets the sessions left running of [conversationIds] (deleted: the
+  /// platform ended them with the conversation). Null: of all of them.
+  void forgetParked([Set<String>? conversationIds]) {
+    final before = _parked.length;
+    _parked.removeWhere(
+      (p) =>
+          conversationIds == null || conversationIds.contains(p.conversationId),
+    );
+    if (_parked.length != before) unawaited(_storeState());
+  }
+
   /// Asks the server whether [conversationId] is gone (`GET
   /// /conversations/{id}` → `conversation_not_found`). Set by `StarSphereClient`
   /// for a real gateway: its event stream for a deleted conversation just
@@ -239,6 +368,10 @@ final class SessionManager {
   /// Loads earlier messages of a resumed conversation (set by StarSphereClient).
   Future<ChatHistoryPage> Function(String conversationId, {int? beforeSeq})?
   historyLoader;
+
+  /// The newest page of a conversation as last loaded on this device, shown
+  /// at once while [historyLoader] fetches the fresh one (null: none).
+  ChatHistoryPage? Function(String conversationId)? cachedHistory;
 
   /// True after a resume until the chat showed the earlier messages.
   bool get resumePending => coordinator?.resumePending ?? _localResumePending;
@@ -348,6 +481,7 @@ final class SessionManager {
         final adopted = await _adoptStored(creationHash, generation);
         if (adopted != null) return adopted;
       }
+      if (_adoptParked() case final parked?) return parked;
       var conversation = conversationId ?? await _ensureConversation();
       if (generation != _generation) {
         throw const CancelledException('Signed out while starting a session.');
@@ -412,7 +546,7 @@ final class SessionManager {
         // stored session this process did not continue may be one of
         // them: end it and try once more. Otherwise the caller gets the
         // error, and no create is sent before its `Retry-After`.
-        final orphan = _orphan;
+        final orphan = _orphan ?? await _takeParked(waitingToo: true);
         _diagnostics.record('session.create_rate_limited', {
           'retry_after_s': e.retryAfter?.inSeconds,
           'had_orphan': orphan != null,
@@ -423,7 +557,7 @@ final class SessionManager {
         }
         _orphan = null;
         final ended = await _endStored(orphan, reason: 'rate_limited');
-        await _storeOp('clear', (store) => store.clear());
+        await _storeState();
         if (!ended || generation != _generation) {
           _noteRateLimited(e);
           rethrow;
@@ -452,12 +586,13 @@ final class SessionManager {
       // Part of the start: from here the next process knows this session.
       // A process that dies between the platform's create and this write
       // leaves one session nobody remembers; it expires on the platform.
+      final written = _writeRecord(
+        handle,
+        creationHash: creationHash,
+        conversationId: handle.conversationId ?? conversation,
+      );
       if (sessionStore != null) {
-        await _writeRecord(
-          handle,
-          creationHash: creationHash,
-          conversationId: handle.conversationId ?? conversation,
-        );
+        await written;
         if (generation != _generation) {
           // Signed out during the write: the sign-out ended this session
           // and removed its record.
@@ -551,6 +686,15 @@ final class SessionManager {
   Future<StarSphereSessionRecord?> _readStored() async {
     StarSphereSessionRecord? record;
     await _storeOp('read', (store) async => record = await store.read());
+    if (record case final r?) {
+      final now = clock.now();
+      for (final p in r.parked) {
+        if (p.expiresAt.isAfter(now) &&
+            !_parked.any((x) => x.sessionId == p.sessionId)) {
+          _parked.add(p);
+        }
+      }
+    }
     return record;
   }
 
@@ -559,7 +703,6 @@ final class SessionManager {
     required String creationHash,
     required String? conversationId,
   }) {
-    if (sessionStore == null) return Future.value();
     final record = StarSphereSessionRecord(
       sessionId: handle.sessionId.value,
       conversationId: conversationId,
@@ -572,12 +715,117 @@ final class SessionManager {
     );
     _record = record;
     return _storeOp('write', (store) async {
-      await store.write(record);
+      await store.write(_asStored(record));
       _diagnostics.record('session.record_written', {
         'session_id': record.sessionId,
         'last_sequence': record.lastSequence,
       });
     });
+  }
+
+  /// [record] with what else the next process needs: whether work is open
+  /// in it, and the sessions left running.
+  StarSphereSessionRecord _asStored(StarSphereSessionRecord record) =>
+      _withOpen(record).withWork(
+        openWork: _working(SessionId(record.sessionId)),
+        parked: [
+          for (final p in _parked)
+            if (p.sessionId != record.sessionId) p,
+        ],
+      );
+
+  /// Stores what is left now: the current session, else the newest one left
+  /// running, else nothing.
+  Future<void> _storeState() => _storeOp('state', (store) async {
+    final now = clock.now();
+    _parked.removeWhere((p) => !p.expiresAt.isAfter(now));
+    if (_record case final record?) {
+      await store.write(_asStored(record));
+    } else if (_parked.isEmpty) {
+      await store.clear();
+    } else {
+      final last = _parked.last;
+      await store.write(
+        last.withWork(
+          openWork: true,
+          parked: _parked.sublist(0, _parked.length - 1),
+        ),
+      );
+    }
+  });
+
+  void _park(StarSphereSessionRecord record, {required String reason}) {
+    final now = clock.now();
+    _parked
+      ..removeWhere(
+        (p) => p.sessionId == record.sessionId || !p.expiresAt.isAfter(now),
+      )
+      ..add(record.withWork(openWork: true));
+    _diagnostics.record('session.parked', {
+      'session_id': record.sessionId,
+      'reason': reason,
+      'parked': _parked.length,
+    });
+    if (_parked.length > StarSphereSessionRecord.maxParked) {
+      unawaited(_trimParked());
+    }
+  }
+
+  bool _trimming = false;
+
+  Future<void> _trimParked() async {
+    if (_trimming) return;
+    _trimming = true;
+    try {
+      while (_parked.length > StarSphereSessionRecord.maxParked) {
+        final over = await _takeParked(waitingToo: false);
+        if (over == null) break; // all of them still work: they stay
+        await _endStored(over, reason: 'parked_limit');
+        await _storeState();
+      }
+    } finally {
+      _trimming = false;
+    }
+  }
+
+  /// Takes the oldest session left running that can be ended without
+  /// cancelling work: one whose work is over, else (with [waitingToo]) one
+  /// that only waits for the user's answer. Null when every one works.
+  Future<StarSphereSessionRecord?> _takeParked({
+    required bool waitingToo,
+  }) async {
+    StarSphereSessionRecord? waiting;
+    for (final p in List.of(_parked)) {
+      final work =
+          await parkedWork?.call(p) ??
+          (p.openTurn != null || p.openCalls.isNotEmpty
+              ? StarSphereParkedWork.running
+              : StarSphereParkedWork.waiting);
+      if (work == StarSphereParkedWork.none && _parked.remove(p)) return p;
+      if (work == StarSphereParkedWork.waiting) waiting ??= p;
+    }
+    if (!waitingToo || waiting == null || !_parked.remove(waiting)) return null;
+    return waiting;
+  }
+
+  /// Continues the session left running in the conversation to open, when
+  /// it is still usable. Null: create one. What it was created with may
+  /// differ by now (the declared device tools do, once the catalogue is
+  /// loaded): its open work can only be finished in it, so that is no
+  /// reason to leave it.
+  SessionHandle? _adoptParked() {
+    final wanted = conversationId;
+    if (wanted == null) return null;
+    final usable = clock.now().add(adoptionExpiryMargin);
+    for (final record in _parked.reversed) {
+      if (record.conversationId == wanted && record.expiresAt.isAfter(usable)) {
+        _parked.remove(record);
+        final handle = _adopt(record);
+        unawaited(_storeState());
+        return handle;
+      }
+    }
+    return null;
   }
 
   /// Removes the stored record when it is [sessionId]'s.
@@ -586,6 +834,7 @@ final class SessionManager {
     _record = null;
     _sequenceTimer?.cancel();
     _sequenceTimer = null;
+    if (_parked.isNotEmpty) return _storeState();
     return _storeOp('clear', (store) async {
       await store.clear();
       _diagnostics.record('session.record_cleared', {
@@ -601,13 +850,13 @@ final class SessionManager {
   /// it already has); never a newer one, so no event is skipped.
   void noteSequence(SessionId sessionId, int sequence) {
     final record = _record;
-    if (sessionStore == null ||
-        record == null ||
+    if (record == null ||
         record.sessionId != sessionId.value ||
         sequence <= record.lastSequence) {
       return;
     }
     _record = record.withLastSequence(sequence);
+    if (sessionStore == null) return;
     _sequenceTimer ??= Timer(
       sequenceWriteDelay,
       () => unawaited(flushSequence()),
@@ -625,7 +874,7 @@ final class SessionManager {
       final record = _record;
       // Ended or replaced while this was waiting: nothing to write.
       if (record == null || record.sessionId != sessionId) return;
-      await store.write(record);
+      await store.write(_asStored(record));
     });
   }
 
@@ -649,7 +898,7 @@ final class SessionManager {
     } else if (!record.expiresAt.isAfter(now.add(adoptionExpiryMargin))) {
       // Too close to its end to continue, but still counted as open.
       refusal = 'expiring';
-    } else if (record.creationHash != creationHash) {
+    } else if (record.creationHash != creationHash && !record.openWork) {
       refusal = 'creation_changed';
     } else if (wanted != null && wanted != record.conversationId) {
       refusal = 'other_conversation';
@@ -672,15 +921,30 @@ final class SessionManager {
         _orphan = record;
         return null;
       }
-      // Still open on the platform: end it before another one is created.
-      final ended = await _endStored(record, reason: refusal);
-      if (!ended) _orphan = record;
-      await _storeOp('clear', (store) => store.clear());
+      if (record.openWork && refusal != 'expiring') {
+        // Work is open in it: ending it would cancel that work.
+        _park(record, reason: refusal);
+      } else if (record.openWork) {
+        _orphan = record; // over by itself in a moment
+      } else {
+        // Still open on the platform: end it before another one is created.
+        final ended = await _endStored(record, reason: refusal);
+        if (!ended) _orphan = record;
+      }
+      await _storeState();
       if (generation != _generation) {
         throw const CancelledException('Signed out while starting a session.');
       }
       return null;
     }
+    return _adopt(record);
+  }
+
+  /// Makes the session of [record] the active one, continued after the last
+  /// event this device applied.
+  SessionHandle _adopt(StarSphereSessionRecord record) {
+    final wanted = conversationId;
+    final now = clock.now();
     final conversation = record.conversationId;
     // The chat of this process is empty: each chat that opens on this
     // session loads the conversation's earlier messages (see ChatBloc).
@@ -698,9 +962,13 @@ final class SessionManager {
     );
     _current = handle;
     _currentConversation = conversation;
-    _record = record;
+    _record = record.withWork(openWork: record.openWork);
     _adopted = true;
     _kept = false;
+    if (record.openTurn case final turn?) _openTurns[handle.sessionId] = turn;
+    if (record.openCalls.isNotEmpty) {
+      onCallsContinued?.call(handle.sessionId, record.openCalls);
+    }
     declaredToolsRefused = record.clientToolsRefused;
     _diagnostics.record('session.adopted', {
       'session_id': record.sessionId,
@@ -756,7 +1024,14 @@ final class SessionManager {
   /// No session is active in this process, but the store may still hold
   /// one from the previous run (or one this run could not end): end it
   /// and forget it, unless it belongs to [keepFor].
-  Future<void> _discardStored({required String reason, String? keepFor}) async {
+  ///
+  /// With [leaving] (the user went to another conversation) a session with
+  /// open work is left running instead.
+  Future<void> _discardStored({
+    required String reason,
+    String? keepFor,
+    bool leaving = false,
+  }) async {
     var record = _orphan;
     _orphan = null;
     if (record == null) {
@@ -765,9 +1040,15 @@ final class SessionManager {
       record = await _readStored();
       if (record == null) return;
       if (keepFor != null && record.conversationId == keepFor) return;
+      _storeRead = true;
+      if (leaving && record.openWork && record.expiresAt.isAfter(clock.now())) {
+        _park(record, reason: reason);
+        await _storeState();
+        return;
+      }
     }
     await _endStored(record, reason: reason);
-    await _storeOp('clear', (store) => store.clear());
+    await _storeState();
   }
 
   /// Ends the active session. Safe to call when none is active.
@@ -780,15 +1061,78 @@ final class SessionManager {
   Future<void> end({String reason = 'host', String? keepStoredFor}) =>
       _end(reason: reason, keepStoredFor: keepStoredFor, discardStored: true);
 
+  /// The user leaves the conversation of the active session for another one
+  /// (or a new one). Unlike [end] this never cancels work: with [openWork]
+  /// ([noteOpenWork], called before the caller resets its state) the
+  /// session stays open on the platform and is continued when its
+  /// conversation is opened again. Without open work it is ended.
+  Future<void> leave({
+    required String reason,
+    required bool openWork,
+    String? keepStoredFor,
+  }) async {
+    final handle = _current;
+    final record = _record;
+    if (handle == null ||
+        !openWork ||
+        record == null ||
+        record.sessionId != handle.sessionId.value ||
+        record.conversationId == null ||
+        !handle.expiresAt.isAfter(clock.now())) {
+      return _end(
+        reason: reason,
+        keepStoredFor: keepStoredFor,
+        discardStored: true,
+        leaving: true,
+      );
+    }
+    _current = null;
+    _currentConversation = null;
+    _adopted = false;
+    _kept = false;
+    _record = null;
+    _sequenceTimer?.cancel();
+    _sequenceTimer = null;
+    _park(record, reason: reason);
+    await _storeState();
+  }
+
+  /// The platform refused another session (too many open): ends the oldest
+  /// one left running that does not work any more, or only waits for the
+  /// user. False when there is none.
+  Future<bool> makeRoom() async {
+    final taken = await _takeParked(waitingToo: true);
+    if (taken == null) return false;
+    final ended = await _endStored(taken, reason: 'rate_limited');
+    await _storeState();
+    return ended;
+  }
+
+  /// Sign-out: ends every session left running, those of the previous run
+  /// too (after [end], which reads the store).
+  Future<void> endParked() async {
+    final all = List.of(_parked);
+    _parked.clear();
+    _openTurns.clear();
+    await Future.wait([
+      for (final p in all) _endStored(p, reason: 'signed_out'),
+    ]);
+  }
+
   Future<void> _end({
     required String reason,
     required bool discardStored,
     String? keepStoredFor,
+    bool leaving = false,
   }) async {
     final handle = _current;
     if (handle == null) {
       if (discardStored && sessionStore != null) {
-        await _discardStored(reason: reason, keepFor: keepStoredFor);
+        await _discardStored(
+          reason: reason,
+          keepFor: keepStoredFor,
+          leaving: leaving,
+        );
       }
       return;
     }
@@ -830,6 +1174,7 @@ final class SessionManager {
     _sequenceTimer = null;
     _record = null;
     _orphan = null;
+    _parked.clear();
     // After the operations already queued, so nothing lands after it.
     Object? failure;
     await (_storeQueue = _storeQueue.then((_) async {
@@ -889,8 +1234,13 @@ final class SessionManager {
 
   /// Releases resources.
   Future<void> dispose() async {
-    // A stored session this process never used is left for the next run.
-    await _end(reason: 'dispose', discardStored: false);
+    // A stored session this process never used is left for the next run, and
+    // so is one with open work (the app closing cancels nothing).
+    if (sessionStore != null && noteOpenWork()) {
+      await leave(reason: 'dispose', openWork: true);
+    } else {
+      await _end(reason: 'dispose', discardStored: false);
+    }
     _sequenceTimer?.cancel();
     _sequenceTimer = null;
     _credentials.clear();

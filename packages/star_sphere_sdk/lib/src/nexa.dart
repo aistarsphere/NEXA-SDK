@@ -4,7 +4,14 @@ import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart'
-    show BuildContext, MaterialPageRoute, Navigator, Widget;
+    show
+        AppLifecycleState,
+        BuildContext,
+        MaterialPageRoute,
+        Navigator,
+        Widget,
+        WidgetsBinding,
+        WidgetsBindingObserver;
 import 'package:get_it/get_it.dart';
 import 'package:star_sphere_core/star_sphere_core.dart';
 import 'package:star_sphere_sdk/src/data/labeeb/labeeb_sdk_client.dart';
@@ -16,6 +23,7 @@ import 'package:star_sphere_sdk/src/features/chat/bloc/chat_bloc.dart';
 import 'package:star_sphere_sdk/src/features/chat/presentation/nexa_chat_screen.dart';
 import 'package:star_sphere_sdk/src/features/chat/presentation/nexa_chat_view.dart';
 import 'package:star_sphere_sdk/src/features/chat/star_sphere_chat.dart';
+import 'package:star_sphere_sdk/src/features/chat/star_sphere_chat_cache.dart';
 import 'package:star_sphere_sdk/src/features/conversation/conversation_coordinator.dart';
 import 'package:star_sphere_sdk/src/features/conversation/star_sphere_conversation_guard.dart';
 import 'package:star_sphere_sdk/src/features/dynamic_ui/nexa_host_capabilities.dart';
@@ -31,6 +39,8 @@ import 'package:star_sphere_sdk/src/features/media/nexa_conversation_media.dart'
 import 'package:star_sphere_sdk/src/features/media/nexa_device_actions.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_device_tools.dart';
 import 'package:star_sphere_sdk/src/features/tools/labeeb_pending_store.dart';
+import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_call_card.dart'
+    show StarSphereToolTitles;
 import 'package:star_sphere_sdk/src/features/tools/labeeb_tool_calls.dart';
 import 'package:star_sphere_sdk/src/features/tools/sdk_temp_files.dart';
 import 'package:star_sphere_sdk/src/features/voice/nexa_voice_controller.dart';
@@ -95,6 +105,7 @@ abstract final class StarSphere {
     InteractionSnapshotStore? interactionSnapshots,
     StarSphereSessionStore? sessionStore,
     StarSphereVoiceSessionStore? voiceSessionStore,
+    StarSphereChatCache? chatCache,
   }) async {
     // Checked and set before the first `await`: a second call while this
     // one is still pending is refused like a second call after it.
@@ -118,6 +129,7 @@ abstract final class StarSphere {
         interactionSnapshots: interactionSnapshots,
         sessionStore: sessionStore,
         voiceSessionStore: voiceSessionStore,
+        chatCache: chatCache,
       );
     } on Object {
       // Failed after the client was assigned (its container and
@@ -151,6 +163,7 @@ abstract final class StarSphere {
     required InteractionSnapshotStore? interactionSnapshots,
     required StarSphereSessionStore? sessionStore,
     required StarSphereVoiceSessionStore? voiceSessionStore,
+    StarSphereChatCache? chatCache,
   }) async {
     config.validate();
     final injector = buildSdkInjector(
@@ -191,6 +204,11 @@ abstract final class StarSphere {
       api,
     );
     _client = client;
+    // An opened chat shows the messages last loaded on this device at once
+    // (per account, when the host supplies a file cache).
+    client.chatCache = chatCache ?? StarSphereChatCache.memory();
+    StarSphereToolTitles.host = clientTools.toolTitle;
+    unawaited(client.chatCache.load());
     // labeeb.sdk/1: declare the device tools this client can run, and join
     // a server-owned conversation (tools, attachments and voice need one).
     client._sessions.clientToolsProvider = client.toolCalls.declaredTools;
@@ -198,6 +216,34 @@ abstract final class StarSphere {
     // store (per application and account): the next launch continues it
     // instead of opening another one.
     client._sessions.sessionStore = sessionStore;
+    // Leaving a chat never cancels what runs in it, and results that come
+    // later reach the conversation (see [StarSphereClient.syncConversation]).
+    client._sessions
+      ..hasOpenWork = ((id) =>
+          client.toolCalls.hasOpenWork(id.value) ||
+          client.interactions.hasOpenWork(
+            id.value,
+            delivered: client.toolCalls.isDelivered,
+          ))
+      ..openCallsOf = ((id) => client.toolCalls.openCalls(id.value))
+      ..onCallsContinued = ((id, calls) =>
+          client.toolCalls.continueCalls(calls, sessionId: id.value))
+      ..onHistoryMayHaveChanged = client._syncQuietly
+      ..parkedWork = client._parkedWork
+      ..onConversationUpdated = client._onConversationUpdated
+      ..onWaiting = client.chatCache.markWaiting
+      ..onSeen = (cid, m) {
+        final shown = StarSphereMessage(
+          id: m.id.value,
+          role: m.role.name,
+          text: m.text,
+          createdAt: m.createdAt,
+        );
+        if (client.chatCache.noteShown(cid, shown)) {
+          client.history?.noteRowsChanged();
+        }
+        client._onSeen(cid, m);
+      };
     // Unfinished tool calls and half-filled forms survive a restart when
     // the host supplies a store (per account).
     client.toolCalls
@@ -230,8 +276,29 @@ abstract final class StarSphere {
           client.conversationDeletionBlock(scope, conversationId: id);
       client.conversations.onStaleConversation = (id) =>
           unawaited(cachedHistory.forgetConversation(id));
-      if (interactionSnapshots != null) {
-        cachedHistory.onLocalDeletion = (scope, ids) async {
+      if (contract) {
+        cachedHistory
+          ..localUnread = client._unreadOf
+          ..onServerRows = ((rows) => unawaited(client._countUnread(rows)));
+      }
+      cachedHistory.onLocalDeletion = (scope, ids) async {
+        // The messages kept on the device go with their conversation, and
+        // so does a session left running in it.
+        switch (scope) {
+          case NexaDeletionScope.conversation || NexaDeletionScope.allVoice:
+            ids.forEach(client.chatCache.remove);
+            client._sessions.forgetParked(ids);
+          case NexaDeletionScope.assets:
+            break;
+          case NexaDeletionScope.localCache:
+            await client.chatCache.clear();
+          case NexaDeletionScope.allConversations ||
+              NexaDeletionScope.allChats ||
+              NexaDeletionScope.everything:
+            await client.chatCache.clear();
+            client._sessions.forgetParked();
+        }
+        if (interactionSnapshots != null) {
           switch (scope) {
             case NexaDeletionScope.conversation || NexaDeletionScope.allVoice:
               client.interactions.forgetSnapshots(ids);
@@ -251,12 +318,14 @@ abstract final class StarSphere {
               client._callInteractions?.controller.forgetSnapshots();
               await interactionSnapshots.clear();
           }
-        };
-      }
+        }
+      };
     }
     if (contract) {
+      client._resume = _AppResume(client._onAppResumed)..attach();
       client._sessions
         ..historyLoader = client._earlierMessages
+        ..cachedHistory = client._cachedEarlier
         ..conversationGone = (id) async {
           try {
             await api.conversation(id);
@@ -408,6 +477,11 @@ final class StarSphereClient {
 
   /// What the host app lets the assistant control (e.g. its theme).
   final NexaHostCapabilities host;
+
+  /// The newest page of each conversation as last loaded here: an opened
+  /// chat shows it at once (the fresh page merges in when it arrives), and
+  /// the chats list reads each row's last line from it.
+  late StarSphereChatCache chatCache;
 
   /// REST surface of contract `labeeb.sdk/1` (conversations, assets,
   /// tools, tool calls, preferences, deletion).
@@ -561,6 +635,8 @@ final class StarSphereClient {
     // conversation that replaced it instead of reopening the old id.
     if (conversations.isGone(conversationId)) return;
     final callLive = _callLive;
+    // Read before the state below is cleared.
+    final openWork = _sessions.noteOpenWork();
     if (conversationSwitchBlock(to: conversationId) case final block?) {
       throw StarSphereConversationBlockedException(
         block,
@@ -592,8 +668,329 @@ final class StarSphereClient {
     }
     // A session of this very conversation stored by the previous run is
     // kept: the next start continues it.
-    await _sessions.end(reason: 'resume', keepStoredFor: conversationId);
+    // With work open in the conversation left (a reply, a running tool, a
+    // question) its session stays open: leaving a chat never cancels.
+    await _sessions.leave(
+      reason: 'resume',
+      openWork: openWork,
+      keepStoredFor: conversationId,
+    );
     conversations.open(conversationId);
+  }
+
+  // ------------------------------------------------- late results and sync
+
+  _AppResume? _resume;
+  final Map<String, Future<StarSphereConversationSync>> _syncs = {};
+
+  /// Counts sign-outs: what was asked for before one is dropped after it.
+  int _account = 0;
+
+  /// Reads the newest messages of [conversationId] from the server and
+  /// brings this device up to date: the open chat gets what it lacks (each
+  /// message once, by its id; the position and the composer stay), any
+  /// other conversation its last line and unread count in the chats list.
+  /// Never navigates and never changes the current conversation.
+  ///
+  /// The SDK calls it itself when the app comes back to the foreground,
+  /// after an outage and when a session was renewed. A host calls it when
+  /// something else says the conversation changed, for example a push:
+  /// the push is only the hint, the conversation is the record.
+  Future<StarSphereConversationSync> syncConversation(String conversationId) {
+    _checkAlive();
+    if (conversations.isGone(conversationId)) {
+      return Future.value(StarSphereConversationSync.gone);
+    }
+    if (!_serverConversations ||
+        _signingOut != null ||
+        _authState.value == StarSphereAuthState.signedOut) {
+      return Future.value(StarSphereConversationSync.unavailable);
+    }
+    // One is running: it may have read the page too early, so once more
+    // after it (shared by everyone who asked meanwhile).
+    if (_syncs[conversationId] case final running?) {
+      return running.then(
+        (_) => _disposed
+            ? StarSphereConversationSync.unavailable
+            : syncConversation(conversationId),
+      );
+    }
+    return _syncs[conversationId] = _sync(conversationId).whenComplete(() {
+      _syncs.remove(conversationId);
+    });
+  }
+
+  Future<StarSphereConversationSync> _sync(String conversationId) async {
+    final account = _account;
+    bool stale() =>
+        _disposed ||
+        account != _account ||
+        _authState.value == StarSphereAuthState.signedOut;
+    bool current() => conversations.conversationId == conversationId;
+    try {
+      await chatCache.load();
+      if (current()) {
+        final page = await _earlierMessages(conversationId);
+        if (stale()) return StarSphereConversationSync.unavailable;
+        if (current()) conversations.publishPersisted(page.messages);
+      } else {
+        final page = await api.messages(conversationId, limit: 100);
+        if (stale()) return StarSphereConversationSync.unavailable;
+        chatCache.put(conversationId, page);
+      }
+      // The open chat marks what it shows as seen itself.
+      if (!(current() && conversations.hasOpenChat)) {
+        chatCache.count(conversationId);
+      }
+      history?.noteRowsChanged();
+      return StarSphereConversationSync.synced;
+    } on Object catch (e) {
+      if (stale()) return StarSphereConversationSync.unavailable;
+      if (isConversationNotFound(e)) {
+        // Deleted, or not this account's (the server does not say which).
+        // An open chat recovers by its own rule.
+        if (!current()) _sessions.forgetStale(conversationId: conversationId);
+        return StarSphereConversationSync.gone;
+      }
+      _injector<NexaDiagnostics>().record('chat.sync_failed', {
+        'error': e.runtimeType.toString(),
+      });
+      return StarSphereConversationSync.unavailable;
+    }
+  }
+
+  // --------------------------------------------- conversation-delivery/v1
+
+  /// The platform's list, by conversation; null while it is not offered (or
+  /// not read yet): unread messages are then counted on this device.
+  Map<String, StarSphereConversationUpdate>? _updates;
+  Future<void>? _readingUpdates;
+
+  /// Reads the list of unread, unfinished and waiting conversations.
+  Future<void> _readUpdates() =>
+      _readingUpdates ??= _fetchUpdates().whenComplete(() {
+        _readingUpdates = null;
+      });
+
+  Future<void> _fetchUpdates() async {
+    final account = _account;
+    try {
+      final items = await api.conversationUpdates();
+      if (_disposed || account != _account) return;
+      _updates = {for (final u in items) u.conversationId: u};
+      _injector<NexaDiagnostics>().record('chat.updates', {
+        'unread': items.where((u) => u.unreadCount > 0).length,
+        'pending': items.where((u) => u.pendingToolCalls.isNotEmpty).length,
+        'questions': items.where((u) => u.questionWaiting).length,
+      });
+      final cid = conversations.conversationId;
+      if (cid != null && conversations.hasOpenChat) {
+        toolCalls.reconcilePending(
+          _updates![cid]?.pendingToolCalls ?? const [],
+        );
+        _acknowledge(cid);
+      }
+      history?.noteRowsChanged();
+    } on Object catch (e) {
+      if (_disposed || account != _account) return;
+      // 404: not offered here. Anything else keeps what was last read.
+      final code = gatewayErrorCode(e);
+      if (code == 'not_found' ||
+          code == 'forbidden' ||
+          (e is ServerException && e.statusCode == 404)) {
+        _updates = null;
+      }
+      _injector<NexaDiagnostics>().record('chat.updates_failed', {
+        'gateway_code': code,
+      });
+    }
+  }
+
+  int _unreadOf(String conversationId) {
+    final updates = _updates;
+    return chatCache.unreadOf(
+      conversationId,
+      delivered: updates == null
+          ? null
+          : updates[conversationId]?.unreadCount ?? 0,
+    );
+  }
+
+  /// The newest reply the user had on screen, by conversation.
+  final Map<String, String> _lastSeen = {};
+
+  void _onSeen(String conversationId, ChatMessage message) {
+    _lastSeen[conversationId] = message.id.value;
+    _acknowledge(conversationId, delivered: message.delivered);
+  }
+
+  static bool get _inForeground {
+    try {
+      final s = WidgetsBinding.instance.lifecycleState;
+      return s == null || s == AppLifecycleState.resumed;
+    } on Object {
+      return true; // no binding (headless use)
+    }
+  }
+
+  /// Tells the platform that the open chat's delivered messages were read:
+  /// only while the user can see them.
+  void _acknowledge(String conversationId, {bool delivered = false}) {
+    final updates = _updates;
+    final known = updates?[conversationId];
+    final upTo = _lastSeen[conversationId];
+    if (updates == null ||
+        upTo == null ||
+        !(delivered || (known?.unreadCount ?? 0) > 0) ||
+        !_inForeground ||
+        conversations.conversationId != conversationId ||
+        !conversations.hasOpenChat) {
+      return;
+    }
+    final account = _account;
+    unawaited(() async {
+      try {
+        final left = await api.markRead(conversationId, upToMessageId: upTo);
+        if (_disposed || account != _account) return;
+        final now = _updates?[conversationId];
+        _updates?[conversationId] = StarSphereConversationUpdate(
+          conversationId: conversationId,
+          unreadCount: left,
+          questionWaiting: now?.questionWaiting ?? false,
+          pendingToolCalls: now?.pendingToolCalls ?? const [],
+        );
+        _injector<NexaDiagnostics>().record('chat.read', {'unread': left});
+        history?.noteRowsChanged();
+      } on Object catch (e) {
+        // Asked again with the next list.
+        if (_disposed || account != _account) return;
+        _injector<NexaDiagnostics>().record('chat.read_failed', {
+          'gateway_code': gatewayErrorCode(e),
+        });
+      }
+    }());
+  }
+
+  /// `conversation_updated`: a message was delivered in another chat.
+  void _onConversationUpdated(String conversationId, int unread) {
+    final now = _updates?[conversationId];
+    (_updates ??= {})[conversationId] = StarSphereConversationUpdate(
+      conversationId: conversationId,
+      unreadCount: unread,
+      questionWaiting: now?.questionWaiting ?? false,
+      pendingToolCalls: now?.pendingToolCalls ?? const [],
+    );
+    history?.noteRowsChanged();
+    _syncQuietly(conversationId); // its last line
+  }
+
+  /// What ending the parked session of [record] would cut. Unknown counts
+  /// as running: work is never cancelled on a guess.
+  Future<StarSphereParkedWork> _parkedWork(
+    StarSphereSessionRecord record,
+  ) async {
+    var waiting = false;
+    try {
+      for (final id in record.openCalls) {
+        final NexaToolCall c;
+        try {
+          c = await api.toolCall(record.sessionId, id);
+        } on Object catch (e) {
+          if (_goneCodes.contains(gatewayErrorCode(e))) continue;
+          rethrow;
+        }
+        if (c.status.terminal || c.pending != null) continue;
+        if (c.status != NexaToolCallStatus.awaitingApproval) {
+          return StarSphereParkedWork.running;
+        }
+        waiting = true;
+      }
+      final cid = record.conversationId;
+      if (record.openTurn != null && cid != null) {
+        final page = await api.messages(cid, limit: 20);
+        final last = page.items.where((m) => m.delivery == null).lastOrNull;
+        final asked = last?.createdAt ?? record.openTurn?.startedAt;
+        final answered =
+            last != null && !last.fromUser && last.status != 'streaming';
+        if (!answered &&
+            (asked == null || clock.now().difference(asked) < _longestTurn)) {
+          return StarSphereParkedWork.running;
+        }
+      }
+      if (!waiting &&
+          record.grantedCapabilityTokens.contains(
+            InteractionCapabilities.base,
+          )) {
+        final open = await interactions.api.openInteractions(record.sessionId);
+        if (open.any((v) => v.state == InteractionState.executing)) {
+          return StarSphereParkedWork.running;
+        }
+        waiting = open.any(
+          (v) =>
+              v.kind != InteractionKind.cards &&
+              !v.kind.isHistory &&
+              !(v.outcome?.isRecorded ?? false),
+        );
+      }
+    } on Object catch (e) {
+      if (_goneCodes.contains(gatewayErrorCode(e))) {
+        return StarSphereParkedWork.none;
+      }
+      return StarSphereParkedWork.running;
+    }
+    return waiting ? StarSphereParkedWork.waiting : StarSphereParkedWork.none;
+  }
+
+  /// No reply is written longer than this.
+  static const _longestTurn = Duration(minutes: 15);
+  static const _goneCodes = {
+    'session_not_found',
+    'session_ended',
+    'session_expired',
+    'tool_call_not_found',
+    'conversation_not_found',
+    'not_found',
+  };
+
+  void _syncQuietly(String conversationId) {
+    if (!_disposed) unawaited(syncConversation(conversationId));
+  }
+
+  void _onAppResumed() {
+    if (_disposed || _authState.value == StarSphereAuthState.signedOut) return;
+    final cid = conversations.conversationId;
+    if (cid != null && conversations.hasOpenChat) _syncQuietly(cid);
+    unawaited(_readUpdates());
+    unawaited(history?.sync());
+  }
+
+  /// Most conversations read to count their unread messages when a list
+  /// page arrives.
+  static const _maxCounts = 5;
+
+  Future<void> _countUnread(List<NexaHistoryEntry> rows) async {
+    await chatCache.load();
+    await _readUpdates();
+    // The row of a conversation that is owed a result may not say that it
+    // came: read those until something unread is found.
+    final owed = await _sessions.conversationsWithOpenWork();
+    var left = _maxCounts;
+    for (final e in rows) {
+      final id = e.conversationId;
+      if (_disposed) return;
+      if (e.unreadCount != null) continue; // the server counts
+      if (id == conversations.conversationId && conversations.hasOpenChat) {
+        continue;
+      }
+      final due = owed.contains(id) && _unreadOf(id) == 0;
+      if (!chatCache.needsCount(id, e.updatedAt) && !due || left == 0) {
+        continue;
+      }
+      left--;
+      if (await syncConversation(id) == StarSphereConversationSync.synced) {
+        chatCache.count(id, activity: e.updatedAt);
+      }
+    }
   }
 
   static const _uuid = Uuid();
@@ -683,11 +1080,15 @@ final class StarSphereClient {
     String conversationId, {
     int? beforeSeq,
   }) async {
+    final account = _account;
     final page = await api.messages(
       conversationId,
       limit: 100,
       beforeSeq: beforeSeq,
     );
+    if (account != _account) {
+      throw const CancelledException('Signed out while loading messages.');
+    }
     // Attachments, generated files, tool results and documents come back
     // as media items at their original time. Pending calls first learn
     // their sessions from the last run (a call's hidden tools session).
@@ -696,8 +1097,28 @@ final class StarSphereClient {
       // Chips of earlier sessions, before their tool calls come back.
       await interactions.loadSnapshots(conversationId);
     }
-    toolCalls.restore(page.items);
+    // The user may have opened another conversation meanwhile: its calls
+    // and files are not mixed with these.
+    if (conversations.conversationId == conversationId) {
+      toolCalls.restore(page.items);
+    }
+    if (beforeSeq == null) {
+      chatCache.put(conversationId, page);
+      unawaited(_readUpdates());
+    }
     await voiceNotes.load();
+    return ChatHistoryPage([
+      for (final m in page.items) ?historyRow(m, voiceNote: voiceNotes.lookup),
+    ], nextBefore: page.nextBefore);
+  }
+
+  /// The newest page of [conversationId] from [chatCache], or null. Its
+  /// tool calls, attachments and documents are restored as for a fetch
+  /// (restoring the fresh page again adds nothing twice).
+  ChatHistoryPage? _cachedEarlier(String conversationId) {
+    final page = chatCache.get(conversationId);
+    if (page == null || page.items.isEmpty) return null;
+    toolCalls.restore(page.items);
     return ChatHistoryPage([
       for (final m in page.items) ?historyRow(m, voiceNote: voiceNotes.lookup),
     ], nextBefore: page.nextBefore);
@@ -738,6 +1159,7 @@ final class StarSphereClient {
       text: m.text,
       origin: m.channel == 'voice' ? MessageOrigin.voice : MessageOrigin.text,
       voice: voice,
+      delivered: m.delivery != null,
     );
   }
 
@@ -789,11 +1211,12 @@ final class StarSphereClient {
         StarSphereConversationAction.startNew,
       );
     }
+    final openWork = _sessions.noteOpenWork();
     media.clear();
     toolCalls.reset();
     interactions.reset();
     _resetCallInteractions();
-    await _sessions.end(reason: 'new_conversation');
+    await _sessions.leave(reason: 'new_conversation', openWork: openWork);
     conversations.startNew();
   }
 
@@ -970,6 +1393,7 @@ final class StarSphereClient {
     try {
       await _sessions
           .end(reason: 'signed_out')
+          .then((_) => _sessions.endParked())
           .timeout(_signOutStepTimeout, onTimeout: () {});
     } on Object catch (e) {
       diagnostics.record('auth.sign_out_step_failed', {
@@ -1023,6 +1447,9 @@ final class StarSphereClient {
   static const signOutTaskTimeout = Duration(seconds: 5);
 
   Future<void> _signOut() async {
+    _account++;
+    _updates = null;
+    _lastSeen.clear();
     for (final task in List.of(_signOutTasks)) {
       try {
         await task().timeout(signOutTaskTimeout);
@@ -1062,6 +1489,7 @@ final class StarSphereClient {
     // remove it and stop persisting for the rest of this client's life.
     await wipe('session_record', _sessions.forgetStore);
     await wipe('history', () async => history?.clearLocal());
+    await wipe('chat_cache', chatCache.clear);
     await wipe('pending', () async => toolCalls.pendingStore?.clear());
     await wipe(
       'interaction_snapshots',
@@ -1174,6 +1602,7 @@ final class StarSphereClient {
     VoidCallback? onVoice,
     VoidCallback? onOpenCall,
     ValueNotifier<NexaChatStatus>? status,
+    NexaBrand? brand,
   }) {
     _checkAlive();
     final voiceOn = _voiceAvailable;
@@ -1200,6 +1629,7 @@ final class StarSphereClient {
       voiceMessages: voiceMessages,
       voiceNotes: voiceNotes,
       inlineInteractions: inlineInteractions,
+      brand: brand,
     );
   }
 
@@ -1347,6 +1777,7 @@ final class StarSphereClient {
       await step('lifecycle', () => _sessions.emit(NexaDisposed(clock.now())));
       await step('subscriptions', () {
         unawaited(_authSub?.cancel());
+        _resume?.detach();
         _voiceLifecycle?.detach();
         unawaited(_voiceEnded?.cancel());
         unawaited(_voiceTools?.cancel());
@@ -1434,5 +1865,54 @@ final class _CallGate extends ValueNotifier<bool> {
   void dispose() {
     _call.removeListener(_sync);
     super.dispose();
+  }
+}
+
+/// What [StarSphereClient.syncConversation] found.
+enum StarSphereConversationSync {
+  /// This device has the conversation's newest messages.
+  synced,
+
+  /// The server does not know the conversation for this account: deleted, or
+  /// never this account's. Do not open it.
+  gone,
+
+  /// Not known now (offline, signed out, no server conversations): what the
+  /// device has stays as it is.
+  unavailable,
+}
+
+/// Calls back when the app returns from the background (not when a desktop
+/// window only regains the focus).
+final class _AppResume with WidgetsBindingObserver {
+  _AppResume(this._onResumed);
+
+  final VoidCallback _onResumed;
+  bool _attached = false;
+  bool _away = false;
+
+  void attach() {
+    try {
+      WidgetsBinding.instance.addObserver(this);
+      _attached = true;
+    } on Object {
+      // No binding (headless use): the host calls syncConversation.
+    }
+  }
+
+  void detach() {
+    if (_attached) WidgetsBinding.instance.removeObserver(this);
+    _attached = false;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _away = true;
+    } else if (state == AppLifecycleState.resumed && _away) {
+      _away = false;
+      _onResumed();
+    }
   }
 }
