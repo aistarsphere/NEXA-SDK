@@ -606,7 +606,7 @@ class _StarSphereInteractionCardState extends State<StarSphereInteractionCard> {
           final ReceiptDocument r
               when _grants(e, InteractionCapabilities.receipt) =>
             _receipt(context, e, r),
-          // PROPOSED (`interactions.question/1`); a simulated dev fixture
+          // Draft 10 (`interactions.question/1`); a simulated dev fixture
           // is drawn whatever the session negotiated.
           QuestionDocument()
               when _grants(e, InteractionCapabilities.question) ||

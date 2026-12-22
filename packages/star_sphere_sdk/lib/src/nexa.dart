@@ -221,11 +221,16 @@ abstract final class StarSphere {
     client._sessions
       ..hasOpenWork = ((id) =>
           client.toolCalls.hasOpenWork(id.value) ||
-          client.interactions.hasOpenWork(id.value))
+          client.interactions.hasOpenWork(
+            id.value,
+            delivered: client.toolCalls.isDelivered,
+          ))
       ..openCallsOf = ((id) => client.toolCalls.openCalls(id.value))
       ..onCallsContinued = ((id, calls) =>
           client.toolCalls.continueCalls(calls, sessionId: id.value))
       ..onHistoryMayHaveChanged = client._syncQuietly
+      ..parkedWork = client._parkedWork
+      ..onConversationUpdated = client._onConversationUpdated
       ..onWaiting = client.chatCache.markWaiting
       ..onSeen = (cid, m) {
         final shown = StarSphereMessage(
@@ -237,6 +242,7 @@ abstract final class StarSphere {
         if (client.chatCache.noteShown(cid, shown)) {
           client.history?.noteRowsChanged();
         }
+        client._onSeen(cid, m);
       };
     // Unfinished tool calls and half-filled forms survive a restart when
     // the host supplies a store (per account).
@@ -272,7 +278,7 @@ abstract final class StarSphere {
           unawaited(cachedHistory.forgetConversation(id));
       if (contract) {
         cachedHistory
-          ..localUnread = ((id) => client.chatCache.unreadOf(id))
+          ..localUnread = client._unreadOf
           ..onServerRows = ((rows) => unawaited(client._countUnread(rows)));
       }
       cachedHistory.onLocalDeletion = (scope, ids) async {
@@ -753,6 +759,199 @@ final class StarSphereClient {
     }
   }
 
+  // --------------------------------------------- conversation-delivery/v1
+
+  /// The platform's list, by conversation; null while it is not offered (or
+  /// not read yet): unread messages are then counted on this device.
+  Map<String, StarSphereConversationUpdate>? _updates;
+  Future<void>? _readingUpdates;
+
+  /// Reads the list of unread, unfinished and waiting conversations.
+  Future<void> _readUpdates() =>
+      _readingUpdates ??= _fetchUpdates().whenComplete(() {
+        _readingUpdates = null;
+      });
+
+  Future<void> _fetchUpdates() async {
+    final account = _account;
+    try {
+      final items = await api.conversationUpdates();
+      if (_disposed || account != _account) return;
+      _updates = {for (final u in items) u.conversationId: u};
+      _injector<NexaDiagnostics>().record('chat.updates', {
+        'unread': items.where((u) => u.unreadCount > 0).length,
+        'pending': items.where((u) => u.pendingToolCalls.isNotEmpty).length,
+        'questions': items.where((u) => u.questionWaiting).length,
+      });
+      final cid = conversations.conversationId;
+      if (cid != null && conversations.hasOpenChat) {
+        toolCalls.reconcilePending(
+          _updates![cid]?.pendingToolCalls ?? const [],
+        );
+        _acknowledge(cid);
+      }
+      history?.noteRowsChanged();
+    } on Object catch (e) {
+      if (_disposed || account != _account) return;
+      // 404: not offered here. Anything else keeps what was last read.
+      final code = gatewayErrorCode(e);
+      if (code == 'not_found' ||
+          code == 'forbidden' ||
+          (e is ServerException && e.statusCode == 404)) {
+        _updates = null;
+      }
+      _injector<NexaDiagnostics>().record('chat.updates_failed', {
+        'gateway_code': code,
+      });
+    }
+  }
+
+  int _unreadOf(String conversationId) {
+    final updates = _updates;
+    return chatCache.unreadOf(
+      conversationId,
+      delivered: updates == null
+          ? null
+          : updates[conversationId]?.unreadCount ?? 0,
+    );
+  }
+
+  /// The newest reply the user had on screen, by conversation.
+  final Map<String, String> _lastSeen = {};
+
+  void _onSeen(String conversationId, ChatMessage message) {
+    _lastSeen[conversationId] = message.id.value;
+    _acknowledge(conversationId, delivered: message.delivered);
+  }
+
+  static bool get _inForeground {
+    try {
+      final s = WidgetsBinding.instance.lifecycleState;
+      return s == null || s == AppLifecycleState.resumed;
+    } on Object {
+      return true; // no binding (headless use)
+    }
+  }
+
+  /// Tells the platform that the open chat's delivered messages were read:
+  /// only while the user can see them.
+  void _acknowledge(String conversationId, {bool delivered = false}) {
+    final updates = _updates;
+    final known = updates?[conversationId];
+    final upTo = _lastSeen[conversationId];
+    if (updates == null ||
+        upTo == null ||
+        !(delivered || (known?.unreadCount ?? 0) > 0) ||
+        !_inForeground ||
+        conversations.conversationId != conversationId ||
+        !conversations.hasOpenChat) {
+      return;
+    }
+    final account = _account;
+    unawaited(() async {
+      try {
+        final left = await api.markRead(conversationId, upToMessageId: upTo);
+        if (_disposed || account != _account) return;
+        final now = _updates?[conversationId];
+        _updates?[conversationId] = StarSphereConversationUpdate(
+          conversationId: conversationId,
+          unreadCount: left,
+          questionWaiting: now?.questionWaiting ?? false,
+          pendingToolCalls: now?.pendingToolCalls ?? const [],
+        );
+        _injector<NexaDiagnostics>().record('chat.read', {'unread': left});
+        history?.noteRowsChanged();
+      } on Object catch (e) {
+        // Asked again with the next list.
+        if (_disposed || account != _account) return;
+        _injector<NexaDiagnostics>().record('chat.read_failed', {
+          'gateway_code': gatewayErrorCode(e),
+        });
+      }
+    }());
+  }
+
+  /// `conversation_updated`: a message was delivered in another chat.
+  void _onConversationUpdated(String conversationId, int unread) {
+    final now = _updates?[conversationId];
+    (_updates ??= {})[conversationId] = StarSphereConversationUpdate(
+      conversationId: conversationId,
+      unreadCount: unread,
+      questionWaiting: now?.questionWaiting ?? false,
+      pendingToolCalls: now?.pendingToolCalls ?? const [],
+    );
+    history?.noteRowsChanged();
+    _syncQuietly(conversationId); // its last line
+  }
+
+  /// What ending the parked session of [record] would cut. Unknown counts
+  /// as running: work is never cancelled on a guess.
+  Future<StarSphereParkedWork> _parkedWork(
+    StarSphereSessionRecord record,
+  ) async {
+    var waiting = false;
+    try {
+      for (final id in record.openCalls) {
+        final NexaToolCall c;
+        try {
+          c = await api.toolCall(record.sessionId, id);
+        } on Object catch (e) {
+          if (_goneCodes.contains(gatewayErrorCode(e))) continue;
+          rethrow;
+        }
+        if (c.status.terminal || c.pending != null) continue;
+        if (c.status != NexaToolCallStatus.awaitingApproval) {
+          return StarSphereParkedWork.running;
+        }
+        waiting = true;
+      }
+      final cid = record.conversationId;
+      if (record.openTurn != null && cid != null) {
+        final page = await api.messages(cid, limit: 20);
+        final last = page.items.where((m) => m.delivery == null).lastOrNull;
+        final asked = last?.createdAt ?? record.openTurn?.startedAt;
+        final answered =
+            last != null && !last.fromUser && last.status != 'streaming';
+        if (!answered &&
+            (asked == null || clock.now().difference(asked) < _longestTurn)) {
+          return StarSphereParkedWork.running;
+        }
+      }
+      if (!waiting &&
+          record.grantedCapabilityTokens.contains(
+            InteractionCapabilities.base,
+          )) {
+        final open = await interactions.api.openInteractions(record.sessionId);
+        if (open.any((v) => v.state == InteractionState.executing)) {
+          return StarSphereParkedWork.running;
+        }
+        waiting = open.any(
+          (v) =>
+              v.kind != InteractionKind.cards &&
+              !v.kind.isHistory &&
+              !(v.outcome?.isRecorded ?? false),
+        );
+      }
+    } on Object catch (e) {
+      if (_goneCodes.contains(gatewayErrorCode(e))) {
+        return StarSphereParkedWork.none;
+      }
+      return StarSphereParkedWork.running;
+    }
+    return waiting ? StarSphereParkedWork.waiting : StarSphereParkedWork.none;
+  }
+
+  /// No reply is written longer than this.
+  static const _longestTurn = Duration(minutes: 15);
+  static const _goneCodes = {
+    'session_not_found',
+    'session_ended',
+    'session_expired',
+    'tool_call_not_found',
+    'conversation_not_found',
+    'not_found',
+  };
+
   void _syncQuietly(String conversationId) {
     if (!_disposed) unawaited(syncConversation(conversationId));
   }
@@ -761,6 +960,7 @@ final class StarSphereClient {
     if (_disposed || _authState.value == StarSphereAuthState.signedOut) return;
     final cid = conversations.conversationId;
     if (cid != null && conversations.hasOpenChat) _syncQuietly(cid);
+    unawaited(_readUpdates());
     unawaited(history?.sync());
   }
 
@@ -770,6 +970,7 @@ final class StarSphereClient {
 
   Future<void> _countUnread(List<NexaHistoryEntry> rows) async {
     await chatCache.load();
+    await _readUpdates();
     // The row of a conversation that is owed a result may not say that it
     // came: read those until something unread is found.
     final owed = await _sessions.conversationsWithOpenWork();
@@ -781,7 +982,7 @@ final class StarSphereClient {
       if (id == conversations.conversationId && conversations.hasOpenChat) {
         continue;
       }
-      final due = owed.contains(id) && chatCache.unreadOf(id) == 0;
+      final due = owed.contains(id) && _unreadOf(id) == 0;
       if (!chatCache.needsCount(id, e.updatedAt) && !due || left == 0) {
         continue;
       }
@@ -901,7 +1102,10 @@ final class StarSphereClient {
     if (conversations.conversationId == conversationId) {
       toolCalls.restore(page.items);
     }
-    if (beforeSeq == null) chatCache.put(conversationId, page);
+    if (beforeSeq == null) {
+      chatCache.put(conversationId, page);
+      unawaited(_readUpdates());
+    }
     await voiceNotes.load();
     return ChatHistoryPage([
       for (final m in page.items) ?historyRow(m, voiceNote: voiceNotes.lookup),
@@ -955,6 +1159,7 @@ final class StarSphereClient {
       text: m.text,
       origin: m.channel == 'voice' ? MessageOrigin.voice : MessageOrigin.text,
       voice: voice,
+      delivered: m.delivery != null,
     );
   }
 
@@ -1243,6 +1448,8 @@ final class StarSphereClient {
 
   Future<void> _signOut() async {
     _account++;
+    _updates = null;
+    _lastSeen.clear();
     for (final task in List.of(_signOutTasks)) {
       try {
         await task().timeout(signOutTaskTimeout);

@@ -1,4 +1,4 @@
-// PROPOSED `kind: question` (`interactions.question/1`): the document, the
+// The question (`interactions.question/1`, interaction/v1 §16): the document, the
 // token gate, the answers (`submit`, `cancel`) with their local checks, a
 // draft kept across failures, the composer tie, duplicates, restore and
 // stale answers. Fixtures: test/fixtures/interaction_question/ (synthetic).
@@ -85,7 +85,7 @@ final class QApi implements StarSphereInteractionApi {
 InteractionView accepted(InteractionView v, InteractionAnswer a) => v.copyWith(
   answerable: const {},
   outcome: InteractionOutcome({
-    'submitted': {'values': a.values, 'at': '2026-12-19T10:01:00Z'},
+    'answered': {'values': a.values, 'via': 'ui', 'at': '2026-12-19T10:01:00Z'},
   }),
 );
 
@@ -105,15 +105,14 @@ void main() {
   Future<void> attach([Set<String> granted = _granted]) =>
       c.attachSession(_sid, grantedTokens: granted);
 
-  group('document (PROPOSED)', () {
-    test('parses the three kinds, the asker, the escape and caps', () {
+  group('document', () {
+    test('parses the types, who asks and what is on the wire', () {
       final v = InteractionView.tryParse(viewOf('group_single_multiple'))!;
       expect(v.kind, InteractionKind.question);
       final q = v.question!;
-      expect(q.asker, InteractionQuestionAsker.tool);
-      expect(q.askerName!.pick('en'), 'Example Grill');
+      expect(v.origin, 'tool');
+      expect(q.kind, 'form', reason: 'as on the wire');
       expect(q.isGroup, isTrue);
-      expect(q.skippable, isTrue);
       expect(
         [for (final x in q.questions) x.type],
         [
@@ -125,51 +124,34 @@ void main() {
       expect(q.questions[1].required, isFalse);
       expect(q.questions[2].maxLength, 200);
       final lab = InteractionView.tryParse(viewOf('single_text_escape'))!;
-      expect(lab.question!.questions.single.escape!.id, 'not_printed');
-
-      final many = {
-        ...viewOf('alone_single')['document']! as Map,
-        'questions': [
-          for (var i = 0; i < 12; i++)
-            {
-              'id': 'q$i',
-              'prompt': {'en': 'Q$i'},
-              'answer': {
-                'type': 'single',
-                'options': [
-                  for (var j = 0; j < 20; j++)
-                    {
-                      'id': 'o$j',
-                      'label': {'en': 'O$j'},
-                    },
-                ],
-              },
-            },
-        ],
-      };
-      final capped = InteractionDocument.parse(many) as QuestionDocument;
-      expect(capped.questions, hasLength(InteractionCaps.questions));
       expect(
-        capped.questions.first.options,
-        hasLength(InteractionCaps.questionOptions),
+        [for (final x in lab.question!.questions) x.type],
+        [InteractionQuestionType.text, InteractionQuestionType.toggle],
       );
     });
 
-    test('a document without a usable question is unknown', () {
+    test('a field the card does not draw: an ordinary form, nothing lost', () {
       final d = InteractionDocument.parse({
         'schema': 'interaction/v1',
-        'kind': 'question',
-        'questions': [
+        'kind': 'form',
+        'intent': 'question',
+        'fields': [
           {
-            'id': 'q1',
-            'answer': {'type': 'text'},
+            'id': 'a',
+            'type': 'text',
+            'label': {'en': 'A'},
+          },
+          {
+            'id': 'b',
+            'type': 'date',
+            'label': {'en': 'B'},
           },
         ],
       });
-      expect(d, isA<UnknownInteractionDocument>());
+      expect(d, isA<FormDocument>());
     });
 
-    test('validate: required, max_length, options, min / max, escape', () {
+    test('validate: required, max_length, options, min / max, toggle', () {
       final q = InteractionView.tryParse(
         viewOf('group_single_multiple'),
       )!.question!;
@@ -199,22 +181,9 @@ void main() {
       final lab = InteractionView.tryParse(
         viewOf('single_text_escape'),
       )!.question!;
-      expect(
-        lab.validate({
-          'q_range': {'escape': 'not_printed'},
-        }),
-        isEmpty,
-      );
-      expect(
-        lab
-            .validate({
-              'q_range': {'escape': 'other'},
-            })
-            .single
-            .code,
-        'not_an_option',
-      );
-      expect(lab.validate({'q_range': '   '}).single.code, 'required');
+      expect(lab.validate({'not_printed': true}), isEmpty);
+      expect(lab.isComplete({}), isFalse, reason: 'something is answered');
+      expect(lab.isComplete({'not_printed': true}), isTrue);
     });
 
     test('the dev adapter documents equal the versioned fixtures', () {
@@ -302,7 +271,7 @@ void main() {
       });
     });
 
-    test('skip is cancel {revision}; only when skippable', () async {
+    test('skip is cancel {revision}; only when answerable', () async {
       await attach();
       c.ingest(presented(viewOf('alone_single')));
       api.onAnswer = (id, a) async => c
@@ -316,15 +285,11 @@ void main() {
       final r = await c.skipQuestion('itx_q_people');
       expect(r.ok, isTrue);
       expect(api.answers.single.$2, {'action': 'cancel', 'revision': 1});
-      final doc = {
-        ...viewOf('alone_single')['document']! as Map,
-        'skippable': false,
-      };
       c.ingest(
         presented({
           ...viewOf('alone_single'),
           'interaction_id': 'itx_q_people2',
-          'document': doc,
+          'answerable': ['submit'],
         }),
       );
       expect(
@@ -573,9 +538,7 @@ void main() {
       ).present(c, StarSphereQuestionFixture.labRange)!;
       expect(c.isSimulated(id), isTrue);
       expect(c.openQuestions.single.id, id);
-      final r = await c.submitQuestion(id, {
-        'q_range': {'escape': 'not_printed'},
-      });
+      final r = await c.submitQuestion(id, {'not_printed': true});
       expect(r.ok, isTrue);
       expect(api.answers, isEmpty, reason: 'no network');
       expect(c.interaction(id)!.view.outcome!.submitted, isNotNull);

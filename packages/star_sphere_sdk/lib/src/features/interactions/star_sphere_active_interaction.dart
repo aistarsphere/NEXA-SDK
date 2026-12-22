@@ -61,7 +61,7 @@ StarSphereSurfaceDetent starSphereDetentFor(InteractionView view) {
   }
   if (doc is DetailDocument) return StarSphereSurfaceDetent.sheet;
   if (doc is FormDocument) return StarSphereSurfaceDetent.focus;
-  // PROPOSED: a question opens as tall as its card.
+  // A question opens as tall as its card.
   if (doc is QuestionDocument) return StarSphereSurfaceDetent.sheet;
   return StarSphereSurfaceDetent.peek;
 }

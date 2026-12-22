@@ -1,14 +1,14 @@
 {
   "fixture": "group_single_multiple",
-  "version": "interaction-question/0.1.0 (PROPOSED, not published by the Engine)",
+  "version": "interaction/v1 Draft 10",
   "synthetic": true,
-  "note": "SYNTHETIC fixture for the SDK's proposed question interaction. Not real user, medical or merchant data.",
+  "note": "SYNTHETIC. The published question shape (form with intent question). Not real user, medical or merchant data.",
   "description": "A group of three (single, multiple, text) answered with one submit (restaurant; synthetic).",
   "view": {
     "interaction_id": "itx_q_order",
     "tool_call_id": "tc_order_1",
     "revision": 1,
-    "kind": "question",
+    "kind": "form",
     "state": "presented",
     "expires_at": null,
     "supersedes": null,
@@ -21,120 +21,93 @@
     ],
     "document": {
       "schema": "interaction/v1",
-      "kind": "question",
-      "asker": {
-        "kind": "tool",
-        "name": {
-          "ar": "مشويات المثال",
-          "en": "Example Grill"
-        }
-      },
+      "kind": "form",
+      "intent": "question",
       "title": {
         "ar": "3 أسئلة عن طلبك",
         "en": "3 questions about your order"
       },
-      "questions": [
+      "fields": [
         {
           "id": "q_size",
+          "type": "choice",
+          "required": true,
           "label": {
-            "ar": "حجم الكباب",
-            "en": "Kebab size"
-          },
-          "prompt": {
             "ar": "ما حجم الكباب؟",
             "en": "Which kebab size?"
           },
-          "required": true,
-          "answer": {
-            "type": "single",
-            "options": [
-              {
-                "id": "regular",
-                "label": {
-                  "ar": "عادي",
-                  "en": "Regular"
-                }
-              },
-              {
-                "id": "large",
-                "label": {
-                  "ar": "كبير",
-                  "en": "Large"
-                }
-              },
-              {
-                "id": "family",
-                "label": {
-                  "ar": "عائلي",
-                  "en": "Family"
-                }
+          "options": [
+            {
+              "id": "regular",
+              "label": {
+                "ar": "عادي",
+                "en": "Regular"
               }
-            ]
-          }
+            },
+            {
+              "id": "large",
+              "label": {
+                "ar": "كبير",
+                "en": "Large"
+              }
+            },
+            {
+              "id": "family",
+              "label": {
+                "ar": "عائلي",
+                "en": "Family"
+              }
+            }
+          ]
         },
         {
           "id": "q_remove",
+          "type": "multi_choice",
+          "required": false,
           "label": {
-            "ar": "بدون",
-            "en": "Leave out"
-          },
-          "prompt": {
             "ar": "هل تريد حذف شيء؟",
             "en": "Anything to leave out?"
           },
-          "required": false,
-          "answer": {
-            "type": "multiple",
-            "options": [
-              {
-                "id": "no_onion",
-                "label": {
-                  "ar": "بدون بصل",
-                  "en": "No onion"
-                }
-              },
-              {
-                "id": "no_spicy",
-                "label": {
-                  "ar": "بدون حار",
-                  "en": "Not spicy"
-                }
-              },
-              {
-                "id": "no_tomato",
-                "label": {
-                  "ar": "بدون طماطم",
-                  "en": "No tomato"
-                }
+          "options": [
+            {
+              "id": "no_onion",
+              "label": {
+                "ar": "بدون بصل",
+                "en": "No onion"
               }
-            ],
-            "max": 3
-          }
+            },
+            {
+              "id": "no_spicy",
+              "label": {
+                "ar": "بدون حار",
+                "en": "Not spicy"
+              }
+            },
+            {
+              "id": "no_tomato",
+              "label": {
+                "ar": "بدون طماطم",
+                "en": "No tomato"
+              }
+            }
+          ],
+          "max_selected": 3
         },
         {
           "id": "q_note",
+          "type": "text",
+          "required": false,
           "label": {
-            "ar": "ملاحظة للمطعم",
-            "en": "Note for the restaurant"
-          },
-          "prompt": {
             "ar": "ملاحظة للمطعم",
             "en": "A note for the restaurant"
           },
-          "required": false,
-          "answer": {
-            "type": "text",
-            "placeholder": {
-              "ar": "اكتب هنا",
-              "en": "Write here"
-            },
-            "max_length": 200
-          }
+          "max_length": 200
         }
-      ],
-      "skippable": true
+      ]
     },
-    "outcome": null
+    "outcome": null,
+    "intent": "question",
+    "origin": "tool"
   },
   "answers": {
     "full": {

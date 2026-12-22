@@ -1,4 +1,4 @@
-// PROPOSED question interaction on screen (design page 15): the card in
+// The question interaction on screen (design page 15): the card in
 // the chat, its states, the call's numbered choices, Glass and Pastel,
 // RTL and large text, and the chat's waiting strip and composer tie.
 import 'dart:async';
@@ -90,7 +90,7 @@ final class _Api implements StarSphereInteractionApi {
 InteractionView _accepted(InteractionView v, InteractionAnswer a) => v.copyWith(
   answerable: const {},
   outcome: InteractionOutcome({
-    'submitted': {'values': a.values, 'at': '2026-12-19T10:01:00Z'},
+    'answered': {'values': a.values, 'via': 'ui', 'at': '2026-12-19T10:01:00Z'},
   }),
 );
 
@@ -146,7 +146,7 @@ void main() {
     ),
   );
 
-  testWidgets('single text question: asker, prompt, required, escape; '
+  testWidgets('single text question: asker, prompt, toggle; '
       'submit enables once answered and folds to the answer chip', (
     tester,
   ) async {
@@ -154,14 +154,13 @@ void main() {
     ix.ingest(_presented(_view('single_text_escape')));
     api.onAnswer = (id, a) async => _accepted(ix.interaction(id)!.view, a);
     await tester.pumpWidget(_app(card('itx_q_lab')));
-    expect(find.text('سؤال من خدمة التحاليل'), findsOneWidget);
-    expect(find.text('مطلوب'), findsOneWidget);
-    expect(_k('question_escape_itx_q_lab_q_range'), findsOneWidget);
+    expect(find.text('سؤال من خدمة'), findsOneWidget);
+    expect(_k('question_toggle_itx_q_lab_not_printed'), findsOneWidget);
     expect(_k('question_skip_itx_q_lab'), findsOneWidget);
     expect(_k('question_type_hint_itx_q_lab'), findsOneWidget);
     FilledButton submit() =>
         tester.widget<FilledButton>(_k('question_submit_itx_q_lab'));
-    expect(submit().onPressed, isNull, reason: 'required, unanswered');
+    expect(submit().onPressed, isNull, reason: 'nothing answered');
     await tester.enterText(_k('question_text_itx_q_lab_q_range'), '30 – 400');
     await tester.pump();
     expect(submit().onPressed, isNotNull);
@@ -233,7 +232,7 @@ void main() {
     api.onAnswer = (_, _) async =>
         throw const NetworkException(NexaErrorCode.networkOffline, 'offline');
     await tester.pumpWidget(_app(card('itx_q_lab')));
-    await tester.tap(_k('question_escape_itx_q_lab_q_range'));
+    await tester.tap(_k('question_toggle_itx_q_lab_not_printed'));
     await tester.pump();
     await tester.tap(_k('question_submit_itx_q_lab'));
     await tester.pump();
@@ -289,7 +288,8 @@ void main() {
         'presented',
         approvedVia: 'voice',
         outcome: {
-          'submitted': {
+          'answered': {
+            'via': 'voice',
             'values': {'q_people': 'p2'},
           },
         },
@@ -336,7 +336,8 @@ void main() {
         'presented',
         approvedVia: 'voice',
         outcome: {
-          'submitted': {
+          'answered': {
+            'via': 'voice',
             'values': {'q_people': 'p3_4'},
           },
         },
@@ -446,7 +447,8 @@ void main() {
           'itx_q_people',
           'presented',
           outcome: {
-            'submitted': {
+            'answered': {
+              'via': 'voice',
               'values': {'q_people': 'p1'},
             },
           },

@@ -182,7 +182,7 @@ final class StarSphereSessionRecord {
       ],
       parked: [
         if (json['parked'] case final List<Object?> list)
-          for (final p in list.take(maxParked))
+          for (final p in list.take(maxStoredParked))
             ?tryParse(p is Map ? ({...p}..remove('parked')) : null),
       ],
     );
@@ -207,7 +207,14 @@ final class StarSphereSessionRecord {
 
   /// Most sessions left running beside the current one. The platform allows
   /// a user five open sessions, on all devices together.
+  ///
+  /// Over it, those whose work is over (or the platform's own by now) are
+  /// ended. One that still works is never ended for it, so for a while there
+  /// may be more.
   static const maxParked = 3;
+
+  /// Most sessions left running read from a stored record.
+  static const maxStoredParked = 8;
 
   /// Most capability strings accepted from a stored record.
   static const maxCapabilities = 128;

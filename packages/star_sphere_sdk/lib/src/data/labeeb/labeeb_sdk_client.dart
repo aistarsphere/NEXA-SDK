@@ -291,6 +291,33 @@ final class StarSphereSdkClient
     };
   }
 
+  /// `GET /conversation-updates` (conversation-delivery/v1): the user's
+  /// conversations with unread delivered messages, work that finishes later
+  /// or a waiting question. A `404` means the platform does not offer it.
+  Future<List<StarSphereConversationUpdate>> conversationUpdates() =>
+      _call(() async {
+        final r = await _dio.get<Object?>('/v1/sdk/conversation-updates');
+        return [
+          for (final i in (_map(r.data)['items'] as List?) ?? const [])
+            if (i is Map)
+              ?StarSphereConversationUpdate.tryParse(i.cast<String, Object?>()),
+        ];
+      });
+
+  /// `POST /conversations/{id}/read`: the user has everything up to
+  /// [upToMessageId] on screen. Returns the unread count that is left.
+  Future<int> markRead(
+    String conversationId, {
+    required String upToMessageId,
+  }) => _call(() async {
+    final r = await _dio.post<Object?>(
+      '/v1/sdk/conversations/${_s(conversationId)}/read',
+      data: {'up_to_message_id': upToMessageId},
+    );
+    final n = _map(r.data)['unread_count'];
+    return n is int ? n : 0;
+  });
+
   /// Chronological page; [beforeSeq] pages to older messages.
   Future<StarSphereMessagePage> messages(
     String conversationId, {
@@ -617,6 +644,43 @@ final class StarSphereConversation {
   final String? latestSessionId;
 }
 
+/// One item of `GET /conversation-updates`.
+@immutable
+final class StarSphereConversationUpdate {
+  const StarSphereConversationUpdate({
+    required this.conversationId,
+    this.unreadCount = 0,
+    this.questionWaiting = false,
+    this.pendingToolCalls = const [],
+  });
+
+  static StarSphereConversationUpdate? tryParse(Map<String, Object?> j) {
+    final id = j['conversation_id'];
+    if (id is! String || id.isEmpty) return null;
+    final unread = j['unread_count'];
+    return StarSphereConversationUpdate(
+      conversationId: id,
+      unreadCount: unread is int && unread > 0 ? unread : 0,
+      questionWaiting: j['question_waiting'] == true,
+      pendingToolCalls: [
+        for (final p in (j['pending'] as List?) ?? const [])
+          if (p is Map && p['tool_call_id'] is String)
+            p['tool_call_id'] as String,
+      ],
+    );
+  }
+
+  final String conversationId;
+
+  /// Delivered messages the user has not read, on any device. Ordinary
+  /// replies are not counted.
+  final int unreadCount;
+  final bool questionWaiting;
+
+  /// Calls whose outcome is still to come.
+  final List<String> pendingToolCalls;
+}
+
 @immutable
 final class StarSphereConversationPage {
   const StarSphereConversationPage(this.items, {this.nextCursor});
@@ -678,6 +742,17 @@ final class StarSphereMessage {
   final String? sessionId;
 
   bool get fromUser => role == 'user';
+
+  /// The `delivery` of a message that arrived by itself
+  /// (conversation-delivery/v1); null for an ordinary message.
+  Map<String, Object?>? get delivery {
+    for (final p in parts) {
+      if (p['delivery'] case final Map<Object?, Object?> d) {
+        return d.cast<String, Object?>();
+      }
+    }
+    return null;
+  }
 
   /// The server's shape (round-trips through [StarSphereMessage.fromJson]).
   Map<String, Object?> toJson() => {

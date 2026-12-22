@@ -209,7 +209,7 @@ class StarSphereToolCallCard extends StatelessWidget {
     if (a.recovery != null || a.isReview || a.assets.isNotEmpty) return false;
     // A location request waiting for the user shows its prompt.
     if (a.location?.waitsForUser ?? false) return false;
-    if (c.asynchronous && !c.status.terminal) return false;
+    if (c.asynchronous && !c.status.terminal && c.pending == null) return false;
     if (c.status == NexaToolCallStatus.succeeded && c.result != null) {
       final key = StarSphereResultList._listKeys[c.tool];
       if (key != null && (c.result![key] as List?)?.isNotEmpty == true) {

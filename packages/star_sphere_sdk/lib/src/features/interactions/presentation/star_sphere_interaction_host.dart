@@ -709,9 +709,8 @@ class _StarSphereInteractionHostState extends State<StarSphereInteractionHost>
         // (no rise), and fades out the same way.
         if (_active.fullViewport && !document) {
           return Opacity(
-            opacity:
-                (reverse ? Curves.easeInCubic : StarSphereMotion.enter)
-                    .transform(v),
+            opacity: (reverse ? Curves.easeInCubic : StarSphereMotion.enter)
+                .transform(v),
             alwaysIncludeSemantics: !reverse,
             child: child,
           );

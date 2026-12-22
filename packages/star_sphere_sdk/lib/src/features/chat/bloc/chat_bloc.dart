@@ -347,7 +347,12 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
   bool _owes(ConversationState c) =>
       _owed != null &&
       c.phase != ConversationPhase.ended &&
-      c.messages.lastOrNull?.role != MessageRole.assistant;
+      _lastOfTurn(c)?.role != MessageRole.assistant;
+
+  /// The newest message that is part of a turn: one that was delivered by
+  /// itself answers no message of the user.
+  static ChatMessage? _lastOfTurn(ConversationState c) =>
+      c.messages.where((m) => !m.delivered).lastOrNull;
 
   /// What the conversation waits for, for a chat opened on it later.
   StarSphereOpenTurn? _openTurnOf(ConversationState c) {
@@ -377,7 +382,7 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
   static bool _turnOpen(ConversationState c) {
     if (c.phase == ConversationPhase.ended) return false;
     if (c.isAssistantResponding) return true;
-    final last = c.messages.lastOrNull;
+    final last = _lastOfTurn(c);
     return last != null &&
         last.role == MessageRole.user &&
         last.clientMessageId != null &&
@@ -668,7 +673,8 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (e is ContractToolCallEvent ||
           e is ToolCallProgressEvent ||
           e is AssetCreatedEvent ||
-          e is UiPresentedEvent) {
+          e is UiPresentedEvent ||
+          (e is AssistantMessageCompletedEvent && e.delivery != null)) {
         if (!_toolEvents.isClosed) _toolEvents.add(e);
       }
       // interaction/v1: reviews, cards, progress messages and the session
@@ -684,6 +690,11 @@ final class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
       if (_diagnostics.enabled) _recordEvent(e, conversation);
       switch (e) {
+        case ConversationUpdatedEvent(
+          :final conversationId,
+          :final unreadCount,
+        ):
+          _sessions.onConversationUpdated?.call(conversationId, unreadCount);
         case SessionEndedEvent(:final reason, :final sessionId):
           connection = ChatConnection.disconnected;
           // A session continued from the previous run, or kept when its

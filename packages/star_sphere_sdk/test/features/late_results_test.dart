@@ -603,7 +603,8 @@ void main() {
       await chat.close();
     }
     await settle();
-    expect(platform.openSessions.length, lessThanOrEqualTo(4));
+    // A review waiting for the user ends only when the room is needed.
+    expect(platform.openSessions.length, lessThanOrEqualTo(5));
   });
 
   group('unread marks', () {

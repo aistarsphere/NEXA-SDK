@@ -1,14 +1,14 @@
 {
   "fixture": "alone_single",
-  "version": "interaction-question/0.1.0 (PROPOSED, not published by the Engine)",
+  "version": "interaction/v1 Draft 10",
   "synthetic": true,
-  "note": "SYNTHETIC fixture for the SDK's proposed question interaction. Not real user, medical or merchant data.",
+  "note": "SYNTHETIC. The published question shape (form with intent question). Not real user, medical or merchant data.",
   "description": "The assistant asks alone, before any tool (single choice).",
   "view": {
     "interaction_id": "itx_q_people",
     "tool_call_id": "",
     "revision": 1,
-    "kind": "question",
+    "kind": "form",
     "state": "presented",
     "expires_at": null,
     "supersedes": null,
@@ -21,63 +21,56 @@
     ],
     "document": {
       "schema": "interaction/v1",
-      "kind": "question",
-      "asker": {
-        "kind": "assistant"
-      },
+      "kind": "form",
+      "intent": "question",
       "title": {
         "ar": "قبل أن أبحث",
         "en": "Before I search"
       },
-      "questions": [
+      "fields": [
         {
           "id": "q_people",
+          "type": "choice",
+          "required": true,
           "label": {
-            "ar": "عدد الأشخاص",
-            "en": "People"
-          },
-          "prompt": {
             "ar": "الطعام لكم شخص؟",
             "en": "How many people is the food for?"
           },
-          "required": true,
-          "answer": {
-            "type": "single",
-            "options": [
-              {
-                "id": "p1",
-                "label": {
-                  "ar": "شخص واحد",
-                  "en": "One person"
-                }
-              },
-              {
-                "id": "p2",
-                "label": {
-                  "ar": "شخصان",
-                  "en": "Two people"
-                }
-              },
-              {
-                "id": "p3_4",
-                "label": {
-                  "ar": "3 إلى 4",
-                  "en": "3 to 4"
-                }
-              },
-              {
-                "id": "p5_plus",
-                "label": {
-                  "ar": "أكثر من 4",
-                  "en": "More than 4"
-                }
+          "options": [
+            {
+              "id": "p1",
+              "label": {
+                "ar": "شخص واحد",
+                "en": "One person"
               }
-            ]
-          }
+            },
+            {
+              "id": "p2",
+              "label": {
+                "ar": "شخصان",
+                "en": "Two people"
+              }
+            },
+            {
+              "id": "p3_4",
+              "label": {
+                "ar": "3 إلى 4",
+                "en": "3 to 4"
+              }
+            },
+            {
+              "id": "p5_plus",
+              "label": {
+                "ar": "أكثر من 4",
+                "en": "More than 4"
+              }
+            }
+          ]
         }
-      ],
-      "skippable": true
+      ]
     },
-    "outcome": null
+    "outcome": null,
+    "intent": "question",
+    "origin": "engine"
   }
 }

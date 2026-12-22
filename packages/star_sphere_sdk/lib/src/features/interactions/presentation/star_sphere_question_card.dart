@@ -10,7 +10,7 @@ import 'package:star_sphere_sdk/src/features/interactions/presentation/star_sphe
 import 'package:star_sphere_sdk/src/features/interactions/star_sphere_interaction_controller.dart';
 import 'package:star_sphere_ui/star_sphere_ui.dart';
 
-// PROPOSED: the question interaction (`interactions.question/1`, design
+// The question interaction (`interactions.question/1`, Draft 10; design
 // page 15 "Question interaction"). The Engine has not published this kind;
 // see docs/contracts/interaction-question.proposed.md.
 
@@ -41,17 +41,14 @@ final Expando<Map<String, BuildContext>> _shown = Expando(
 );
 
 /// The text of [q]'s answer [value] for a chip: the text, the chosen
-/// options' labels, or the escape's label. Null when nothing is known.
+/// options' labels, or the label of a toggle that is on. Null when nothing is known.
 String? starSphereQuestionAnswerText(
   BuildContext context,
   InteractionQuestion q,
   Object? value,
 ) {
   final loc = starSphereInteractionLocale(context);
-  if (value is Map) {
-    final e = q.escape;
-    return e != null && value['escape'] == e.id ? e.label.pick(loc) : null;
-  }
+  if (value == true) return q.prompt.pick(loc);
   if (value is String) {
     if (q.type == InteractionQuestionType.text) return value;
     return q.option(value)?.label.pick(loc);
@@ -68,7 +65,7 @@ String? starSphereQuestionAnswerText(
   return null;
 }
 
-/// A question (PROPOSED `kind: question`) of [controller]: one question or
+/// A question (interaction/v1 §16) of [controller]: one question or
 /// a group in one card, answered with one submit (design "Question · in
 /// the chat"). Every state of the design's "Question states" board:
 /// presented, partly answered (the draft is kept on the controller),
@@ -259,7 +256,6 @@ class _StarSphereQuestionCardState extends State<StarSphereQuestionCard> {
   ) {
     final l10n = NexaLocalizations.of(context);
     final v = e.view;
-    final loc = starSphereInteractionLocale(context);
     final title = _chipTitle(context, doc);
     final submitted = v.outcome?.submitted;
     if (submitted != null) {
@@ -269,7 +265,7 @@ class _StarSphereQuestionCardState extends State<StarSphereQuestionCard> {
         for (final q in doc.questions)
           ?starSphereQuestionAnswerText(context, q, submitted.values[q.id]),
       ];
-      final voice = v.approvedVia == 'voice';
+      final voice = submitted.via == 'voice';
       return _chipFrame(
         context,
         e,
@@ -316,7 +312,7 @@ class _StarSphereQuestionCardState extends State<StarSphereQuestionCard> {
         key: Key('question_closed_$_id'),
         icon: Icons.help_outline_rounded,
         title: title,
-        sub: doc.isGroup ? null : doc.questions.first.label?.pick(loc),
+        sub: null,
         outcome: end.$1,
         outcomeTone: end.$2,
         outcomeIcon: end.$3,
@@ -326,10 +322,7 @@ class _StarSphereQuestionCardState extends State<StarSphereQuestionCard> {
 
   String _chipTitle(BuildContext context, QuestionDocument doc) {
     final loc = starSphereInteractionLocale(context);
-    if (!doc.isGroup) {
-      final q = doc.questions.first;
-      return (q.label ?? q.prompt).pick(loc);
-    }
+    if (!doc.isGroup) return doc.questions.first.prompt.pick(loc);
     return doc.title?.pick(loc) ??
         starSphereDigits(
           context,
@@ -376,7 +369,6 @@ class _StarSphereQuestionCardState extends State<StarSphereQuestionCard> {
     final hasText = doc.questions.any(
       (q) => q.type == InteractionQuestionType.text,
     );
-    final first = doc.questions.first;
     final title =
         doc.title?.pick(loc) ??
         (doc.isGroup
@@ -387,10 +379,22 @@ class _StarSphereQuestionCardState extends State<StarSphereQuestionCard> {
             context,
             l10n.questionProgress('$answered', '$total'),
           )
-        : first.label?.pick(loc);
+        : null;
     final children = <Widget>[
-      _askerPill(context, doc),
+      _askerPill(context, e),
       if (title != null || sub != null) _header(context, title, sub, doc),
+      if (doc.description?.pick(loc) case final text?)
+        StarSphereBidiText(
+          text,
+          key: Key('question_description_$_id'),
+          style: starSphereIxText(
+            context,
+            13.5,
+            FontWeight.w400,
+            skin.muted,
+            height: 20,
+          ),
+        ),
       if (e.view.supersedes != null)
         StarSphereIxNotice(
           key: Key('question_updated_$_id'),
@@ -451,19 +455,15 @@ class _StarSphereQuestionCardState extends State<StarSphereQuestionCard> {
   }
 
   static bool _anyChoice(QuestionDocument doc) =>
-      doc.questions.any((q) => q.type != InteractionQuestionType.text);
+      doc.questions.any((q) => q.options.isNotEmpty);
 
-  Widget _askerPill(BuildContext context, QuestionDocument doc) {
+  Widget _askerPill(BuildContext context, StarSphereInteraction e) {
     final l10n = NexaLocalizations.of(context);
     final skin = StarSphereSkin.of(context);
-    final loc = starSphereInteractionLocale(context);
     final String label;
     final IconData icon;
-    if (doc.asker == InteractionQuestionAsker.tool) {
-      final name = doc.askerName?.pick(loc);
-      label = name == null || name.isEmpty
-          ? l10n.questionFromService
-          : l10n.questionFrom(name);
+    if (e.view.origin == 'tool') {
+      label = l10n.questionFromService;
       icon = Icons.description_outlined;
     } else {
       final name = StarSphereQuestionAsker.of(context);
@@ -620,7 +620,7 @@ class _StarSphereQuestionCardState extends State<StarSphereQuestionCard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        head,
+        if (q.type != InteractionQuestionType.toggle) head,
         if (ctx != null) ...[
           const SizedBox(height: 3),
           StarSphereBidiText(
@@ -662,6 +662,10 @@ class _StarSphereQuestionCardState extends State<StarSphereQuestionCard> {
             locked: locked,
             gone: gone,
           ),
+          InteractionQuestionType.toggle => Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _toggle(context, q, locked: locked),
+          ),
         },
         if (issue != null) ...[
           const SizedBox(height: 5),
@@ -675,13 +679,6 @@ class _StarSphereQuestionCardState extends State<StarSphereQuestionCard> {
               skin.error,
               height: 17,
             ),
-          ),
-        ],
-        if (q.escape case final esc?) ...[
-          const SizedBox(height: 8),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: _escape(context, q, esc, locked: locked),
           ),
         ],
       ],
@@ -702,7 +699,6 @@ class _StarSphereQuestionCardState extends State<StarSphereQuestionCard> {
     required bool error,
   }) {
     final skin = StarSphereSkin.of(context);
-    final loc = starSphereInteractionLocale(context);
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(22),
       borderSide: BorderSide(
@@ -725,7 +721,6 @@ class _StarSphereQuestionCardState extends State<StarSphereQuestionCard> {
         isDense: true,
         filled: true,
         fillColor: skin.surface2,
-        hintText: q.placeholder?.pick(loc),
         hintStyle: starSphereIxText(context, 14.5, FontWeight.w400, skin.muted),
         constraints: const BoxConstraints(minHeight: 48),
         contentPadding: const EdgeInsets.symmetric(
@@ -1166,24 +1161,19 @@ class _StarSphereQuestionCardState extends State<StarSphereQuestionCard> {
     );
   }
 
-  Widget _escape(
+  Widget _toggle(
     BuildContext context,
-    InteractionQuestion q,
-    InteractionQuestionEscape esc, {
+    InteractionQuestion q, {
     required bool locked,
   }) {
-    final v = _values[q.id];
-    final selected = v is Map && v['escape'] == esc.id;
+    final selected = _values[q.id] == true;
     return _chip(
       context,
-      key: Key('question_escape_${_id}_${q.id}'),
-      label: esc.label.pick(starSphereInteractionLocale(context)),
+      key: Key('question_toggle_${_id}_${q.id}'),
+      label: q.prompt.pick(starSphereInteractionLocale(context)),
       selected: selected,
       locked: locked,
-      onTap: () {
-        if (!selected) _text[q.id]?.clear();
-        _set(q.id, selected ? null : {'escape': esc.id});
-      },
+      onTap: () => _set(q.id, selected ? null : true),
     );
   }
 
@@ -1199,8 +1189,7 @@ class _StarSphereQuestionCardState extends State<StarSphereQuestionCard> {
     final canSubmit =
         e.canAnswer(InteractionAction.submit) && _c.answersAvailable;
     final sending = e.answering == InteractionAction.submit;
-    final skip =
-        doc.skippable && e.view.answerable.contains(InteractionAction.cancel);
+    final skip = e.view.answerable.contains(InteractionAction.cancel);
     return Row(
       children: [
         Expanded(
@@ -1225,7 +1214,12 @@ class _StarSphereQuestionCardState extends State<StarSphereQuestionCard> {
                     ],
                   )
                 : Text(
-                    doc.isGroup ? l10n.questionSendAll : l10n.questionSend,
+                    doc.submitLabel?.pick(
+                          starSphereInteractionLocale(context),
+                        ) ??
+                        (doc.isGroup
+                            ? l10n.questionSendAll
+                            : l10n.questionSend),
                     textAlign: TextAlign.center,
                   ),
           ),
@@ -1397,7 +1391,7 @@ class StarSphereQuestionComposerBar extends StatelessWidget {
       final tiedEntry = tied == null ? null : controller.interaction(tied);
       if (tiedEntry != null) {
         final q = controller.textQuestionOf(tied!);
-        final what = (q?.label ?? q?.prompt)?.pick(loc) ?? '';
+        final what = q?.prompt.pick(loc) ?? '';
         return Padding(
           padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
           child: Container(
@@ -1459,10 +1453,9 @@ class StarSphereQuestionComposerBar extends StatelessWidget {
       final waiting = controller.waitingQuestion;
       final doc = waiting?.view.question;
       if (waiting == null || doc == null) return const SizedBox.shrink();
-      final first = doc.questions.first;
       final label =
-          (doc.isGroup ? doc.title : first.label)?.pick(loc) ??
-          first.prompt.pick(loc);
+          (doc.isGroup ? doc.title : null)?.pick(loc) ??
+          doc.questions.first.prompt.pick(loc);
       return Padding(
         padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
         child: Semantics(

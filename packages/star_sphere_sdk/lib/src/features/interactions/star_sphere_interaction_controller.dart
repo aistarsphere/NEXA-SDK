@@ -384,7 +384,7 @@ final class StarSphereAnswerResult {
   bool get ok => status == StarSphereAnswerStatus.accepted;
 }
 
-/// A choice of a question (PROPOSED) that is no longer offered: the
+/// A choice of a question that is no longer offered: the
 /// platform refused it, or a newer revision dropped it. The card hides it
 /// and names it ("«Family» is no longer available").
 @immutable
@@ -802,11 +802,20 @@ final class StarSphereInteractionController extends ChangeNotifier {
   /// Whether ending [sessionId] would close something the user can still
   /// answer, or cut an approved operation: a question, a form or a review.
   /// A list to pick from is not work.
-  bool hasOpenWork(String sessionId) =>
+  ///
+  /// A question of a delivered message ([delivered], by tool call) waits on
+  /// the platform and is presented again: it needs no session either.
+  bool hasOpenWork(
+    String sessionId, {
+    bool Function(String toolCallId)? delivered,
+  }) =>
       _sessionId == sessionId &&
       _entries.values.any(
         (e) =>
             !e.closedLocally &&
+            !(e.view.outcome?.isRecorded ?? false) &&
+            !(e.view.kind == InteractionKind.question &&
+                (delivered?.call(e.view.toolCallId) ?? false)) &&
             e.view.kind != InteractionKind.cards &&
             !e.view.kind.isHistory &&
             switch (e.view.state) {
@@ -1187,7 +1196,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
   final Set<String> _fetching = {};
 
   /// Kinds kept only when the session negotiated their token (Draft 9,
-  /// and the PROPOSED `question`).
+  /// and Draft 10's `question`).
   static const Set<InteractionKind> _draft9Kinds = {
     InteractionKind.form,
     InteractionKind.detail,
@@ -1311,6 +1320,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
         retryAt: rateLimitedUntil,
       );
       _place(view);
+      _replaceWaitingQuestion(view);
       if (older != null && view.kind == InteractionKind.question) {
         _carryQuestionDraft(older, id);
       }
@@ -1331,6 +1341,28 @@ final class StarSphereInteractionController extends ChangeNotifier {
       unawaited(_fetchUnknown(newer));
     }
     return true;
+  }
+
+  /// A question of a delivered message that was not answered waits, and is
+  /// presented again in the next session under a new id: the earlier copy
+  /// (closed with its session) goes, so it is on screen once.
+  void _replaceWaitingQuestion(InteractionView view) {
+    final message = view.messageId;
+    if (view.kind != InteractionKind.question || message == null) return;
+    bool same(StarSphereInteraction e) =>
+        e.id != view.interactionId &&
+        e.view.kind == InteractionKind.question &&
+        e.view.messageId == message &&
+        e.view.toolCallId == view.toolCallId &&
+        !(e.view.outcome?.isRecorded ?? false);
+    for (final e in List.of(_entries.values)) {
+      if (same(e)) _hidden.add(e.id);
+    }
+    final gone = {
+      for (final e in _stored.values)
+        if (same(e)) e.id,
+    };
+    gone.forEach(_stored.remove);
   }
 
   /// The interaction [view] replaces: its `supersedes`, else an entry whose
@@ -1443,7 +1475,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
   }
 
   /// A newer revision takes the older one's place (and hides it): a
-  /// review, and a question (PROPOSED: "the old card is replaced", never
+  /// review, and a question ("the old card is replaced", never
   /// two copies).
   static bool _inPlace(InteractionKind kind) =>
       kind == InteractionKind.proposal || kind == InteractionKind.question;
@@ -1625,7 +1657,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
     _answered.remove(id);
   }
 
-  // ----------------------------------------------- questions (PROPOSED)
+  // ----------------------------------------------- questions (§16)
 
   /// Answers of simulated interactions (dev fixtures), by id: answered
   /// locally, never sent, never stored.
@@ -1770,7 +1802,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
       _withdrawn[interactionId] ?? const [];
 
   /// Sends question [interactionId]'s answers: `submit {revision, values}`
-  /// (PROPOSED). Checked locally first; issues and a network failure keep
+  /// (contract §16.4). Checked locally first; issues and a network failure keep
   /// the values ([StarSphereInteraction.lastValues]); a retry sends the
   /// same values for the same revision. Never an approval.
   Future<StarSphereAnswerResult> submitQuestion(
@@ -1778,11 +1810,12 @@ final class StarSphereInteractionController extends ChangeNotifier {
     Map<String, Object?> values,
   ) => answer(interactionId, InteractionAction.submit, values: values);
 
-  /// Skips question [interactionId] (only when it is skippable):
+  /// Skips question [interactionId] (when the platform accepts `cancel`):
   /// `cancel {revision}`.
   Future<StarSphereAnswerResult> skipQuestion(String interactionId) {
-    final q = _entries[interactionId]?.view.question;
-    if (q == null || !q.skippable) {
+    final v = _entries[interactionId]?.view;
+    if (v?.question == null ||
+        !v!.answerable.contains(InteractionAction.cancel)) {
       return Future.value(_refuse('not_answerable'));
     }
     return cancel(interactionId);
@@ -1824,11 +1857,8 @@ final class StarSphereInteractionController extends ChangeNotifier {
       final now = q.question(qid);
       final was = oldDoc.question(qid);
       if (now == null || was == null || now.type != was.type) continue;
-      if (value is Map) {
-        if (now.escape?.id == value['escape']) kept[qid] = value;
-        continue;
-      }
-      if (now.type == InteractionQuestionType.text) {
+      if (now.type == InteractionQuestionType.text ||
+          now.type == InteractionQuestionType.toggle) {
         kept[qid] = value;
         continue;
       }
@@ -1876,7 +1906,7 @@ final class StarSphereInteractionController extends ChangeNotifier {
     for (final issue in issues) {
       if (!codes.contains(issue.code)) continue;
       final question = q.question(issue.field);
-      if (question == null || question.type == InteractionQuestionType.text) {
+      if (question == null || question.options.isEmpty) {
         continue;
       }
       final v = sent[question.id];

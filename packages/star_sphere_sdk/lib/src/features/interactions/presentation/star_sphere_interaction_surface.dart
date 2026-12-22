@@ -84,8 +84,7 @@ String _title(InteractionView v, String loc) => switch (v.document) {
         (f.fields.isEmpty ? '' : f.fields.first.label.pick(loc)),
   final ReceiptDocument r => r.title.pick(loc),
   final QuestionDocument q =>
-    q.title?.pick(loc) ??
-        (q.questions.first.label ?? q.questions.first.prompt).pick(loc),
+    q.title?.pick(loc) ?? q.questions.first.prompt.pick(loc),
   _ => '',
 };
 
@@ -118,7 +117,7 @@ String _title(InteractionView v, String loc) => switch (v.document) {
   if (v.kind == InteractionKind.form && v.outcome?.submitted != null) {
     return p(l10n.ixSent, ok, Icons.check_rounded);
   }
-  // PROPOSED: an answered question.
+  // An answered question.
   if (v.kind == InteractionKind.question && v.outcome?.submitted != null) {
     return p(
       v.approvedVia == 'voice' ? l10n.questionByVoice : l10n.questionAnswered,
@@ -311,9 +310,7 @@ String _meta(
     case final ReceiptDocument r:
       return r.summary?.pick(loc) ?? '';
     case final QuestionDocument q:
-      return q.isGroup
-          ? ''
-          : (q.questions.first.label ?? q.questions.first.prompt).pick(loc);
+      return q.isGroup ? '' : q.questions.first.prompt.pick(loc);
     default:
       return '';
   }
@@ -872,6 +869,7 @@ class StarSphereActivityLine extends StatelessWidget {
                   .nonNulls
                   .firstOrNull;
           text =
+              running.last.call.pending?.message ??
               phrase?.pick(loc) ??
               '${l10n.panelWorking} '
                   '${starSphereToolTitle(l10n, running.last.call.tool)}';

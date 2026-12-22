@@ -172,7 +172,15 @@ final class StarSphereChatCache {
   /// Assistant messages of [conversationId] the user has not seen on this
   /// device, as last counted. Device-only: reading on another device does
   /// not change it.
-  int unreadOf(String conversationId) => _read[conversationId]?.unread ?? 0;
+  ///
+  /// With [delivered] (the platform's own count of unread delivered
+  /// messages, on all devices) those are taken from it, and only ordinary
+  /// replies are counted here.
+  int unreadOf(String conversationId, {int? delivered}) {
+    final mark = _read[conversationId];
+    if (delivered == null) return mark?.unread ?? 0;
+    return (mark == null ? 0 : mark.unread - mark.delivered) + delivered;
+  }
 
   /// The user has [messageId] (of time [at]) of [conversationId] on screen,
   /// and so everything before it. True when the count changed.
@@ -202,6 +210,7 @@ final class StarSphereChatCache {
         at: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
         activity: mark?.activity,
         unread: mark?.unread ?? 0,
+        delivered: mark?.delivered ?? 0,
       ),
     );
   }
@@ -247,12 +256,14 @@ final class StarSphereChatCache {
         : items.lastIndexWhere((m) => m.id == mark.lastId);
     final own = items.lastIndexWhere((m) => m.fromUser);
     var unread = 0;
+    var delivered = 0;
     for (final (i, m) in items.indexed) {
       if (i <= seen || i <= own || m.fromUser || m.text.trim().isEmpty) {
         continue;
       }
       if (seen < 0 && !(m.createdAt?.isAfter(mark.at) ?? false)) continue;
       unread++;
+      if (m.delivery != null) delivered++;
     }
     _mark(
       conversationId,
@@ -261,6 +272,7 @@ final class StarSphereChatCache {
         lastId: mark.lastId,
         activity: newest ?? mark.activity,
         unread: unread,
+        delivered: delivered,
       ),
     );
   }
@@ -345,6 +357,7 @@ final class _ReadMark {
     this.lastId,
     this.activity,
     this.unread = 0,
+    this.delivered = 0,
   });
 
   /// Time of the last message seen.
@@ -357,6 +370,9 @@ final class _ReadMark {
   final DateTime? activity;
   final int unread;
 
+  /// How many of [unread] are delivered messages.
+  final int delivered;
+
   static _ReadMark? tryParse(Object? j) {
     if (j is! Map) return null;
     final at = DateTime.tryParse('${j['at']}');
@@ -366,6 +382,7 @@ final class _ReadMark {
       lastId: j['id'] is String ? j['id']! as String : null,
       activity: DateTime.tryParse('${j['activity']}'),
       unread: j['unread'] is int ? j['unread']! as int : 0,
+      delivered: j['delivered'] is int ? j['delivered']! as int : 0,
     );
   }
 
@@ -374,5 +391,6 @@ final class _ReadMark {
     'id': ?lastId,
     'activity': ?activity?.toUtc().toIso8601String(),
     if (unread > 0) 'unread': unread,
+    if (delivered > 0) 'delivered': delivered,
   };
 }

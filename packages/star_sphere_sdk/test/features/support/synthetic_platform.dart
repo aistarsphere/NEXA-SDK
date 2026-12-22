@@ -42,6 +42,14 @@ final class SyntheticPlatform {
   /// it was stored (seen live on 2026-12-22, for some seconds).
   String? notStoredYet;
 
+  /// conversation-delivery/v1 is on: `GET /conversation-updates` and the
+  /// read route answer (else 404), and delivered messages count as unread.
+  bool delivery = false;
+  final Map<String, int> unread = {};
+  final Map<String, Map<String, Object?>> pending = {};
+  final Map<String, Map<String, Object?>> waitingQuestions = {};
+  bool answersAreBusy = false;
+
   /// When the open slow turn started: its reply is dated by it, and so is
   /// the conversation's row (seen live on 2026-12-22).
   String? _startedAt;
@@ -157,6 +165,138 @@ final class SyntheticPlatform {
     );
   }
 
+  /// The provider answers "pending": the turn ends with a short reply, the
+  /// call goes on without the session.
+  void deferJob(String session, {String message = 'Reading the file.'}) {
+    final s = sessions[session]!;
+    final id = delayedJob['tool_call_id']! as String;
+    final call = {
+      ..._call(
+        'running',
+        result: {
+          'pending': {'id': 'job_SYNTH1', 'eta_s': 180, 'message': message},
+        },
+      ),
+      'asynchronous': false,
+    };
+    calls[id] = {...call, '_session': session, '_deferred': true};
+    pending[s.conversation] = {
+      'tool_call_id': id,
+      'tool': delayedJob['tool'],
+      'message': message,
+    };
+    emit(session, 'tool_call_updated', call);
+    final msg = 'msg_ack_${++_n}';
+    final at = tick();
+    final text = delayedJob['accepted_reply']! as String;
+    emit(session, 'assistant_message_started', {'message_id': msg}, at: at);
+    emit(session, 'assistant_message_completed', {
+      'message_id': msg,
+      'finish_reason': 'stop',
+      'full_text': text,
+    });
+    store(
+      s.conversation,
+      msg,
+      'assistant',
+      text,
+      session: session,
+      at: at,
+      parts: [
+        {
+          'type': 'tool_request',
+          'tool_call_id': id,
+          'name': delayedJob['tool'],
+          'arguments': <String, Object?>{},
+        },
+        {
+          'type': 'tool_result',
+          'tool_call_id': id,
+          'name': delayedJob['tool'],
+          'status': 'succeeded',
+          'result': {
+            'status': 'pending',
+            'job': {'id': 'job_SYNTH1', 'eta_s': 180},
+            'message': message,
+          },
+        },
+      ],
+    );
+  }
+
+  void progress(String session, int seq, String message) =>
+      emit(session, 'tool_call_updated', {
+        ..._call(
+          'running',
+          result: {
+            'pending': {'id': 'job_SYNTH1', 'seq': seq, 'message': message},
+          },
+        ),
+        'asynchronous': false,
+      });
+
+  /// The outcome is committed: one stored message, its live event in the
+  /// conversation's open sessions, `conversation_updated` in the others.
+  void deliver(String conversation, {Map<String, Object?>? question}) {
+    final id = delayedJob['tool_call_id']! as String;
+    final msg = delayedJob['final_message_id']! as String;
+    final text = delayedJob['final_answer']! as String;
+    final delivery = {
+      'delivery_id': 'dlv_SYNTH2',
+      'kind': 'tool_completion',
+      'operation_id': null,
+      'tool_call_id': id,
+    };
+    calls[id] = {..._call('succeeded'), '_session': calls[id]!['_session']};
+    pending.remove(conversation);
+    unread[conversation] = (unread[conversation] ?? 0) + 1;
+    store(
+      conversation,
+      msg,
+      'assistant',
+      text,
+      parts: [
+        {
+          'type': 'text',
+          'text': text,
+          'tool_call_id': id,
+          'delivery': delivery,
+        },
+      ],
+    );
+    if (question != null) {
+      waitingQuestions[conversation] = {
+        ...question,
+        'tool_call_id': id,
+        'message_id': msg,
+      };
+    }
+    for (final s in sessions.values.where((s) => !s.ended)) {
+      if (s.conversation == conversation) {
+        emit(s.id, 'assistant_message_completed', {
+          'message_id': msg,
+          'finish_reason': 'stop',
+          'full_text': text,
+          'delivery': delivery,
+        });
+        _presentWaiting(s);
+      } else {
+        emit(s.id, 'conversation_updated', {
+          'conversation_id': conversation,
+          'message_id': msg,
+          'unread_count': unread[conversation],
+          'reason': 'message_delivered',
+        });
+      }
+    }
+  }
+
+  void _presentWaiting(_Session s) {
+    final q = waitingQuestions[s.conversation];
+    if (q == null) return;
+    ask(s.id, {...q, 'interaction_id': 'itx_wait_${++_n}'});
+  }
+
   /// The reply started and its tool runs: the turn is still open.
   void startSlowTurn(String session) {
     final id = delayedJob['tool_call_id']! as String;
@@ -239,7 +379,9 @@ final class SyntheticPlatform {
     }
     var (status, json) = await _route(request, seg, body);
     if (json is Map && json.containsKey('_session')) {
-      json = {...json}..remove('_session');
+      json = {...json}
+        ..remove('_session')
+        ..remove('_deferred');
     }
     try {
       request.response
@@ -269,6 +411,25 @@ final class SyntheticPlatform {
     switch (path) {
       case ['tools']:
         return (200, {'enabled': true, 'tools': <Object?>[]});
+      case ['conversation-updates'] when delivery:
+        return (
+          200,
+          {
+            'contract': 'conversation-delivery/v1',
+            'items': [
+              for (final id in conversations.keys)
+                if ((unread[id] ?? 0) > 0 ||
+                    pending[id] != null ||
+                    waitingQuestions[id] != null)
+                  {
+                    'conversation_id': id,
+                    'unread_count': unread[id] ?? 0,
+                    'question_waiting': waitingQuestions[id] != null,
+                    'pending': [?pending[id]],
+                  },
+            ],
+          },
+        );
       case ['conversations'] when r.method == 'POST':
         final id = 'cnv_${++_n}';
         addConversation(id);
@@ -281,6 +442,13 @@ final class SyntheticPlatform {
         return (200, {'items': items, 'next_cursor': null});
       case ['conversations', final id, ...] when !conversations.containsKey(id):
         return _error(404, 'conversation_not_found');
+      case ['conversations', final id, 'read'] when delivery:
+        final upTo = (body! as Map)['up_to_message_id'];
+        if (!conversations[id]!.any((m) => m['id'] == upTo)) {
+          return _error(404, 'message_not_found');
+        }
+        unread[id] = 0;
+        return (200, {'conversation_id': id, 'unread_count': 0});
       case ['conversations', final id]:
         return (200, _conversation(id));
       case ['conversations', final id, 'messages']:
@@ -304,6 +472,7 @@ final class SyntheticPlatform {
         sessions[id] = _Session(id, cid ?? 'none');
         final expires = DateTime.now().toUtc().add(const Duration(hours: 1));
         emit(id, 'session_started', {'expires_at': expires.toIso8601String()});
+        _presentWaiting(sessions[id]!);
         return (
           201,
           {
@@ -316,6 +485,7 @@ final class SyntheticPlatform {
               'interactions.proposal/1',
               'interactions.form/1',
               'interactions.form/2',
+              if (delivery) 'interactions.question/1',
             ],
             'last_sequence': 0,
             'conversation_id': cid,
@@ -376,7 +546,24 @@ final class SyntheticPlatform {
         );
       case ['sessions', final id, 'interactions', final itx, 'answer']:
         if (sessions[id]!.ended) return _error(410, 'session_ended');
+        if (answersAreBusy) return _error(409, 'assistant_busy');
         answers.add(body);
+        if (interactions[itx]!['intent'] == 'question') {
+          waitingQuestions.remove(sessions[id]!.conversation);
+          final view = interactions[itx] = {
+            ...interactions[itx]!,
+            'answerable': <String>[],
+            'outcome': {
+              'answered': {
+                'values': (body! as Map)['values'],
+                'via': 'ui',
+                'at': tick(),
+              },
+            },
+          };
+          emit(id, 'interaction_updated', {...view}..remove('_session'));
+          return (200, view);
+        }
         return (
           200,
           interactions[itx] = {
@@ -393,7 +580,9 @@ final class SyntheticPlatform {
   void endSession(String id) {
     final s = sessions[id]!..ended = true;
     for (final c in calls.values) {
-      if (c['_session'] == id && c['status'] == 'running') {
+      if (c['_session'] == id &&
+          c['status'] == 'running' &&
+          c['_deferred'] != true) {
         c['status'] = 'cancelled';
       }
     }
@@ -442,7 +631,7 @@ Future<StarSphereClient> syntheticClient(
   config: testConfig(
     gateway: platform.base,
     delivery: NexaEventDelivery.longPolling,
-  ).copyWith(interactions: StarSphereInteractionsConfig.all),
+  ).copyWith(interactions: StarSphereInteractionsConfig.draft9),
   auth: MockAuthProvider(),
   overrides: NexaOverrides(diagnostics: diagnostics),
   history: NexaHistoryOptions(cache: InMemoryHistoryStore()),

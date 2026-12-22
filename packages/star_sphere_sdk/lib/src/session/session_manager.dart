@@ -19,6 +19,18 @@ final class ChatHistoryPage {
   final int? nextBefore;
 }
 
+/// What ending a session left running would cut.
+enum StarSphereParkedWork {
+  /// Nothing: its work is over, or finishes without a session.
+  none,
+
+  /// A question or a review that waits for the user.
+  waiting,
+
+  /// A reply or a tool call that runs.
+  running,
+}
+
 /// Owns the single active session: starts it with a fresh credential, exposes
 /// the handle, ends it, and publishes lifecycle events to the host.
 ///
@@ -83,8 +95,8 @@ final class SessionManager {
   /// them, oldest first. `DELETE` cancels a session's open tool calls and
   /// closes its questions, and leaving a chat never means cancel: they stay
   /// open on the platform and are continued when their conversation is
-  /// opened again. Ended by sign-out, or (oldest first) when the platform
-  /// allows no further session.
+  /// opened again. Ended by sign-out, or (oldest first) to make room, but
+  /// only when that cancels nothing ([parkedWork]).
   final List<StarSphereSessionRecord> _parked = [];
 
   /// Sessions whose last turn was not answered when a chat last saw them.
@@ -105,6 +117,15 @@ final class SessionManager {
   /// renewed session: what arrived outside the session's events (set by
   /// `StarSphereClient`).
   void Function(String conversationId)? onHistoryMayHaveChanged;
+
+  /// What ending a session left running would cut, as the platform says now
+  /// (set by `StarSphereClient`; without it what the record says).
+  Future<StarSphereParkedWork> Function(StarSphereSessionRecord record)?
+  parkedWork;
+
+  /// Something was added to another conversation of the user (set by
+  /// `StarSphereClient`).
+  void Function(String conversationId, int unread)? onConversationUpdated;
 
   /// The user started waiting for a reply in [conversationId] (set by
   /// `StarSphereClient`).
@@ -525,8 +546,7 @@ final class SessionManager {
         // stored session this process did not continue may be one of
         // them: end it and try once more. Otherwise the caller gets the
         // error, and no create is sent before its `Retry-After`.
-        final orphan =
-            _orphan ?? (_parked.isEmpty ? null : _parked.removeAt(0));
+        final orphan = _orphan ?? await _takeParked(waitingToo: true);
         _diagnostics.record('session.create_rate_limited', {
           'retry_after_s': e.retryAfter?.inSeconds,
           'had_orphan': orphan != null,
@@ -746,9 +766,46 @@ final class SessionManager {
       'reason': reason,
       'parked': _parked.length,
     });
-    while (_parked.length > StarSphereSessionRecord.maxParked) {
-      unawaited(_endStored(_parked.removeAt(0), reason: 'parked_limit'));
+    if (_parked.length > StarSphereSessionRecord.maxParked) {
+      unawaited(_trimParked());
     }
+  }
+
+  bool _trimming = false;
+
+  Future<void> _trimParked() async {
+    if (_trimming) return;
+    _trimming = true;
+    try {
+      while (_parked.length > StarSphereSessionRecord.maxParked) {
+        final over = await _takeParked(waitingToo: false);
+        if (over == null) break; // all of them still work: they stay
+        await _endStored(over, reason: 'parked_limit');
+        await _storeState();
+      }
+    } finally {
+      _trimming = false;
+    }
+  }
+
+  /// Takes the oldest session left running that can be ended without
+  /// cancelling work: one whose work is over, else (with [waitingToo]) one
+  /// that only waits for the user's answer. Null when every one works.
+  Future<StarSphereSessionRecord?> _takeParked({
+    required bool waitingToo,
+  }) async {
+    StarSphereSessionRecord? waiting;
+    for (final p in List.of(_parked)) {
+      final work =
+          await parkedWork?.call(p) ??
+          (p.openTurn != null || p.openCalls.isNotEmpty
+              ? StarSphereParkedWork.running
+              : StarSphereParkedWork.waiting);
+      if (work == StarSphereParkedWork.none && _parked.remove(p)) return p;
+      if (work == StarSphereParkedWork.waiting) waiting ??= p;
+    }
+    if (!waitingToo || waiting == null || !_parked.remove(waiting)) return null;
+    return waiting;
   }
 
   /// Continues the session left running in the conversation to open, when
@@ -1041,10 +1098,12 @@ final class SessionManager {
   }
 
   /// The platform refused another session (too many open): ends the oldest
-  /// one left running. False when there is none.
-  Future<bool> endOldestParked() async {
-    if (_parked.isEmpty) return false;
-    final ended = await _endStored(_parked.removeAt(0), reason: 'rate_limited');
+  /// one left running that does not work any more, or only waits for the
+  /// user. False when there is none.
+  Future<bool> makeRoom() async {
+    final taken = await _takeParked(waitingToo: true);
+    if (taken == null) return false;
+    final ended = await _endStored(taken, reason: 'rate_limited');
     await _storeState();
     return ended;
   }

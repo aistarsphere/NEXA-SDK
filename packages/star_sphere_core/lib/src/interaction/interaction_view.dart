@@ -30,9 +30,9 @@ abstract final class InteractionCapabilities {
   /// Draft 9: `receipt` documents.
   static const String receipt = 'interactions.receipt/1';
 
-  /// PROPOSED (not published by the Engine): `question` documents, answered
-  /// with `submit` and skipped with `cancel`. Without it the platform's own
-  /// text fallback stands.
+  /// Draft 10 (contract §16): questions, a standalone form with
+  /// `intent: "question"`. Granted only together with [form2]; without it
+  /// the platform sends a plain form, or asks in its reply.
   static const String question = 'interactions.question/1';
 
   /// The token a session must have been granted to be sent a document of
@@ -204,7 +204,8 @@ enum InteractionKind {
   /// Draft 9 (`interactions.receipt/1`): a structured outcome; history.
   receipt,
 
-  /// PROPOSED (`interactions.question/1`): a question to the user.
+  /// Draft 10 (`interactions.question/1`): a question to the user, on the
+  /// wire a `form` with `intent: "question"`.
   question,
   unknown;
 
@@ -292,12 +293,15 @@ final class InteractionSelection {
 /// (Draft 9). Recorded once; never an approval. Never log [values].
 @immutable
 final class InteractionSubmission {
-  const InteractionSubmission({required this.values, this.at});
+  const InteractionSubmission({required this.values, this.at, this.via});
 
   /// `{fieldId: value}` as the platform recorded them (empty when the
   /// outcome was too large to keep in full).
   final Map<String, Object?> values;
   final String? at;
+
+  /// How a question was answered: `ui`, `text` or `voice` (Draft 10).
+  final String? via;
 }
 
 /// `invoked {tool_call_id, status, interaction_id}`: what an `invoke` or
@@ -359,6 +363,7 @@ final class InteractionOutcome {
     bool short(Object? v) => v is String && v.length <= _keptStringLength;
     final selected = raw['selected'];
     final submitted = raw['submitted'];
+    final answered = raw['answered'];
     final ids = selected is Map ? selected['item_ids'] : null;
     return InteractionOutcome({
       if (short(raw['status'])) 'status': raw['status'],
@@ -374,6 +379,11 @@ final class InteractionOutcome {
       // The values are what made it large: only the fact stays.
       if (submitted is Map)
         'submitted': {if (short(submitted['at'])) 'at': submitted['at']},
+      if (answered is Map)
+        'answered': {
+          if (short(answered['at'])) 'at': answered['at'],
+          if (short(answered['via'])) 'via': answered['via'],
+        },
     });
   }
 
@@ -417,20 +427,25 @@ final class InteractionOutcome {
     );
   }
 
-  /// A standalone form's recorded submission (Draft 9), or null.
+  /// A standalone form's recorded submission (Draft 9) or a question's
+  /// recorded answer (`answered`, Draft 10), or null.
   InteractionSubmission? get submitted {
-    final s = raw['submitted'];
+    final s = raw['answered'] ?? raw['submitted'];
     if (s is! Map) return null;
     final values = s['values'];
     return InteractionSubmission(
       values: values is Map ? values.cast<String, Object?>() : const {},
       at: s['at'] is String ? s['at'] as String : null,
+      via: s['via'] is String ? s['via'] as String : null,
     );
   }
 
-  /// The user's one answer was recorded (`selected` or `submitted`): the
-  /// interaction is a reference from now on.
-  bool get isRecorded => raw['selected'] is Map || raw['submitted'] is Map;
+  /// The user's one answer was recorded (`selected`, `submitted` or
+  /// `answered`): the interaction is a reference from now on.
+  bool get isRecorded =>
+      raw['selected'] is Map ||
+      raw['submitted'] is Map ||
+      raw['answered'] is Map;
 }
 
 DateTime? _instant(Object? v) => v is String ? DateTime.tryParse(v) : null;
@@ -459,6 +474,8 @@ final class InteractionView {
     this.confirmation,
     this.approvedVia,
     this.invoked,
+    this.origin,
+    this.messageId,
   });
 
   /// `itx_…`. A new revision is a new interaction id.
@@ -499,6 +516,14 @@ final class InteractionView {
   /// what the answer started. Never part of an event or of a stored view.
   final InteractionInvoked? invoked;
 
+  /// Draft 10: who asks a question: `tool` (a service) or `engine` (the
+  /// assistant).
+  final String? origin;
+
+  /// Draft 10: the assistant message a question belongs to; its card comes
+  /// right after that message's text.
+  final String? messageId;
+
   /// Parses a view (or an `interaction_presented` payload). Null without an
   /// `interaction_id`.
   static InteractionView? tryParse(Object? json) {
@@ -507,12 +532,16 @@ final class InteractionView {
     if (id is! String || id.isEmpty) return null;
     final revision = json['revision'];
     final doc = json['document'];
+    final document = doc is Map ? InteractionDocument.parse(doc) : null;
     final outcome = json['outcome'];
     return InteractionView(
       interactionId: id,
       toolCallId: _s(json['tool_call_id']) ?? '',
       revision: revision is int ? revision : 0,
-      kind: InteractionKind.fromWire(json['kind']),
+      // On the wire a question is a form (§16.1).
+      kind: document is QuestionDocument
+          ? InteractionKind.question
+          : InteractionKind.fromWire(json['kind']),
       state: InteractionState.fromWire(json['state']),
       reason: _s(json['reason']),
       expiresAt: _instant(json['expires_at']),
@@ -525,11 +554,13 @@ final class InteractionView {
           for (final a in json['answerable'] as List)
             ?InteractionAction.fromWire(a),
       },
-      document: doc is Map ? InteractionDocument.parse(doc) : null,
+      document: document,
       outcome: outcome is Map ? InteractionOutcome.bounded(outcome) : null,
       confirmation: InteractionConfirmation.tryParse(json['confirmation']),
       approvedVia: _s(json['approved_via']),
       invoked: InteractionInvoked.tryParse(json['invoked']),
+      origin: _s(json['origin']),
+      messageId: _s(json['message_id']),
     );
   }
 
@@ -566,7 +597,9 @@ final class InteractionView {
           ? {for (final a in answerable) ?InteractionAction.fromWire(a)}
           : InteractionLifecycle.rank(next) > 1 ||
                 outcome is Map &&
-                    (outcome['selected'] is Map || outcome['submitted'] is Map)
+                    InteractionOutcome(
+                      outcome.cast<String, Object?>(),
+                    ).isRecorded
           ? const {}
           : null,
     );
@@ -599,6 +632,8 @@ final class InteractionView {
     outcome: clearOutcome ? null : outcome ?? this.outcome,
     confirmation: confirmation,
     approvedVia: clearApprovedVia ? null : approvedVia ?? this.approvedVia,
+    origin: origin,
+    messageId: messageId,
   );
 
   bool get isTerminal => state.isTerminal;
@@ -635,7 +670,7 @@ final class InteractionView {
     _ => null,
   };
 
-  /// The question (PROPOSED), or null.
+  /// The question (Draft 10), or null.
   QuestionDocument? get question => switch (document) {
     final QuestionDocument q => q,
     _ => null,
@@ -747,7 +782,7 @@ final class InteractionAnswer {
   );
 
   /// Draft 9: `{revision, values}`: a standalone form's values, or
-  /// (PROPOSED) a question's answers. Never an approval.
+  /// a question's answers. Never an approval.
   factory InteractionAnswer.submit(
     InteractionView view,
     Map<String, Object?> values,

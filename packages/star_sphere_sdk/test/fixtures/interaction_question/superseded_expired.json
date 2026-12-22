@@ -1,8 +1,8 @@
 {
   "fixture": "superseded_expired",
-  "version": "interaction-question/0.1.0 (PROPOSED, not published by the Engine)",
+  "version": "interaction/v1 Draft 10",
   "synthetic": true,
-  "note": "SYNTHETIC fixture for the SDK's proposed question interaction. Not real user, medical or merchant data.",
+  "note": "SYNTHETIC. The published question shape (form with intent question). Not real user, medical or merchant data.",
   "description": "A question replaced by a newer revision, then the newer one expires. Events in stream order.",
   "events": [
     {
@@ -11,7 +11,7 @@
       "interaction_id": "itx_q_size_1",
       "tool_call_id": "tc_order_2",
       "revision": 1,
-      "kind": "question",
+      "kind": "form",
       "state": "presented",
       "expires_at": null,
       "supersedes": null,
@@ -24,58 +24,47 @@
       ],
       "document": {
         "schema": "interaction/v1",
-        "kind": "question",
-        "asker": {
-          "kind": "tool",
-          "name": {
-            "ar": "مشويات المثال",
-            "en": "Example Grill"
-          }
-        },
+        "kind": "form",
+        "intent": "question",
         "title": null,
-        "questions": [
+        "fields": [
           {
             "id": "q_size",
+            "type": "choice",
+            "required": true,
             "label": {
-              "ar": "حجم الكباب",
-              "en": "Kebab size"
-            },
-            "prompt": {
               "ar": "ما حجم الكباب؟",
               "en": "Which kebab size?"
             },
-            "required": true,
-            "answer": {
-              "type": "single",
-              "options": [
-                {
-                  "id": "regular",
-                  "label": {
-                    "ar": "عادي",
-                    "en": "Regular"
-                  }
-                },
-                {
-                  "id": "large",
-                  "label": {
-                    "ar": "كبير",
-                    "en": "Large"
-                  }
-                },
-                {
-                  "id": "family",
-                  "label": {
-                    "ar": "عائلي",
-                    "en": "Family"
-                  }
+            "options": [
+              {
+                "id": "regular",
+                "label": {
+                  "ar": "عادي",
+                  "en": "Regular"
                 }
-              ]
-            }
+              },
+              {
+                "id": "large",
+                "label": {
+                  "ar": "كبير",
+                  "en": "Large"
+                }
+              },
+              {
+                "id": "family",
+                "label": {
+                  "ar": "عائلي",
+                  "en": "Family"
+                }
+              }
+            ]
           }
-        ],
-        "skippable": true
+        ]
       },
-      "outcome": null
+      "outcome": null,
+      "intent": "question",
+      "origin": "tool"
     },
     {
       "type": "interaction_presented",
@@ -83,7 +72,7 @@
       "interaction_id": "itx_q_size_2",
       "tool_call_id": "tc_order_2",
       "revision": 2,
-      "kind": "question",
+      "kind": "form",
       "state": "presented",
       "expires_at": null,
       "supersedes": "itx_q_size_1",
@@ -96,51 +85,40 @@
       ],
       "document": {
         "schema": "interaction/v1",
-        "kind": "question",
-        "asker": {
-          "kind": "tool",
-          "name": {
-            "ar": "مشويات المثال",
-            "en": "Example Grill"
-          }
-        },
+        "kind": "form",
+        "intent": "question",
         "title": null,
-        "questions": [
+        "fields": [
           {
             "id": "q_size",
+            "type": "choice",
+            "required": true,
             "label": {
-              "ar": "حجم الكباب",
-              "en": "Kebab size"
-            },
-            "prompt": {
               "ar": "ما حجم الكباب؟",
               "en": "Which kebab size?"
             },
-            "required": true,
-            "answer": {
-              "type": "single",
-              "options": [
-                {
-                  "id": "regular",
-                  "label": {
-                    "ar": "عادي",
-                    "en": "Regular"
-                  }
-                },
-                {
-                  "id": "large",
-                  "label": {
-                    "ar": "كبير",
-                    "en": "Large"
-                  }
+            "options": [
+              {
+                "id": "regular",
+                "label": {
+                  "ar": "عادي",
+                  "en": "Regular"
                 }
-              ]
-            }
+              },
+              {
+                "id": "large",
+                "label": {
+                  "ar": "كبير",
+                  "en": "Large"
+                }
+              }
+            ]
           }
-        ],
-        "skippable": true
+        ]
       },
-      "outcome": null
+      "outcome": null,
+      "intent": "question",
+      "origin": "tool"
     },
     {
       "type": "interaction_updated",

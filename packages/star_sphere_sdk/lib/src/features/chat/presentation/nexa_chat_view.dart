@@ -802,8 +802,20 @@ class _ChatBodyState extends State<_ChatBody> {
       if (i is NexaToolCallItem) i.toolCallId,
   };
 
+  /// The messages on screen, by id.
+  Set<String> _messageIds = const {};
+
+  /// A question belongs right after the text of the message that asks it
+  /// (interaction/v1 §16.3), not under its tool call.
+  bool _afterMessage(StarSphereInteraction e) =>
+      e.view.kind == InteractionKind.question &&
+      _messageIds.contains(e.view.messageId);
+
   /// One history chip per interaction (design "Reference chip").
-  List<Widget> _references(List<StarSphereInteraction> list) {
+  List<Widget> _references(
+    List<StarSphereInteraction> list, {
+    bool afterMessage = false,
+  }) {
     final active = _active;
     if (active == null || widget.interactions!.capabilityFallback) {
       return const [];
@@ -812,7 +824,8 @@ class _ChatBodyState extends State<_ChatBody> {
       for (final e in list)
         // An empty list leaves no chip: its activity line says so. Inline,
         // a replaced interaction leaves nothing (its newer one shows).
-        if (!_emptyCards(e.view.document) &&
+        if (_afterMessage(e) == afterMessage &&
+            !_emptyCards(e.view.document) &&
             !(widget.inlineInteractions &&
                 e.view.state == InteractionState.superseded))
           Padding(
@@ -898,7 +911,10 @@ class _ChatBodyState extends State<_ChatBody> {
     final ix = widget.interactions;
     if (ix == null || ix.capabilityFallback) return false;
     return ix.interactions.any(
-          (i) => !i.stored && !cards.contains(i.view.toolCallId),
+          (i) =>
+              !i.stored &&
+              !cards.contains(i.view.toolCallId) &&
+              !_afterMessage(i),
         ) ||
         ix.progressMessages.keys.any((id) => !cards.contains(id));
   }
@@ -910,7 +926,7 @@ class _ChatBodyState extends State<_ChatBody> {
     if (ix == null || ix.capabilityFallback || _active == null) return const [];
     return [
       for (final e in ix.interactions)
-        if (e.stored && !cards.contains(e.view.toolCallId))
+        if (e.stored && !cards.contains(e.view.toolCallId) && !_afterMessage(e))
           _StoredInteraction(
             e.id,
             e.firstSeenAt ?? DateTime.fromMillisecondsSinceEpoch(0),
@@ -1140,11 +1156,24 @@ class _ChatBodyState extends State<_ChatBody> {
   /// (adjacent, no message between them) are one entry.
   List<Object> _timeline(List<ChatMessage> messages) {
     final cards = _toolCardIds;
-    final base = _turns(
-      _ordered(messages, [
-        ..._storedLoose(cards),
-        ..._callLoose(cards),
-      ], _sessionEnds),
+    _messageIds = {
+      for (final m in messages)
+        if (m.role == MessageRole.assistant) m.id.value,
+    };
+    final asked = {
+      for (final e
+          in widget.interactions?.interactions ??
+              const <StarSphereInteraction>[])
+        if (_afterMessage(e)) e.view.messageId!,
+    };
+    final base = _withQuestions(
+      asked,
+      _turns(
+        _ordered(messages, [
+          ..._storedLoose(cards),
+          ..._callLoose(cards),
+        ], _sessionEnds),
+      ),
     );
     if (!_hasLooseInteractions(cards)) return _withTurns(_withDays(base));
     // The interactions without a tool card belong before a trailing
@@ -1161,6 +1190,17 @@ class _ChatBodyState extends State<_ChatBody> {
       ]),
     );
   }
+
+  static List<Object> _withQuestions(Set<String> asked, List<Object> items) =>
+      asked.isEmpty
+      ? items
+      : [
+          for (final i in items) ...[
+            i,
+            if (i is ChatMessage && asked.contains(i.id.value))
+              _MessageQuestions(i.id.value),
+          ],
+        ];
 
   /// Who an entry belongs to (design "A conversation with a clear rhythm"):
   /// the user's bubbles, the assistant's turn, or neither (day line,
@@ -2140,6 +2180,24 @@ class _ChatBodyState extends State<_ChatBody> {
                                       it,
                                     ),
                                     final _ToolTurn t => _toolTurn(context, t),
+                                    _MessageQuestions(:final messageId) =>
+                                      ListenableBuilder(
+                                        key: Key('nexa_questions_$messageId'),
+                                        listenable: widget.interactions!,
+                                        builder: (context, _) => Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: _references([
+                                            for (final e
+                                                in widget
+                                                    .interactions!
+                                                    .interactions)
+                                              if (e.view.messageId == messageId)
+                                                e,
+                                          ], afterMessage: true),
+                                        ),
+                                      ),
                                     _LooseInteractions(:final cards) =>
                                       ListenableBuilder(
                                         key: const Key(
@@ -2382,6 +2440,12 @@ final class _ToolTurn {
 
   _ToolTurn add(String id) => _ToolTurn([...ids, id], userText: userText);
   _ToolTurn withoutRetry() => _ToolTurn(ids);
+}
+
+/// Timeline entry: the questions a message asks, right after its text.
+final class _MessageQuestions {
+  const _MessageQuestions(this.messageId);
+  final String messageId;
 }
 
 /// Timeline entry: the interactions whose tool call has no card here, in

@@ -193,8 +193,8 @@ void main() {
     expect(errors, hasLength(1));
   });
 
-  test('too many open sessions: a chat left with open work gives way to the '
-      'call the user asked for, once', () async {
+  test('too many open sessions: a reply still being written in a chat the '
+      'user left is not cut for a call; the call says so', () async {
     final mock = MockChatTransport(thinkDelay: const Duration(seconds: 30));
     final client = await launch(chat: mock);
     await client.resumeConversation('conv_a');
@@ -209,9 +209,9 @@ void main() {
     expect(mock.endSessionRequests, isEmpty);
     provisioner.refuseOnce = true;
     await client.voice.start();
-    await live(client.voice);
-    expect(provisioner.log, ['create', 'create']);
-    expect(mock.endSessionRequests, [left]);
+    await waitFor(() => client.voice.state.value.error != null);
+    expect(provisioner.log, ['create']);
+    expect(mock.endSessionRequests, isNot(contains(left)));
     await chat.close();
   });
 

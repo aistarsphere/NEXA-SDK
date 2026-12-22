@@ -78,6 +78,10 @@ abstract class ChatMessage with _$ChatMessage {
 
     /// The user message an assistant reply answers (`in_reply_to`).
     MessageId? inReplyTo,
+
+    /// A message that arrived by itself (conversation-delivery/v1), not the
+    /// reply to the user's last message.
+    @Default(false) bool delivered,
   }) = _ChatMessage;
 
   /// A voice message (recorded in the chat, not a live call turn).

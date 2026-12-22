@@ -48,6 +48,7 @@ final class ConversationReducer {
             status: f.status,
             createdAt: f.createdAt,
             origin: f.origin,
+            delivered: f.delivered || out[i].delivered,
             voice: local == null || server == null
                 ? local ?? server
                 : local.mergeServer(server),
@@ -109,6 +110,8 @@ final class ConversationReducer {
       UiPresentedEvent() => state,
       // interaction/v1 reviews and cards: the SDK's interaction controller.
       InteractionPresentedEvent() || InteractionUpdatedEvent() => state,
+      // Another conversation: the SDK's chats list.
+      ConversationUpdatedEvent() => state,
       UnsupportedEvent() => state,
     };
     return next.copyWith(
@@ -411,6 +414,7 @@ final class ConversationReducer {
             status: MessageStatus.completed,
             createdAt: event.occurredAt,
             text: fullText,
+            delivered: event.delivery != null,
           ),
         ],
       );

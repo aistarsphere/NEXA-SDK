@@ -20,8 +20,7 @@ enum StarSphereQuestionFixture {
 /// **DEV ONLY / SIMULATED.** Shows a fixture question card in the chat of
 /// a development build and answers it locally: nothing is sent to the
 /// platform, nothing is stored in the conversation's history, and the
-/// session's capabilities are not consulted (the question interaction is
-/// PROPOSED and not published by the Engine yet).
+/// session's capabilities are not consulted.
 ///
 /// Does nothing unless [enabled] is true: pass it only from a dev menu of
 /// a debug build, never in production.
@@ -50,7 +49,7 @@ final class StarSphereQuestionFixtures {
 
   static int _seq = 0;
 
-  /// The document of [fixture] (PROPOSED `kind: question`; synthetic).
+  /// The document of [fixture] (the published question shape; synthetic).
   static Map<String, Object?> document(StarSphereQuestionFixture fixture) =>
       switch (fixture) {
         StarSphereQuestionFixture.labRange => _lab,
@@ -69,14 +68,14 @@ final class StarSphereQuestionFixtures {
     if (!enabled) return null;
     final id = 'itx_fixture_${fixture.name}_${++_seq}';
     final doc = document(fixture);
-    final skippable = doc['skippable'] == true;
     final view = InteractionView.tryParse({
       'interaction_id': id,
       'tool_call_id': '',
       'revision': 1,
-      'kind': 'question',
+      'kind': 'form',
+      'origin': fixture == StarSphereQuestionFixture.alone ? 'engine' : 'tool',
       'state': 'presented',
-      'answerable': ['submit', if (skippable) 'cancel'],
+      'answerable': ['submit', 'cancel'],
       'document': doc,
     })!;
     controller.presentSimulated(
@@ -92,7 +91,8 @@ final class StarSphereQuestionFixtures {
           _ => view.copyWith(
             answerable: const {},
             outcome: InteractionOutcome({
-              'submitted': {
+              'answered': {
+                'via': 'ui',
                 'values': a.values ?? const {},
                 'at': clock.now().toUtc().toIso8601String(),
               },
@@ -109,153 +109,123 @@ final class StarSphereQuestionFixtures {
 // test/fixtures/interaction_question/ (a test keeps them in sync).
 const Map<String, Object?> _lab = {
   'schema': 'interaction/v1',
-  'kind': 'question',
-  'asker': {
-    'kind': 'tool',
-    'name': {'ar': 'خدمة التحاليل', 'en': 'Lab reader'},
-  },
+  'kind': 'form',
+  'intent': 'question',
   'title': {'ar': 'سؤال واحد حتى أكمل', 'en': 'One question to finish'},
-  'questions': [
+  'fields': [
     {
       'id': 'q_range',
+      'type': 'text',
+      'required': false,
       'label': {
-        'ar': 'الفيريتين · المدى الطبيعي',
-        'en': 'Ferritin · normal range',
-      },
-      'prompt': {
         'ar': 'ما المدى الطبيعي المطبوع بجانب الفيريتين في ورقة التحليل؟',
         'en': 'What normal range is printed next to Ferritin on the report?',
       },
-      'context': {
+      'help': {
         'ar': 'أحتاجه لأقول إن كانت النتيجة 45 ng/mL طبيعية. لن أخمّن المدى.',
         'en':
             "I need it to say whether 45 ng/mL is normal. I won't guess the range.",
       },
-      'required': true,
-      'answer': {
-        'type': 'text',
-        'placeholder': {'ar': 'مثال: 30 – 400', 'en': 'e.g. 30 – 400'},
-        'max_length': 80,
-      },
-      'escape': {
-        'id': 'not_printed',
-        'label': {
-          'ar': 'غير مطبوع في الورقة',
-          'en': 'Not printed on the sheet',
-        },
-      },
+      'max_length': 80,
+    },
+    {
+      'id': 'not_printed',
+      'type': 'toggle',
+      'required': false,
+      'label': {'ar': 'غير مطبوع في الورقة', 'en': 'Not printed on the sheet'},
     },
   ],
-  'skippable': true,
 };
 
 const Map<String, Object?> _group = {
   'schema': 'interaction/v1',
-  'kind': 'question',
-  'asker': {
-    'kind': 'tool',
-    'name': {'ar': 'مشويات المثال', 'en': 'Example Grill'},
-  },
+  'kind': 'form',
+  'intent': 'question',
   'title': {'ar': '3 أسئلة عن طلبك', 'en': '3 questions about your order'},
-  'questions': [
+  'fields': [
     {
       'id': 'q_size',
-      'label': {'ar': 'حجم الكباب', 'en': 'Kebab size'},
-      'prompt': {'ar': 'ما حجم الكباب؟', 'en': 'Which kebab size?'},
+      'type': 'choice',
       'required': true,
-      'answer': {
-        'type': 'single',
-        'options': [
-          {
-            'id': 'regular',
-            'label': {'ar': 'عادي', 'en': 'Regular'},
-          },
-          {
-            'id': 'large',
-            'label': {'ar': 'كبير', 'en': 'Large'},
-          },
-          {
-            'id': 'family',
-            'label': {'ar': 'عائلي', 'en': 'Family'},
-          },
-        ],
-      },
+      'label': {'ar': 'ما حجم الكباب؟', 'en': 'Which kebab size?'},
+      'options': [
+        {
+          'id': 'regular',
+          'label': {'ar': 'عادي', 'en': 'Regular'},
+        },
+        {
+          'id': 'large',
+          'label': {'ar': 'كبير', 'en': 'Large'},
+        },
+        {
+          'id': 'family',
+          'label': {'ar': 'عائلي', 'en': 'Family'},
+        },
+      ],
     },
     {
       'id': 'q_remove',
-      'label': {'ar': 'بدون', 'en': 'Leave out'},
-      'prompt': {'ar': 'هل تريد حذف شيء؟', 'en': 'Anything to leave out?'},
+      'type': 'multi_choice',
       'required': false,
-      'answer': {
-        'type': 'multiple',
-        'options': [
-          {
-            'id': 'no_onion',
-            'label': {'ar': 'بدون بصل', 'en': 'No onion'},
-          },
-          {
-            'id': 'no_spicy',
-            'label': {'ar': 'بدون حار', 'en': 'Not spicy'},
-          },
-          {
-            'id': 'no_tomato',
-            'label': {'ar': 'بدون طماطم', 'en': 'No tomato'},
-          },
-        ],
-        'max': 3,
-      },
+      'label': {'ar': 'هل تريد حذف شيء؟', 'en': 'Anything to leave out?'},
+      'options': [
+        {
+          'id': 'no_onion',
+          'label': {'ar': 'بدون بصل', 'en': 'No onion'},
+        },
+        {
+          'id': 'no_spicy',
+          'label': {'ar': 'بدون حار', 'en': 'Not spicy'},
+        },
+        {
+          'id': 'no_tomato',
+          'label': {'ar': 'بدون طماطم', 'en': 'No tomato'},
+        },
+      ],
+      'max_selected': 3,
     },
     {
       'id': 'q_note',
-      'label': {'ar': 'ملاحظة للمطعم', 'en': 'Note for the restaurant'},
-      'prompt': {'ar': 'ملاحظة للمطعم', 'en': 'A note for the restaurant'},
+      'type': 'text',
       'required': false,
-      'answer': {
-        'type': 'text',
-        'placeholder': {'ar': 'اكتب هنا', 'en': 'Write here'},
-        'max_length': 200,
-      },
+      'label': {'ar': 'ملاحظة للمطعم', 'en': 'A note for the restaurant'},
+      'max_length': 200,
     },
   ],
-  'skippable': true,
 };
 
 const Map<String, Object?> _alone = {
   'schema': 'interaction/v1',
-  'kind': 'question',
-  'asker': {'kind': 'assistant'},
+  'kind': 'form',
+  'intent': 'question',
   'title': {'ar': 'قبل أن أبحث', 'en': 'Before I search'},
-  'questions': [
+  'fields': [
     {
       'id': 'q_people',
-      'label': {'ar': 'عدد الأشخاص', 'en': 'People'},
-      'prompt': {
+      'type': 'choice',
+      'required': true,
+      'label': {
         'ar': 'الطعام لكم شخص؟',
         'en': 'How many people is the food for?',
       },
-      'required': true,
-      'answer': {
-        'type': 'single',
-        'options': [
-          {
-            'id': 'p1',
-            'label': {'ar': 'شخص واحد', 'en': 'One person'},
-          },
-          {
-            'id': 'p2',
-            'label': {'ar': 'شخصان', 'en': 'Two people'},
-          },
-          {
-            'id': 'p3_4',
-            'label': {'ar': '3 إلى 4', 'en': '3 to 4'},
-          },
-          {
-            'id': 'p5_plus',
-            'label': {'ar': 'أكثر من 4', 'en': 'More than 4'},
-          },
-        ],
-      },
+      'options': [
+        {
+          'id': 'p1',
+          'label': {'ar': 'شخص واحد', 'en': 'One person'},
+        },
+        {
+          'id': 'p2',
+          'label': {'ar': 'شخصان', 'en': 'Two people'},
+        },
+        {
+          'id': 'p3_4',
+          'label': {'ar': '3 إلى 4', 'en': '3 to 4'},
+        },
+        {
+          'id': 'p5_plus',
+          'label': {'ar': 'أكثر من 4', 'en': 'More than 4'},
+        },
+      ],
     },
   ],
-  'skippable': true,
 };

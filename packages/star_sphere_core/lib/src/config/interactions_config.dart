@@ -48,7 +48,7 @@ final class StarSphereInteractionsConfig {
   );
 
   /// [all] plus every Draft 9 token (`values/1`, `cards/2`, `form/2`,
-  /// `detail/1`, `receipt/1`) and the PROPOSED `question/1`. Use it only
+  /// `detail/1`, `receipt/1`) and Draft 10's `question/1`. Use it only
   /// with renderers for all of them.
   static const StarSphereInteractionsConfig draft9 =
       StarSphereInteractionsConfig(
@@ -91,7 +91,7 @@ final class StarSphereInteractionsConfig {
   /// `interactions.receipt/1` (Draft 9): `receipt` cards.
   final bool receipt;
 
-  /// `interactions.question/1` (PROPOSED, not published by the Engine): a
+  /// `interactions.question/1` (Draft 10; granted together with `form/2`): a
   /// question card in the conversation (text, single or multiple choice,
   /// one or a group). Not granted, the platform's text fallback stands.
   final bool question;
