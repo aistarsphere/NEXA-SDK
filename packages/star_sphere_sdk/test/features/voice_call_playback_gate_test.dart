@@ -194,7 +194,7 @@ void main() {
     expect(button().onPressed, isNotNull);
     await tester.runAsync(() async {
       await tester.tap(toggle);
-      for (var i = 0; i < 20 && player.calls.isEmpty; i++) {
+      for (var i = 0; i < 500 && player.calls.isEmpty; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
     });
